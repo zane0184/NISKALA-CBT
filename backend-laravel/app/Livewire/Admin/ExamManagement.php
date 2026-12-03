@@ -364,7 +364,7 @@ class ExamManagement extends Component
         $assignmentPhase = $assignmentGrade?->phase;
         if (in_array($this->activityName, ['Simulasi TKA', 'Uji Coba TKA'], true)
             && !self::isTkaEligibleGradeName($assignmentGrade?->name)) {
-            throw \\Illuminate\\Validation\\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'selectedActivityPreset' => 'Simulasi dan uji coba TKA hanya tersedia untuk penugasan Kelas 5 atau Kelas 6.',
             ]);
         }
