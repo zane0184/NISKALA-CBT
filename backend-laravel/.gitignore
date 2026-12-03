@@ -1,0 +1,29 @@
+# Environment and secrets
+/.env
+/.env.*
+!/.env.example
+/auth.json
+
+# Dependencies
+/vendor/
+/node_modules/
+
+# Laravel runtime and generated files
+/bootstrap/cache/*.php
+/storage/*.key
+/storage/logs/*
+!/storage/logs/.gitignore
+/storage/framework/cache/*
+/storage/framework/sessions/*
+/storage/framework/testing/*
+/storage/framework/views/*
+/storage/app/private/*
+!/storage/app/private/.gitignore
+
+# Local tooling and OS files
+/.phpunit.cache/
+/.phpunit.result.cache
+/.idea/
+/.vscode/
+.DS_Store
+Thumbs.db

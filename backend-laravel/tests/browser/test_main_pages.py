@@ -1,0 +1,68 @@
+from pathlib import Path
+import os
+import shutil
+import subprocess
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[2]
+TEST_DIR = Path(__file__).resolve().parent
+FIXTURES = TEST_DIR / ".artifacts" / "main"
+CHROMIUM = os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE") or shutil.which("chromium") or shutil.which("chromium-browser") or "/usr/bin/chromium"
+
+
+def build_fixtures():
+    subprocess.run(["php", str(TEST_DIR / "render_main_fixtures.php")], cwd=ROOT, check=True, capture_output=True, text=True)
+
+
+def test_main_blade_markup_rendering_responsive_layout_and_controls():
+    build_fixtures()
+    expected = {
+        "login": {"heading": "Portal Ujian & Administrasi Madrasah", "selector": "#loginForm", "controls": ["#identifier", "#password", "#submitBtn"]},
+        "admin-dashboard": {"heading": "Dashboard Admin Madrasah", "selector": "main", "controls": ["a[href='/admin/users']", "a[href='/admin/academic']"]},
+        "admin-users": {"heading": "Manajemen Pengguna & Akun", "selector": "main", "controls": ['button[wire\\:click="openCreateModal"]', 'input[wire\\:model\\.live="search"]']},
+        "teacher-dashboard": {"heading": "Dashboard Guru", "selector": "main", "controls": ["a"]},
+        "student-exams": {"heading": "Ujian Saya", "selector": "main", "controls": ["a", "button"]},
+        "student-exam-runner": {"heading": "Jadwal mulai", "selector": "#exam-app", "controls": ["#start-button", "#previous-button", "#next-button", "#submit-button", "#question-nav-panel"]},
+    }
+    errors = []
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True, executable_path=CHROMIUM, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        for name, contract in expected.items():
+            page = browser.new_page(viewport={"width": 1365, "height": 900})
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.set_content((FIXTURES / f"{name}.html").read_text(), wait_until="load")
+            assert page.locator(contract["selector"]).count() >= 1, name
+            assert contract["heading"].casefold() in page.locator("body").inner_text().casefold(), name
+            for selector in contract["controls"]:
+                assert page.locator(selector).count() >= 1, f"{name}: {selector}"
+            desktop_overflow = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")
+            assert not desktop_overflow, f"{name}: horizontal overflow at desktop width"
+
+            if name in {"student-exams", "student-exam-runner"}:
+                # Phone browsers can expose a 769px CSS viewport (tablet-like
+                # width) despite a narrow physical screen / display scaling.
+                page.set_viewport_size({"width": 769, "height": 900})
+                page.wait_for_timeout(100)
+                compact_metrics = page.evaluate("({width: innerWidth, scroll: document.documentElement.scrollWidth, left: document.querySelector('main').getBoundingClientRect().left, right: document.querySelector('main').getBoundingClientRect().right})")
+                assert compact_metrics["scroll"] <= compact_metrics["width"] + 1, f"{name}: compact viewport overflow {compact_metrics}"
+                assert compact_metrics["left"] >= -1 and compact_metrics["right"] <= compact_metrics["width"] + 1, f"{name}: content clipped at compact viewport {compact_metrics}"
+
+            page.set_viewport_size({"width": 390, "height": 844})
+            page.wait_for_timeout(100)
+            mobile_metrics = page.evaluate("({width: innerWidth, scroll: document.documentElement.scrollWidth, body: document.body.scrollWidth})")
+            if name in {"login", "student-exams", "student-exam-runner"}:
+                assert mobile_metrics["scroll"] <= mobile_metrics["width"] + 1, f"{name}: mobile overflow {mobile_metrics}"
+            if name == "student-exams":
+                assert page.locator(".student-stat-card").count() == 3
+                assert page.locator(".student-exam-card").count() >= 1
+            else:
+                # The ZIP has no built Vite/Tailwind asset; dashboard fixtures retain
+                # source utility classes but cannot faithfully render their final CSS.
+                source_name = "admin/user-management.blade.php" if name == "admin-users" else ("admin/dashboard.blade.php" if name == "admin-dashboard" else "teacher/portal-dashboard.blade.php")
+                source = (ROOT / "resources/views/livewire" / source_name).read_text()
+                assert "md:" in source or "sm:" in source, f"{name}: no responsive utility classes in Blade source"
+            assert page.locator("input, button, select, textarea, a").count() > 0, f"{name}: no interactive HTML controls"
+            page.close()
+        browser.close()
+    assert not errors, "Browser JavaScript errors: " + " | ".join(errors)

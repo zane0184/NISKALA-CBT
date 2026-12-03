@@ -1,0 +1,748 @@
+<?php
+
+namespace App\Livewire\Teacher;
+
+use App\Services\Questions\DocxQuestionDraftImporter;
+use App\Services\Questions\DocxQuestionMediaExtractor;
+use App\Services\Questions\DocxQuestionParser;
+use App\Services\Questions\DocxQuestionPublicationRules;
+use App\Services\Questions\DocxQuestionTemplate;
+use App\Services\TeacherPortal\TeacherPortalDataService;
+use App\Support\Security\TeacherPortalAccess;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Livewire\Attributes\Locked;
+use Livewire\Component;
+use Livewire\WithFileUploads;
+
+class QuestionDocxImport extends Component
+{
+    use WithFileUploads;
+
+    public $file;
+    public string $selectedAssignmentId = '';
+    public array $selectedCpIds = [];
+    public array $selectedOutcomeIds = [];
+    public array $questions = [];
+    public array $excludedContent = [];
+    public array $summary = [];
+    public array $sections = [];
+    public bool $requiresSectionSplit = false;
+    public ?string $selectedSection = null;
+    #[Locked]
+    public ?string $previewHash = null;
+    #[Locked]
+    public ?string $previewAssignmentId = null;
+    #[Locked]
+    public ?string $previewToken = null;
+    #[Locked]
+    public array $previewMedia = [];
+    public bool $hasPreview = false;
+
+    public function mount(): void
+    {
+        $this->authorizeAccess();
+        $rows = $this->assignmentRows();
+        $this->selectedAssignmentId = (string) ($rows[0]['assignment']->id ?? '');
+    }
+
+    private function authorizeAccess(): void
+    {
+        $user = auth()->user();
+        abort_unless(
+            $user
+            && $user->tenant_id
+            && $user->hasExactRole('GURU')
+            && $user->hasPermission('question.view')
+            && $user->hasPermission('question.manage'),
+            403,
+            'Import soal DOCX memerlukan akun Guru, penugasan aktif, serta kewenangan melihat dan mengelola Bank Soal.'
+        );
+
+        app(TeacherPortalAccess::class)->profile($user);
+    }
+
+    private function assignmentRows(): array
+    {
+        return app(TeacherPortalDataService::class)->assignmentOptions(auth()->user());
+    }
+
+    private function selectedAssignmentRow(): ?array
+    {
+        return collect($this->assignmentRows())->first(
+            fn (array $row): bool => (string) $row['assignment']->id === $this->selectedAssignmentId
+        );
+    }
+
+    public function updatedSelectedAssignmentId(): void
+    {
+        $this->selectedCpIds = [];
+        $this->selectedOutcomeIds = [];
+
+        // Multi-section DOCX is previewed before its assignment is chosen.
+        if ($this->hasPreview && $this->previewHash && $this->requiresSectionSplit
+            && $this->previewAssignmentId === null && $this->selectedAssignmentId !== '') {
+            $this->previewAssignmentId = $this->selectedAssignmentId;
+            return;
+        }
+
+        if ($this->previewAssignmentId !== null
+            && !hash_equals($this->previewAssignmentId, $this->selectedAssignmentId)) {
+            $this->invalidatePreview();
+        }
+    }
+
+    public function updatedSelectedSection(): void
+    {
+        $this->selectedAssignmentId = '';
+        $this->selectedCpIds = [];
+        $this->selectedOutcomeIds = [];
+        $this->previewAssignmentId = null;
+
+        // Each document section is imported as its own batch. Rebalance only
+        // the newly selected section so its publication total remains 100.
+        if ($this->hasPreview && $this->requiresSectionSplit && $this->selectedSection !== null && $this->selectedSection !== '') {
+            $this->rebalanceSelectedWeights();
+        }
+    }
+
+    private function clearImagePreview(): void
+    {
+        if ($this->previewToken) {
+            Storage::disk('local')->deleteDirectory('docx-import-previews/' . $this->previewToken);
+            $previews = session()->get('teacher_docx_image_previews', []);
+            unset($previews[$this->previewToken]);
+            session()->put('teacher_docx_image_previews', $previews);
+        }
+
+        $this->previewToken = null;
+        $this->previewMedia = [];
+    }
+
+    /**
+     * Create short-lived, session-bound image URLs for the review screen.
+     * The original DOCX is still re-parsed at import time; these files are display-only.
+     */
+    private function createImagePreview(string $docxPath, array $questions): void
+    {
+        $this->cleanupExpiredImagePreviews();
+        $mediaBySequence = app(DocxQuestionMediaExtractor::class)
+            ->extractForQuestions($docxPath, $questions);
+
+        if ($mediaBySequence === []) {
+            return;
+        }
+
+        $token = Str::random(64);
+        $expiresAt = now()->addMinutes(15)->timestamp;
+        $storedFiles = [];
+        $previewBySequence = [];
+
+        try {
+            $optionPreviewBySequence = [];
+            foreach ($mediaBySequence as $sequence => $images) {
+                foreach (($images['options'] ?? []) as $optionKey => $optionImages) {
+                    foreach ($optionImages as $image) {
+                        $extension = ($image['mime_type'] ?? null) === 'image/jpeg' ? 'jpg' : 'png';
+                        $filename = Str::lower(Str::random(32)) . '.' . $extension;
+                        $relativePath = 'docx-import-previews/' . $token . '/' . $filename;
+                        if (!Storage::disk('local')->put($relativePath, $image['bytes'])) {
+                            throw new \RuntimeException('Gagal menyimpan preview gambar opsi DOCX secara privat.');
+                        }
+                        $storedFiles[$filename] = [
+                            'path' => $relativePath,
+                            'mime_type' => $image['mime_type'],
+                            'sha256' => $image['sha256'],
+                        ];
+                        $optionPreviewBySequence[(int) $sequence][$optionKey][] = [
+                            'url' => route('teacher.questions.import-docx.media-preview', [
+                                'token' => $token,
+                                'file' => $filename,
+                            ]),
+                            'mime_type' => $image['mime_type'],
+                        ];
+                    }
+                }
+
+                foreach ($images as $imageKey => $image) {
+                    if (!is_int($imageKey)) {
+                        continue;
+                    }
+                    $extension = ($image['mime_type'] ?? null) === 'image/jpeg' ? 'jpg' : 'png';
+                    $filename = Str::lower(Str::random(32)) . '.' . $extension;
+                    $relativePath = 'docx-import-previews/' . $token . '/' . $filename;
+                    if (!Storage::disk('local')->put($relativePath, $image['bytes'])) {
+                        throw new \RuntimeException('Gagal menyimpan preview gambar DOCX secara privat.');
+                    }
+                    $storedFiles[$filename] = [
+                        'path' => $relativePath,
+                        'mime_type' => $image['mime_type'],
+                        'sha256' => $image['sha256'],
+                    ];
+                    $previewBySequence[(int) $sequence][] = [
+                        'url' => route('teacher.questions.import-docx.media-preview', [
+                            'token' => $token,
+                            'file' => $filename,
+                        ]),
+                        'mime_type' => $image['mime_type'],
+                    ];
+                }
+            }
+
+            foreach ($this->questions as $questionIndex => &$question) {
+                $sequence = (int) ($question['source_locator']['sequence'] ?? 0);
+                $question['preview_stem_media'] = array_values($previewBySequence[$sequence] ?? []);
+                foreach (($question['options'] ?? []) as $optionIndex => $option) {
+                    $key = strtoupper((string) ($option['option_key'] ?? ''));
+                    $question['options'][$optionIndex]['preview_media'] =
+                        $optionPreviewBySequence[$sequence][$key] ?? [];
+                }
+            }
+            unset($question);
+
+            if ($storedFiles !== []) {
+                $previews = session()->get('teacher_docx_image_previews', []);
+                $previews[$token] = [
+                    'user_id' => (string) auth()->id(),
+                    'tenant_id' => (string) auth()->user()->tenant_id,
+                    'expires_at' => $expiresAt,
+                    'files' => $storedFiles,
+                ];
+                session()->put('teacher_docx_image_previews', $previews);
+                $this->previewToken = $token;
+                $this->previewMedia = $previewBySequence;
+            }
+        } catch (\Throwable $exception) {
+            Storage::disk('local')->deleteDirectory('docx-import-previews/' . $token);
+            throw $exception;
+        }
+    }
+
+    /** Opportunistic cleanup; a scheduled cleanup is still required for abandoned sessions. */
+    private function cleanupExpiredImagePreviews(): void
+    {
+        $previews = session()->get('teacher_docx_image_previews', []);
+        foreach ($previews as $token => $preview) {
+            if ((int) ($preview['expires_at'] ?? 0) < now()->timestamp) {
+                Storage::disk('local')->deleteDirectory('docx-import-previews/' . $token);
+                unset($previews[$token]);
+            }
+        }
+        session()->put('teacher_docx_image_previews', $previews);
+
+        $cutoff = now()->subHours(2)->timestamp;
+        foreach (Storage::disk('local')->directories('docx-import-previews') as $directory) {
+            $files = Storage::disk('local')->allFiles($directory);
+            if ($files === []) {
+                Storage::disk('local')->deleteDirectory($directory);
+                continue;
+            }
+
+            $allExpired = true;
+            foreach ($files as $file) {
+                if (Storage::disk('local')->lastModified($file) >= $cutoff) {
+                    $allExpired = false;
+                    break;
+                }
+            }
+
+            if ($allExpired) {
+                Storage::disk('local')->deleteDirectory($directory);
+            }
+        }
+    }
+
+    private function invalidatePreview(): void
+    {
+        $this->clearImagePreview();
+        $this->questions = [];
+        $this->excludedContent = [];
+        $this->summary = [];
+        $this->sections = [];
+        $this->requiresSectionSplit = false;
+        $this->previewHash = null;
+        $this->previewAssignmentId = null;
+        $this->hasPreview = false;
+    }
+
+    public function updated(string $propertyName, mixed $value): void
+    {
+        if (!preg_match('/^questions\.(\d+)\.question_type$/', $propertyName, $match)) {
+            return;
+        }
+
+        $index = (int) $match[1];
+        if (!isset($this->questions[$index])) {
+            return;
+        }
+
+        if (in_array($value, ['ESSAY', 'TRUE_FALSE_GROUP'], true)) {
+            $this->questions[$index]['options'] = [];
+        }
+
+        if ($value === 'TRUE_FALSE_GROUP') {
+            $statements = array_values($this->questions[$index]['statements'] ?? []);
+            while (count($statements) < 3) {
+                $next = count($statements) + 1;
+                $statements[] = ['id' => 's' . $next, 'text' => '', 'is_true' => ''];
+            }
+            $this->questions[$index]['statements'] = array_slice($statements, 0, 3);
+        }
+
+        if (in_array($value, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE'], true) && empty($this->questions[$index]['options'])) {
+            $this->questions[$index]['options'] = [
+                ['option_key' => 'A', 'content' => '', 'is_correct' => false],
+                ['option_key' => 'B', 'content' => '', 'is_correct' => false],
+            ];
+        }
+
+        if ($value === 'TRUE_FALSE' && empty($this->questions[$index]['options'])) {
+            $this->questions[$index]['options'] = [
+                ['option_key' => 'A', 'content' => 'BENAR', 'is_correct' => false],
+                ['option_key' => 'B', 'content' => 'SALAH', 'is_correct' => false],
+            ];
+        }
+    }
+
+    public function rebalanceSelectedWeights(): void
+    {
+        $this->authorizeAccess();
+        abort_unless($this->hasPreview, 409, 'Buat preview dokumen terlebih dahulu.');
+
+        $selectedIndexes = [];
+        foreach ($this->questions as $index => $question) {
+            $belongsToSelectedSection = !$this->requiresSectionSplit
+                || ($question['source_section'] ?? null) === $this->selectedSection;
+            if (!$belongsToSelectedSection) {
+                continue;
+            }
+
+            $selectedIndexes[] = $index;
+        }
+
+        $weights = app(DocxQuestionPublicationRules::class)->distributeDefaultPoints(count($selectedIndexes));
+        foreach ($selectedIndexes as $position => $questionIndex) {
+            $this->questions[$questionIndex]['default_points'] = $weights[$position];
+        }
+    }
+
+    public function addGroupedStatement(int $questionIndex): void
+    {
+        if (!isset($this->questions[$questionIndex]) || count($this->questions[$questionIndex]['statements'] ?? []) >= 3) {
+            return;
+        }
+        $next = count($this->questions[$questionIndex]['statements'] ?? []) + 1;
+        $this->questions[$questionIndex]['statements'][] = [
+            'id' => 's' . $next,
+            'text' => '',
+            'is_true' => '',
+        ];
+    }
+
+    public function removeGroupedStatement(int $questionIndex, int $statementIndex): void
+    {
+        if (!isset($this->questions[$questionIndex]['statements'])
+            || count($this->questions[$questionIndex]['statements']) <= 3
+            || !isset($this->questions[$questionIndex]['statements'][$statementIndex])) {
+            return;
+        }
+        unset($this->questions[$questionIndex]['statements'][$statementIndex]);
+        $this->questions[$questionIndex]['statements'] = array_values($this->questions[$questionIndex]['statements']);
+    }
+
+    public function preview(): void
+    {
+        $this->authorizeAccess();
+        $this->validate([
+            'file' => ['required', 'file', 'extensions:docx', 'max:10240'],
+            'selectedAssignmentId' => ['nullable', 'uuid'],
+        ]);
+
+        // Clear old preview before parsing a replacement upload.
+        $this->invalidatePreview();
+
+        $result = app(DocxQuestionParser::class)->parse($this->file->getRealPath());
+        if ((int) ($result['total'] ?? 0) === 0) {
+            throw ValidationException::withMessages([
+                'docx' => 'Belum ada soal yang dapat dikenali. Pastikan setiap soal memakai nomor otomatis/nomor 1., 2., dan seterusnya; pilihan A-D boleh berupa penomoran otomatis Word. Periksa struktur dokumen lalu unggah ulang.',
+            ]);
+        }
+
+        $this->questions = array_map(function (array $question): array {
+            $question['import_action'] = 'PUBLISH';
+            $question['publish_on_import'] = true;
+            $question['difficulty'] = $question['difficulty'] ?? 'MEDIUM';
+            $question['default_points'] = 0.0;
+            $question['explanation'] = '';
+            // A clear, explicit source key is authoritative and is applied automatically.
+            // Missing or ambiguous keys remain unset and are routed to repair.
+            $question['answer_key_confirmed'] = false;
+            $sourceAnswerKey = strtoupper(trim((string) (
+                $question['source_answer_key']['text'] ?? ''
+            )));
+            $sourceAnswerKeyStatus = (string) (
+                $question['source_answer_key']['status'] ?? 'NOT_FOUND'
+            );
+
+            $questionType = $question['question_type'] ?? null;
+            $sourceAnswerKeys = [];
+            if (in_array($questionType, ['MULTIPLE_CHOICE', 'TRUE_FALSE'], true)
+                && preg_match('/^[A-D]$/', $sourceAnswerKey) === 1) {
+                $sourceAnswerKeys = [$sourceAnswerKey];
+            } elseif ($questionType === 'MULTIPLE_RESPONSE'
+                && preg_match('/^[A-D](?:\\s*[,;]\\s*[A-D])+$/', $sourceAnswerKey) === 1) {
+                $sourceAnswerKeys = array_values(array_unique(preg_split('/\\s*[,;]\\s*/', $sourceAnswerKey) ?: []));
+            }
+            $availableKeys = collect($question['options'] ?? [])
+                ->pluck('option_key')->map(fn ($key): string => strtoupper(trim((string) $key)))
+                ->filter()->values()->all();
+            $canApplySourceKey = $sourceAnswerKeyStatus === 'DETECTED_NEEDS_TEACHER_CONFIRMATION'
+                && $sourceAnswerKeys !== []
+                && count(array_diff($sourceAnswerKeys, $availableKeys)) === 0
+                && count($sourceAnswerKeys) === count(array_unique($sourceAnswerKeys))
+                && ($questionType !== 'MULTIPLE_CHOICE' || count($sourceAnswerKeys) === 1);
+
+            $question['options'] = array_map(function (array $option) use ($sourceAnswerKeys, $canApplySourceKey): array {
+                // Apply only explicit, unambiguous option labels from the source.
+                // Never infer correctness from option order, content, or styling.
+                $optionKey = strtoupper(trim((string) ($option['option_key'] ?? '')));
+                $option['is_correct'] = $canApplySourceKey && in_array($optionKey, $sourceAnswerKeys, true);
+                $option['source_fragments'] = array_map(function (array $fragment): array {
+                    unset($fragment['xml'], $fragment['structure']);
+                    return $fragment;
+                }, $option['source_fragments'] ?? []);
+                $option['preview_media'] = [];
+                return $option;
+            }, $question['options'] ?? []);
+
+            if ($sourceAnswerKeyStatus === 'DETECTED_NEEDS_TEACHER_CONFIRMATION') {
+                $question['source_answer_key']['status'] = $canApplySourceKey
+                    ? 'APPLIED_AUTOMATICALLY'
+                    : 'DETECTED_OPTION_NOT_FOUND';
+                $question['answer_key_confirmed'] = $canApplySourceKey;
+            }
+            $question['source_fragments'] = array_map(function (array $fragment): array {
+                unset($fragment['xml'], $fragment['structure']);
+                return $fragment;
+            }, $question['source_fragments'] ?? []);
+            if (isset($question['stimulus']['source_fragments'])) {
+                $question['stimulus']['source_fragments'] = array_map(function (array $fragment): array {
+                    unset($fragment['xml']);
+                    return $fragment;
+                }, $question['stimulus']['source_fragments']);
+            }
+            if (($question['question_type'] ?? null) === 'TRUE_FALSE_GROUP') {
+                $question['statements'] = array_map(function (array $statement): array {
+                    $statement['is_true'] = is_bool($statement['is_true'] ?? null)
+                        ? ($statement['is_true'] ? '1' : '0')
+                        : '';
+                    return $statement;
+                }, $question['statements'] ?? []);
+            }
+            return $question;
+        }, $result['questions']);
+        $defaultWeights = app(DocxQuestionPublicationRules::class)->distributeDefaultPoints(count($this->questions));
+        foreach ($this->questions as $index => &$question) {
+            $question['default_points'] = $defaultWeights[$index] ?? 0.0;
+        }
+        unset($question);
+        $this->excludedContent = $result['excluded_content'] ?? [];
+        $this->sections = $result['sections'] ?? [];
+        $this->requiresSectionSplit = (bool) ($result['requires_section_split'] ?? false);
+        $this->selectedSection = $this->sections[0]['title'] ?? null;
+        if ($this->requiresSectionSplit) {
+            $this->selectedAssignmentId = '';
+            $this->selectedCpIds = [];
+            $this->selectedOutcomeIds = [];
+            $this->previewAssignmentId = null;
+        } else {
+            abort_unless($this->selectedAssignmentRow(), 403, 'Penugasan tidak ditemukan atau bukan milik Guru yang sedang masuk.');
+            $this->previewAssignmentId = $this->selectedAssignmentId;
+        }
+        $this->summary = [
+            'total' => $result['total'],
+            'valid' => $result['valid'],
+            'invalid' => $result['invalid'],
+            'excluded' => count($this->excludedContent),
+        ];
+        $this->createImagePreview($this->file->getRealPath(), $this->questions);
+        $this->previewHash = $result['file_sha256'];
+        $this->hasPreview = true;
+        if ($this->requiresSectionSplit && $this->selectedSection !== null) {
+            $this->rebalanceSelectedWeights();
+        }
+    }
+
+    public function importQuestions()
+    {
+        $this->authorizeAccess();
+        $this->validate([
+            'file' => ['required', 'file', 'extensions:docx', 'max:10240'],
+            'selectedAssignmentId' => ['required', 'uuid'],
+            'questions' => ['required', 'array', 'min:1'],
+            'questions.*.publish_on_import' => ['sometimes', 'boolean'],
+        ]);
+
+        if (!$this->hasPreview || !$this->previewHash || !$this->previewAssignmentId) {
+            throw ValidationException::withMessages(['docx' => 'Pilih penugasan yang sesuai dan buat preview dokumen terlebih dahulu.']);
+        }
+
+        if (!hash_equals($this->previewAssignmentId, $this->selectedAssignmentId)) {
+            throw ValidationException::withMessages(['docx' => 'Penugasan berubah setelah preview. Buat preview ulang sebelum menyimpan.']);
+        }
+
+        $candidateRows = collect($this->questions)
+            ->filter(fn (array $question): bool => !$this->requiresSectionSplit
+                || ($question['source_section'] ?? null) === $this->selectedSection)
+            ->values()
+            ->all();
+        $dispositionGroups = app(DocxQuestionPublicationRules::class)->partitionByDisposition($candidateRows);
+        if ($dispositionGroups['publish'] === [] && $dispositionGroups['draft'] === []) {
+            throw ValidationException::withMessages([
+                'docx' => 'Tidak ada soal yang dipilih untuk disimpan. Ubah minimal satu soal menjadi Publikasikan atau Simpan sebagai DRAFT.',
+            ]);
+        }
+
+        $freshHash = hash_file('sha256', $this->file->getRealPath());
+        if (!hash_equals($this->previewHash, $freshHash)) {
+            throw ValidationException::withMessages(['docx' => 'File berubah setelah preview. Unggah ulang dan buat preview baru.']);
+        }
+
+        // Re-parse the server-held upload at confirmation time. Unsupported
+        // embedded content must never disappear silently during draft save.
+        $freshParse = app(DocxQuestionParser::class)->parse($this->file->getRealPath());
+        $freshSections = collect($freshParse['sections'] ?? []);
+        $requiresSectionSelection = (bool) ($freshParse['requires_section_split'] ?? false);
+
+        if ($requiresSectionSelection
+            && !$freshSections->contains(fn (array $section): bool => ($section['title'] ?? null) === $this->selectedSection)) {
+            throw ValidationException::withMessages([
+                'selectedSection' => 'Pilih satu bagian mata pelajaran yang benar-benar terdeteksi pada dokumen.',
+            ]);
+        }
+
+        // The parser output is the authority for source identity and unsupported
+        // features. Livewire state is used only for explicit teacher edits and
+        // include/exclude choices; its READY/NEEDS_REVIEW status is never trusted.
+        $freshQuestions = collect($freshParse['questions'] ?? []);
+        $previewBySequence = collect($this->questions)->keyBy(
+            fn (array $question): int => (int) ($question['source_locator']['sequence'] ?? 0)
+        );
+
+        $questionsForImport = [];
+        $selectedSequences = [];
+        foreach ($freshQuestions as $sourceRow) {
+            if ($requiresSectionSelection
+                && ($sourceRow['source_section'] ?? null) !== $this->selectedSection) {
+                continue;
+            }
+
+            $sequence = (int) ($sourceRow['source_locator']['sequence'] ?? 0);
+            $previewRow = $previewBySequence->get($sequence);
+            if (!$previewRow
+                || (int) ($previewRow['source_number'] ?? 0) !== (int) ($sourceRow['source_number'] ?? 0)) {
+                throw ValidationException::withMessages([
+                    'docx' => 'Identitas soal pada preview tidak cocok dengan hasil pembacaan ulang dokumen. Buat preview baru.',
+                ]);
+            }
+
+            // Every successfully parsed row is retained. The checkbox only controls
+            // whether a valid row is published immediately or saved as DRAFT.
+
+            // Only teacher-editable fields are accepted from the browser. Source
+            // locators, media references, OOXML fragments, blocked features and
+            // parser review reasons always come from the fresh server parse.
+            $questionRow = $sourceRow;
+            foreach (['question_type', 'stem', 'difficulty', 'options', 'statements', 'table_rows', 'default_points', 'explanation', 'answer_key_confirmed', 'publish_on_import'] as $editableField) {
+                if (array_key_exists($editableField, $previewRow)) {
+                    $questionRow[$editableField] = $previewRow[$editableField];
+                }
+            }
+            unset($questionRow['mapping_cp_ids'], $questionRow['mapping_outcome_ids']);
+
+            // Keep option media references from the fresh server-side parse;
+            // Livewire may submit editable text/answer flags, never source paths.
+            $freshOptionsByKey = collect($sourceRow['options'] ?? [])->keyBy(
+                fn (array $option): string => strtoupper((string) ($option['option_key'] ?? ''))
+            );
+            foreach ($questionRow['options'] ?? [] as $optionIndex => $option) {
+                $optionKey = strtoupper((string) ($option['option_key'] ?? ''));
+                $questionRow['options'][$optionIndex]['source_fragments'] =
+                    $freshOptionsByKey->get($optionKey)['source_fragments'] ?? [];
+            }
+            if (isset($sourceRow['stimulus']) && is_array($sourceRow['stimulus'])) {
+                $questionRow['stimulus'] = $sourceRow['stimulus'];
+                if (isset($previewRow['stimulus']['content'])) {
+                    $questionRow['stimulus']['content'] = $previewRow['stimulus']['content'];
+                }
+            }
+
+            $questionRow['import_action'] = !empty($previewRow['publish_on_import']) ? 'PUBLISH' : 'DRAFT';
+            if (($questionRow['question_type'] ?? null) === 'TRUE_FALSE_GROUP') {
+                $statements = $questionRow['statements'] ?? [];
+                $questionRow['answer_key_confirmed'] = count($statements) === 3
+                    && collect($statements)->every(fn (array $statement): bool =>
+                        trim((string) ($statement['text'] ?? '')) !== ''
+                        && in_array($statement['is_true'] ?? null, [true, false, 1, 0, '1', '0'], true)
+                    );
+            } elseif (($questionRow['question_type'] ?? null) === 'ESSAY') {
+                $questionRow['answer_key_confirmed'] = trim((string) ($questionRow['explanation'] ?? '')) !== '';
+            }
+            $questionRow['included'] = true;
+            $questionRow['source_review_required'] = !empty($sourceRow['errors']);
+            $questionRow['source_review_reasons'] = array_values($sourceRow['errors'] ?? []);
+            $questionsForImport[] = $questionRow;
+            $selectedSequences[] = $sequence;
+        }
+
+        if ($questionsForImport === []) {
+            throw ValidationException::withMessages([
+                'docx' => 'Tidak ada soal yang dipilih untuk disimpan. Ubah minimal satu soal menjadi Publikasikan atau Simpan sebagai DRAFT.',
+            ]);
+        }
+
+        validator(['questions' => $questionsForImport], [
+            'questions' => ['required', 'array', 'min:1'],
+            'questions.*.source_number' => ['required', 'integer', 'min:1'],
+            'questions.*.import_action' => ['required', 'in:PUBLISH,DRAFT'],
+            // Structural defects are item-level repair states, not batch validation failures.
+            // Keep transport/type/size validation here; the importer validates exam semantics
+            // independently and stores the original parsed row when those semantics fail.
+            'questions.*.question_type' => ['sometimes', 'nullable', 'string', 'max:50'],
+            'questions.*.stem' => ['sometimes', 'nullable', 'string', 'max:12000'],
+            'questions.*.difficulty' => ['sometimes', 'nullable', 'string', 'max:20'],
+            'questions.*.options' => ['sometimes', 'array', 'max:20'],
+            'questions.*.options.*' => ['array'],
+            'questions.*.options.*.option_key' => ['sometimes', 'nullable', 'string', 'max:10'],
+            'questions.*.options.*.content' => ['sometimes', 'nullable', 'string', 'max:12000'],
+            'questions.*.options.*.is_correct' => ['sometimes', 'boolean'],
+            'questions.*.answer_key_confirmed' => ['sometimes', 'boolean'],
+            'questions.*.default_points' => ['sometimes', 'numeric', 'min:0', 'max:1000'],
+            'questions.*.explanation' => ['sometimes', 'nullable', 'string', 'max:12000'],
+            'questions.*.statements' => ['sometimes', 'array', 'max:20'],
+            'questions.*.statements.*' => ['array'],
+            'questions.*.statements.*.id' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'questions.*.statements.*.text' => ['sometimes', 'nullable', 'string', 'max:12000'],
+            'questions.*.statements.*.is_true' => ['sometimes', 'nullable', 'in:0,1'],
+            'questions.*.stimulus.content' => ['sometimes', 'nullable', 'string', 'max:30000'],
+            'questions.*.source_section' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'questions.*.table_rows' => ['sometimes', 'array', 'max:100'],
+            'questions.*.table_rows.*' => ['array', 'max:20'],
+            'questions.*.table_rows.*.*' => ['nullable', 'string', 'max:12000'],
+            'questions.*.mapping_cp_ids' => ['sometimes', 'array'],
+            'questions.*.mapping_cp_ids.*' => ['required', 'uuid', 'distinct'],
+            'questions.*.mapping_outcome_ids' => ['sometimes', 'array'],
+            'questions.*.mapping_outcome_ids.*' => ['required', 'uuid', 'distinct'],
+        ])->validate();
+
+        $blockedSequences = $freshQuestions
+            ->filter(fn (array $question): bool => ($question['blocked_features'] ?? []) !== [])
+            ->map(fn (array $question): int => (int) ($question['source_locator']['sequence'] ?? 0))
+            ->all();
+        // Preserve rows with blocked media as repairable DRAFTs. Their text and
+        // source evidence remain importable; unsafe media payloads are not extracted.
+        foreach ($questionsForImport as &$questionRow) {
+            $sequence = (int) ($questionRow['source_locator']['sequence'] ?? 0);
+            if (in_array($sequence, $blockedSequences, true)) {
+                $questionRow['source_review_required'] = true;
+                $questionRow['source_review_reasons'] = array_values(array_unique(array_merge(
+                    $questionRow['source_review_reasons'] ?? [],
+                    ['Relasi gambar atau format media sumber belum dapat diproses dengan aman.']
+                )));
+                $questionRow['import_action'] = 'DRAFT';
+            }
+        }
+        unset($questionRow);
+
+        $questionsForPublication = array_values(array_filter(
+            $questionsForImport,
+            fn (array $question): bool => ($question['import_action'] ?? 'PUBLISH') === 'PUBLISH'
+        ));
+        $publicationRules = app(DocxQuestionPublicationRules::class);
+        $publicationErrors = $questionsForPublication !== []
+            ? $publicationRules->validateForPublication($questionsForPublication, false)
+            : [];
+        // Invalid checked rows are not discarded and do not abort valid rows.
+        // They are downgraded to DRAFT with an item-specific repair reason.
+        if ($publicationErrors !== []) {
+            foreach ($publicationErrors as $index => $reason) {
+                if (!is_int($index) || !isset($questionsForPublication[$index])) {
+                    continue;
+                }
+                $sequence = (int) ($questionsForPublication[$index]['source_locator']['sequence'] ?? 0);
+                foreach ($questionsForImport as &$row) {
+                    if ((int) ($row['source_locator']['sequence'] ?? 0) === $sequence) {
+                        $row['import_action'] = 'DRAFT';
+                        $row['source_review_required'] = true;
+                        $row['source_review_reasons'] = array_values(array_unique(array_merge($row['source_review_reasons'] ?? [], [$reason])));
+                        break;
+                    }
+                }
+                unset($row);
+            }
+        }
+
+        $assignmentRow = $this->selectedAssignmentRow();
+        abort_unless($assignmentRow, 403, 'Penugasan tidak ditemukan atau bukan milik Guru yang sedang masuk.');
+
+        try {
+            $result = app(DocxQuestionDraftImporter::class)->import(
+                $questionsForImport,
+                $this->previewHash,
+                $this->selectedAssignmentId,
+                [],
+                [],
+                null,
+                null,
+                $this->file->getRealPath(),
+                array_values(array_map(
+                    fn (array $question): int => (int) ($question['source_locator']['sequence'] ?? 0),
+                    array_values(array_filter($questionsForImport, fn (array $question): bool => ($question['import_action'] ?? 'DRAFT') === 'PUBLISH'))
+                ))
+            );
+        } catch (HttpExceptionInterface $exception) {
+            // Convert canonical Bank Soal publication aborts (409/422) into
+            // visible Livewire validation feedback instead of a silent reset.
+            if (in_array($exception->getStatusCode(), [409, 422], true)) {
+                throw ValidationException::withMessages([
+                    'docx' => $exception->getMessage() ?: 'Publikasi soal ditolak oleh validasi Bank Soal. Periksa kembali soal yang dipilih.',
+                ]);
+            }
+
+            throw $exception;
+        }
+
+        $message = $result['imported'] . ' soal berhasil disimpan: '
+            . $result['published'] . ' siap digunakan di Exam Builder, ' . $result['draft'] . ' DRAFT, '
+            . $result['needs_repair'] . ' perlu diperbaiki. Semua hasil parsing tersimpan dalam batch. ';
+        session()->flash('message', $message);
+
+        $this->clearImagePreview();
+        $this->reset(['file', 'questions', 'excludedContent', 'summary', 'sections', 'requiresSectionSplit', 'selectedSection', 'previewHash', 'previewAssignmentId', 'hasPreview', 'selectedCpIds', 'selectedOutcomeIds']);
+
+        // A successful import returns to Bank Soal, where the flashed message
+        // and the newly imported questions are displayed.
+        return redirect()->route('teacher.questions.index');
+    }
+
+    public function downloadTemplate()
+    {
+        $this->authorizeAccess();
+        return app(DocxQuestionTemplate::class)->download();
+    }
+
+    public function render()
+    {
+        $this->authorizeAccess();
+        $assignmentRows = $this->assignmentRows();
+        $selectedRow = collect($assignmentRows)->first(
+            fn (array $row): bool => (string) $row['assignment']->id === $this->selectedAssignmentId
+        );
+        return view('livewire.teacher.question-docx-import', [
+            'assignmentRows' => $assignmentRows,
+            'selectedAssignment' => $selectedRow['assignment'] ?? null,
+        ])->layout('layouts.teacher');
+    }
+}

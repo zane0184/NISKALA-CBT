@@ -1,0 +1,509 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Contexts\TenantContext;
+use App\Livewire\Admin\QuestionBank;
+use App\Models\AcademicYear;
+use App\Models\AuditLog;
+use App\Models\Curriculum;
+use App\Models\GradeLevel;
+use App\Models\Permission;
+use App\Models\Phase;
+use App\Models\Question;
+use App\Models\QuestionOption;
+use App\Models\QuestionVersion;
+use App\Models\Role;
+use App\Models\Rombel;
+use App\Models\Semester;
+use App\Models\Subject;
+use App\Models\TeacherProfile;
+use App\Models\TeacherSubjectAssignment;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\Questions\DocxQuestionDraftImporter;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class DocxImportLedgerIntegrityTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        TenantContext::resetInstance();
+        parent::tearDown();
+    }
+
+    public function test_structural_repair_preserves_original_batch_payload_and_provenance(): void
+    {
+        $this->requireMySql8();
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+
+        $sourceHash = str_repeat('a', 64);
+        $sourceRow = [
+            'source_number' => 12,
+            'source_locator' => ['sequence' => 12, 'kind' => 'paragraph', 'block_index' => 4],
+            'question_type' => 'MULTIPLE_CHOICE',
+            'stem' => 'Berapakah hasil 2 + 2?',
+            'difficulty' => 'MEDIUM',
+            'options' => [
+                ['option_key' => 'A', 'content' => 'Empat', 'is_correct' => false],
+            ],
+            'statements' => [],
+            'default_points' => 100,
+            'explanation' => null,
+            'answer_key_confirmed' => false,
+            'source_review_required' => false,
+            'source_review_reasons' => [],
+            'blocked_features' => [],
+            'import_action' => 'DRAFT',
+            'included' => true,
+        ];
+
+        $imported = app(DocxQuestionDraftImporter::class)->import(
+            [$sourceRow],
+            $sourceHash,
+            (string) $fixture['assignment']->id,
+            [],
+            [],
+            null,
+            null,
+            null,
+            []
+        );
+
+        $this->assertSame(1, $imported['imported']);
+        $this->assertSame(0, $imported['question_count']);
+        $this->assertSame(1, $imported['needs_repair']);
+        $this->assertSame(0, Question::query()->count());
+
+        $batch = DB::table('question_docx_import_batches')->where('file_sha256', $sourceHash)->sole();
+        $item = DB::table('question_docx_import_items')->where('batch_id', $batch->id)->sole();
+        $originalPayload = (string) $item->source_payload;
+
+        $this->assertSame('NEEDS_REPAIR', $item->state);
+        $this->assertNull($item->question_id);
+
+        try {
+            app(DocxQuestionDraftImporter::class)->import(
+                [$sourceRow],
+                $sourceHash,
+                (string) $fixture['assignment']->id,
+                [],
+                [],
+                null,
+                null,
+                null,
+                []
+            );
+            $this->fail('Importing the same DOCX content into the same assignment must be idempotently rejected.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('sudah pernah diimpor', (string) collect($exception->errors())->flatten()->first());
+        }
+
+        $repaired = app(DocxQuestionDraftImporter::class)->repairItem((string) $item->id, [
+            'question_type' => 'MULTIPLE_CHOICE',
+            'stem' => 'Berapakah hasil 2 + 2?',
+            'difficulty' => 'MEDIUM',
+            'default_points' => 100,
+            'explanation' => '',
+            'answer_key_confirmed' => true,
+            'options' => [
+                ['option_key' => 'A', 'content' => 'Empat', 'is_correct' => true, 'source_fragments' => []],
+                ['option_key' => 'B', 'content' => 'Lima', 'is_correct' => false, 'source_fragments' => []],
+            ],
+            'statements' => [],
+        ]);
+
+        $questionId = (string) $repaired['question_id'];
+        $this->assertSame('DRAFT_BY_CHOICE', $repaired['state']);
+        $this->assertSame(1, Question::query()->count());
+        $this->assertSame(1, QuestionVersion::query()->count());
+        $this->assertSame(2, QuestionOption::query()->count());
+
+        $itemAfter = DB::table('question_docx_import_items')->where('id', $item->id)->firstOrFail();
+        $this->assertSame($originalPayload, (string) $itemAfter->source_payload);
+        $this->assertSame('DRAFT_BY_CHOICE', $itemAfter->state);
+        $this->assertSame($questionId, (string) $itemAfter->question_id);
+        $this->assertNotNull($itemAfter->repaired_payload);
+        $this->assertSame((string) $fixture['user']->id, (string) $itemAfter->repaired_by);
+        $this->assertNotNull($itemAfter->repaired_at);
+
+        $repairedPayload = json_decode((string) $itemAfter->repaired_payload, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(12, (int) $repairedPayload['source_locator']['sequence']);
+        $this->assertSame('Berapakah hasil 2 + 2?', $repairedPayload['stem']);
+
+        $version = QuestionVersion::query()->where('question_id', $questionId)->sole();
+        $this->assertSame((string) $batch->id, (string) data_get($version->metadata, 'docx_import.batch_id'));
+        $this->assertSame(12, (int) data_get($version->metadata, 'docx_import.source_sequence'));
+        $this->assertSame($sourceHash, data_get($version->metadata, 'source_file_sha256'));
+        $this->assertSame(12, (int) data_get($version->metadata, 'source_locator.sequence'));
+
+        $bank = Livewire::test(QuestionBank::class)
+            ->call('openEditModal', $questionId)
+            ->set('stem', 'Berapakah hasil 2 + 2? (revisi Guru)')
+            ->call('saveQuestion')
+            ->assertHasNoErrors();
+
+        $itemAfterEdit = DB::table('question_docx_import_items')->where('id', $item->id)->firstOrFail();
+        $this->assertSame('DRAFT_BY_CHOICE', $itemAfterEdit->state, 'Editing a draft by choice must not relabel it as a repair.');
+        $editedPayload = json_decode((string) $itemAfterEdit->repaired_payload, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('Berapakah hasil 2 + 2? (revisi Guru)', $editedPayload['stem']);
+
+        $bank->call('publishQuestion', $questionId, false)->assertHasNoErrors();
+
+        $itemAfterPublish = DB::table('question_docx_import_items')->where('id', $item->id)->firstOrFail();
+        $this->assertSame('PUBLISHED_READY', $itemAfterPublish->state);
+        $publishedVersion = QuestionVersion::query()->where('question_id', $questionId)->sole();
+        $this->assertSame('PUBLISHED_READY', data_get($publishedVersion->metadata, 'docx_import.state'));
+        $this->assertSame('PUBLISHED', $publishedVersion->status);
+        $this->assertSame('PUBLISHED', Question::query()->whereKey($questionId)->value('status'));
+
+        $this->assertSame(1, DB::table('question_docx_import_batches')->count(), 'Only the original source batch must remain.');
+        $this->assertSame(1, DB::table('question_docx_import_items')->count(), 'Only the original source ledger item must remain.');
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'QUESTION_IMPORTED_FROM_DOCX',
+            'entity_id' => $questionId,
+        ]);
+
+        $repairEvent = AuditLog::query()->where('action', 'QUESTION_DOCX_ITEM_REPAIRED')->sole();
+        $this->assertSame((string) $item->id, (string) $repairEvent->entity_id);
+        $this->assertSame($sourceHash, $repairEvent->new_values['source_file_sha256'] ?? null);
+        $this->assertSame((string) $batch->id, (string) $repairEvent->new_values['batch_id']);
+        $this->assertSame(12, (int) $repairEvent->new_values['source_sequence']);
+
+        try {
+            DB::table('question_docx_import_batches')->where('id', $batch->id)->delete();
+            $this->fail('A source batch with ledger items must not cascade-delete its import history.');
+        } catch (QueryException) {
+            $preservedItem = DB::table('question_docx_import_items')
+                ->where('id', $item->id)
+                ->where('batch_id', $batch->id)
+                ->first();
+
+            $this->assertNotNull($preservedItem, 'The original DOCX source ledger item must remain after batch deletion is rejected.');
+            $this->assertSame($originalPayload, (string) $preservedItem->source_payload);
+        }
+
+        try {
+            app(DocxQuestionDraftImporter::class)->repairItem((string) $item->id, []);
+            $this->fail('A repaired ledger item must not be materialized a second time.');
+        } catch (HttpException $exception) {
+            $this->assertSame(409, $exception->getStatusCode());
+        }
+
+        $this->assertSame(1, Question::query()->count());
+        $this->assertSame(1, DB::table('question_docx_import_batches')->count());
+        $this->assertSame(1, DB::table('question_docx_import_items')->count());
+
+        $this->assertMigrationDownBlocked(
+            '2026_12_02_010001_create_question_docx_import_items_table.php',
+            'DOCX source ledger'
+        );
+        $this->assertMigrationDownBlocked(
+            '2026_12_02_010002_add_repair_payload_to_question_docx_import_items.php',
+            'DOCX repair history'
+        );
+        $this->assertMigrationDownBlocked(
+            '2026_11_25_020001_add_question_version_metadata_and_docx_import_batches.php',
+            'question provenance'
+        );
+
+        $preservedItemAfterRollbackChecks = DB::table('question_docx_import_items')
+            ->where('id', $item->id)
+            ->where('batch_id', $batch->id)
+            ->first();
+        $this->assertNotNull($preservedItemAfterRollbackChecks);
+        $this->assertSame($originalPayload, (string) $preservedItemAfterRollbackChecks->source_payload);
+        $this->assertDatabaseHas('question_docx_import_batches', ['id' => $batch->id, 'file_sha256' => $sourceHash]);
+        $this->assertTrue(\Illuminate\Support\Facades\Schema::hasColumn('question_versions', 'metadata'));
+    }
+
+    public function test_media_bearing_repair_item_is_blocked_without_mutating_ledger(): void
+    {
+        $this->requireMySql8();
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+
+        $sourceHash = str_repeat('c', 64);
+        $sourceRow = [
+            'source_number' => 4,
+            'source_locator' => ['sequence' => 4, 'kind' => 'paragraph', 'block_index' => 2],
+            'question_type' => 'MULTIPLE_CHOICE',
+            'stem' => 'Perhatikan gambar berikut.',
+            'difficulty' => 'MEDIUM',
+            'options' => [
+                ['option_key' => 'A', 'content' => 'Pilihan awal', 'is_correct' => false],
+            ],
+            'statements' => [],
+            'default_points' => 100,
+            'explanation' => null,
+            'answer_key_confirmed' => false,
+            'source_fragments' => [
+                ['kind' => 'IMAGE_REFERENCE', 'xml' => '<a:blip r:embed="rIdImage1"/>'],
+            ],
+            'blocked_features' => ['UNSUPPORTED_IMAGE_MEDIA'],
+            'source_review_required' => true,
+            'source_review_reasons' => ['Media DOCX belum dipulihkan.'],
+            'import_action' => 'DRAFT',
+            'included' => true,
+        ];
+
+        $imported = app(DocxQuestionDraftImporter::class)->import(
+            [$sourceRow],
+            $sourceHash,
+            (string) $fixture['assignment']->id,
+            [],
+            [],
+            null,
+            null,
+            null,
+            []
+        );
+
+        $this->assertSame(1, $imported['imported']);
+        $this->assertSame(1, $imported['needs_repair']);
+        $this->assertSame(0, Question::query()->count());
+
+        $batch = DB::table('question_docx_import_batches')
+            ->where('file_sha256', $sourceHash)
+            ->sole();
+        $item = DB::table('question_docx_import_items')
+            ->where('batch_id', $batch->id)
+            ->sole();
+        $originalPayload = (string) $item->source_payload;
+
+        $this->assertSame('NEEDS_REPAIR', $item->state);
+        $this->assertNull($item->question_id);
+
+        try {
+            app(DocxQuestionDraftImporter::class)->repairItem((string) $item->id, [
+                'question_type' => 'MULTIPLE_CHOICE',
+                'stem' => 'Perhatikan gambar berikut.',
+                'difficulty' => 'MEDIUM',
+                'default_points' => 100,
+                'explanation' => '',
+                'answer_key_confirmed' => true,
+                'options' => [
+                    ['option_key' => 'A', 'content' => 'Pilihan A', 'is_correct' => true, 'source_fragments' => []],
+                    ['option_key' => 'B', 'content' => 'Pilihan B', 'is_correct' => false, 'source_fragments' => []],
+                ],
+                'statements' => [],
+            ]);
+            $this->fail('Repair must remain blocked while the original DOCX image relationship is unresolved.');
+        } catch (HttpException $exception) {
+            $this->assertSame(422, $exception->getStatusCode());
+        }
+
+        $itemAfter = DB::table('question_docx_import_items')->where('id', $item->id)->firstOrFail();
+        $this->assertSame($originalPayload, (string) $itemAfter->source_payload);
+        $this->assertSame('NEEDS_REPAIR', $itemAfter->state);
+        $this->assertNull($itemAfter->question_id);
+        $this->assertNull($itemAfter->repaired_payload);
+        $this->assertNull($itemAfter->repaired_by);
+        $this->assertNull($itemAfter->repaired_at);
+        $this->assertSame(0, Question::query()->count());
+        $this->assertSame(1, DB::table('question_docx_import_batches')->count());
+        $this->assertSame(1, DB::table('question_docx_import_items')->count());
+        $this->assertSame(0, AuditLog::query()->where('action', 'QUESTION_DOCX_ITEM_REPAIRED')->count());
+    }
+
+    public function test_import_ledger_preserves_mixed_rows_when_source_sequences_collide(): void
+    {
+        $this->requireMySql8();
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+
+        $validRow = [
+            'source_number' => 1,
+            'source_locator' => ['sequence' => 5, 'kind' => 'paragraph', 'block_index' => 1],
+            'question_type' => 'MULTIPLE_CHOICE',
+            'stem' => 'Berapakah hasil 3 + 4?',
+            'difficulty' => 'MEDIUM',
+            'options' => [
+                ['option_key' => 'A', 'content' => 'Tujuh', 'is_correct' => true],
+                ['option_key' => 'B', 'content' => 'Delapan', 'is_correct' => false],
+            ],
+            'statements' => [],
+            'default_points' => 100,
+            'explanation' => null,
+            'answer_key_confirmed' => true,
+            'source_review_required' => false,
+            'source_review_reasons' => [],
+            'blocked_features' => [],
+            'import_action' => 'DRAFT',
+            'included' => true,
+        ];
+        $duplicateInvalidRow = [
+            'source_number' => 2,
+            'source_locator' => ['sequence' => 5, 'kind' => 'paragraph', 'block_index' => 2],
+            'question_type' => 'MULTIPLE_CHOICE',
+            'stem' => '',
+            'difficulty' => 'MEDIUM',
+            'options' => [
+                ['option_key' => 'A', 'content' => 'Pilihan A', 'is_correct' => false],
+            ],
+            'statements' => [],
+            'default_points' => 100,
+            'explanation' => null,
+            'answer_key_confirmed' => false,
+            'source_review_required' => false,
+            'source_review_reasons' => [],
+            'blocked_features' => [],
+            'import_action' => 'DRAFT',
+            'included' => true,
+        ];
+        $missingSequenceInvalidRow = [
+            'source_number' => 3,
+            'source_locator' => ['kind' => 'paragraph', 'block_index' => 3],
+            'question_type' => 'MULTIPLE_CHOICE',
+            'stem' => '',
+            'difficulty' => 'MEDIUM',
+            'options' => [],
+            'statements' => [],
+            'default_points' => 100,
+            'explanation' => null,
+            'answer_key_confirmed' => false,
+            'source_review_required' => false,
+            'source_review_reasons' => [],
+            'blocked_features' => [],
+            'import_action' => 'DRAFT',
+            'included' => true,
+        ];
+
+        $result = app(DocxQuestionDraftImporter::class)->import(
+            [$validRow, $duplicateInvalidRow, $missingSequenceInvalidRow],
+            str_repeat('b', 64),
+            (string) $fixture['assignment']->id,
+            [],
+            [],
+            null,
+            null,
+            null,
+            []
+        );
+
+        $this->assertSame(3, $result['imported']);
+        $this->assertSame(1, $result['question_count']);
+        $this->assertSame(1, $result['draft']);
+        $this->assertSame(2, $result['needs_repair']);
+        $this->assertSame(1, Question::query()->count());
+
+        $batch = DB::table('question_docx_import_batches')
+            ->where('file_sha256', str_repeat('b', 64))
+            ->sole();
+        $items = DB::table('question_docx_import_items')
+            ->where('batch_id', $batch->id)
+            ->orderBy('source_question_number')
+            ->get();
+
+        $this->assertCount(3, $items);
+        $this->assertSame([5, 6, 7], $items->pluck('source_sequence')->map(fn ($value): int => (int) $value)->all());
+        $this->assertSame(3, $items->pluck('source_sequence')->unique()->count());
+
+        $validItem = $items->firstWhere('source_question_number', 1);
+        $duplicateItem = $items->firstWhere('source_question_number', 2);
+        $missingSequenceItem = $items->firstWhere('source_question_number', 3);
+
+        $this->assertNotNull($validItem->question_id);
+        $this->assertSame('DRAFT_BY_CHOICE', $validItem->state);
+        $this->assertNull($duplicateItem->question_id);
+        $this->assertSame('NEEDS_REPAIR', $duplicateItem->state);
+        $this->assertNull($missingSequenceItem->question_id);
+        $this->assertSame('NEEDS_REPAIR', $missingSequenceItem->state);
+
+        $duplicatePayload = json_decode((string) $duplicateItem->source_payload, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(5, (int) $duplicatePayload['source_locator']['reported_sequence']);
+        $this->assertTrue($duplicatePayload['source_review_required']);
+        $this->assertNotEmpty(json_decode((string) $duplicateItem->repair_reasons, true, 512, JSON_THROW_ON_ERROR));
+
+        $missingPayload = json_decode((string) $missingSequenceItem->source_payload, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(7, (int) $missingPayload['source_locator']['sequence']);
+        $this->assertSame(3, DB::table('question_docx_import_items')->where('batch_id', $batch->id)->count());
+    }
+
+    private function assertMigrationDownBlocked(string $filename, string $message): void
+    {
+        $migration = require database_path('migrations/' . $filename);
+
+        try {
+            $migration->down();
+            $this->fail('Migration rollback unexpectedly removed ' . $message . '.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('Refusing to', $exception->getMessage());
+        }
+    }
+
+    private function requireMySql8(): void
+    {
+        $this->assertSame('mysql', DB::getDriverName(), 'DOCX ledger integrity tests require MySQL 8.');
+        $version = (string) DB::selectOne('SELECT VERSION() AS version')->version;
+        $this->assertStringContainsString('8.', $version);
+    }
+
+    private function createGuruAssignment(): array
+    {
+        $tenant = Tenant::factory()->create();
+        $context = new TenantContext();
+        $context->setTenantId($tenant->id);
+        $this->app->instance(TenantContext::class, $context);
+
+        $user = User::factory()->create(['is_active' => true]);
+        $role = Role::create(['name' => 'GURU', 'label' => 'Guru']);
+        $permission = Permission::create(['name' => 'question.manage', 'label' => 'Kelola Bank Soal']);
+        $viewPermission = Permission::create(['name' => 'question.view', 'label' => 'Lihat Bank Soal']);
+        $role->permissions()->attach($permission->id);
+        $role->permissions()->attach($viewPermission->id);
+        $user->roles()->attach($role->id);
+
+        $profile = TeacherProfile::create([
+            'user_id' => $user->id,
+            'employment_status' => 'HONORER',
+            'nik' => '3174010101900001',
+            'employee_identifier' => '3174010101900001',
+            'full_name' => 'Guru Uji Import DOCX',
+        ]);
+
+        $curriculum = Curriculum::factory()->create();
+        $phase = Phase::factory()->create(['curriculum_id' => $curriculum->id]);
+        $grade = GradeLevel::factory()->create(['phase_id' => $phase->id, 'level' => 5]);
+        $year = AcademicYear::factory()->create(['name' => '2026/2027']);
+        $semester = Semester::create([
+            'academic_year_id' => $year->id,
+            'term' => 'GANJIL',
+            'is_active' => true,
+        ]);
+        $subject = Subject::factory()->create(['name' => 'Matematika']);
+        $rombel = Rombel::factory()->create([
+            'academic_year_id' => $year->id,
+            'grade_level_id' => $grade->id,
+            'name' => 'V-A-DOCX-LEDGER',
+        ]);
+
+        $assignment = TeacherSubjectAssignment::create([
+            'teacher_profile_id' => $profile->id,
+            'subject_id' => $subject->id,
+            'rombel_id' => $rombel->id,
+            'academic_year_id' => $year->id,
+            'semester_id' => $semester->id,
+            'status' => 'ACTIVE',
+            'starts_at' => now()->subDay()->toDateString(),
+            'ends_at' => now()->addMonth()->toDateString(),
+            'created_by' => $user->id,
+            'tenant_curriculum_registration_id' => null,
+            'multi_curriculum_version_id' => null,
+            'curriculum_owner_id' => null,
+        ]);
+
+        return compact('tenant', 'user', 'role', 'permission', 'profile', 'curriculum', 'phase', 'grade', 'year', 'semester', 'subject', 'rombel', 'assignment');
+    }
+}

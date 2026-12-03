@@ -1,0 +1,123 @@
+<?php
+
+use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\AuthWebController;
+use App\Http\Controllers\StudentExamController;
+use App\Livewire\Teacher\ResultList;
+use App\Livewire\Teacher\ResultDetail;
+use App\Livewire\Admin\UserManagement;
+use App\Livewire\Admin\StudentImport;
+use App\Livewire\Admin\TeacherImport;
+use App\Livewire\Admin\StudentRombelManagement;
+use App\Livewire\Admin\AcademicManagement;
+use App\Livewire\Admin\RombelDetail;
+use App\Livewire\Admin\TeacherSubjectAssignmentManagement;
+use App\Livewire\Admin\CurriculumRegistryManagement;
+use App\Livewire\Admin\CurriculumManagement;
+use App\Livewire\Admin\ProctorAssignmentManagement;
+use App\Livewire\Admin\Dashboard;
+use App\Livewire\Admin\StudentAttemptRecovery;
+use App\Livewire\Admin\TenantProfileManagement;
+use App\Livewire\Admin\TenantBrandingAssetsManagement;
+
+Route::get('/', function () {
+    if (!auth()->check()) {
+        return view('welcome');
+    }
+
+    $roles = auth()->user()->roles()->pluck('name')->all();
+
+    abort_unless(count($roles) === 1, 403, 'Akun harus memiliki tepat satu role portal aktif.');
+
+    return match ($roles[0]) {
+        'ADMIN_MADRASAH' => redirect('/admin/dashboard'),
+        'GURU' => redirect('/guru/dashboard'),
+        'SISWA' => redirect('/student/exams'),
+        default => abort(403, 'Role akun tidak memiliki portal lokal.'),
+    };
+});
+
+Route::get('/login', [AuthWebController::class, 'showLoginForm'])->name('login');
+Route::post('/login', [AuthWebController::class, 'login']);
+Route::post('/logout', [AuthWebController::class, 'logout'])->name('logout');
+Route::post('/auth/logout', [AuthWebController::class, 'logout']);
+Route::get('/license/status', \App\Http\Controllers\LicenseStatusController::class)->middleware(['auth', 'active.user', 'tenant'])->name('license.status');
+Route::post('/license/refresh', [\App\Http\Controllers\LicenseStatusController::class, 'refresh'])->middleware(['auth', 'active.user', 'tenant', 'throttle:5,1'])->name('license.refresh');
+
+// Web Installer Wizard Routes
+Route::middleware(['prevent_reinstall', 'installer_bootstrap'])->prefix('install')->name('installer.')->group(function () {
+    Route::get('/authorize', [\App\Http\Controllers\InstallerController::class, 'authorizeForm'])->name('authorize.form');
+    Route::post('/authorize', [\App\Http\Controllers\InstallerController::class, 'authorizeBootstrap'])->middleware('throttle:5,1')->name('authorize');
+    Route::get('/', [\App\Http\Controllers\InstallerController::class, 'index'])->name('index');
+    Route::get('/requirements', [\App\Http\Controllers\InstallerController::class, 'requirements'])->name('requirements');
+    Route::get('/database', [\App\Http\Controllers\InstallerController::class, 'database'])->name('database');
+    Route::post('/database/test', [\App\Http\Controllers\InstallerController::class, 'testDatabase'])->name('database.test');
+    Route::post('/database/save', [\App\Http\Controllers\InstallerController::class, 'saveDatabase'])->name('database.save');
+    Route::get('/migrations', [\App\Http\Controllers\InstallerController::class, 'migrations'])->name('migrations');
+    Route::post('/migrations/run', [\App\Http\Controllers\InstallerController::class, 'runMigrations'])->name('migrations.run');
+    Route::get('/admin', [\App\Http\Controllers\InstallerController::class, 'admin'])->name('admin');
+    Route::post('/admin/save', [\App\Http\Controllers\InstallerController::class, 'saveAdmin'])->name('admin.save');
+    Route::get('/license', [\App\Http\Controllers\InstallerController::class, 'license'])->name('license');
+    Route::post('/license/activate', [\App\Http\Controllers\InstallerController::class, 'activateLicense'])->middleware('throttle:5,1')->name('license.activate');
+    Route::post('/license/refresh', [\App\Http\Controllers\InstallerController::class, 'refreshLicense'])->middleware('throttle:10,1')->name('license.refresh');
+    Route::get('/complete', [\App\Http\Controllers\InstallerController::class, 'complete'])->name('complete');
+    Route::post('/finalize', [\App\Http\Controllers\InstallerController::class, 'finalize'])->name('finalize');
+});
+
+Route::get('/exams/{exam}/monitoring', function (\App\Models\Exam $exam) {
+    abort_unless(auth()->user()->can('monitor', $exam), 403, 'Anda tidak memiliki izin untuk mengakses monitoring ujian ini.');
+    return view('monitoring.dashboard', ['examId' => $exam->id]);
+})->middleware(['auth', 'active.user', 'license'])->name('exams.monitoring');
+
+Route::middleware(['auth', 'active.user', 'license'])->prefix('student')->name('student.')->group(function () {
+    Route::get('/exams', [StudentExamController::class, 'index'])->name('exams.index');
+    Route::get('/profile', \App\Livewire\Student\StudentProfilePage::class)->name('profile');
+    Route::get('/exams/{exam}', [StudentExamController::class, 'show'])->name('exams.show');
+    Route::get('/results/{attempt}', [StudentExamController::class, 'result'])->name('results.show');
+});
+
+Route::middleware(['auth', 'active.user', 'license'])->group(function () {
+    // Dedicated Dashboards
+    Route::get('/admin/dashboard', Dashboard::class)->name('admin.dashboard');
+    Route::get('/admin/student-attempt-recovery', StudentAttemptRecovery::class)->name('admin.student-attempt-recovery');
+    Route::get('/admin/school-profile', TenantProfileManagement::class)->name('admin.school-profile');
+    Route::get('/admin/branding-assets', TenantBrandingAssetsManagement::class)->name('admin.branding-assets');
+
+    // Admin Operational Routes
+    Route::get('/admin/users', UserManagement::class);
+    Route::get('/admin/students/import', StudentImport::class)->name('admin.students.import');
+    Route::get('/admin/teachers/import', TeacherImport::class)->name('admin.teachers.import');
+    Route::get('/admin/rombel-students', StudentRombelManagement::class);
+    Route::get('/admin/academic', AcademicManagement::class);
+    Route::get('/admin/academic/rombels/{rombel}', RombelDetail::class)->name('admin.academic.rombels.show');
+    Route::get('/admin/teacher-assignments', TeacherSubjectAssignmentManagement::class)->name('admin.teacher-assignments');
+    Route::get('/admin/curriculum', CurriculumManagement::class)->name('admin.curriculum');
+    Route::get('/admin/curriculum/registry', CurriculumRegistryManagement::class)->name('admin.curriculum.registry');
+    Route::get('/admin/proctor-assignments', ProctorAssignmentManagement::class)->name('admin.proctor-assignments');
+
+    // Teacher portal pages and exports share one explicit portal boundary.
+    // The /guru prefix is part of the public route contract.
+    Route::middleware(\App\Http\Middleware\EnsureTeacherPortalAccess::class)
+        ->prefix('guru')
+        ->name('teacher.')
+        ->group(function (): void {
+            Route::get('/exams/{exam}/preview', \App\Http\Controllers\Teacher\ExamPreviewController::class)
+                ->name('exams.preview');
+            Route::get('/exams/{exam}/results', ResultList::class)
+                ->name('exams.results');
+            Route::get('/exams/{exam}/results/{attempt}', ResultDetail::class)
+                ->name('exams.results.detail');
+            Route::get('/exams/{exam}/export/excel', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportExcel'])
+                ->name('exams.export.excel');
+            Route::get('/exams/{exam}/export/pdf', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportPdf'])
+                ->name('exams.export.pdf');
+            Route::get('/students/{student}/export/pdf', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportStudentPdf'])
+                ->name('students.export.pdf');
+            Route::get('/exams/{exam}/analytics', \App\Livewire\Teacher\AnalyticsDashboard::class)
+                ->name('exams.analytics');
+            Route::get('/exams/{exam}/analytics/items', \App\Livewire\Teacher\ItemAnalysis::class)
+                ->name('exams.analytics.items');
+        });
+});
+
+require __DIR__.'/teacher.php';

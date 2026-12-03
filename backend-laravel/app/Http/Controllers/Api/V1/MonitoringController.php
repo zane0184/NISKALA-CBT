@@ -1,0 +1,485 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
+use App\Models\Exam;
+use App\Models\ExamAttempt;
+use App\Models\ExamAttemptAnswer;
+use App\Models\ExamParticipant;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class MonitoringController extends Controller
+{
+    public function summary(Exam $exam)
+    {
+        $this->authorize('monitor', $exam);
+
+        $serverNow = now();
+        $tenantId = $exam->tenant_id;
+
+        $totalParticipants = ExamParticipant::query()
+            ->where('tenant_id', $tenantId)
+            ->where('exam_id', $exam->id)
+            ->count();
+
+        $latestAttempts = DB::table('exam_attempts')
+            ->selectRaw('id, participant_id, status, expires_at, last_activity_at, ROW_NUMBER() OVER (PARTITION BY participant_id ORDER BY created_at DESC, id DESC) AS row_num')
+            ->where('tenant_id', $tenantId)
+            ->where('exam_id', $exam->id);
+
+        $latestAttemptQuery = DB::query()
+            ->fromSub($latestAttempts, 'latest_attempts')
+            ->where('row_num', 1);
+
+        $stats = (clone $latestAttemptQuery)
+            ->select('status', DB::raw('count(*) as count'))
+            ->groupBy('status')
+            ->pluck('count', 'status');
+
+        // Count participants with no attempt, not totalParticipants - attempts;
+        // retries must never make the not-started count negative.
+        $notStarted = ExamParticipant::query()
+            ->where('tenant_id', $tenantId)
+            ->where('exam_id', $exam->id)
+            ->whereDoesntHave('attempts', fn ($attemptQuery) => $attemptQuery->where('tenant_id', $tenantId)->where('exam_id', $exam->id))
+            ->count();
+
+        $inProgressReal = (clone $latestAttemptQuery)
+            ->where('status', 'IN_PROGRESS')
+            ->where('expires_at', '>=', $serverNow)
+            ->count();
+
+        $expiredLogical = (clone $latestAttemptQuery)
+            ->where(function ($query) use ($serverNow) {
+                $query->where('status', 'EXPIRED')
+                    ->orWhere(function ($subQuery) use ($serverNow) {
+                        $subQuery->where('status', 'IN_PROGRESS')
+                            ->where('expires_at', '<', $serverNow);
+                    });
+            })
+            ->count();
+
+        $requiresAttention = (clone $latestAttemptQuery)
+            ->where('status', 'IN_PROGRESS')
+            ->where(function ($query) use ($serverNow) {
+                $query->where('expires_at', '<', $serverNow)
+                    ->orWhere('last_activity_at', '<', $serverNow->copy()->subMinutes(5));
+            })
+            ->count();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'exam_id' => $exam->id,
+                'title' => $exam->title,
+                'status' => $exam->status,
+                'server_now' => $serverNow->toIso8601String(),
+                'summary' => [
+                    'total_participants' => $totalParticipants,
+                    'not_started' => $notStarted,
+                    'in_progress' => $inProgressReal,
+                    'submitted' => (int) $stats->get('SUBMITTED', 0),
+                    'expired' => $expiredLogical,
+                    'requires_attention' => $requiresAttention,
+                ],
+            ],
+        ]);
+    }
+
+    public function participants(Request $request, Exam $exam)
+    {
+        $this->authorize('monitor', $exam);
+
+        $filters = $request->validate([
+            'status' => ['nullable', 'string', 'in:NOT_STARTED,IN_PROGRESS,SUBMITTED,EXPIRED'],
+            'search' => ['nullable', 'string', 'max:100'],
+            'requires_attention' => ['nullable', 'boolean'],
+            'sort_by' => ['nullable', 'string', 'in:student_name,status,started_at,expires_at,submitted_at,last_activity_at'],
+            'sort_order' => ['nullable', 'string', 'in:asc,desc'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'page' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        $serverNow = now();
+        $tenantId = $exam->tenant_id;
+
+        // MySQL 8 window function selects exactly one latest attempt per participant,
+        // including a deterministic ID tie-breaker for equal created_at timestamps.
+        $latestAttemptSubquery = DB::table('exam_attempts')
+            ->selectRaw('id, participant_id, ROW_NUMBER() OVER (PARTITION BY participant_id ORDER BY created_at DESC, id DESC) AS row_num')
+            ->where('tenant_id', $tenantId)
+            ->where('exam_id', $exam->id);
+
+        $query = ExamParticipant::query()
+            ->where('exam_participants.tenant_id', $tenantId)
+            ->where('exam_participants.exam_id', $exam->id)
+            ->whereHas('user', fn ($userQuery) => $userQuery->where('tenant_id', $tenantId))
+            ->leftJoinSub($latestAttemptSubquery, 'latest_attempts', function ($join) {
+                $join->on('latest_attempts.participant_id', '=', 'exam_participants.id')
+                    ->where('latest_attempts.row_num', '=', 1);
+            })
+            ->leftJoin('exam_attempts', function ($join) use ($exam) {
+                $join->on('exam_attempts.id', '=', 'latest_attempts.id')
+                    ->where('exam_attempts.tenant_id', '=', $exam->tenant_id)
+                    ->where('exam_attempts.exam_id', '=', $exam->id);
+            })
+            ->leftJoin('users', function ($join) use ($tenantId) {
+                $join->on('users.id', '=', 'exam_participants.user_id')
+                    ->where('users.tenant_id', '=', $tenantId);
+            })
+            ->with(['user'])
+            ->select([
+                'exam_participants.id as participant_id',
+                'exam_participants.user_id',
+                'exam_attempts.id as attempt_id',
+                'exam_attempts.status as attempt_status',
+                'exam_attempts.started_at',
+                'exam_attempts.expires_at',
+                'exam_attempts.submitted_at',
+                'exam_attempts.last_activity_at',
+            ]);
+
+        if (($filters['status'] ?? null) === 'NOT_STARTED') {
+            $query->whereNull('exam_attempts.id');
+        } elseif (($filters['status'] ?? null) === 'EXPIRED') {
+            $query->where(function ($subQuery) use ($serverNow) {
+                $subQuery->where('exam_attempts.status', 'EXPIRED')
+                    ->orWhere(function ($innerQuery) use ($serverNow) {
+                        $innerQuery->where('exam_attempts.status', 'IN_PROGRESS')
+                            ->where('exam_attempts.expires_at', '<', $serverNow);
+                    });
+            });
+        } elseif (($filters['status'] ?? null) === 'IN_PROGRESS') {
+            $query->where('exam_attempts.status', 'IN_PROGRESS')
+                ->where('exam_attempts.expires_at', '>=', $serverNow);
+        } elseif (!empty($filters['status'])) {
+            $query->where('exam_attempts.status', $filters['status']);
+        }
+
+        if (!empty($filters['search'])) {
+            $searchTerm = '%' . $filters['search'] . '%';
+            $query->where('users.name', 'like', $searchTerm);
+        }
+
+        if (!empty($filters['requires_attention'])) {
+            $query->where('exam_attempts.status', 'IN_PROGRESS')
+                ->where(function ($subQuery) use ($serverNow) {
+                    $subQuery->where('exam_attempts.expires_at', '<', $serverNow)
+                        ->orWhere('exam_attempts.last_activity_at', '<', $serverNow->copy()->subMinutes(5));
+                });
+        }
+
+        $sortColumns = [
+            'student_name' => 'users.name',
+            'status' => 'exam_attempts.status',
+            'started_at' => 'exam_attempts.started_at',
+            'expires_at' => 'exam_attempts.expires_at',
+            'submitted_at' => 'exam_attempts.submitted_at',
+            'last_activity_at' => 'exam_attempts.last_activity_at',
+        ];
+        $sortField = $filters['sort_by'] ?? 'student_name';
+        $sortOrder = $filters['sort_order'] ?? 'asc';
+        $query->orderBy($sortColumns[$sortField] ?? 'users.name', $sortOrder);
+
+        $participants = $query->paginate((int) ($filters['per_page'] ?? 50))->withQueryString();
+
+        $attemptIds = collect($participants->items())->pluck('attempt_id')->filter()->values()->all();
+        $answerStats = $attemptIds === []
+            ? collect()
+            : ExamAttemptAnswer::query()
+                ->where('tenant_id', $tenantId)
+                ->where('exam_id', $exam->id)
+                ->whereIn('exam_attempt_id', $attemptIds)
+                ->select(
+                    'exam_attempt_id',
+                    DB::raw("count(*) as total"),
+                    DB::raw("sum(case when answer_state = 'ANSWERED' then 1 else 0 end) as answered")
+                )
+                ->groupBy('exam_attempt_id')
+                ->get()
+                ->keyBy('exam_attempt_id');
+
+        $totalQuestions = $exam->snapshots()
+            ->where('tenant_id', $tenantId)
+            ->count();
+
+        $data = collect($participants->items())->map(function ($participant) use ($serverNow, $answerStats, $totalQuestions) {
+            $remainingSeconds = 0;
+            $requiresAttention = false;
+            $syncHealth = 'HEALTHY';
+
+            if ($participant->attempt_id) {
+                $expiresAt = $participant->expires_at ? \Illuminate\Support\Carbon::parse($participant->expires_at) : null;
+                $lastActivity = $participant->last_activity_at
+                    ? \Illuminate\Support\Carbon::parse($participant->last_activity_at)
+                    : ($participant->started_at ? \Illuminate\Support\Carbon::parse($participant->started_at) : null);
+
+                if ($participant->attempt_status === 'IN_PROGRESS') {
+                    if ($expiresAt) {
+                        $remainingSeconds = max(0, (int) $serverNow->diffInSeconds($expiresAt, false));
+                        $requiresAttention = $expiresAt->isPast();
+                    }
+
+                    if ($lastActivity && $lastActivity->lt($serverNow->copy()->subMinutes(5))) {
+                        $syncHealth = 'SYNC_WARNING';
+                        $requiresAttention = true;
+                    }
+                }
+            }
+
+            $attemptStatus = $participant->attempt_status;
+            if ($attemptStatus === 'IN_PROGRESS' && $participant->expires_at && \Illuminate\Support\Carbon::parse($participant->expires_at)->isPast()) {
+                $attemptStatus = 'EXPIRED';
+            }
+
+            $stats = $participant->attempt_id ? $answerStats->get($participant->attempt_id) : null;
+            $answeredCount = $stats ? (int) $stats->answered : 0;
+
+            return [
+                'participant_id' => $participant->participant_id,
+                'student_name' => $participant->user?->name ?? 'Siswa tidak tersedia',
+                'attempt' => $participant->attempt_id ? [
+                    'id' => $participant->attempt_id,
+                    'status' => $attemptStatus,
+                    'started_at' => $participant->started_at,
+                    'expires_at' => $participant->expires_at,
+                    'submitted_at' => $participant->submitted_at,
+                    'last_activity_at' => $participant->last_activity_at,
+                    'remaining_seconds' => $remainingSeconds,
+                    'answered_count' => $answeredCount,
+                    'unanswered_count' => max(0, $totalQuestions - $answeredCount),
+                    'sync_health' => $syncHealth,
+                ] : null,
+                'requires_attention' => $requiresAttention,
+            ];
+        });
+
+        return response()->json([
+            'success' => true,
+            'data' => $data,
+            'meta' => [
+                'current_page' => $participants->currentPage(),
+                'last_page' => $participants->lastPage(),
+                'total' => $participants->total(),
+            ],
+        ]);
+    }
+
+    public function attempt(Exam $exam, ExamAttempt $attempt)
+    {
+        $this->authorize('monitor', $exam);
+
+        if ($attempt->exam_id !== $exam->id || $attempt->tenant_id !== $exam->tenant_id) abort(404);
+
+        $totalQuestions = $exam->snapshots()
+            ->where('tenant_id', $exam->tenant_id)
+            ->count();
+
+        $answeredCount = ExamAttemptAnswer::query()
+            ->where('tenant_id', $exam->tenant_id)
+            ->where('exam_id', $exam->id)
+            ->where('exam_attempt_id', $attempt->id)
+            ->where('answer_state', 'ANSWERED')
+            ->count();
+
+        $attempt->loadMissing('participant.user');
+        $participant = $attempt->participant;
+        $participantUser = $participant?->user;
+
+        if (!$participant
+            || $participant->tenant_id !== $exam->tenant_id
+            || $participant->exam_id !== $exam->id
+            || !$participantUser
+            || $participantUser->tenant_id !== $exam->tenant_id) {
+            abort(404);
+        }
+
+        // Monitoring receives operational fields only. Device fingerprints,
+        // lease/fencing state, server references and answer ordering stay private.
+        $attemptData = [
+            'id' => $attempt->id,
+            'attempt_number' => $attempt->attempt_number,
+            'status' => $attempt->status,
+            'started_at' => $attempt->started_at?->toIso8601String(),
+            'expires_at' => $attempt->expires_at?->toIso8601String(),
+            'submitted_at' => $attempt->submitted_at?->toIso8601String(),
+            'last_activity_at' => $attempt->last_activity_at?->toIso8601String(),
+            'participant' => $participant ? [
+                'id' => $participant->id,
+                'status' => $participant->status,
+                'user' => $participantUser ? [
+                    'id' => $participantUser->id,
+                    'name' => $participantUser->name,
+                ] : null,
+            ] : null,
+        ];
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'attempt' => $attemptData,
+                'server_now' => now()->toIso8601String(),
+                'stats' => [
+                    'total_questions' => $totalQuestions,
+                    'answered_count' => $answeredCount,
+                    'unanswered_count' => max(0, $totalQuestions - $answeredCount),
+                ],
+            ],
+        ]);
+    }
+
+    public function events(Request $request, Exam $exam)
+    {
+        $this->authorize('monitor', $exam);
+
+        $events = AuditLog::query()
+            ->where('tenant_id', $exam->tenant_id)
+            ->where(function ($query) use ($exam) {
+                $query->where(function ($examEvents) use ($exam) {
+                    $examEvents->where('entity_type', 'Exam')
+                        ->where('entity_id', $exam->id);
+                })->orWhere(function ($attemptEvents) use ($exam) {
+                    // Legacy API writers use the short alias; attempt-control
+                    // service writers preserve the model FQCN. Both represent
+                    // the same local attempt entity and must remain visible.
+                    $attemptEvents->whereIn('entity_type', ['ExamAttempt', ExamAttempt::class])
+                        ->whereIn('entity_id', function ($attemptIds) use ($exam) {
+                            $attemptIds->select('id')
+                                ->from('exam_attempts')
+                                ->where('tenant_id', $exam->tenant_id)
+                                ->where('exam_id', $exam->id);
+                        });
+                })->orWhere(function ($proctorAssignmentEvents) use ($exam) {
+                    // Temporary proctor assignment lifecycle events are part
+                    // of this exam's monitoring history, never a tenant-wide feed.
+                    $proctorAssignmentEvents->where('entity_type', 'ExamProctorAssignment')
+                        ->whereIn('entity_id', function ($assignmentIds) use ($exam) {
+                            $assignmentIds->select('id')
+                                ->from('exam_proctor_assignments')
+                                ->where('tenant_id', $exam->tenant_id)
+                                ->where('exam_id', $exam->id);
+                        });
+                });
+            })
+            // Proctor monitoring must not expose raw audit payloads, IP addresses,
+            // user agents, tokens, or old/new JSON values.
+            ->select(['id', 'user_id', 'actor_type', 'actor_name_snapshot', 'actor_role_snapshot', 'action', 'entity_type', 'entity_id', 'created_at'])
+            ->with(['user' => fn ($userQuery) => $userQuery->where('tenant_id', $exam->tenant_id)->select(['id', 'name'])])
+            ->latest('created_at')
+            ->paginate(50);
+
+        return response()->json([
+            'success' => true,
+            'data' => $events
+        ]);
+    }
+
+    public function heartbeat(Request $request, Exam $exam, ExamAttempt $attempt)
+    {
+        $user = $request->user();
+        if (!$user || !$user->hasExactRole('SISWA')) {
+            return response()->json(['success' => false, 'message' => 'Only an active Student account can send an exam heartbeat.'], 403);
+        }
+
+        if (!app(\App\Services\AttemptAuthSessionBinding::class)->identity($request)) {
+            return response()->json(['success' => false, 'code' => 'AUTH_SESSION_REQUIRED'], 401);
+        }
+
+        $deviceId = $request->header('X-Device-Binding-ID');
+        if (!$deviceId) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Device binding identifier missing.',
+                'code' => 'MISSING_DEVICE_BINDING'
+            ], 400);
+        }
+
+        return DB::transaction(function () use ($user, $exam, $attempt, $deviceId, $request) {
+            // Heartbeat follows the same lock order as execution, answer save and submit.
+            $lockedExam = Exam::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->whereKey($exam->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $participant = ExamParticipant::query()
+                ->where('tenant_id', $lockedExam->tenant_id)
+                ->where('exam_id', $lockedExam->id)
+                ->where('user_id', $user->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$participant || (string) $participant->id !== (string) $attempt->participant_id) {
+                return response()->json(['success' => false, 'message' => 'Unauthorized participant.'], 403);
+            }
+
+            $lockedAttempt = ExamAttempt::query()
+                ->where('tenant_id', $lockedExam->tenant_id)
+                ->where('exam_id', $lockedExam->id)
+                ->where('participant_id', $participant->id)
+                ->whereKey($attempt->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$lockedAttempt) {
+                return response()->json(['success' => false, 'message' => 'Attempt not found.'], 404);
+            }
+
+            if (!app(\App\Services\AttemptAuthSessionBinding::class)->matches($lockedAttempt, $request)) {
+                return response()->json(['success' => false, 'code' => 'ATTEMPT_SESSION_MISMATCH', 'message' => 'Attempt terikat pada sesi autentikasi lain.'], 409);
+            }
+
+            if (!$lockedAttempt->device_fingerprint
+                || !hash_equals((string) $lockedAttempt->device_fingerprint, (string) $deviceId)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Perangkat belum terikat atau berbeda. Pergantian perangkat memerlukan prosedur pelepasan yang berotorisasi.',
+                    'code' => 'CONCURRENT_DEVICE_DENIED'
+                ], 409);
+            }
+
+            if (!app(\App\Services\AttemptDeviceLeaseService::class)->requestFenceMatches($lockedAttempt, $request)) {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'ATTEMPT_FENCE_MISMATCH',
+                    'current_fence_generation' => (int) $lockedAttempt->fence_generation,
+                ], 409);
+            }
+
+            if ($lockedAttempt->status !== 'IN_PROGRESS'
+                || !$lockedAttempt->expires_at
+                || $lockedAttempt->expires_at->lte(now())) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Attempt is no longer active.',
+                    'code' => 'ATTEMPT_NOT_ACTIVE'
+                ], 409);
+            }
+
+            if (!app(\App\Services\AttemptDeviceLeaseService::class)->assertAndRenew($lockedAttempt, $request)) {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'ATTEMPT_LEASE_INVALID',
+                    'current_fence_generation' => (int) $lockedAttempt->fence_generation,
+                    'message' => 'Lease Attempt tidak aktif atau tidak konsisten.',
+                ], 409);
+            }
+
+            $serverNow = now();
+            $lockedAttempt->update(['last_activity_at' => $serverNow]);
+
+            return response()->json([
+                'success' => true,
+                'server_now' => $serverNow->toIso8601String(),
+                'expires_at' => $lockedAttempt->expires_at->toIso8601String(),
+                'status' => $lockedAttempt->status,
+                'fence_generation' => (int) $lockedAttempt->fence_generation,
+                'lease_expires_at' => $lockedAttempt->device_lease_expires_at?->toIso8601String(),
+            ]);
+        });
+    }
+
+}

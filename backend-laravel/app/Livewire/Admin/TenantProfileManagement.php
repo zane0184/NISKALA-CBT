@@ -1,0 +1,201 @@
+<?php
+
+namespace App\Livewire\Admin;
+
+use App\Models\SchoolProfile;
+use App\Services\AuditService;
+use App\Services\LocalInstallationLock;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Livewire\Component;
+use RuntimeException;
+
+class TenantProfileManagement extends Component
+{
+    public string $name = '';
+    public string $shortName = '';
+    public string $nsm = '';
+    public string $npsn = '';
+    public string $level = '';
+    public string $ownershipStatus = '';
+    public string $address = '';
+    public string $village = '';
+    public string $district = '';
+    public string $city = '';
+    public string $province = '';
+    public string $postalCode = '';
+    public string $phone = '';
+    public string $email = '';
+    public string $website = '';
+    public string $principalName = '';
+    public string $additionalInfo = '';
+
+    public function mount(): void
+    {
+        $this->authorizeProfileManagement();
+        $profile = $this->currentLocalProfile();
+
+        $this->name = $profile->name;
+        $this->shortName = $profile->short_name ?? '';
+        $this->nsm = $profile->nsm ?? '';
+        $this->npsn = $profile->npsn ?? '';
+        $this->level = $profile->level ?? '';
+        $this->ownershipStatus = $profile->ownership_status ?? '';
+        $this->address = $profile->address ?? '';
+        $this->village = $profile->village ?? '';
+        $this->district = $profile->district ?? '';
+        $this->city = $profile->city ?? '';
+        $this->province = $profile->province ?? '';
+        $this->postalCode = $profile->postal_code ?? '';
+        $this->phone = $profile->phone ?? '';
+        $this->email = $profile->email ?? '';
+        $this->website = $profile->website ?? '';
+        $this->principalName = $profile->principal_name ?? '';
+        $this->additionalInfo = $profile->additional_info ?? '';
+    }
+
+    public function save(): void
+    {
+        $this->authorizeProfileManagement();
+
+        DB::transaction(function (): void {
+            // All local profile/branding writers serialize on this installation lock first.
+            app(LocalInstallationLock::class)->lockIdentity();
+            $profile = $this->lockLocalProfile();
+
+            $schoolNsmRule = Rule::unique('school_profiles', 'nsm')->ignore($profile->id);
+            $schoolNpsnRule = Rule::unique('school_profiles', 'npsn')->ignore($profile->id);
+
+            $data = $this->validate([
+                'name' => 'required|string|max:255',
+                'shortName' => 'nullable|string|max:120',
+                'nsm' => ['nullable', 'digits:12', $schoolNsmRule],
+                'npsn' => ['nullable', 'digits:8', $schoolNpsnRule],
+                'level' => ['required', Rule::in(['MI', 'MTs', 'MA', 'RA'])],
+                'ownershipStatus' => ['required', Rule::in(['NEGERI', 'SWASTA'])],
+                'address' => 'required|string|max:2000',
+                'village' => 'nullable|string|max:120',
+                'district' => 'nullable|string|max:120',
+                'city' => 'nullable|string|max:120',
+                'province' => 'nullable|string|max:120',
+                'postalCode' => 'nullable|digits:5',
+                'phone' => 'nullable|string|max:25',
+                'email' => 'nullable|email:rfc|max:255',
+                'website' => 'nullable|url|max:255',
+                'principalName' => 'nullable|string|max:180',
+                'additionalInfo' => 'nullable|string|max:5000',
+            ], [
+                'nsm.digits' => 'NSM harus tepat 12 digit.',
+                'npsn.digits' => 'NPSN harus tepat 8 digit.',
+                'postalCode.digits' => 'Kode pos harus tepat 5 digit.',
+                'level.in' => 'Pilih jenjang madrasah yang tersedia.',
+                'ownershipStatus.in' => 'Pilih status negeri atau swasta.',
+            ]);
+
+            $attributes = [
+                'name' => $data['name'],
+                'short_name' => $data['shortName'] ?: null,
+                'nsm' => $data['nsm'] ?: null,
+                'npsn' => $data['npsn'] ?: null,
+                'level' => $data['level'],
+                'ownership_status' => $data['ownershipStatus'],
+                'address' => $data['address'],
+                'village' => $data['village'] ?: null,
+                'district' => $data['district'] ?: null,
+                'city' => $data['city'] ?: null,
+                'province' => $data['province'] ?: null,
+                'postal_code' => $data['postalCode'] ?: null,
+                'phone' => $data['phone'] ?: null,
+                'email' => $data['email'] ?: null,
+                'website' => $data['website'] ?: null,
+                'principal_name' => $data['principalName'] ?: null,
+                'additional_info' => $data['additionalInfo'] ?: null,
+            ];
+
+            $changedFields = [];
+            foreach ($attributes as $column => $value) {
+                if ($profile->getAttribute($column) !== $value) {
+                    $changedFields[] = $column;
+                }
+            }
+
+            $profile->fill($attributes);
+            if ($profile->isDirty()) {
+                $profile->save();
+            }
+
+            if ($changedFields !== []) {
+                app(AuditService::class)->log(
+                    'SCHOOL_PROFILE_UPDATED',
+                    'SchoolProfile',
+                    $profile->id,
+                    null,
+                    ['changed_fields' => $changedFields]
+                );
+            }
+        }, 3);
+
+        session()->flash('message', 'Profil madrasah berhasil diperbarui.');
+        $this->dispatch('notify', ['type' => 'success', 'message' => 'Profil madrasah berhasil diperbarui.']);
+    }
+
+    private function authorizeProfileManagement(): void
+    {
+        $user = auth()->user();
+        abort_unless(
+            $user && $user->hasExactRole('ADMIN_MADRASAH') && $user->hasPermission('tenant.manage'),
+            403,
+            'Hanya Admin Madrasah dengan permission tenant.manage yang dapat mengubah profil madrasah.'
+        );
+    }
+
+    private function currentLocalProfile(): SchoolProfile
+    {
+        $profiles = SchoolProfile::query()->limit(2)->get();
+
+        if ($profiles->count() !== 1) {
+            if ($profiles->isEmpty() && SchoolProfile::withTrashed()->exists()) {
+                throw new RuntimeException('Local SchoolProfile hanya tersedia dalam status soft-deleted; rekonsiliasi eksplisit diperlukan.');
+            }
+
+            throw new RuntimeException(sprintf(
+                'Diperlukan tepat satu SchoolProfile lokal aktif; ditemukan %d. Jalankan backfill sebelum mengubah profil.',
+                $profiles->count()
+            ));
+        }
+
+        $profile = $profiles->first();
+        if (strtoupper((string) $profile->status) !== 'ACTIVE') {
+            throw new RuntimeException('Local SchoolProfile tidak aktif; perubahan profil dihentikan.');
+        }
+
+        return $profile;
+    }
+
+    private function lockLocalProfile(): SchoolProfile
+    {
+        $profiles = SchoolProfile::withTrashed()->lockForUpdate()->limit(2)->get();
+
+        if ($profiles->count() !== 1) {
+            throw new RuntimeException(sprintf(
+                'Diperlukan tepat satu SchoolProfile lokal untuk diperbarui; ditemukan %d.',
+                $profiles->count()
+            ));
+        }
+
+        $profile = $profiles->first();
+        if ($profile->trashed()) {
+            throw new RuntimeException('Local SchoolProfile telah dihapus sementara; perubahan dihentikan untuk rekonsiliasi eksplisit.');
+        }
+        if (strtoupper((string) $profile->status) !== 'ACTIVE') {
+            throw new RuntimeException('Local SchoolProfile tidak aktif; perubahan profil dihentikan.');
+        }
+
+        return $profile;
+    }
+
+    public function render()
+    {
+        return view('livewire.admin.tenant-profile-management')->layout('layouts.app');
+    }
+}

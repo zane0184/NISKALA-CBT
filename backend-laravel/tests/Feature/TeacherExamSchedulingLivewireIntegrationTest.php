@@ -1,0 +1,472 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Contexts\TenantContext;
+use App\Livewire\Admin\ExamManagement;
+use App\Livewire\Admin\StudentAttemptRecovery;
+use App\Livewire\Teacher\ResultList;
+use App\Models\AcademicYear;
+use App\Models\AssessmentTaxonomyOption;
+use App\Models\Curriculum;
+use App\Models\Exam;
+use App\Models\ExamAttempt;
+use App\Models\GradeLevel;
+use App\Models\Permission;
+use App\Models\Phase;
+use App\Models\Question;
+use App\Models\QuestionOption;
+use App\Models\QuestionVersion;
+use App\Models\Role;
+use App\Models\Rombel;
+use App\Models\Semester;
+use App\Models\Subject;
+use App\Models\StudentProfile;
+use App\Models\TeacherProfile;
+use App\Models\TeacherSubjectAssignment;
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
+use Livewire\Livewire;
+use App\Services\ExamSnapshotService;
+use App\Services\Reporting\ExamResultReportService;
+use Tests\TestCase;
+
+class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        TenantContext::resetInstance();
+        parent::tearDown();
+    }
+
+    public function test_teacher_can_save_exam_schedule_when_imported_questions_are_still_draft_and_curriculum_is_unpinned(): void
+    {
+        $systemTenant = Tenant::create([
+            'id' => Tenant::SYSTEM_TENANT_ID,
+            'name' => 'System Global',
+            'code' => Tenant::SYSTEM_TENANT_CODE,
+        ]);
+        $tenant = Tenant::query()->whereKey(TenantContext::resolveDefaultTenantId())->firstOrFail();
+
+        $context = new TenantContext();
+        $context->setTenantId($tenant->id);
+        $this->app->instance(TenantContext::class, $context);
+
+        $user = User::factory()->create(['is_active' => true]);
+        $role = Role::create(['name' => 'GURU', 'label' => 'Guru']);
+        $permission = Permission::create(['name' => 'exam.manage', 'label' => 'Kelola Ujian']);
+        $reportPermission = Permission::create(['name' => 'report.view', 'label' => 'Lihat Laporan']);
+        $role->permissions()->attach([$permission->id, $reportPermission->id]);
+        $user->roles()->attach($role->id);
+
+        $profile = TeacherProfile::create([
+            'user_id' => $user->id,
+            'employment_status' => 'HONORER',
+            'nik' => '3174010101900001',
+            'employee_identifier' => '3174010101900001',
+            'full_name' => 'Guru Uji Jadwal',
+        ]);
+
+        $curriculum = Curriculum::factory()->create();
+        $phase = Phase::factory()->create(['curriculum_id' => $curriculum->id]);
+        $grade = GradeLevel::factory()->create(['phase_id' => $phase->id, 'level' => 5]);
+        $year = AcademicYear::factory()->create(['name' => '2026/2027']);
+        $semester = Semester::create([
+            'academic_year_id' => $year->id,
+            'term' => 'GANJIL',
+            'is_active' => true,
+        ]);
+        $subject = Subject::factory()->create(['name' => 'Matematika']);
+        $rombel = Rombel::factory()->create([
+            'academic_year_id' => $year->id,
+            'grade_level_id' => $grade->id,
+            'name' => 'V-A',
+        ]);
+
+        $assignment = TeacherSubjectAssignment::create([
+            'teacher_profile_id' => $profile->id,
+            'subject_id' => $subject->id,
+            'rombel_id' => $rombel->id,
+            'academic_year_id' => $year->id,
+            'semester_id' => $semester->id,
+            'status' => 'ACTIVE',
+            'starts_at' => now()->subDay()->toDateString(),
+            'ends_at' => now()->addMonth()->toDateString(),
+            'created_by' => $user->id,
+            'tenant_curriculum_registration_id' => null,
+            'multi_curriculum_version_id' => null,
+            'curriculum_owner_id' => null,
+        ]);
+
+        $question = Question::create([
+            'owner_type' => 'SUBJECT',
+            'question_code' => 'DOCX-DRAFT-TEST-01',
+            'status' => 'DRAFT',
+            'subject_id' => $subject->id,
+            'created_by' => $user->id,
+            'updated_by' => $user->id,
+        ]);
+        QuestionVersion::create([
+            'question_id' => $question->id,
+            'major_version' => 1,
+            'minor_version' => 0,
+            'question_type' => 'MULTIPLE_CHOICE',
+            'stem' => 'Berapakah 2 + 2?',
+            'default_points' => 1,
+            'metadata' => [
+                'import_source' => 'DOCX',
+                'curriculum_mapping' => [
+                    'teacher_subject_assignment_id' => $assignment->id,
+                ],
+            ],
+            'status' => 'DRAFT',
+            'is_current' => true,
+            'created_by' => $user->id,
+        ]);
+
+        $taxonomy = [];
+        foreach ([
+            ['FUNCTION', 'SUMATIF', 'Asesmen Sumatif'],
+            ['SCOPE', 'LINGKUP_MATERI', 'Sumatif Lingkup Materi'],
+            ['INSTRUMENT', 'TES_TERTULIS', 'Tes Tertulis'],
+            ['DELIVERY_MODE', 'CBT', 'CBT'],
+        ] as [$dimension, $code, $label]) {
+            $taxonomy[$dimension] = AssessmentTaxonomyOption::create([
+                'tenant_id' => $systemTenant->id,
+                'dimension' => $dimension,
+                'code' => $code,
+                'label' => $label,
+                'version_code' => 'TEST-1',
+                'status' => 'ACTIVE',
+                'is_selectable' => true,
+                'is_official' => true,
+                'is_editable' => false,
+                'sort_order' => 1,
+            ]);
+        }
+
+        $this->actingAs($user);
+
+        $start = now('Asia/Jakarta')->addMinutes(5)->startOfMinute();
+        $end = $start->copy()->addHours(2);
+
+        Livewire::test(ExamManagement::class)
+            ->call('openCreateModal')
+            ->set('title', 'Ujian Integrasi Tanpa CP TP ATP')
+            ->set('selectedAssignmentId', $assignment->id)
+            ->set('selectedSemesterId', $semester->id)
+            ->set('activityName', '')
+            ->set('assessmentPurpose', '')
+            ->set('assessmentOrigin', 'INTERNAL')
+            ->set('selectedAssessmentFunctionOptionId', $taxonomy['FUNCTION']->id)
+            ->set('selectedAssessmentScopeOptionId', $taxonomy['SCOPE']->id)
+            ->set('selectedInstrumentTypeOptionId', $taxonomy['INSTRUMENT']->id)
+            ->set('selectedDeliveryModeOptionId', $taxonomy['DELIVERY_MODE']->id)
+            ->set('selectedCpIds', [])
+            ->set('selectedOutcomeIds', [])
+            ->set('startAt', $start->format('Y-m-d\TH:i'))
+            ->set('endAt', $end->format('Y-m-d\TH:i'))
+            ->call('saveExam')
+            ->assertHasNoErrors()
+            ->assertSet('previewQuestionCount', 0)
+            ->assertSet('canPreviewCurrentExam', false)
+            ->assertDispatched('notify');
+
+        $exam = Exam::query()->where('title', 'Ujian Integrasi Tanpa CP TP ATP')->firstOrFail();
+
+        $this->assertSame('DRAFT', $exam->status);
+        $this->assertSame($user->id, $exam->created_by);
+        $this->assertSame('Asia/Jakarta', $exam->timezone);
+        $this->assertNotNull($exam->start_at);
+        $this->assertNotNull($exam->end_at);
+        $this->assertSame('SUMATIF', $exam->assessment->assessment_type);
+        $this->assertNull($exam->assessment->tenant_curriculum_registration_id);
+        $this->assertNull($exam->assessment->curriculum_version_id);
+        $this->assertSame(0, $exam->snapshots()->count());
+        $this->assertSame('DRAFT', $question->fresh()->status);
+        $this->assertSame('DRAFT', $question->currentVersion->status);
+
+        // Simulate Guru reviewing and publishing the imported DOCX question.
+        $question->update(['status' => 'PUBLISHED']);
+        $version = $question->currentVersion()->firstOrFail();
+        $version->update(['status' => 'PUBLISHED']);
+        foreach ([
+            ['A', 'Empat', true],
+            ['B', 'Lima', false],
+            ['C', 'Enam', false],
+            ['D', 'Tujuh', false],
+        ] as $index => [$key, $text, $correct]) {
+            QuestionOption::create([
+                'question_version_id' => $version->id,
+                'option_key' => $key,
+                'content' => $text,
+                'sequence' => $index + 1,
+                'is_correct' => $correct,
+                'score_weight' => $correct ? 1 : 0,
+            ]);
+        }
+
+        // A second eligible published question must also be included automatically.
+        $secondQuestion = Question::create([
+            'owner_type' => 'SUBJECT',
+            'question_code' => 'DOCX-DRAFT-TEST-02',
+            'status' => 'PUBLISHED',
+            'subject_id' => $subject->id,
+            'created_by' => $user->id,
+            'updated_by' => $user->id,
+        ]);
+        $secondVersion = QuestionVersion::create([
+            'question_id' => $secondQuestion->id,
+            'major_version' => 1,
+            'minor_version' => 0,
+            'question_type' => 'MULTIPLE_CHOICE',
+            'stem' => 'Berapakah 3 + 3?',
+            'default_points' => 1,
+            'metadata' => [
+                'curriculum_mapping' => [
+                    'teacher_subject_assignment_id' => $assignment->id,
+                ],
+            ],
+            'status' => 'PUBLISHED',
+            'is_current' => true,
+            'created_by' => $user->id,
+        ]);
+        foreach ([
+            ['A', 'Enam', true],
+            ['B', 'Tujuh', false],
+            ['C', 'Delapan', false],
+            ['D', 'Sembilan', false],
+        ] as $index => [$key, $text, $correct]) {
+            QuestionOption::create([
+                'question_version_id' => $secondVersion->id,
+                'option_key' => $key,
+                'content' => $text,
+                'sequence' => $index + 1,
+                'is_correct' => $correct,
+                'score_weight' => $correct ? 1 : 0,
+            ]);
+        }
+
+        Livewire::test(ExamManagement::class)
+            ->call('openEditModal', $exam->id)
+            ->call('saveExam')
+            ->assertHasNoErrors()
+            ->assertSet('previewQuestionCount', 2)
+            ->assertSet('canPreviewCurrentExam', true)
+            ->assertDispatched('notify');
+
+        $exam->refresh();
+        $this->assertSame(2, $exam->snapshots()->count());
+        $snapshotVersionIds = $exam->snapshots()->pluck('source_question_version_id')->map(fn ($id) => (string) $id)->all();
+        $this->assertEqualsCanonicalizing([(string) $version->id, (string) $secondVersion->id], $snapshotVersionIds);
+
+        // Empty snapshots are permitted only for an editable draft with no eligible published questions.
+        $question->update(['status' => 'DRAFT']);
+        $version->update(['status' => 'DRAFT']);
+        $secondQuestion->update(['status' => 'DRAFT']);
+        $secondVersion->update(['status' => 'DRAFT']);
+        Livewire::test(ExamManagement::class)
+            ->call('openEditModal', $exam->id)
+            ->call('saveExam')
+            ->assertHasNoErrors()
+            ->assertSet('previewQuestionCount', 0);
+        $this->assertSame(0, $exam->snapshots()->count());
+
+        // Publishing is blocked while no valid snapshot exists.
+        Livewire::test(ExamManagement::class)->call('lockExam', $exam->id);
+        $this->assertSame('DRAFT', $exam->fresh()->status);
+
+        // Once the eligible questions are published again, saving the draft rebuilds both snapshots.
+        $question->update(['status' => 'PUBLISHED']);
+        $version->update(['status' => 'PUBLISHED']);
+        $secondQuestion->update(['status' => 'PUBLISHED']);
+        $secondVersion->update(['status' => 'PUBLISHED']);
+        Livewire::test(ExamManagement::class)
+            ->call('openEditModal', $exam->id)
+            ->call('saveExam')
+            ->assertHasNoErrors()
+            ->assertSet('previewQuestionCount', 2);
+        $exam->refresh();
+        $this->assertSame(2, $exam->snapshots()->count());
+
+        // A published question version that is no longer current must be rejected
+        // by the snapshot service itself, even when called outside the UI picker.
+        // This checks question eligibility only; it does not assert cross-installation tenant isolation.
+        $version->update(['is_current' => false]);
+        try {
+            app(ExamSnapshotService::class)->createSnapshots($exam, [(string) $version->id], false);
+            $this->fail('Snapshot service accepted a non-current published question version.');
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+            $this->assertSame(2, $exam->fresh()->snapshots()->count());
+        } finally {
+            $version->update(['is_current' => true]);
+        }
+
+        // Exercise the actual Guru preview endpoint after the button becomes enabled.
+        config(['license.testing_bypass' => true]);
+        $this->get(route('teacher.exams.preview', $exam->id))->assertOk();
+
+        // Enroll one real student in the assigned rombel, then publish through the Guru action.
+        $student = User::factory()->create([
+            'is_active' => true,
+            'name' => 'Siswa Integrasi CBT',
+        ]);
+        $studentRole = Role::create(['name' => 'SISWA', 'label' => 'Siswa']);
+        $student->roles()->attach($studentRole->id);
+        $studentProfile = StudentProfile::create([
+            'user_id' => $student->id,
+            'nis' => 'E2E-0001',
+            'nisn' => '0012345678',
+            'full_name' => 'Siswa Integrasi CBT',
+        ]);
+        DB::table('rombel_student')->insert([
+            'id' => (string) Str::uuid(),
+            'tenant_id' => $tenant->id,
+            'rombel_id' => $rombel->id,
+            'student_id' => $studentProfile->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $publishComponent = Livewire::test(ExamManagement::class)
+            ->call('lockExam', $exam->id);
+
+        $exam->refresh();
+        $this->assertSame(
+            'PUBLISHED',
+            $exam->status,
+            'Guru publish action did not publish the exam. Flash error: '.(string) session('error').' Message: '.(string) session('message')
+        );
+        $this->assertNotNull($exam->locked_at);
+        $this->assertMatchesRegularExpression('/^[A-Z0-9]{6}$/', (string) $exam->token);
+        $this->assertSame(1, $exam->participants()->count());
+
+        // Move the test clock into the scheduled exam window.
+        Carbon::setTestNow($start->copy()->addMinute());
+
+        $studentToken = $student->createToken('cbt-e2e-device')->plainTextToken;
+        // Sanctum checks the web guard before the bearer token. Clear the
+        // already-authenticated Guru session so this API request is the Siswa.
+        Auth::guard('web')->logout();
+        Auth::forgetGuards();
+
+        $deviceId = 'cbt-e2e-device-001';
+        $authHeaders = [
+            'Authorization' => 'Bearer '.$studentToken,
+            'X-Device-Binding-ID' => $deviceId,
+            'Accept' => 'application/json',
+        ];
+
+        $startResponse = $this->withHeaders($authHeaders)
+            ->postJson('/api/v1/exams/'.$exam->id.'/attempts', ['token' => $exam->token]);
+        $this->assertSame(201, $startResponse->status(), 'Student start attempt failed: '.$startResponse->getContent());
+        $startResponse->assertJsonPath('success', true);
+
+        $attemptId = (string) $startResponse->json('data.id');
+        $fenceGeneration = (string) $startResponse->json('data.fence_generation');
+        $this->assertNotSame('', $attemptId);
+        $this->assertSame('1', $fenceGeneration);
+
+        $answerHeaders = $authHeaders + ['X-CBT-Fence-Generation' => $fenceGeneration];
+        foreach ($exam->snapshots()->orderBy('sequence')->get() as $snapshot) {
+            $correctOption = collect($snapshot->snapshot_options)
+                ->first(fn (array $option): bool => ($option['is_correct'] ?? false) === true);
+            $this->assertIsArray($correctOption);
+
+            $answerResponse = $this->withHeaders($answerHeaders)->putJson(
+                '/api/v1/exams/'.$exam->id.'/attempts/'.$attemptId.'/answers/'.$snapshot->id,
+                [
+                    'client_request_id' => (string) Str::uuid(),
+                    'base_revision' => 0,
+                    'answer_payload' => ['selected_option_id' => $correctOption['id']],
+                    'answer_state' => 'ANSWERED',
+                ]
+            );
+            $answerResponse->assertOk()->assertJsonPath('success', true);
+        }
+
+        $submitResponse = $this->withHeaders($answerHeaders)->postJson(
+            '/api/v1/exams/'.$exam->id.'/attempts/'.$attemptId.'/submit'
+        );
+        $submitResponse->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.result_available', true)
+            ->assertJsonPath('data.result_visibility', 'AVAILABLE')
+            ->assertJsonPath('data.result_url', route('student.results.show', ['attempt' => $attemptId]));
+
+        $attempt = ExamAttempt::query()->whereKey($attemptId)->firstOrFail();
+        $this->assertSame('SUBMITTED', $attempt->status);
+        $score = $attempt->resolvedCurrentScore();
+        $this->assertNotNull($score);
+        $this->assertSame(100.0, (float) $score->percentage);
+        $this->assertSame('AUTO_SCORED', $score->grading_status);
+
+        $report = app(ExamResultReportService::class)->getResults($exam->fresh(), [
+            'status' => 'SUBMITTED',
+            'grading_status' => 'AUTO_SCORED',
+            'per_page' => 20,
+        ]);
+        $this->assertCount(1, $report);
+        $this->assertSame(100.0, (float) $report->first()->score->percentage);
+
+        $this->actingAs($user);
+        Livewire::test(ResultList::class, ['exam' => $exam->fresh()])
+            ->assertSee('Siswa Integrasi CBT')
+            ->assertSee('SUBMITTED')
+            ->assertSee('100')
+            ->assertSee('AUTO_SCORED');
+
+        // Exercise the actual Admin Livewire reset action after the full CBT lifecycle.
+        $admin = User::factory()->create(['is_active' => true]);
+        $adminRole = Role::create(['name' => 'ADMIN_MADRASAH', 'label' => 'Admin Madrasah']);
+        $recoveryPermission = Permission::create([
+            'name' => 'exam.attempt.recover',
+            'label' => 'Pemulihan Attempt',
+        ]);
+        $adminRole->permissions()->attach($recoveryPermission->id);
+        $admin->roles()->attach($adminRole->id);
+
+        $this->actingAs($admin);
+        Livewire::test(StudentAttemptRecovery::class)
+            ->set('gradeLevelId', $grade->id)
+            ->set('rombelId', $rombel->id)
+            ->set('studentProfileId', $studentProfile->id)
+            ->set('examId', $exam->id)
+            ->set('attemptId', $attempt->id)
+            ->set('reason', 'Perangkat siswa bermasalah dan perlu memulai ulang ujian')
+            ->call('resetSelectedAttempt')
+            ->assertHasNoErrors()
+            ->assertSee('Attempt berhasil direset.');
+
+        $attempt->refresh();
+        $participant = $exam->participants()->where('user_id', $student->id)->firstOrFail();
+        $this->assertSame('RESET', $attempt->status);
+        $this->assertSame(2, (int) $attempt->fence_generation);
+        $this->assertNull($attempt->auth_session_hash);
+        $this->assertNull($attempt->device_fingerprint);
+        $this->assertSame('ELIGIBLE', $participant->status);
+        $this->assertFalse($attempt->scoreCurrentPointer()->exists());
+        $this->assertTrue($attempt->scores()->exists(), 'Historical score rows must be preserved.');
+        $this->assertDatabaseHas('audit_logs', [
+            'tenant_id' => $tenant->id,
+            'user_id' => $admin->id,
+            'action' => 'ATTEMPT_RESET',
+            'entity_id' => (string) $attempt->id,
+        ]);
+        // A lease already released by the student's successful submit remains historical RELEASED;
+        // reset invalidates the attempt session by advancing the fence and clearing its binding.
+        $this->assertDatabaseHas('device_leases', [
+            'exam_attempt_id' => $attempt->id,
+            'status' => 'RELEASED',
+            'release_reason' => 'STUDENT_SUBMITTED',
+        ]);
+    }
+}

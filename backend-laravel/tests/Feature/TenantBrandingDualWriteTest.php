@@ -1,0 +1,213 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Contexts\TenantContext;
+use App\Livewire\Admin\TenantBrandingAssetsManagement;
+use App\Models\LocalInstallationIdentity;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\SchoolProfile;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\TenantBrandingService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+use Livewire\Livewire;
+use Mockery;
+use RuntimeException;
+use Tests\TestCase;
+
+class TenantBrandingDualWriteTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_upload_updates_tenant_and_local_school_profile_in_one_action(): void
+    {
+        $tenant = $this->prepareAdmin();
+        SchoolProfile::create([
+            'name' => $tenant->name,
+            'nsm' => $tenant->nsm,
+            'npsn' => $tenant->npsn,
+            'level' => $tenant->level,
+            'ownership_status' => $tenant->ownership_status,
+            'address' => $tenant->address,
+            'status' => 'ACTIVE',
+            'migration_source_id' => $tenant->id,
+        ]);
+
+        $newPath = 'tenants/' . $tenant->id . '/branding/app-logo-new.png';
+        $branding = Mockery::mock(TenantBrandingService::class)->makePartial();
+        $branding->shouldReceive('storeUpload')
+            ->once()
+            ->withArgs(fn ($file, $tenantId, $kind): bool => $tenantId === $tenant->id && $kind === 'app-logo')
+            ->andReturn($newPath);
+        $this->app->instance(TenantBrandingService::class, $branding);
+
+        $png = base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=',
+            true
+        );
+        $this->assertNotFalse($png);
+
+        Livewire::test(TenantBrandingAssetsManagement::class)
+            ->set('appLogoUpload', UploadedFile::fake()->createWithContent('logo.png', $png))
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('tenants', ['id' => $tenant->id, 'logo_path' => $newPath]);
+        $this->assertDatabaseHas('school_profiles', [
+            'migration_source_id' => $tenant->id,
+            'logo_path' => $newPath,
+        ]);
+    }
+
+    public function test_remove_app_logo_clears_both_profile_records_and_deletes_unreferenced_file(): void
+    {
+        $tenant = $this->prepareAdmin();
+        $relativePath = 'tenants/' . $tenant->id . '/branding/remove-logo.png';
+        $tenant->forceFill(['logo_path' => $relativePath])->save();
+
+        SchoolProfile::create([
+            'name' => $tenant->name,
+            'logo_path' => $relativePath,
+            'status' => 'ACTIVE',
+            'migration_source_id' => $tenant->id,
+        ]);
+
+        $absolutePath = storage_path('app/public/' . $relativePath);
+        File::ensureDirectoryExists(dirname($absolutePath));
+        File::put($absolutePath, 'managed branding file');
+
+        app(TenantBrandingAssetsManagement::class)->removeAppLogo();
+
+        $this->assertDatabaseHas('tenants', ['id' => $tenant->id, 'logo_path' => null]);
+        $this->assertDatabaseHas('school_profiles', [
+            'migration_source_id' => $tenant->id,
+            'logo_path' => null,
+        ]);
+        $this->assertFileDoesNotExist($absolutePath);
+    }
+
+    public function test_branding_write_fails_closed_for_soft_deleted_school_profile(): void
+    {
+        $tenant = $this->prepareAdmin();
+        $relativePath = 'tenants/' . $tenant->id . '/branding/retained-logo.png';
+        $tenant->forceFill(['logo_path' => $relativePath])->save();
+
+        $profile = SchoolProfile::create([
+            'name' => $tenant->name,
+            'logo_path' => $relativePath,
+            'status' => 'ACTIVE',
+            'migration_source_id' => $tenant->id,
+        ]);
+        $profile->delete();
+
+        try {
+            app(TenantBrandingAssetsManagement::class)->removeAppLogo();
+            $this->fail('Branding write must stop when the local SchoolProfile is soft-deleted.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('soft-deleted', $exception->getMessage());
+        }
+
+        $this->assertDatabaseHas('tenants', ['id' => $tenant->id, 'logo_path' => $relativePath]);
+        $this->assertSoftDeleted('school_profiles', ['id' => $profile->id]);
+    }
+
+    private function prepareAdmin(): Tenant
+    {
+        $tenant = Tenant::create([
+            'name' => 'Madrasah Branding Dual Write',
+            'code' => 'MI-BRAND-' . Str::upper(Str::random(8)),
+            'nsm' => '1111' . random_int(10000000, 99999999),
+            'npsn' => (string) random_int(10000000, 99999999),
+            'level' => 'MI',
+            'ownership_status' => 'NEGERI',
+            'address' => 'Alamat Uji',
+            'status' => 'ACTIVE',
+        ]);
+
+        app(TenantContext::class)->setTenantId($tenant->id);
+        $user = User::factory()->create(['tenant_id' => $tenant->id]);
+
+        $role = Role::create(['name' => 'ADMIN_MADRASAH', 'label' => 'Admin Madrasah']);
+        $permission = Permission::create(['name' => 'tenant.manage', 'label' => 'Kelola branding madrasah']);
+        $role->permissions()->attach($permission->id);
+        $user->roles()->attach($role->id);
+        $this->actingAs($user);
+
+        LocalInstallationIdentity::create([
+            'tenant_id' => $tenant->id,
+            'installation_id' => (string) Str::uuid(),
+            'key_id' => 'branding-dual-' . Str::random(8),
+            'public_key' => 'test-public-key',
+            'encrypted_private_key' => 'test-private-key',
+            'key_fingerprint' => hash('sha256', Str::random(32)),
+            'registered_domain' => 'madrasah.example.test',
+            'product_code' => config('license.product_code', 'CBT-MI'),
+            'product_version' => '1.0.0',
+        ]);
+
+        return $tenant;
+    }
+
+    public function test_branding_write_rejects_admin_account_bound_to_another_installation(): void
+    {
+        $localTenant = $this->prepareAdmin();
+        SchoolProfile::create([
+            'name' => $localTenant->name,
+            'nsm' => $localTenant->nsm,
+            'npsn' => $localTenant->npsn,
+            'level' => $localTenant->level,
+            'ownership_status' => $localTenant->ownership_status,
+            'address' => $localTenant->address,
+            'status' => 'ACTIVE',
+            'migration_source_id' => $localTenant->id,
+        ]);
+
+        $otherTenant = Tenant::create([
+            'name' => 'Madrasah Akun Branding Lain',
+            'code' => 'MI-BRAND-OTHER-' . Str::upper(Str::random(6)),
+            'nsm' => (string) random_int(100000000000, 999999999999),
+            'npsn' => (string) random_int(10000000, 99999999),
+            'level' => 'MI',
+            'ownership_status' => 'NEGERI',
+            'address' => 'Alamat Akun Lain',
+            'status' => 'ACTIVE',
+        ]);
+        app(TenantContext::class)->setTenantId($otherTenant->id);
+        $otherUser = User::factory()->create(['tenant_id' => $otherTenant->id]);
+        $otherUser->roles()->attach(Role::query()->where('name', 'ADMIN_MADRASAH')->firstOrFail()->id);
+        $this->actingAs($otherUser);
+
+        $branding = Mockery::mock(TenantBrandingService::class)->makePartial();
+        $branding->shouldNotReceive('storeUpload');
+        $this->app->instance(TenantBrandingService::class, $branding);
+
+        try {
+            $png = base64_decode(
+                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=',
+                true
+            );
+            $this->assertNotFalse($png);
+
+            Livewire::test(TenantBrandingAssetsManagement::class)
+                ->set('appLogoUpload', UploadedFile::fake()->createWithContent('logo.png', $png))
+                ->call('save');
+
+            $this->fail('Branding upload must stop for an Admin account bound to another installation.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('tidak terikat pada identitas instalasi lokal', $exception->getMessage());
+        }
+
+        $this->assertDatabaseHas('tenants', ['id' => $localTenant->id, 'logo_path' => null]);
+        $this->assertDatabaseHas('school_profiles', [
+            'migration_source_id' => $localTenant->id,
+            'logo_path' => null,
+        ]);
+        $this->assertDatabaseHas('tenants', ['id' => $otherTenant->id, 'logo_path' => null]);
+    }
+
+}

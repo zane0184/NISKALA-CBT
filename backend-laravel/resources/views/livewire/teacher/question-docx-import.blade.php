@@ -1,0 +1,405 @@
+<div class="min-h-screen space-y-6 bg-slate-50/70 p-1">
+    <div class="flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm md:flex-row md:items-center md:justify-between">
+        <div>
+            <div class="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-indigo-600">
+                <a href="/guru/bank-soal" class="hover:text-indigo-800">Bank Soal</a>
+                <span class="text-slate-300">/</span>
+                <span>Import Microsoft Word</span>
+            </div>
+            <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 md:text-3xl">Import Soal dari Word</h1>
+            <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-600">Unggah dokumen .docx, periksa setiap soal, tentukan apakah langsung diterbitkan atau disimpan sebagai DRAFT, lalu proses semuanya dalam satu batch.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            <button type="button" wire:click="downloadTemplate" wire:loading.attr="disabled" class="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-bold text-indigo-800 transition hover:bg-indigo-100">
+                <span aria-hidden="true">↓</span> Unduh Template Word
+            </button>
+            <a href="/guru/bank-soal" class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">Kembali ke Bank Soal</a>
+        </div>
+    </div>
+
+    @if (isset($importSuccessMessage) && filled($importSuccessMessage))
+        <div role="status" aria-live="polite" class="rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-semibold text-emerald-800">
+            <span class="font-extrabold">Berhasil.</span> {{ $importSuccessMessage }}
+        </div>
+    @endif
+
+    @if (isset($importErrorMessage) && filled($importErrorMessage))
+        <div role="alert" aria-live="assertive" class="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm font-semibold text-rose-800">
+            <span class="font-extrabold">Belum berhasil.</span> {{ $importErrorMessage }}
+        </div>
+    @endif
+
+    @error('docx')
+        <div role="alert" class="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800">{{ $message }}</div>
+    @enderror
+
+    @error('curriculumMapping')
+        <div role="alert" class="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800">{{ $message }}</div>
+    @enderror
+
+    <div class="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.85fr)]">
+        <section class="space-y-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div>
+                <div class="mb-1 text-xs font-bold uppercase tracking-wider text-indigo-600">Langkah 1</div>
+                <h2 class="text-lg font-bold text-slate-900">Pilih dokumen dan penugasan</h2>
+                <p class="mt-1 text-sm text-slate-500">Unggah dokumen Word .docx maksimal 10 MB. Penugasan dapat dipilih setelah preview dibaca.</p>
+            </div>
+
+            <div>
+                <label for="docx-assignment" class="mb-2 block text-sm font-semibold text-slate-700">Penugasan mengajar</label>
+                <select id="docx-assignment" wire:model.live="selectedAssignmentId" class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100">
+                    <option value="">Pilih penugasan aktif</option>
+                    @foreach($assignmentRows as $row)
+                        <option value="{{ $row['assignment']->id }}">{{ $row['assignment']->subject?->name }} · {{ $row['assignment']->rombel?->name }} · {{ $row['assignment']->semester?->name }}</option>
+                    @endforeach
+                </select>
+                @error('selectedAssignmentId') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+            </div>
+
+            <div>
+                <label for="docx-file" class="mb-2 block text-sm font-semibold text-slate-700">Dokumen soal (.docx)</label>
+                <div class="rounded-2xl border-2 border-dashed border-indigo-200 bg-indigo-50/40 p-5 transition hover:border-indigo-400">
+                    <input id="docx-file" type="file" wire:model="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="block w-full text-sm text-slate-700 file:mr-4 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-4 file:py-2.5 file:text-sm file:font-bold file:text-white hover:file:bg-indigo-700">
+                    <p class="mt-3 text-xs leading-5 text-slate-500">Dokumen boleh berisi soal dan pilihan tanpa kunci jawaban atau bobot nilai. Jika bagian kunci ada, sistem mengabaikannya. Kisi-kisi dan halaman administrasi tidak wajib.</p>
+                </div>
+                @error('file') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                <div wire:loading wire:target="file" class="mt-2 text-xs font-semibold text-indigo-700">Mengunggah dokumen…</div>
+            </div>
+
+            <button type="button" wire:click="preview" wire:loading.attr="disabled" class="w-full rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60">
+                Buat Preview & Validasi Dokumen
+            </button>
+        </section>
+
+        <aside class="space-y-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div>
+                <div class="mb-1 text-xs font-bold uppercase tracking-wider text-indigo-600">Langkah 2</div>
+                <h2 class="text-lg font-bold text-slate-900">Ruang lingkup CBT</h2>
+                <p class="mt-1 text-sm leading-5 text-slate-600">CP/TP/ATP ditunda untuk tahun berjalan dan tidak perlu dipilih saat impor atau publikasi soal. Sistem mengikat soal ke penugasan aktif Guru: mapel, kelas/rombel, tahun ajaran, dan semester. Data kurikulum historis tetap dipertahankan untuk penggunaan tahun berikutnya.</p>
+            </div>
+
+            @if($selectedAssignment)
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
+                    <p class="font-bold text-slate-800">{{ $selectedAssignment->subject?->name ?? '-' }}</p>
+                    <p class="mt-1 text-xs text-slate-600">Rombel: {{ $selectedAssignment->rombel?->name ?? '-' }}</p>
+                    <p class="mt-1 text-xs text-slate-600">Tahun ajaran: {{ $selectedAssignment->academicYear?->name ?? '-' }} · Semester: {{ $selectedAssignment->semester?->term ?? '-' }}</p>
+                </div>
+            @else
+                <p class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">Pilih penugasan aktif Guru terlebih dahulu. Import tetap wajib terikat pada penugasan mapel dan rombel.</p>
+            @endif
+        </aside>
+    </div>
+
+    @if($hasPreview)
+        <section class="space-y-5">
+            <div class="flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm md:flex-row md:items-center md:justify-between">
+                <div>
+                    <div class="mb-1 text-xs font-bold uppercase tracking-wider text-indigo-600">Langkah 3</div>
+                    <h2 class="text-xl font-extrabold text-slate-900">Preview hasil pembacaan</h2>
+                    <p class="mt-1 text-sm text-slate-500">Periksa isi soal, pilihan, stimulus, kunci jawaban, dan bobot nilai di sini sebelum disimpan atau diterbitkan.</p>
+                </div>
+                <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <div class="rounded-xl bg-slate-50 px-4 py-3"><div class="text-[11px] font-semibold uppercase text-slate-500">Total</div><div class="text-2xl font-extrabold text-slate-900">{{ $summary['total'] ?? 0 }}</div></div>
+                    <div class="rounded-xl bg-emerald-50 px-4 py-3"><div class="text-[11px] font-semibold uppercase text-emerald-700">Valid awal</div><div class="text-2xl font-extrabold text-emerald-800">{{ $summary['valid'] ?? 0 }}</div></div>
+                    <div class="rounded-xl bg-rose-50 px-4 py-3"><div class="text-[11px] font-semibold uppercase text-rose-700">Perlu cek</div><div class="text-2xl font-extrabold text-rose-800">{{ $summary['invalid'] ?? 0 }}</div></div>
+                    <div class="rounded-xl bg-slate-100 px-4 py-3"><div class="text-[11px] font-semibold uppercase text-slate-600">Dikecualikan</div><div class="text-2xl font-extrabold text-slate-800">{{ $summary['excluded'] ?? 0 }}</div></div>
+                </div>
+            </div>
+
+            <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-5 text-amber-900">
+                Import DOCX memindahkan isi soal, gambar, pilihan, pernyataan, dan stimulus. Jika kunci jawaban sumber terdeteksi dengan jelas, sistem menandainya sebagai saran. Guru wajib memeriksa dan mengonfirmasi setiap kunci sebelum publikasi.
+            </div>
+
+            @if($requiresSectionSplit)
+                <div class="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-900">
+                    <label for="docx-section" class="block font-bold">Bagian mata pelajaran yang akan diimpor</label>
+                    <select id="docx-section" wire:model.live="selectedSection" class="mt-2 w-full rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm text-slate-800">
+                        <option value="">Pilih bagian dokumen</option>
+                        @foreach($sections as $section)
+                            <option value="{{ $section['title'] }}">{{ $section['title'] }} — {{ $section['count'] }} soal</option>
+                        @endforeach
+                    </select>
+                    @error('selectedSection') <p class="mt-1 text-xs text-rose-700">{{ $message }}</p> @enderror
+                    <p class="mt-2 text-xs leading-5">Setiap bagian diimpor ke penugasan Guru yang sesuai. Pilih bagian, lalu pilih penugasan dan pemetaan kurikulum. Soal dari bagian lain tidak akan ikut diimpor.</p>
+                </div>
+            @endif
+
+            @foreach($questions as $index => $question)
+                @if(!$requiresSectionSplit || (($question['source_section'] ?? null) === $selectedSection))
+                <article wire:key="docx-question-{{ $index }}" class="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                        <div class="flex items-center gap-3">
+                            <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-sm font-extrabold text-indigo-700">{{ $index + 1 }}</span>
+                            <div>
+                                <h3 class="font-bold text-slate-900">Nomor sumber {{ $question['source_number'] }}</h3>
+                                @if(!empty($question['source_section']))
+                                    <p class="mt-0.5 text-[11px] text-slate-500">Bagian sumber: {{ $question['source_section'] }}</p>
+                                @endif
+                                <select wire:model="questions.{{ $index }}.question_type" aria-label="Jenis soal nomor sumber {{ $question['source_number'] }}" class="mt-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700">
+                                    <option value="MULTIPLE_CHOICE">Pilihan Ganda (PG)</option>
+                                    <option value="MULTIPLE_RESPONSE">Pilihan Ganda Kompleks (PGK)</option>
+                                    <option value="TRUE_FALSE">Benar/Salah tunggal</option>
+                                    <option value="TRUE_FALSE_GROUP">Benar/Salah 3 pernyataan</option>
+                                    <option value="MATCHING" disabled>Menjodohkan — belum diaktifkan</option>
+                                    <option value="SHORT_ANSWER" disabled>Isian singkat — belum diaktifkan</option>
+                                    <option value="ESSAY">Uraian / Esai (penilaian manual)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <label class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
+                            <input type="checkbox" wire:model="questions.{{ $index }}.publish_on_import" aria-label="Terbitkan soal nomor sumber {{ $question['source_number'] }} bila valid" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                            <span>Terbitkan jika valid</span>
+                        </label>
+                        <p class="text-[11px] text-slate-500">Tidak dicentang = tetap disimpan sebagai DRAFT. Semua soal tetap disimpan; tidak ada pilihan lewati.</p>
+                    </div>
+
+                    <p class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] leading-5 text-slate-600">Pemetaan CP/TP/ATP tidak digunakan pada CBT tahun berjalan. Pemeriksaan dan publikasi soal tetap ditentukan oleh isi, kunci/rubrik, peninjauan sumber, dan bobot nilai.</p>
+
+                    <div>
+                        <label class="mb-2 block text-xs font-bold uppercase tracking-wide text-slate-500">Area soal · teks dan gambar</label>
+                        <div class="overflow-hidden rounded-xl border border-slate-300 bg-white focus-within:border-indigo-500 focus-within:ring-4 focus-within:ring-indigo-100">
+                            <textarea dir="{{ ($question['text_direction'] ?? 'auto') === 'rtl' ? 'rtl' : 'auto' }}" wire:model="questions.{{ $index }}.stem" rows="3" class="w-full resize-y border-0 bg-transparent px-4 py-3 text-sm leading-6 text-slate-900 placeholder:text-slate-400 outline-none focus:ring-0"></textarea>
+
+                            @if(($question['stem_media_count'] ?? 0) > 0)
+                                @if(!empty($question['preview_stem_media']))
+                                    <div class="space-y-3 border-t border-slate-100 px-4 py-3">
+                                        @foreach($question['preview_stem_media'] as $previewImage)
+                                            <figure class="flex justify-center">
+                                                <img src="{{ $previewImage['url'] }}" alt="Ilustrasi soal {{ $question['source_number'] ?? $index + 1 }}" loading="lazy" class="max-h-96 max-w-full rounded-lg object-contain">
+                                            </figure>
+                                        @endforeach
+                                        <p class="text-center text-[11px] text-slate-500">Gambar merupakan bagian dari isi pertanyaan.</p>
+                                    </div>
+                                @else
+                                    <p class="border-t border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">Gambar isi soal terdeteksi, tetapi preview sementara tidak tersedia. Jangan lanjutkan impor sebelum memastikan gambar sumber dapat dibaca.</p>
+                                @endif
+                            @endif
+                        </div>
+                    </div>
+
+                    @if(($question['math_count'] ?? 0) > 0 || ($question['nested_table_count'] ?? 0) > 0)
+                        <div class="space-y-1 rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs leading-5 text-sky-900">
+                            @if(($question['math_count'] ?? 0) > 0)
+                                <p><strong>{{ $question['math_count'] }} rumus Word</strong> terdeteksi. Rumus yang didukung dikonversi ke MathML untuk tampilan ujian; sumber OMML tetap disimpan dan seluruh rumus wajib ditinjau Guru.</p>
+                                @foreach(($question['mathml_fragments'] ?? []) as $formulaIndex => $formula)
+                                    <p class="rounded-lg bg-white/70 p-2">Rumus {{ $formulaIndex + 1 }}: {{ $formula['fallback_text'] ?? 'Tidak ada teks fallback' }} · {{ ($formula['supported'] ?? false) ? 'MathML tersedia' : 'Ada struktur yang belum didukung otomatis' }}</p>
+                                @endforeach
+                            @endif
+                            @if(($question['nested_table_count'] ?? 0) > 0)
+                                <p><strong>Tabel bersarang</strong> terdeteksi. Struktur OOXML baris/sel disimpan; tampilan ringkas di bawah meratakan teks sel untuk pemeriksaan.</p>
+                            @endif
+                        </div>
+                    @endif
+
+                    @if(!empty($question['rich_paragraphs']))
+                        <details class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                            <summary class="cursor-pointer text-xs font-bold text-slate-700">Pratinjau format asli Word (tebal, miring, garis bawah, Arab/RTL)</summary>
+                            <div class="mt-3 space-y-2 rounded-lg bg-white p-3">
+                                @foreach($question['rich_paragraphs'] as $paragraph)
+                                    <p dir="{{ in_array($paragraph['direction'] ?? 'auto', ['rtl', 'ltr'], true) ? $paragraph['direction'] : 'auto' }}" class="whitespace-pre-wrap text-sm leading-7 text-slate-800">
+                                        @foreach($paragraph['runs'] ?? [] as $run)
+                                            <span class="{{ (!empty($run['bold']) ? 'font-bold ' : '') . (!empty($run['italic']) ? 'italic ' : '') . (!empty($run['underline']) ? 'underline' : '') }}">{{ $run['text'] ?? '' }}</span>
+                                        @endforeach
+                                    </p>
+                                @endforeach
+                            </div>
+                        </details>
+                    @endif
+
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div>
+                            <label class="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-500">Tingkat kesulitan</label>
+                            <select wire:model="questions.{{ $index }}.difficulty" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none">
+                                <option value="EASY">Mudah</option>
+                                <option value="MEDIUM">Sedang</option>
+                                <option value="HARD">Sulit</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    @if(!empty($question['stimulus']['content']))
+                        <div class="rounded-xl border border-blue-200 bg-blue-50 p-4">
+                            <div class="mb-1 text-xs font-bold uppercase text-blue-700">Stimulus bersama · {{ $question['stimulus']['id'] }}</div>
+                            <textarea dir="auto" wire:model="questions.{{ $index }}.stimulus.content" rows="3" class="w-full rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm leading-6 text-slate-700 focus:border-blue-500 focus:outline-none">{{ $question['stimulus']['content'] }}</textarea>
+                        </div>
+                    @endif
+
+                    @if(!empty($question['table_rows']))
+                        <details class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                            <summary class="cursor-pointer text-xs font-bold text-slate-700">Struktur tabel Word terdeteksi ({{ count($question['table_rows']) }} baris)</summary>
+                            <div class="mt-3 space-y-2">
+                                @foreach($question['table_rows'] as $tableRow)
+                                    <div class="grid gap-2 rounded-lg border border-slate-200 bg-white p-2" style="grid-template-columns: repeat({{ max(1, count($tableRow)) }}, minmax(0, 1fr));">
+                                        @foreach($tableRow as $cell)
+                                            <div dir="auto" class="break-words text-xs text-slate-700">{{ $cell !== '' ? $cell : '—' }}</div>
+                                        @endforeach
+                                    </div>
+                                @endforeach
+                            </div>
+                        </details>
+                    @endif
+
+                    @if(!empty($question['table_structure']))
+                        <details class="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3">
+                            <summary class="cursor-pointer text-xs font-bold text-indigo-800">Pratinjau tabel Word bersarang ({{ $question['nested_table_count'] ?? 0 }} tabel)</summary>
+                            <div class="mt-3 space-y-3 overflow-x-auto rounded-lg bg-white p-3">
+                                @foreach(collect($question['table_structure'])->groupBy('table_index') as $tableIndex => $tableEntries)
+                                    <div>
+                                        <p class="mb-1 text-[11px] font-bold text-slate-500">Tabel {{ $tableIndex }}</p>
+                                        @include('components.question-table-structure', ['rows' => $tableEntries->sortBy('row_index')->pluck('row')->all()])
+                                    </div>
+                                @endforeach
+                            </div>
+                        </details>
+                    @endif
+
+                    @php($sourceAnswerKey = $question['source_answer_key'] ?? ['status' => 'NOT_FOUND'])
+                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-5">
+                        <div class="font-bold text-slate-700">Kunci jawaban pada dokumen sumber</div>
+                        @if(($sourceAnswerKey['status'] ?? 'NOT_FOUND') === 'APPLIED_AUTOMATICALLY')
+                            <p class="mt-1 text-emerald-800">Kunci <strong>{{ $sourceAnswerKey['text'] }}</strong> terdeteksi jelas dan diterapkan otomatis.</p>
+                        @elseif(($sourceAnswerKey['status'] ?? 'NOT_FOUND') === 'DETECTED_NEEDS_TEACHER_CONFIRMATION')
+                            <p class="mt-1 text-emerald-800">Terdeteksi: <strong>{{ $sourceAnswerKey['text'] }}</strong>, tetapi belum dapat diterapkan otomatis. Periksa pilihan dan tandai jawaban benar secara manual.</p>
+                        @elseif(($sourceAnswerKey['status'] ?? '') === 'DETECTED_OPTION_NOT_FOUND')
+                            <p class="mt-1 text-amber-800">Kunci sumber <strong>{{ $sourceAnswerKey['text'] }}</strong> tidak cocok dengan pilihan jawaban yang tersedia. Periksa soal ini secara manual.</p>
+                        @elseif(($sourceAnswerKey['status'] ?? '') === 'AMBIGUOUS')
+                            <p class="mt-1 text-amber-800">{{ $sourceAnswerKey['warning'] ?? 'Kunci jawaban ambigu dan tidak dipilih otomatis.' }}</p>
+                        @else
+                            <p class="mt-1 text-slate-500">Tidak ditemukan kunci bernomor yang dapat dikenali.</p>
+                        @endif
+                    </div>
+
+                    @if(in_array($question['question_type'], ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE'], true))
+                        <div class="space-y-2">
+                            <div class="text-xs font-bold uppercase tracking-wide text-slate-500">Pilihan jawaban</div>
+                            @if(($question['option_media_count'] ?? 0) > 0)
+                                <p class="mt-1 text-xs text-sky-700">{{ $question['option_media_count'] }} gambar terpasang pada pilihan jawaban dan ditampilkan di bawah label opsinya.</p>
+                            @endif
+                            @foreach($question['options'] as $optionIndex => $option)
+                                <div class="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-[auto_1fr_auto] sm:items-center">
+                                    <span class="text-sm font-extrabold text-slate-600">{{ $option['option_key'] }}.</span>
+                                    <div class="min-w-0 space-y-2">
+                                        <input dir="auto" type="text" wire:model="questions.{{ $index }}.options.{{ $optionIndex }}.content" placeholder="{{ !empty($option['preview_media']) ? 'Pilihan berupa gambar' : 'Isi pilihan jawaban' }}" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none">
+                                        @foreach(($option['preview_media'] ?? []) as $optionPreviewImage)
+                                            <img src="{{ $optionPreviewImage['url'] }}" alt="Gambar pilihan {{ $option['option_key'] }}" class="max-h-64 max-w-full rounded-lg border border-slate-200 object-contain">
+                                        @endforeach
+                                    </div>
+                                    <label class="inline-flex items-center gap-2 text-xs font-semibold text-emerald-700">
+                                        @if($question['question_type'] === 'MULTIPLE_RESPONSE')
+                                            <input type="checkbox" value="1" wire:model="questions.{{ $index }}.options.{{ $optionIndex }}.is_correct" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                                        @else
+                                            <input type="radio" name="correct-{{ $index }}" value="1" wire:model="questions.{{ $index }}.options.{{ $optionIndex }}.is_correct" class="border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                                        @endif
+                                        Jawaban benar
+                                    </label>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+
+                    @if($question['question_type'] === 'ESSAY')
+                        <div class="rounded-xl border border-amber-200 bg-amber-50 p-3">
+                            <label class="mb-1 block text-xs font-bold text-amber-900">Pedoman penskoran / rubrik uraian (wajib untuk publikasi)</label>
+                            <textarea wire:model="questions.{{ $index }}.explanation" rows="3" class="w-full rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm text-slate-800" placeholder="Tuliskan kriteria jawaban dan pembagian skor"></textarea>
+                        </div>
+                    @endif
+
+                    @if($question['question_type'] === 'ESSAY')
+                        <label class="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-700">
+                            <input type="checkbox" wire:model="questions.{{ $index }}.answer_key_confirmed" class="mt-0.5 rounded border-slate-300">
+                            <span>Rubrik uraian sudah diperiksa.</span>
+                        </label>
+                    @endif
+
+                    @if($question['question_type'] === 'TRUE_FALSE_GROUP')
+                        <div class="space-y-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="text-xs font-bold uppercase tracking-wide text-slate-500">Tiga pernyataan</div>
+                                @if(count($question['statements']) < 3)
+                                    <button type="button" wire:click="addGroupedStatement({{ $index }})" class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800">+ Tambah pernyataan</button>
+                                @endif
+                            </div>
+                            @foreach($question['statements'] as $statementIndex => $statement)
+                                <div class="grid gap-3 rounded-xl border border-slate-200 p-3 md:grid-cols-[1fr_auto] md:items-center">
+                                    <div>
+                                        <div class="mb-1 text-xs font-bold text-slate-500">Pernyataan {{ $statementIndex + 1 }}</div>
+                                        <input dir="auto" type="text" wire:model="questions.{{ $index }}.statements.{{ $statementIndex }}.text" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none">
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <select wire:model="questions.{{ $index }}.statements.{{ $statementIndex }}.is_true" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
+                                            <option value="">Pilih kunci</option>
+                                            <option value="1">Benar</option>
+                                            <option value="0">Salah</option>
+                                        </select>
+                                        @if(count($question['statements']) > 3)
+                                            <button type="button" wire:click="removeGroupedStatement({{ $index }}, {{ $statementIndex }})" class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-xs font-bold text-rose-700">Hapus</button>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+
+                    @if(!empty($question['errors']))
+                        <div class="rounded-xl border border-amber-200 bg-amber-50 p-3">
+                            <p class="mb-1 text-xs font-bold text-amber-900">Perlu ditinjau dari hasil pembacaan awal</p>
+                            <ul class="list-disc space-y-1 pl-5 text-xs text-amber-800">@foreach($question['errors'] as $error)<li>{{ $error }}</li>@endforeach</ul>
+                        </div>
+                    @endif
+                    @if(!empty($question['warnings']))
+                        <div class="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-800">{{ implode(' ', $question['warnings']) }}</div>
+                    @endif
+                    <div class="text-[11px] text-slate-400">Sumber: {{ $question['source_locator']['kind'] ?? 'dokumen' }} · blok {{ $question['source_locator']['sequence'] ?? '-' }}</div>
+                </article>
+                @endif
+            @endforeach
+
+            @if(count($excludedContent) > 0)
+                <details class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <summary class="cursor-pointer text-sm font-bold text-slate-700">Konten yang tidak diimpor ({{ count($excludedContent) }})</summary>
+                    <div class="mt-3 space-y-2">
+                        @foreach($excludedContent as $excluded)
+                            <div class="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">{{ $excluded['text'] }} <span class="text-slate-400">— {{ $excluded['reason'] }}</span></div>
+                        @endforeach
+                    </div>
+                </details>
+            @endif
+
+            <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
+                **Syarat penyimpanan DRAFT:** sistem memvalidasi ulang jenis soal, teks, opsi/pernyataan, dan data sumber dari hasil parser server. Status “Perlu ditinjau” dari pembacaan awal tidak otomatis menggagalkan penyimpanan DRAFT: jika struktur soal lolos validasi, soal dapat disimpan dengan alasan peninjauan tercatat dan publikasi tetap dikunci sampai Guru menyelesaikan peninjauan. Pemetaan CP dan TP/ATP dapat dilengkapi melalui editor Bank Soal setelah penyimpanan, tetapi wajib valid sebelum publikasi. Jika pemetaan sudah dipilih saat import, sistem akan memvalidasinya; bila belum valid, soal tetap disimpan sebagai DRAFT dengan status pemetaan tertunda. Gambar dengan relasi rusak atau format yang tidak didukung tetap ditolak.
+            </div>
+
+            @php($sectionRows = collect($questions)->filter(fn ($row) => !$requiresSectionSplit || (($row['source_section'] ?? null) === $selectedSection)))
+            @php($selectedQuestionRows = $sectionRows)
+            @php($publishRows = $sectionRows->filter(fn ($row) => ($row['import_action'] ?? 'PUBLISH') === 'PUBLISH'))
+            @php($draftRows = $sectionRows->filter(fn ($row) => ($row['import_action'] ?? 'PUBLISH') === 'DRAFT'))
+            @php($repairRows = $sectionRows->filter(fn ($row) => ($row['source_answer_key']['status'] ?? 'NOT_FOUND') !== 'APPLIED_AUTOMATICALLY' && ($row['question_type'] ?? '') !== 'ESSAY'))
+                        <div class="rounded-3xl border border-indigo-100 bg-indigo-50/60 p-5">
+                <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <p class="font-bold text-slate-900">Langkah 4 · Periksa ringkasan tindakan</p>
+                        <p class="mt-1 text-xs leading-5 text-slate-600">Semua soal dalam bagian ini akan disimpan. Centang hanya untuk soal yang siap diterbitkan; yang tidak dicentang tetap DRAFT. Soal dengan kunci hilang/ambigu tetap tersimpan dan perlu diperbaiki.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <div class="rounded-xl bg-white px-3 py-2 text-xs font-extrabold text-emerald-800">{{ $publishRows->count() }} Publikasikan</div>
+                        <div class="rounded-xl bg-white px-3 py-2 text-xs font-extrabold text-amber-800">{{ $draftRows->count() }} DRAFT</div>
+                        <div class="rounded-xl bg-white px-3 py-2 text-xs font-extrabold text-amber-800">{{ $repairRows->count() }} perlu diperiksa</div>
+
+                    </div>
+                </div>
+                <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                    <button type="button" wire:click="importQuestions" wire:target="importQuestions" wire:loading.attr="disabled" @if(!$selectedAssignmentId || ($publishRows->isEmpty() && $draftRows->isEmpty()) || ($requiresSectionSplit && !$selectedSection)) disabled @endif class="inline-flex flex-1 items-center justify-center rounded-xl bg-emerald-600 px-5 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50">
+                        <span wire:loading.remove wire:target="importQuestions">Simpan Semua Soal</span>
+                        <span wire:loading wire:target="importQuestions">Memvalidasi dan menyimpan batch…</span>
+                    </button>
+                </div>
+                @error('docx')
+                    <div role="alert" aria-live="assertive" class="mb-3 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800">
+                        Publikasi belum berhasil: {{ $message }}
+                    </div>
+                @enderror
+                <p class="mt-3 text-xs leading-5 text-slate-600">Soal Publikasikan harus lolos validasi Bank Soal, termasuk kunci/rubrik, peninjauan konten, dan bobot total 100 poin pada seluruh soal yang disimpan, termasuk DRAFT. CP/TP/ATP tidak dipersyaratkan untuk CBT tahun berjalan. Soal DRAFT tetap disimpan dan tidak masuk ujian sebelum diterbitkan. Jika satu publikasi gagal, seluruh batch dibatalkan agar tidak setengah tersimpan.</p>
+            </div>
+        </section>
+    @endif
+</div>

@@ -1,0 +1,1361 @@
+<!doctype html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>{{ $exam->title }} - CBT Madrasah</title>
+    <link rel="stylesheet" href="{{ asset('css/student-portal.css') }}">
+    <style>
+        :root { color-scheme: light; }
+        * { box-sizing: border-box; }
+        html, body { width: 100%; max-width: 100%; overflow-x: clip; }
+        body { min-width: 320px; padding-bottom: env(safe-area-inset-bottom); }
+        button, input, select, textarea { font: inherit; }
+        button { min-height: 44px; touch-action: manipulation; }
+        #exam-app { width: 100%; min-width: 0; }
+        .runner-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
+        .question-card { min-width: 0; overflow-wrap: anywhere; padding-bottom: 5.5rem; }
+        #question-stem, #question-media, #question-input { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+        #question-stem { font-size: clamp(1rem, 4.2vw, 1.125rem); line-height: 1.75; }
+        #question-stem p, #question-stem div { margin: .45rem 0; }
+        #question-stem h2 { font-size: 1.2rem; font-weight: 800; margin: .75rem 0 .4rem; }
+        #question-stem h3 { font-size: 1.05rem; font-weight: 700; margin: .65rem 0 .35rem; }
+        #question-stem ul { list-style: disc; padding-inline-start: 1.5rem; margin: .5rem 0; }
+        #question-stem ol { list-style: decimal; padding-inline-start: 1.5rem; margin: .5rem 0; }
+        #question-stem table { width: 100%; border-collapse: collapse; margin: .75rem 0; }
+        #question-stem td, #question-stem th { border: 1px solid #cbd5e1; padding: .5rem; vertical-align: top; }
+        #question-stem img { display: inline-block; max-width: 100%; max-height: 24rem; height: auto; object-fit: contain; margin: .75rem 0; }
+        #question-math math { max-width: 100%; font-size: 1.2em; }
+        #question-tables table { border-collapse: collapse; min-width: 100%; width: max-content; max-width: 100%; }
+        #question-tables td { border: 1px solid #cbd5e1; padding: .65rem; vertical-align: top; }
+        #question-tables td table { margin: .35rem 0; width: 100%; }
+        #question-media img, #question-media video { display: block; max-width: 100%; max-height: 60vh; height: auto; object-fit: contain; }
+        #question-media audio { width: 100%; max-width: 100%; }
+        #question-input label { min-height: 48px; align-items: flex-start; }
+        #question-input img { display: inline-block; max-width: min(100%, 18rem); max-height: 16rem; width: auto; height: auto; object-fit: contain; border-radius: .5rem; }
+        #question-input input[type="radio"], #question-input input[type="checkbox"] { width: 1.25rem; height: 1.25rem; flex: 0 0 auto; }
+        #question-input textarea, #question-input select { width: 100%; min-width: 0; max-width: 100%; font-size: 16px; }
+        .question-copy-protected { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+        .question-copy-protected input, .question-copy-protected textarea, .question-copy-protected select,
+        .question-copy-protected [contenteditable="true"] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+        .question-nav-panel { position: fixed; z-index: 40; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); width: min(92vw, 340px); }
+        .question-nav-toggle { display: flex; min-height: 48px; align-items: center; justify-content: center; border-radius: 999px; background: #0f172a; padding: .75rem 1rem; color: white; font-weight: 700; box-shadow: 0 8px 24px rgb(15 23 42 / 25%); cursor: pointer; list-style: none; }
+        .question-nav-toggle::-webkit-details-marker { display: none; }
+        .question-nav-content { position: absolute; right: 0; bottom: calc(100% + 8px); width: 100%; max-height: min(65vh, 520px); overflow: auto; overscroll-behavior: contain; border: 1px solid #e2e8f0; border-radius: 1rem; background: white; padding: 1rem; box-shadow: 0 12px 32px rgb(15 23 42 / 20%); }
+        #question-nav { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+        #question-nav button { min-width: 0; min-height: 44px; padding: .5rem .25rem; }
+        #previous-button, #next-button, #submit-button { min-height: 48px; }
+        #fatal-error { overflow-wrap: anywhere; }
+        @media (min-width: 640px) {
+            .question-card { padding-bottom: 1.25rem; }
+            #question-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+        }
+        @media (min-width: 1024px) {
+            .runner-layout { grid-template-columns: minmax(0, 1fr) 220px; }
+            .question-card { padding-bottom: 1.25rem; }
+            .question-nav-panel { position: sticky; top: 6rem; right: auto; bottom: auto; width: auto; }
+            .question-nav-toggle { display: none; }
+            .question-nav-content { position: static; width: auto; max-height: none; overflow: visible; border: 0; padding: 1rem; box-shadow: none; }
+        }
+        @media (max-width: 639px) {
+            header > div { gap: .75rem; padding: .75rem; }
+            header h1 { max-width: 58vw; overflow-wrap: anywhere; font-size: .95rem; line-height: 1.25rem; }
+            header a { flex: 0 0 auto; padding: .55rem .7rem; }
+            #exam-app { padding-left: .75rem; padding-right: .75rem; padding-top: 1rem; }
+            #instruction-panel { padding: 1rem; border-radius: 1rem; }
+            #instruction-panel h2 { font-size: 1.25rem; line-height: 1.6rem; }
+            #runner-panel > div:first-child { position: sticky; top: 0; z-index: 20; padding: .75rem; border-radius: .9rem; }
+            #exam-timer { font-size: 1.5rem; }
+            #save-status { max-width: 58vw; overflow-wrap: anywhere; font-size: .75rem; }
+            .question-nav-content { padding: .85rem; }
+            #completion-panel { padding: 2rem 1rem; }
+        }
+        @media print { body { display: none !important; } }
+    </style>
+</head>
+<body class="student-portal student-exam-page">
+    <header class="student-topbar">
+        <div class="student-topbar-inner">
+            <div><div class="text-xs uppercase tracking-widest text-slate-300">CBT Madrasah</div><h1 dir="auto" class="text-lg font-bold">{{ $exam->title }}</h1></div>
+            <a href="{{ route('student.exams.index') }}" class="rounded-lg border border-slate-500 px-3 py-2 text-sm">Daftar Ujian</a>
+        </div>
+    </header>
+    <main class="student-exam-main" id="exam-app"
+        data-exam-id="{{ $exam->id }}"
+        data-student-id="{{ $student->id }}"
+        data-device-binding="{{ $deviceBindingId }}"
+        data-require-token="{{ $exam->require_token ? '1' : '0' }}"
+        data-has-active-attempt="{{ $activeAttempt ? '1' : '0' }}"
+        data-can-start="{{ $canStart ? '1' : '0' }}">
+        <section id="instruction-panel" class="rounded-2xl bg-white p-4 shadow-sm sm:p-6">
+            <div class="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                    <p class="text-sm text-slate-500">Peserta: {{ $student->name }}</p>
+                    <h2 dir="auto" class="mt-1 text-2xl font-bold">{{ $exam->title }}</h2>
+                </div>
+                <div class="rounded-xl bg-blue-50 px-4 py-3 text-blue-900"><div class="text-xs">Durasi</div><div class="text-xl font-bold">{{ ceil($exam->duration_seconds / 60) }} menit</div></div>
+            </div>
+            <div dir="auto" class="prose mt-6 max-w-none whitespace-pre-line text-slate-700">{{ $exam->instructions ?: 'Bacalah setiap soal dengan teliti dan periksa kembali jawaban sebelum mengirim ujian.' }}</div>
+            <dl class="mt-6 grid gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-2">
+                <div><dt class="text-slate-500">Jadwal mulai (WIB)</dt><dd class="font-semibold">{{ optional($exam->start_at)->format('d/m/Y H:i') }}</dd></div>
+                <div><dt class="text-slate-500">Jadwal selesai (WIB)</dt><dd class="font-semibold">{{ optional($exam->end_at)->format('d/m/Y H:i') }}</dd></div>
+                <div><dt class="text-slate-500">Percobaan</dt><dd class="font-semibold">{{ $attemptCount }} / {{ $attemptLimit }}</dd></div>
+                <div><dt class="text-slate-500">Token</dt><dd class="font-semibold">{{ $exam->require_token ? 'Diperlukan' : 'Tidak diperlukan' }}</dd></div>
+            </dl>
+            @if (!$eligible)
+                <p class="mt-5 rounded-xl bg-amber-50 p-4 text-amber-800">Waktu akses peserta belum dimulai atau sudah berakhir. Hubungi Guru jika ada ketidaksesuaian.</p>
+            @elseif (!$activeAttempt && !$canStart)
+                <p class="mt-5 rounded-xl bg-amber-50 p-4 text-amber-800">Ujian belum dapat dimulai. Pastikan jadwal telah dimulai dan batas percobaan masih tersedia.</p>
+            @endif
+            @if ($exam->require_token)
+                <div class="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                    <div class="text-xs font-bold uppercase tracking-wide text-amber-800">Token ujian otomatis</div>
+                    <div class="mt-1 text-sm text-amber-900">Mata pelajaran: {{ $exam->assessment?->subject?->name ?? 'Ujian ini' }}</div>
+                    @if (filled($exam->token))
+                        <div class="mt-2 font-mono text-2xl font-extrabold tracking-[0.2em] text-amber-950">{{ $exam->token }}</div>
+                        <p class="mt-1 text-xs text-amber-800">Token ini sudah terhubung dengan ujian Anda dan akan digunakan otomatis saat mulai.</p>
+                    @else
+                        <p class="mt-2 text-sm text-red-700">Token belum tersedia. Hubungi Guru untuk pemeriksaan penerbitan ujian.</p>
+                    @endif
+                </div>
+                <input id="exam-token" type="hidden" value="{{ $exam->token }}" autocomplete="off">
+            @endif
+            <div class="mt-6 flex flex-wrap items-center gap-3">
+                <button id="start-button" type="button" {{ (!$activeAttempt && !$canStart) ? 'disabled' : '' }} class="rounded-xl bg-blue-700 px-6 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300">{{ $activeAttempt ? 'Lanjutkan Ujian' : 'Mulai Ujian' }}</button>
+                <span id="start-status" class="text-sm text-slate-500" aria-live="polite">{{ $activeAttempt ? 'Attempt aktif ditemukan. Jawaban akan dipulihkan dari server.' : 'Ujian hanya dapat dimulai sesuai jadwal server.' }}</span>
+            </div>
+        </section>
+
+        <section id="runner-panel" class="hidden">
+            <div id="question-announcement" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+            <div class="sticky top-0 z-10 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white p-3 shadow sm:mb-4 sm:gap-3 sm:p-4">
+                <div><div class="text-xs text-slate-500">Sisa waktu</div><div id="exam-timer" class="text-2xl font-black tabular-nums">--:--</div></div>
+                <div class="text-right"><div id="save-status" class="text-sm font-semibold" aria-live="polite">Memuat jawaban…</div><div id="question-progress" class="text-xs text-slate-500"></div></div>
+            </div>
+            <div class="runner-layout">
+                <div class="question-card rounded-2xl bg-white p-4 shadow-sm sm:p-5">
+                    <div class="mb-4 flex items-center justify-between gap-2"><span id="question-number" class="text-sm font-semibold text-blue-700"></span><span id="question-points" class="shrink-0 text-xs text-slate-500"></span></div>
+                    <div id="question-media" class="question-copy-protected mb-5 space-y-3"></div>
+                    <div id="question-stimulus" class="question-copy-protected mb-5 hidden rounded-xl border border-blue-200 bg-blue-50 p-4 text-base leading-relaxed text-slate-800"></div>
+                    <div id="question-stem" dir="auto" class="question-copy-protected mb-3 whitespace-pre-wrap text-lg leading-relaxed"></div>
+                    <div id="question-math" class="question-copy-protected mb-4 flex flex-wrap items-center gap-4 overflow-x-auto text-xl"></div>
+                    <div id="question-tables" class="question-copy-protected mb-6 space-y-3 overflow-x-auto"></div>
+                    <div id="question-input" class="question-copy-protected space-y-3"></div>
+                    <div class="mt-8 flex justify-between gap-3"><button id="previous-button" type="button" class="flex-1 rounded-xl border border-slate-300 px-3 py-3 font-semibold disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-4">Sebelumnya</button><button id="next-button" type="button" class="flex-1 rounded-xl bg-blue-700 px-3 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-5">Berikutnya</button></div>
+                </div>
+                <details id="question-nav-panel" class="question-nav-panel">
+                    <summary class="question-nav-toggle">Nomor soal &amp; kirim ujian</summary>
+                    <div class="question-nav-content">
+                        <h3 class="font-bold">Navigasi Soal</h3>
+                        <div id="question-nav" class="mt-3 grid grid-cols-5 gap-2"></div>
+                        <button id="submit-button" type="button" class="mt-5 w-full rounded-xl bg-emerald-700 px-4 py-3 font-bold text-white">Kirim Ujian</button>
+                    </div>
+                </details>
+            </div>
+        </section>
+
+        <section id="completion-panel" class="hidden rounded-2xl bg-white p-10 text-center shadow-sm">
+            <div class="text-4xl">✓</div><h2 id="completion-title" class="mt-3 text-2xl font-bold">Ujian berhasil dikirim</h2><p id="completion-message" class="mt-2 text-slate-600">Jawaban Anda telah diterima server. Silakan kembali ke daftar ujian.</p><a href="{{ route('student.exams.index') }}" class="mt-6 inline-flex rounded-xl bg-blue-700 px-6 py-3 font-semibold text-white">Kembali ke Daftar Ujian</a>
+        </section>
+        <div id="fatal-error" class="mt-4 hidden rounded-xl bg-red-50 p-4 text-red-800" role="alert"></div>
+        <button id="check-submit-status" type="button" class="mt-3 hidden rounded-xl border border-amber-500 px-4 py-2 text-sm font-semibold text-amber-900" aria-live="polite">Periksa status pengiriman</button>
+    </main>
+
+<script>
+(() => {
+    const app = document.getElementById('exam-app');
+    const examId = app.dataset.examId;
+    const deviceBinding = app.dataset.deviceBinding;
+    const requireToken = app.dataset.requireToken === '1';
+    const csrf = document.querySelector('meta[name="csrf-token"]').content;
+    const apiBase = `/api/v1/exams/${encodeURIComponent(examId)}`;
+    const state = { attemptId: null, questions: [], answers: new Map(), revisions: new Map(), current: 0, serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, unsupportedQuestionIds: new Set(), submitting: false, submitOutcomeUnknown: false, expired: false };
+    const el = id => document.getElementById(id);
+
+    async function api(path, options = {}) {
+        const attemptScoped = path === '/execution' || path.startsWith('/attempts/') || (path === '/attempts' && Boolean(state.attemptId));
+        if (attemptScoped && state.attemptId && (!Number.isSafeInteger(state.fenceGeneration) || state.fenceGeneration < 1)) {
+            throw new Error('Fencing generation belum dipulihkan secara durable. Permintaan ujian dihentikan untuk mencegah akses tanpa fence.');
+        }
+        const headers = {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRF-TOKEN': csrf,
+            'X-Device-Binding-ID': deviceBinding,
+            ...(options.headers || {})
+        };
+        if (attemptScoped && state.attemptId) headers['X-CBT-Fence-Generation'] = String(state.fenceGeneration);
+        const response = await fetch(`${apiBase}${path}`, {
+            credentials: 'same-origin',
+            ...options,
+            headers
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok || body.success === false) {
+            const error = new Error(body.message || body.error || `Permintaan gagal (${response.status})`);
+            error.status = response.status; error.body = body; throw error;
+        }
+        await applyFenceFromResponse(body);
+        return body;
+    }
+
+    async function applyFenceFromResponse(body, required = false) {
+        const data = body?.data || {};
+        const attempt = data.attempt || {};
+        const rawGeneration = data.fence_generation ?? attempt.fence_generation ?? body?.fence_generation;
+        if (rawGeneration === undefined || rawGeneration === null) {
+            if (required) {
+                // Preserve the server-created Attempt ID even when the server
+                // violates the start contract. Never lose the local link or
+                // silently create a second Attempt on a later reload.
+                if (state.attemptId && state.localDb) await persistAttemptContext();
+                throw new Error('Server belum mengembalikan fencing generation. Attempt tidak dapat dilanjutkan dengan aman.');
+            }
+            return false;
+        }
+        const generation = Number(rawGeneration);
+        if (!Number.isSafeInteger(generation) || generation < 1) throw new Error('Fencing generation dari server tidak valid.');
+        if (state.fenceGeneration !== null && generation < state.fenceGeneration) {
+            throw new Error('Respons server membawa fencing generation yang lebih lama. Respons diabaikan dan runner dihentikan.');
+        }
+        state.fenceGeneration = generation;
+        const lease = data.lease_expires_at ?? attempt.lease_expires_at ?? body?.lease_expires_at;
+        if (typeof lease === 'string' && Number.isFinite(Date.parse(lease))) state.leaseExpiresAt = lease;
+        if (state.attemptId && state.localDb) await persistAttemptContext();
+        return true;
+    }
+
+    function stopHeartbeat() {
+        if (state.heartbeatIntervalId !== null) window.clearInterval(state.heartbeatIntervalId);
+        state.heartbeatIntervalId = null;
+    }
+
+    function startHeartbeat() {
+        stopHeartbeat();
+        if (!state.attemptId || !Number.isSafeInteger(state.fenceGeneration)) return;
+        state.heartbeatIntervalId = window.setInterval(() => sendHeartbeat(), 60000);
+    }
+
+    async function sendHeartbeat() {
+        if (!state.attemptId || state.heartbeatBusy || state.submitting || state.submitOutcomeUnknown || state.expired) return false;
+        state.heartbeatBusy = true;
+        let heartbeatSucceeded = false;
+        try {
+            await api(`/attempts/${encodeURIComponent(state.attemptId)}/heartbeat`, { method: 'POST', body: JSON.stringify({}) });
+            heartbeatSucceeded = true;
+            setSaveStatus('Koneksi server dan lease ujian aktif');
+            return true;
+        } catch (error) {
+            const code = error.body?.code;
+            if (error.status === 409 && code === 'ATTEMPT_NOT_ACTIVE') {
+                try {
+                    const status = await api(`/attempts/${encodeURIComponent(state.attemptId)}`, { method: 'GET' });
+                    if (status.data?.status === 'SUBMITTED' || status.data?.status === 'EXPIRED') {
+                        await persistSubmitState('CONFIRMED', status.data.status).catch(() => {});
+                        showCompletion(status.data.status, status.data.result_url, status.data.grading_status, status.data.result_visibility);
+                        return false;
+                    }
+                } catch (_) {
+                    // A terminal status could not be proven; keep the runner fail-closed.
+                }
+            }
+            if (error.status === 409 && ['ATTEMPT_FENCE_MISMATCH', 'ATTEMPT_SESSION_MISMATCH', 'ATTEMPT_LEASE_INVALID', 'ATTEMPT_NOT_ACTIVE', 'CONCURRENT_DEVICE_DENIED'].includes(code)) {
+                state.fenceBlocked = true;
+                stopHeartbeat();
+                setRunnerLocked(true);
+                setSaveStatus('Sesi atau fencing ujian tidak lagi valid. Draft lokal dipertahankan; pengiriman dihentikan.', true);
+                showError('Sesi ujian tidak lagi memegang lease aktif. Jangan membuka ujian pada perangkat atau sesi lain. Hubungi Guru/Admin untuk pemulihan yang tercatat.');
+            } else {
+                setSaveStatus(`Heartbeat belum tersambung: ${error.message}. Draft tetap disimpan di perangkat.`, true);
+            }
+            return false;
+        } finally {
+            state.heartbeatBusy = false;
+            // On reconnect, never race answer writes against a lease-recovery
+            // response that may advance fence_generation.
+            if (heartbeatSucceeded && state.pending.size && !state.submitting && !state.submitOutcomeUnknown) {
+                flushPendingSaves().then(() => setSaveStatus('Koneksi pulih; jawaban tertunda tersimpan dan receipt server terverifikasi'))
+                    .catch(error => setSaveStatus(`Sinkronisasi ulang gagal: ${error.message}`, true));
+            }
+        }
+    }
+
+    function showError(message) {
+        el('fatal-error').textContent = message;
+        el('fatal-error').classList.remove('hidden');
+    }
+    function setSaveStatus(message, bad = false) {
+        el('save-status').textContent = message;
+        el('save-status').className = `text-sm font-semibold ${bad ? 'text-red-700' : 'text-slate-700'}`;
+    }
+    function setRunnerLocked(locked) {
+        const panel = el('runner-panel');
+        if (!panel) return;
+        const shouldLock = Boolean(locked) || state.fenceBlocked;
+        panel.inert = shouldLock;
+        panel.setAttribute('aria-busy', shouldLock ? 'true' : 'false');
+    }
+    function requestId() {
+        return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    }
+    function canonicalizeJson(value) {
+        if (Array.isArray(value)) return value.map(canonicalizeJson);
+        if (value && typeof value === 'object') {
+            const normalized = {};
+            Object.keys(value).sort().forEach(key => { normalized[key] = canonicalizeJson(value[key]); });
+            return normalized;
+        }
+        return value;
+    }
+    async function sha256Hex(value) {
+        if (!window.crypto?.subtle || typeof TextEncoder === 'undefined') {
+            throw new Error('Browser tidak mendukung verifikasi SHA-256 receipt. Jawaban tetap disimpan lokal dan belum dikonfirmasi.');
+        }
+        const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+        return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+    }
+    async function expectedAnswerPayloadHash(snapshotId, payload) {
+        // Must match Agent 2's canonical SHA-256 contract exactly:
+        // sorted object keys, list order preserved, UTF-8 JSON, no escaped slash/Unicode.
+        const canonical = canonicalizeJson({
+            snapshot_id: String(snapshotId),
+            answer_state: 'ANSWERED',
+            answer_payload: payload
+        });
+        const serialized = JSON.stringify(canonical).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+        return sha256Hex(serialized);
+    }
+    async function verifyAnswerReceipt(result, question, pendingItem) {
+        const receipt = result?.receipt;
+        const revision = Number(result?.data?.revision_number);
+        if (!receipt || typeof receipt !== 'object') throw new Error('Respons server tidak menyertakan receipt jawaban. Draft lokal dipertahankan.');
+        if (String(receipt.client_request_id || '') !== String(pendingItem.clientRequestId)) {
+            throw new Error('Receipt server tidak mengikat client_request_id yang sama. Draft lokal dipertahankan dan submit ditahan.');
+        }
+        if (String(receipt.attempt_id || '') !== String(state.attemptId)
+            || String(receipt.snapshot_id || '') !== String(question.id)
+            || !Number.isSafeInteger(revision) || revision < 1
+            || Number(receipt.revision_number) !== revision) {
+            throw new Error('Receipt server tidak cocok dengan Attempt, snapshot, atau revision jawaban lokal. Draft dipertahankan.');
+        }
+        if (typeof receipt.id !== 'string' || !receipt.id
+            || typeof receipt.payload_hash !== 'string' || !/^[a-f0-9]{64}$/.test(receipt.payload_hash)
+            || !Number.isFinite(Date.parse(receipt.committed_at || ''))) {
+            throw new Error('Receipt server tidak lengkap atau tidak valid. Draft lokal dipertahankan.');
+        }
+        const expectedHash = await expectedAnswerPayloadHash(question.id, pendingItem.payload);
+        if (receipt.payload_hash !== expectedHash) {
+            throw new Error('Hash payload pada receipt berbeda dari jawaban lokal. Draft dipertahankan dan submit ditahan.');
+        }
+        return receipt;
+    }
+    function optionLabel(option) { return option.content ?? option.text ?? option.label ?? option.title ?? ''; }
+
+    const LOCAL_DB_NAME = 'cbt-madrasah-student-v1';
+    const LOCAL_STORES = ['attempt_context', 'answers', 'sync_queue', 'server_receipts', 'conflicts', 'local_meta'];
+
+    function openLocalDatabase() {
+        return new Promise((resolve, reject) => {
+            if (!window.indexedDB) return reject(new Error('Browser tidak mendukung IndexedDB. Gunakan browser terbaru; ujian belum dimulai.'));
+            const request = indexedDB.open(LOCAL_DB_NAME, 2);
+            request.onupgradeneeded = event => {
+                const db = request.result;
+                const tx = request.transaction;
+                LOCAL_STORES.forEach(name => {
+                    if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'key' });
+                });
+                if (!db.objectStoreNames.contains('pending-answers')) {
+                    // Fresh install; no legacy queue to migrate.
+                } else {
+                    const legacy = tx.objectStore('pending-answers');
+                    const cursorRequest = legacy.openCursor();
+                    cursorRequest.onsuccess = () => {
+                        const cursor = cursorRequest.result;
+                        if (!cursor) return;
+                        const row = cursor.value;
+                        tx.objectStore('answers').put({
+                            key: row.key, attemptId: row.attemptId, snapshotId: row.snapshotId,
+                            payload: row.payload, localStatus: 'PENDING', updatedAt: row.updatedAt || Date.now()
+                        });
+                        tx.objectStore('sync_queue').put({
+                            key: row.key, attemptId: row.attemptId, snapshotId: row.snapshotId,
+                            payload: row.payload, clientRequestId: row.clientRequestId,
+                            baseRevision: null, updatedAt: row.updatedAt || Date.now(), status: 'PENDING'
+                        });
+                        cursor.continue();
+                    };
+                }
+                tx.objectStore('local_meta').put({ key: 'schema_version', value: 2, updatedAt: Date.now() });
+            };
+            request.onsuccess = () => {
+                request.result.onversionchange = () => request.result.close();
+                resolve(request.result);
+            };
+            request.onerror = () => reject(request.error || new Error('Penyimpanan lokal tidak dapat dibuka.'));
+            request.onblocked = () => reject(new Error('Penyimpanan lokal sedang dipakai tab lain. Tutup tab CBT lain lalu muat ulang.'));
+        });
+    }
+
+    function localTransaction(storeNames, mode, operation) {
+        return new Promise((resolve, reject) => {
+            if (!state.localDb) return reject(new Error('Penyimpanan lokal belum siap.'));
+            const tx = state.localDb.transaction(storeNames, mode);
+            let result;
+            try { result = operation(tx); } catch (error) { reject(error); return; }
+            tx.oncomplete = () => resolve(result);
+            tx.onerror = () => reject(tx.error || new Error('Transaksi penyimpanan lokal gagal.'));
+            tx.onabort = () => reject(tx.error || new Error('Penyimpanan lokal dibatalkan.'));
+        });
+    }
+
+    function localKey(attemptId, snapshotId) { return String(attemptId) + ':' + String(snapshotId); }
+    async function persistAttemptContext() {
+        const key = String(state.attemptId);
+        await localTransaction(['attempt_context'], 'readwrite', tx => tx.objectStore('attempt_context').put({
+            key, attemptId: key, examId: String(app.dataset.examId), studentId: String(app.dataset.studentId), deviceBinding,
+            fenceGeneration: state.fenceGeneration, leaseExpiresAt: state.leaseExpiresAt,
+            updatedAt: Date.now()
+        }));
+    }
+    async function readAttemptContext(attemptId) {
+        return new Promise((resolve, reject) => {
+            const tx = state.localDb.transaction(['attempt_context'], 'readonly');
+            const request = tx.objectStore('attempt_context').get(String(attemptId));
+            request.onsuccess = () => resolve(request.result || null);
+            request.onerror = () => reject(request.error || new Error('Konteks Attempt lokal gagal dibaca.'));
+        });
+    }
+    async function findAttemptContextForExam() {
+        return new Promise((resolve, reject) => {
+            const tx = state.localDb.transaction(['attempt_context'], 'readonly');
+            const request = tx.objectStore('attempt_context').getAll();
+            request.onsuccess = () => {
+                const rows = (request.result || []).filter(row =>
+                    row.examId === String(app.dataset.examId) && row.studentId === String(app.dataset.studentId)
+                );
+                rows.sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+                resolve(rows[0] || null);
+            };
+            request.onerror = () => reject(request.error || new Error('Riwayat konteks Attempt lokal gagal dibaca.'));
+        });
+    }
+    async function persistSubmitState(status, terminalStatus = null) {
+        const key = 'submit:' + String(state.attemptId);
+        await localTransaction(['local_meta'], 'readwrite', tx => tx.objectStore('local_meta').put({
+            key, attemptId: String(state.attemptId), examId: String(app.dataset.examId),
+            studentId: String(app.dataset.studentId), deviceBinding, status, terminalStatus, updatedAt: Date.now()
+        }));
+    }
+    async function findUncertainSubmitForExam() {
+        const rows = await new Promise((resolve, reject) => {
+            const tx = state.localDb.transaction(['attempt_context', 'local_meta'], 'readonly');
+            const contextsRequest = tx.objectStore('attempt_context').getAll();
+            const statesRequest = tx.objectStore('local_meta').getAll();
+            tx.oncomplete = () => resolve({
+                contexts: contextsRequest.result || [],
+                states: statesRequest.result || []
+            });
+            tx.onerror = () => reject(tx.error || new Error('Status submit lokal gagal dibaca.'));
+        });
+        const statesByAttempt = new Map(rows.states.filter(row => row.attemptId).map(row => [String(row.attemptId), row]));
+        return rows.contexts
+            .filter(row => row.examId === String(app.dataset.examId) && row.studentId === String(app.dataset.studentId))
+            .map(row => ({ context: row, submit: statesByAttempt.get(String(row.attemptId)) }))
+            .filter(row => row.submit && ['SUBMITTING', 'UNKNOWN'].includes(row.submit.status))
+            .sort((a, b) => Number(b.submit.updatedAt || 0) - Number(a.submit.updatedAt || 0))[0] || null;
+    }
+    async function persistPending(snapshotId, item) {
+        const key = localKey(state.attemptId, snapshotId);
+        await localTransaction(['answers', 'sync_queue'], 'readwrite', tx => {
+            tx.objectStore('answers').put({
+                key, attemptId: String(state.attemptId), snapshotId: String(snapshotId),
+                payload: item.payload, localStatus: 'PENDING', updatedAt: Date.now()
+            });
+            tx.objectStore('sync_queue').put({
+                key, attemptId: String(state.attemptId), snapshotId: String(snapshotId),
+                payload: item.payload, clientRequestId: item.clientRequestId,
+                baseRevision: item.baseRevision ?? null, updatedAt: Date.now(), status: 'PENDING'
+            });
+        });
+    }
+    async function acknowledgePersistedPending(snapshotId, item, serverRevision) {
+        const key = localKey(state.attemptId, snapshotId);
+        await localTransaction(['answers', 'sync_queue'], 'readwrite', tx => {
+            tx.objectStore('answers').put({
+                key, attemptId: String(state.attemptId), snapshotId: String(snapshotId),
+                payload: item.payload, serverRevision: Number(serverRevision),
+                localStatus: 'SERVER_ACKNOWLEDGED_NO_VERIFIED_RECEIPT', updatedAt: Date.now()
+            });
+            tx.objectStore('sync_queue').delete(key);
+        });
+    }
+    async function persistConflict(snapshotId, item, serverAnswer, serverRevision) {
+        const key = localKey(state.attemptId, snapshotId);
+        await localTransaction(['conflicts'], 'readwrite', tx => tx.objectStore('conflicts').put({
+            key, attemptId: String(state.attemptId), snapshotId: String(snapshotId),
+            localPayload: item.payload, clientRequestId: item.clientRequestId,
+            baseRevision: item.baseRevision ?? null, serverAnswer,
+            serverRevision: Number(serverRevision), updatedAt: Date.now(), status: 'OPEN'
+        }));
+    }
+    async function readPersistedPending() {
+        const rows = await new Promise((resolve, reject) => {
+            const tx = state.localDb.transaction(['sync_queue'], 'readonly');
+            const request = tx.objectStore('sync_queue').getAll();
+            request.onsuccess = () => resolve(request.result || []);
+            request.onerror = () => reject(request.error || new Error('Draft lokal gagal dibaca.'));
+        });
+        return rows.filter(row => row.attemptId === String(state.attemptId));
+    }
+    async function readPersistedConflicts() {
+        const rows = await new Promise((resolve, reject) => {
+            const tx = state.localDb.transaction(['conflicts'], 'readonly');
+            const request = tx.objectStore('conflicts').getAll();
+            request.onsuccess = () => resolve(request.result || []);
+            request.onerror = () => reject(request.error || new Error('Arsip konflik lokal gagal dibaca.'));
+        });
+        return rows.filter(row => row.attemptId === String(state.attemptId));
+    }
+
+    async function startOrResume() {
+        el('start-button').disabled = true;
+        el('start-status').textContent = 'Memeriksa penyimpanan perangkat…';
+        try {
+            state.localDb = await openLocalDatabase();
+            const uncertainSubmit = await findUncertainSubmitForExam();
+            if (uncertainSubmit) {
+                state.attemptId = String(uncertainSubmit.context.attemptId);
+                const savedContext = await readAttemptContext(state.attemptId);
+                if (!savedContext || !Number.isSafeInteger(Number(savedContext.fenceGeneration)) || Number(savedContext.fenceGeneration) < 1) {
+                    throw new Error('Konteks fencing untuk Attempt sebelumnya tidak ditemukan. Data lokal dipertahankan; jangan membuat Attempt baru. Hubungi Guru/Admin.');
+                }
+                state.fenceGeneration = Number(savedContext.fenceGeneration);
+                state.leaseExpiresAt = savedContext.leaseExpiresAt || null;
+                state.submitOutcomeUnknown = true;
+                setRunnerLocked(true);
+                await persistSubmitState('UNKNOWN').catch(() => {});
+                el('submit-button').disabled = true;
+                el('check-submit-status').classList.remove('hidden');
+                showError('Ditemukan pengiriman sebelumnya yang belum memiliki hasil definitif. Sistem tidak akan membuat Attempt baru atau mengirim ulang; periksa status Attempt di server.');
+                await recoverSubmitStatus();
+                return;
+            }
+
+            // A normal page reload must resume the same server Attempt using the
+            // fence generation persisted in IndexedDB. Do not POST start again.
+            const savedContext = await findAttemptContextForExam();
+            if (savedContext) {
+                if (savedContext.deviceBinding !== deviceBinding) {
+                    throw new Error('Konteks ujian lokal terikat pada identitas browser berbeda. Data dipertahankan; jangan membuat Attempt baru. Hubungi Guru/Admin.');
+                }
+                if (!Number.isSafeInteger(Number(savedContext.fenceGeneration)) || Number(savedContext.fenceGeneration) < 1) {
+                    throw new Error('Konteks Attempt tidak memiliki fencing generation yang valid. Data dipertahankan; jangan membuat Attempt baru. Hubungi Guru/Admin.');
+                }
+                state.attemptId = String(savedContext.attemptId);
+                state.fenceGeneration = Number(savedContext.fenceGeneration);
+                state.leaseExpiresAt = savedContext.leaseExpiresAt || null;
+                try {
+                    // Heartbeat is the only authorized same-session lease recovery
+                    // path; a successful response may advance the generation.
+                    await api(`/attempts/${encodeURIComponent(state.attemptId)}/heartbeat`, { method: 'POST', body: JSON.stringify({}) });
+                    const status = await api(`/attempts/${encodeURIComponent(state.attemptId)}`, { method: 'GET' });
+                    if (status.data?.status === 'IN_PROGRESS') {
+                        const execution = await api('/execution', { method: 'GET' });
+                        await loadExecution(execution, state.attemptId);
+                        return;
+                    }
+                    if (status.data?.status !== 'SUBMITTED' && status.data?.status !== 'EXPIRED') {
+                        throw new Error('Status Attempt tersimpan tidak dikenal. Tidak ada Attempt baru yang dibuat.');
+                    }
+                    state.attemptId = null;
+                    state.fenceGeneration = null;
+                    state.leaseExpiresAt = null;
+                } catch (resumeError) {
+                    if (resumeError.body?.code === 'ATTEMPT_NOT_ACTIVE') {
+                        const status = await api(`/attempts/${encodeURIComponent(state.attemptId)}`, { method: 'GET' });
+                        if (status.data?.status === 'SUBMITTED' || status.data?.status === 'EXPIRED') {
+                            state.attemptId = null;
+                            state.fenceGeneration = null;
+                            state.leaseExpiresAt = null;
+                        } else {
+                            throw new Error('Server belum menyatakan Attempt lama terminal. Data tetap dipertahankan dan Attempt baru tidak dibuat.');
+                        }
+                    } else {
+                        throw resumeError;
+                    }
+                }
+            }
+
+            el('start-status').textContent = 'Menghubungkan ke server…';
+            const payload = {};
+            if (requireToken) {
+                payload.token = (el('exam-token')?.value || '').trim().toUpperCase();
+                if (!payload.token) throw new Error('Token ujian wajib diisi sebelum memulai.');
+            }
+            const started = await api('/attempts', { method: 'POST', body: JSON.stringify(payload) });
+            state.attemptId = String(started.data.id);
+            await applyFenceFromResponse(started, true);
+            await loadExecution();
+        } catch (error) {
+            el('start-button').disabled = false;
+            el('start-status').textContent = error.message;
+            if (error.status === 409) showError('Attempt sedang aktif pada browser/perangkat lain. Jangan membuka ujian pada perangkat berbeda. Hubungi Guru atau Admin jika perangkat sebelumnya rusak.');
+        }
+    }
+
+    async function loadExecution(executionResponse = null, expectedAttemptId = null) {
+        const execution = executionResponse || await api('/execution', { method: 'GET' });
+        await applyFenceFromResponse(execution, true);
+        const data = execution.data;
+        if (expectedAttemptId && String(data?.attempt?.id) !== String(expectedAttemptId)) {
+            throw new Error('Server mengembalikan Attempt berbeda dari pengiriman yang sedang dipulihkan. Runner dihentikan untuk mencegah jawaban masuk ke Attempt lain.');
+        }
+        state.attemptId = data.attempt.id;
+        state.questions = data.questions || [];
+        state.unsupportedQuestionIds = new Set(state.questions.filter(question => (question.metadata?.question_type || 'MC') === 'SHORT_ANSWER').map(question => String(question.id)));
+        if (state.unsupportedQuestionIds.size) {
+            el('submit-button').disabled = true;
+            showError('Ujian ini memuat tipe soal Jawaban Singkat yang sementara dinonaktifkan. Jangan kirim ujian; hubungi Guru agar ujian diperbaiki. Jawaban yang sudah tersimpan tetap dipertahankan.');
+        }
+        state.serverEpoch = Date.parse(data.exam.server_now);
+        state.monotonicAtSync = performance.now();
+        const answersResponse = await api(`/attempts/${encodeURIComponent(state.attemptId)}/answers`, { method: 'GET' });
+        (answersResponse.data || []).forEach(answer => {
+            state.answers.set(answer.exam_question_snapshot_id, { payload: answer.answer_payload, state: answer.answer_state });
+            state.revisions.set(answer.exam_question_snapshot_id, Number(answer.revision_number || 0));
+        });
+        await persistAttemptContext();
+        const localPending = await readPersistedPending();
+        const localConflicts = await readPersistedConflicts();
+        const assignedSnapshotIds = new Set(state.questions.map(question => String(question.id)));
+        const orphanedLocalState = [...localPending, ...localConflicts]
+            .filter(row => !assignedSnapshotIds.has(String(row.snapshotId)));
+        if (orphanedLocalState.length) {
+            throw new Error('Draft lokal tidak cocok dengan daftar snapshot Attempt ini. Data dipertahankan dan runner dihentikan untuk mencegah jawaban salah kirim.');
+        }
+        localPending.forEach(row => {
+            const item = { payload: row.payload, clientRequestId: row.clientRequestId, baseRevision: row.baseRevision ?? null };
+            state.pending.set(row.snapshotId, item);
+            state.answers.set(row.snapshotId, { payload: row.payload, state: 'ANSWERED' });
+        });
+        localConflicts.forEach(row => {
+            // Restore the student's local draft into the editor while retaining
+            // the server version separately in state.conflicts. The conflict
+            // marker and submit barrier remain active until the conflict is
+            // resolved through an authorized workflow.
+            state.answers.set(row.snapshotId, { payload: row.localPayload, state: 'ANSWERED' });
+            state.conflicts.set(row.snapshotId, {
+                local: row.localPayload, server: row.serverAnswer, revision: row.serverRevision
+            });
+        });
+        if (localConflicts.length) {
+            showError(`${localConflicts.length} soal memiliki konflik jawaban. Draft lokal dan versi server tersimpan terpisah; pengiriman ditahan sampai konflik ditangani oleh Guru/Admin.`);
+        }
+        el('instruction-panel').classList.add('hidden');
+        el('runner-panel').classList.remove('hidden');
+        renderNavigation(); renderQuestion();
+        if (state.timerIntervalId !== null) window.clearInterval(state.timerIntervalId);
+        state.timerIntervalId = window.setInterval(() => updateTimer(data.attempt.expires_at), 1000);
+        startHeartbeat();
+        // Install the interval before the first tick: an already-expired Attempt
+        // may auto-submit immediately, and its terminal path must be able to clear it.
+        updateTimer(data.attempt.expires_at);
+        setSaveStatus(localPending.length ? `${localPending.length} draft lokal menunggu sinkronisasi` : 'Jawaban dipulihkan dari server', localPending.length > 0);
+        if (localPending.length) flushPendingSaves().then(() => setSaveStatus('Draft lokal tersinkron dan receipt server terverifikasi')).catch(error => setSaveStatus(`Draft lokal belum tersinkron: ${error.message}`, true));
+    }
+
+    function updateTimer(expiresAt) {
+        const estimatedServerNow = state.serverEpoch + (performance.now() - state.monotonicAtSync);
+        const remaining = Math.max(0, Date.parse(expiresAt) - estimatedServerNow);
+        const seconds = Math.ceil(remaining / 1000);
+        el('exam-timer').textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+        if (remaining <= 0 && !state.expired) {
+            state.expired = true;
+            setSaveStatus('Waktu habis. Mengirim jawaban…');
+            submitExam(true);
+        }
+    }
+
+    function renderNavigation() {
+        const nav = el('question-nav'); nav.replaceChildren();
+        state.questions.forEach((question, index) => {
+            const button = document.createElement('button');
+            button.type = 'button'; button.textContent = String(index + 1);
+            const conflicted = state.conflicts.has(question.id);
+            button.className = `rounded-lg border px-2 py-2 text-sm font-semibold ${conflicted ? 'border-red-500 bg-red-50 text-red-800' : (state.answers.has(question.id) && state.answers.get(question.id).state === 'ANSWERED' ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-slate-300')} ${index === state.current ? 'ring-2 ring-blue-600' : ''}`;
+            button.setAttribute('aria-label', conflicted ? `Soal ${index + 1}, konflik jawaban` : `Soal ${index + 1}, ${state.answers.has(question.id) ? 'ada draft jawaban' : 'belum dijawab'}`);
+            if (index === state.current) button.setAttribute('aria-current', 'step');
+            button.addEventListener('click', () => { state.current = index; renderQuestion(); }); nav.appendChild(button);
+        });
+        el('question-progress').textContent = `${state.current + 1} dari ${state.questions.length} soal`;
+    }
+
+    function currentPayload(question) {
+        const saved = state.answers.get(question.id);
+        return saved && saved.payload ? JSON.parse(JSON.stringify(saved.payload)) : null;
+    }
+    function createOptionControl(question, option, type, selected) {
+        const label = document.createElement('label');
+        label.dir = 'auto';
+        label.className = 'flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 hover:bg-slate-50';
+        const input = document.createElement('input'); input.type = type; input.name = `question-${question.id}`; input.value = option.id; input.className = 'mt-1';
+        input.checked = Array.isArray(selected) ? selected.includes(option.id) : selected === option.id;
+        input.addEventListener('change', () => {
+            let payload;
+            if (type === 'checkbox') {
+                const ids = [...el('question-input').querySelectorAll('input[type="checkbox"]:checked')].map(item => item.value);
+                payload = { selected_option_ids: ids };
+            } else payload = { selected_option_id: option.id };
+            queueSave(question, payload);
+        });
+        const content = document.createElement('span'); content.dir = 'auto'; content.className = 'min-w-0 flex-1';
+        const optionBlocks = option?.metadata?.render_blocks;
+        if (Array.isArray(optionBlocks) && optionBlocks.length) {
+            void appendStructuredContent(content, optionBlocks, question.snapshot_media || [], state.mediaRenderVersion);
+        } else {
+            content.textContent = optionLabel(option);
+        }
+        label.append(input, content); return label;
+    }
+
+    function revokeMediaObjectUrls() {
+        for (const url of state.mediaObjectUrls) URL.revokeObjectURL(url);
+        state.mediaObjectUrls.clear();
+    }
+
+    async function renderSnapshotMedia(mediaArea, mediaItems, inlineImageIds = []) {
+        const version = ++state.mediaRenderVersion;
+        const inlineSet = new Set(inlineImageIds || []);
+        const allowed = new Set(['image/jpeg', 'image/png', 'image/webp', 'audio/mpeg', 'video/mp4', 'application/pdf']);
+        for (const media of mediaItems || []) {
+            if (!media || !media.id) continue;
+            if (inlineSet.has(String(media.id)) && String(media.mime_type || '').toLowerCase().startsWith('image/')) continue;
+            const declaredMime = String(media.mime_type || '').toLowerCase().split(';')[0].trim();
+            if (!allowed.has(declaredMime)) {
+                const warning = document.createElement('p'); warning.className = 'text-amber-700'; warning.textContent = 'Format media soal tidak didukung atau tidak diizinkan.'; mediaArea.appendChild(warning); continue;
+            }
+            try {
+                const headers = { 'Accept': declaredMime, 'X-Device-Binding-ID': deviceBinding, 'X-CBT-Fence-Generation': String(state.fenceGeneration) };
+                const response = await fetch(`/api/v1/media/${encodeURIComponent(media.id)}`, { method: 'GET', credentials: 'same-origin', headers, cache: 'no-store' });
+                if (!response.ok) {
+                    const error = new Error(`Media gagal dimuat (${response.status}).`); error.status = response.status; throw error;
+                }
+                const responseMime = String(response.headers.get('Content-Type') || '').toLowerCase().split(';')[0].trim();
+                if (responseMime !== declaredMime) throw new Error('Jenis file media dari server tidak sesuai snapshot soal.');
+                const declaredLength = Number(response.headers.get('Content-Length') || 0);
+                if (declaredLength > 10 * 1024 * 1024) throw new Error('Ukuran media melebihi batas 10 MB.');
+                const blob = await response.blob();
+                if (blob.size > 10 * 1024 * 1024 || blob.type.toLowerCase().split(';')[0].trim() !== declaredMime) throw new Error('Ukuran atau MIME media tidak valid.');
+                if (version !== state.mediaRenderVersion || !mediaArea.isConnected) continue;
+                const objectUrl = URL.createObjectURL(blob); state.mediaObjectUrls.add(objectUrl);
+                if (declaredMime.startsWith('image/')) {
+                    const image = document.createElement('img'); image.src = objectUrl; image.alt = 'Media soal'; image.loading = 'lazy'; image.referrerPolicy = 'no-referrer'; image.className = 'max-h-96 max-w-full rounded-xl border border-slate-200 object-contain'; mediaArea.appendChild(image);
+                } else if (declaredMime.startsWith('audio/')) {
+                    const audio = document.createElement('audio'); audio.controls = true; audio.preload = 'metadata'; audio.src = objectUrl; audio.className = 'w-full'; mediaArea.appendChild(audio);
+                } else if (declaredMime.startsWith('video/')) {
+                    const video = document.createElement('video'); video.controls = true; video.preload = 'metadata'; video.src = objectUrl; video.className = 'max-h-96 w-full rounded-xl bg-black'; mediaArea.appendChild(video);
+                } else if (declaredMime === 'application/pdf') {
+                    const link = document.createElement('a'); link.href = objectUrl; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Buka lampiran PDF soal'; link.className = 'inline-flex rounded-lg border border-blue-300 px-3 py-2 text-blue-700'; mediaArea.appendChild(link);
+                }
+            } catch (error) {
+                const warning = document.createElement('p'); warning.className = 'text-amber-700'; warning.textContent = `Media tidak dapat dimuat: ${error.message}`; mediaArea.appendChild(warning);
+                if (error.status === 409 || error.status === 401 || error.status === 403) {
+                    state.fenceBlocked = true;
+                    setRunnerLocked(true);
+                    showError('Otorisasi media atau fencing tidak valid. Draft jawaban tetap dipertahankan dan pengiriman ditahan. Hubungi Guru/Admin.');
+                }
+            }
+        }
+    }
+
+    function renderMathMl(mathArea, fragments) {
+        mathArea.replaceChildren();
+        const parser = new DOMParser();
+        for (const fragment of fragments || []) {
+            if (!fragment || fragment.supported !== true || typeof fragment.mathml !== 'string') {
+                const fallback = document.createElement('p');
+                fallback.className = 'text-sm text-amber-700';
+                fallback.textContent = 'Rumus Word belum dapat dirender otomatis secara lengkap. Teks fallback dipertahankan; hubungi Guru bila bentuk rumus tidak sesuai.';
+                mathArea.appendChild(fallback);
+                continue;
+            }
+
+            try {
+                const parsed = parser.parseFromString(fragment.mathml, 'application/xml');
+                const root = parsed.documentElement;
+                if (!root || root.localName !== 'math'
+                    || root.namespaceURI !== 'http://www.w3.org/1998/Math/MathML'
+                    || parsed.getElementsByTagName('parsererror').length > 0) {
+                    throw new Error('MathML tidak valid.');
+                }
+                mathArea.appendChild(document.importNode(root, true));
+            } catch (_) {
+                const fallback = document.createElement('p');
+                fallback.className = 'text-sm text-amber-700';
+                fallback.textContent = fragment.fallback_text || 'Rumus tidak dapat ditampilkan; periksa kembali dokumen sumber.';
+                mathArea.appendChild(fallback);
+            }
+        }
+    }
+
+    function buildNestedTable(rows) {
+        const table = document.createElement('table');
+        table.className = 'rounded-lg bg-white text-sm';
+        for (const row of rows || []) {
+            const tr = document.createElement('tr');
+            for (const cell of row.cells || []) {
+                const td = document.createElement('td');
+                for (const item of cell.content || []) {
+                    if (item.type === 'paragraph') {
+                        const paragraph = document.createElement('p');
+                        paragraph.className = 'whitespace-pre-wrap leading-6';
+                        paragraph.dir = ['ltr', 'rtl', 'auto'].includes(item.direction) ? item.direction : 'auto';
+                        paragraph.textContent = item.text || '';
+                        td.appendChild(paragraph);
+                    } else if (item.type === 'table') {
+                        td.appendChild(buildNestedTable(item.rows || []));
+                    }
+                }
+                tr.appendChild(td);
+            }
+            table.appendChild(tr);
+        }
+        return table;
+    }
+
+    function renderQuestionTables(container, structures) {
+        container.replaceChildren();
+        const groups = new Map();
+        for (const item of structures || []) {
+            const key = Number(item.table_index || 0);
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push(item);
+        }
+        for (const [tableIndex, entries] of groups) {
+            const wrapper = document.createElement('section');
+            wrapper.className = 'rounded-xl border border-slate-200 bg-slate-50 p-3';
+            const heading = document.createElement('p');
+            heading.className = 'mb-2 text-xs font-bold text-slate-600';
+            heading.textContent = 'Tabel sumber ' + tableIndex;
+            wrapper.appendChild(heading);
+            entries.sort((a, b) => Number(a.row_index || 0) - Number(b.row_index || 0));
+            wrapper.appendChild(buildNestedTable(entries.map(entry => entry.row || {})));
+            container.appendChild(wrapper);
+        }
+    }
+
+    async function appendStructuredContent(container, blocks, mediaItems, version) {
+        const mediaById = new Map((mediaItems || []).filter(item => item && item.id).map(item => [String(item.id), item]));
+        container.replaceChildren();
+        for (const block of blocks || []) {
+            if (!block || block.type !== 'paragraph' || !Array.isArray(block.runs)) continue;
+            const paragraph = document.createElement('p');
+            paragraph.dir = ['rtl', 'ltr', 'auto'].includes(block.dir) ? block.dir : 'auto';
+            paragraph.className = 'my-1 whitespace-pre-wrap leading-7';
+            for (const run of block.runs) {
+                if (run?.type === 'break') { paragraph.appendChild(document.createElement('br')); continue; }
+                if (run?.type === 'text') {
+                    let node = document.createTextNode(String(run.text || ''));
+                    for (const tag of ['underline', 'italic', 'bold']) {
+                        if (!run[tag]) continue;
+                        const wrapper = document.createElement(tag === 'underline' ? 'u' : (tag === 'italic' ? 'em' : 'strong'));
+                        wrapper.appendChild(node); node = wrapper;
+                    }
+                    paragraph.appendChild(node); continue;
+                }
+                if (run?.type === 'image') {
+                    const id = String(run.media_id || '');
+                    const media = mediaById.get(id);
+                    const mime = String(media?.mime_type || '').toLowerCase().split(';')[0].trim();
+                    if (!/^[0-9a-f-]{36}$/i.test(id) || !media || !['image/jpeg', 'image/png', 'image/webp'].includes(mime)) continue;
+                    try {
+                        const response = await fetch(`/api/v1/media/${encodeURIComponent(id)}`, { method: 'GET', credentials: 'same-origin', headers: { 'Accept': mime, 'X-Device-Binding-ID': deviceBinding, 'X-CBT-Fence-Generation': String(state.fenceGeneration) }, cache: 'no-store' });
+                        if (!response.ok) throw new Error('Gambar tidak dapat dimuat.');
+                        const responseMime = String(response.headers.get('Content-Type') || '').toLowerCase().split(';')[0].trim();
+                        if (responseMime !== mime) throw new Error('Jenis gambar tidak sesuai snapshot.');
+                        const blob = await response.blob();
+                        if (blob.size > 10 * 1024 * 1024 || version !== state.mediaRenderVersion || !container.isConnected) continue;
+                        const url = URL.createObjectURL(blob); state.mediaObjectUrls.add(url);
+                        const image = document.createElement('img'); image.src = url; image.alt = String(run.alt || 'Ilustrasi soal'); image.loading = 'lazy'; image.referrerPolicy = 'no-referrer'; image.className = 'inline-block max-h-64 max-w-full object-contain align-middle';
+                        paragraph.appendChild(image);
+                    } catch (error) {
+                        const warning = document.createElement('span'); warning.className = 'text-amber-700 text-xs'; warning.textContent = error.message || 'Gambar gagal dimuat.'; paragraph.appendChild(warning);
+                    }
+                }
+            }
+            container.appendChild(paragraph);
+        }
+    }
+
+    async function renderRichQuestionStem(container, plainText, mediaItems, version, inlineImageIds = [], structuredBlocks = []) {
+        if (Array.isArray(structuredBlocks) && structuredBlocks.length) {
+            await appendStructuredContent(container, structuredBlocks, mediaItems, version);
+            return;
+        }
+        const mediaById = new Map((mediaItems || []).filter(item => item && item.id).map(item => [String(item.id), item]));
+        container.replaceChildren();
+
+        const paragraph = document.createElement('p');
+        paragraph.className = 'whitespace-pre-wrap leading-7';
+        paragraph.dir = 'auto';
+        paragraph.textContent = String(plainText || '');
+        container.appendChild(paragraph);
+
+        for (const rawId of inlineImageIds || []) {
+            const id = String(rawId || '');
+            if (!/^[0-9a-f-]{36}$/i.test(id)) continue;
+            const media = mediaById.get(id);
+            const mime = String(media?.mime_type || '').toLowerCase().split(';')[0].trim();
+            if (!media || !['image/jpeg', 'image/png', 'image/webp'].includes(mime)) continue;
+
+            try {
+                const headers = { 'Accept': mime, 'X-Device-Binding-ID': deviceBinding, 'X-CBT-Fence-Generation': String(state.fenceGeneration) };
+                const response = await fetch(`/api/v1/media/${encodeURIComponent(id)}`, { method: 'GET', credentials: 'same-origin', headers, cache: 'no-store' });
+                if (!response.ok) throw new Error(`Gambar gagal dimuat (${response.status}).`);
+                const responseMime = String(response.headers.get('Content-Type') || '').toLowerCase().split(';')[0].trim();
+                if (responseMime !== mime) throw new Error('Jenis gambar tidak sesuai snapshot.');
+                const blob = await response.blob();
+                if (blob.size > 10 * 1024 * 1024 || version !== state.mediaRenderVersion || !container.isConnected) return;
+                const url = URL.createObjectURL(blob);
+                state.mediaObjectUrls.add(url);
+                const image = document.createElement('img');
+                image.src = url;
+                image.alt = 'Ilustrasi soal';
+                image.loading = 'lazy';
+                image.referrerPolicy = 'no-referrer';
+                image.className = 'my-3 block max-h-96 max-w-full rounded-xl border border-slate-200 object-contain';
+                container.appendChild(image);
+            } catch (error) {
+                const warning = document.createElement('p');
+                warning.className = 'text-amber-700 text-sm';
+                warning.textContent = error.message || 'Gambar tidak dapat dimuat.';
+                container.appendChild(warning);
+            }
+        }
+    }
+
+    function renderQuestion() {
+        const question = state.questions[state.current]; if (!question) return;
+        const metadata = question.metadata || {}; const type = metadata.question_type || 'MC';
+        const saved = state.answers.get(question.id); const payload = currentPayload(question) || {};
+        el('question-number').textContent = `Soal ${state.current + 1} dari ${state.questions.length}`;
+        el('question-announcement').textContent = `Soal ${state.current + 1} dari ${state.questions.length}`;
+        el('question-points').textContent = `${question.points ?? 0} poin`;
+        const stemArea = el('question-stem');
+        // DOCX imports may provide a safe server-generated rich fragment with
+        // inline media markers. Fall back to the legacy plain-text stem.
+        let stemText = question.snapshot_stem || '';
+        const mathFragments = metadata.rich_content?.mathml_fragments || [];
+        for (const formula of mathFragments) {
+            if (formula?.supported === true && typeof formula.fallback_text === 'string' && formula.fallback_text !== '') {
+                const fallbackIndex = stemText.indexOf(formula.fallback_text);
+                if (fallbackIndex >= 0) {
+                    stemText = stemText.slice(0, fallbackIndex) + stemText.slice(fallbackIndex + formula.fallback_text.length);
+                }
+            }
+        }
+        stemArea.dir = ['ltr', 'rtl', 'auto'].includes(metadata.rich_content?.text_direction)
+            ? metadata.rich_content.text_direction
+            : 'auto';
+        const inlineImageIds = [...stemText.matchAll(/data-media-id=["']([0-9a-f-]{36})["']/gi)].map(match => match[1]);
+        renderMathMl(el('question-math'), mathFragments);
+        renderQuestionTables(el('question-tables'), metadata.rich_content?.table_structure || []);
+        const stimulusArea = el('question-stimulus');
+        const stimulusText = metadata.shared_stimulus?.content || '';
+        stimulusArea.textContent = stimulusText;
+        stimulusArea.dir = ['ltr', 'rtl', 'auto'].includes(metadata.shared_stimulus?.text_direction)
+            ? metadata.shared_stimulus.text_direction
+            : 'auto';
+        stimulusArea.classList.toggle('hidden', !stimulusText);
+        const mediaArea = el('question-media');
+        state.mediaRenderVersion++;
+        revokeMediaObjectUrls();
+        mediaArea.replaceChildren();
+        renderSnapshotMedia(mediaArea, question.snapshot_media || [], inlineImageIds);
+        renderRichQuestionStem(stemArea, stemText, question.snapshot_media || [], state.mediaRenderVersion, inlineImageIds, metadata.rich_content?.render_blocks || []);
+        const inputArea = el('question-input'); inputArea.replaceChildren();
+        const options = question.snapshot_options || [];
+        if (['MC', 'MULTIPLE_CHOICE', 'TRUE_FALSE'].includes(type)) {
+            options.forEach(option => inputArea.appendChild(createOptionControl(question, option, 'radio', payload.selected_option_id)));
+        } else if (type === 'MULTIPLE_RESPONSE') {
+            options.forEach(option => inputArea.appendChild(createOptionControl(question, option, 'checkbox', payload.selected_option_ids || [])));
+        } else if (type === 'TRUE_FALSE_GROUP') {
+            const statements = Array.isArray(metadata.statement_items) ? metadata.statement_items : [];
+            const priorAnswers = payload.statement_answers || {};
+            if (statements.length !== 3) {
+                const note = document.createElement('p');
+                note.className = 'rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900';
+                note.textContent = 'Struktur soal Benar/Salah kelompok tidak lengkap. Hubungi Guru sebelum mengirim ujian.';
+                inputArea.appendChild(note);
+            } else {
+                statements.forEach((statement, index) => {
+                    const fieldset = document.createElement('fieldset');
+                    fieldset.dir = 'auto';
+                    fieldset.className = 'rounded-xl border border-slate-200 p-4';
+                    const legend = document.createElement('legend');
+                    legend.className = 'mb-3 font-semibold';
+                    legend.textContent = `Pernyataan ${index + 1}. ${statement.text || ''}`;
+                    fieldset.appendChild(legend);
+                    [['Benar', true], ['Salah', false]].forEach(([labelText, booleanValue]) => {
+                        const label = document.createElement('label');
+                        label.className = 'mr-5 inline-flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2';
+                        const input = document.createElement('input');
+                        input.type = 'radio';
+                        input.name = `tf-group-${question.id}-${statement.id}`;
+                        input.value = booleanValue ? 'true' : 'false';
+                        input.checked = priorAnswers[String(statement.id)] === booleanValue;
+                        input.addEventListener('change', () => {
+                            const existingPayload = currentPayload(question) || {};
+                            const statementAnswers = { ...(existingPayload.statement_answers || {}) };
+                            statementAnswers[String(statement.id)] = booleanValue;
+                            queueSave(question, { statement_answers: statementAnswers });
+                        });
+                        const textNode = document.createElement('span');
+                        textNode.textContent = labelText;
+                        label.append(input, textNode);
+                        fieldset.appendChild(label);
+                    });
+                    inputArea.appendChild(fieldset);
+                });
+            }
+        } else if (type === 'ESSAY') {
+            const textarea = document.createElement('textarea'); textarea.dir = 'auto'; textarea.rows = type === 'ESSAY' ? 8 : 3; textarea.maxLength = 20000;
+            textarea.setAttribute('aria-label', `${type === 'ESSAY' ? 'Jawaban uraian' : 'Jawaban singkat'} untuk soal ${state.current + 1}`);
+            textarea.className = 'w-full rounded-xl border border-slate-300 p-4'; textarea.placeholder = 'Ketik jawaban Anda…'; textarea.value = payload.text || '';
+            textarea.addEventListener('input', () => queueSave(question, { text: textarea.value })); inputArea.appendChild(textarea);
+        } else if (type === 'SHORT_ANSWER') {
+            const note = document.createElement('p');
+            note.className = 'rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900';
+            note.setAttribute('role', 'alert');
+            note.textContent = 'Tipe soal Jawaban Singkat sementara dinonaktifkan. Soal ini tidak menerima jawaban dan ujian tidak dapat dikirim. Hubungi Guru.';
+            inputArea.appendChild(note);
+        } else if (type === 'MATCHING') {
+            const left = options.filter(option => option.option_key === 'LEFT');
+            const right = options.filter(option => option.matching_key === 'RIGHT');
+            if (!left.length || !right.length) {
+                const note = document.createElement('p'); note.className = 'rounded-lg bg-amber-50 p-3 text-amber-800'; note.textContent = 'Format pasangan soal belum lengkap. Hubungi Guru sebelum mengirim ujian.'; inputArea.appendChild(note);
+            } else {
+                const existing = Array.isArray(payload.matches) ? payload.matches : [];
+                left.forEach(leftOption => {
+                    const wrap = document.createElement('label'); wrap.dir = 'auto'; wrap.className = 'block rounded-xl border border-slate-200 p-3';
+                    const title = document.createElement('span'); title.dir = 'auto'; title.className = 'mb-2 block font-semibold'; title.textContent = optionLabel(leftOption);
+                    const select = document.createElement('select'); select.dir = 'auto'; select.className = 'w-full rounded-lg border border-slate-300 p-3';
+                    select.setAttribute('aria-label', `Pasangan untuk ${optionLabel(leftOption)}`);
+                    const empty = document.createElement('option'); empty.value = ''; empty.textContent = 'Pilih pasangan…'; select.appendChild(empty);
+                    right.forEach(rightOption => { const option = document.createElement('option'); option.value = rightOption.id; option.textContent = optionLabel(rightOption); select.appendChild(option); });
+                    const prior = existing.find(item => item.left_id === leftOption.id); if (prior) select.value = prior.right_id;
+                    select.addEventListener('change', () => {
+                        const matches = [...inputArea.querySelectorAll('select')].map((node, index) => ({ left_id: left[index].id, right_id: node.value })).filter(item => item.right_id);
+                        queueSave(question, { matches });
+                    });
+                    wrap.append(title, select); inputArea.appendChild(wrap);
+                });
+            }
+        } else {
+            const note = document.createElement('p'); note.className = 'text-amber-700'; note.textContent = `Tipe soal ${type} belum didukung oleh tampilan ujian ini.`; inputArea.appendChild(note);
+        }
+        el('previous-button').disabled = state.current === 0;
+        const isLastQuestion = state.current >= state.questions.length - 1;
+        el('next-button').disabled = isLastQuestion;
+        el('next-button').textContent = isLastQuestion ? 'Soal Terakhir' : 'Berikutnya';
+        renderNavigation();
+    }
+
+    async function queueSave(question, payload) {
+        state.answers.set(question.id, { payload, state: 'ANSWERED' });
+        const pendingItem = { payload, clientRequestId: requestId(), baseRevision: null };
+        state.pending.set(question.id, pendingItem);
+        state.undurable.add(question.id);
+        setSaveStatus('Menyimpan draft pada perangkat…');
+        try {
+            await persistPending(question.id, pendingItem);
+            if (state.pending.get(question.id) !== pendingItem) return;
+            state.undurable.delete(question.id);
+            setSaveStatus('Draft tersimpan di perangkat; menunggu server');
+            if (state.timers.has(question.id)) clearTimeout(state.timers.get(question.id));
+            state.timers.set(question.id, setTimeout(() => saveAnswer(question, pendingItem).catch(() => {}), 500));
+        } catch (error) {
+            setSaveStatus(`Draft tidak dapat disimpan: ${error.message}`, true);
+            showError('Penyimpanan lokal gagal. Jangan tutup atau muat ulang halaman; hubungi Guru/Admin sebelum melanjutkan.');
+        }
+        renderNavigation();
+    }
+
+    async function saveAnswer(question, pendingItem) {
+        const payload = pendingItem.payload;
+        const previous = state.saving.get(question.id) || Promise.resolve();
+        const task = previous.catch(() => {}).then(async () => {
+            // A newer local edit supersedes this not-yet-sent item. Never let an
+            // obsolete request overwrite the durable queue record for the latest edit.
+            if (state.pending.get(question.id) !== pendingItem) return;
+            setSaveStatus('Menyimpan jawaban…');
+            if (pendingItem.baseRevision === null || pendingItem.baseRevision === undefined) {
+                pendingItem.baseRevision = state.revisions.get(question.id) || 0;
+                await persistPending(question.id, pendingItem);
+            }
+            if (state.pending.get(question.id) !== pendingItem) return;
+            try {
+                const result = await api(`/attempts/${encodeURIComponent(state.attemptId)}/answers/${encodeURIComponent(question.id)}`, {
+                    method: 'PUT', body: JSON.stringify({ client_request_id: pendingItem.clientRequestId, base_revision: pendingItem.baseRevision, answer_payload: payload, answer_state: 'ANSWERED' })
+                });
+                await verifyAnswerReceipt(result, question, pendingItem);
+                state.revisions.set(question.id, Number(result.data.revision_number));
+                if (state.pending.get(question.id) === pendingItem) {
+                    await acknowledgePersistedPending(question.id, pendingItem, result.data.revision_number);
+                    // A newer edit may arrive while the IndexedDB acknowledgement
+                    // transaction is in flight. Delete only the item that was
+                    // acknowledged; never clear the newer in-memory queue entry.
+                    if (state.pending.get(question.id) === pendingItem) {
+                        state.pending.delete(question.id);
+                    }
+                }
+                setSaveStatus(state.pending.size ? `${state.pending.size} jawaban menunggu sinkronisasi` : 'Jawaban tersimpan dan receipt server terverifikasi');
+            } catch (error) {
+                if (error.status === 409 && error.body?.current_revision !== undefined) {
+                    state.revisions.set(question.id, Number(error.body.current_revision));
+                    // A newer edit may already be queued while this older request was in flight.
+                    // Rebase only that not-yet-sent newer item; do not archive the stale item as a
+                    // user-visible conflict because the latest local answer is still available.
+                    if (state.pending.get(question.id) !== pendingItem) throw error;
+                    const conflict = { local: pendingItem.payload, server: error.body.current_answer || null, revision: Number(error.body.current_revision) };
+                    state.conflicts.set(question.id, conflict);
+                    await persistConflict(question.id, pendingItem, conflict.server, conflict.revision);
+                    setSaveStatus('KONFLIK: draft lokal dipertahankan. Pengiriman ditahan; jangan muat ulang atau tutup halaman.', true);
+                    showError('Terjadi konflik revisi. Draft lokal dan versi server diarsipkan terpisah. Pengiriman ditahan; minta Guru/Admin membantu pemulihan sebelum mengirim ujian.');
+                    renderNavigation();
+                } else if (error.status === 409 && ['ATTEMPT_FENCE_MISMATCH', 'ATTEMPT_SESSION_MISMATCH', 'ATTEMPT_LEASE_INVALID', 'CONCURRENT_DEVICE_DENIED'].includes(error.body?.code)) {
+                    state.fenceBlocked = true;
+                    stopHeartbeat();
+                    setRunnerLocked(true);
+                    setSaveStatus('Sesi atau fencing ujian tidak lagi valid. Draft lokal dipertahankan; sinkronisasi dan submit dihentikan.', true);
+                    showError('Server menolak penyimpanan karena sesi atau fencing tidak lagi valid. Draft lokal tetap tersimpan. Jangan membuka ujian pada sesi/perangkat lain; hubungi Guru/Admin untuk pemulihan.');
+                } else setSaveStatus(`Gagal menyimpan: ${error.message}. Periksa koneksi dan coba lagi.`, true);
+                throw error;
+            }
+        });
+        state.saving.set(question.id, task);
+        try {
+            await task;
+        } catch (error) {
+            throw error;
+        } finally {
+            if (state.saving.get(question.id) === task) state.saving.delete(question.id);
+        }
+    }
+
+    async function flushPendingSaves() {
+        if (state.undurable.size) throw new Error('Ada jawaban yang gagal disimpan secara lokal. Ubah kembali jawaban tersebut agar draft dapat disimpan sebelum sinkronisasi.');
+        await Promise.all([...state.saving.values()].map(promise => promise.catch(() => {})));
+        const pendingSaves = [...state.pending.entries()].filter(([snapshotId]) => !state.conflicts.has(snapshotId)).map(([snapshotId, pendingItem]) => {
+            const question = state.questions.find(item => item.id === snapshotId);
+            return question ? saveAnswer(question, pendingItem) : Promise.resolve();
+        });
+        await Promise.all(pendingSaves);
+        if (state.conflicts.size) throw new Error('Ada konflik jawaban yang belum diselesaikan.');
+        if (state.pending.size) throw new Error('Masih ada jawaban yang belum mendapat konfirmasi server.');
+    }
+
+    function showCompletion(status, resultUrl = null, gradingStatus = null, resultVisibility = null) {
+        stopHeartbeat();
+        revokeMediaObjectUrls();
+        if (state.timerIntervalId !== null) {
+            window.clearInterval(state.timerIntervalId);
+            state.timerIntervalId = null;
+        }
+        state.submitOutcomeUnknown = false;
+        el('check-submit-status').classList.add('hidden');
+
+        if (typeof resultUrl === 'string' && resultUrl.startsWith(window.location.origin + '/student/results/')) {
+            el('completion-title').textContent = 'Ujian berhasil dikirim';
+            el('completion-message').textContent = 'Nilai otomatis tersedia. Membuka halaman hasil ujian…';
+            el('runner-panel').classList.add('hidden');
+            el('completion-panel').classList.remove('hidden');
+            window.location.assign(resultUrl);
+            return;
+        }
+
+        el('completion-title').textContent = status === 'EXPIRED'
+            ? 'Ujian ditutup oleh server'
+            : 'Ujian berhasil dikirim';
+        if (status === 'EXPIRED') {
+            el('completion-message').textContent = 'Waktu ujian berakhir dan server telah menutup Attempt.';
+        } else if (resultVisibility === 'HIDDEN') {
+            el('completion-message').textContent = 'Jawaban telah diterima. Nilai belum dipublikasikan oleh Guru.';
+        } else if (['MANUAL_REVIEW', 'GRADED'].includes(gradingStatus) || resultVisibility === 'PENDING_GRADING') {
+            el('completion-message').textContent = 'Jawaban telah diterima. Nilai menunggu pemeriksaan dan finalisasi Guru.';
+        } else if (resultVisibility === 'PENDING_SCORING' || gradingStatus === 'BLOCKED') {
+            el('completion-message').textContent = 'Ujian berhasil dikirim, tetapi penilaian sedang ditahan untuk pemeriksaan Guru.';
+        } else {
+            el('completion-message').textContent = 'Server telah mengonfirmasi Attempt berstatus terkirim.';
+        }
+        el('runner-panel').classList.add('hidden');
+        el('completion-panel').classList.remove('hidden');
+    }
+
+    async function recoverSubmitStatus() {
+        if (!state.attemptId || !state.submitOutcomeUnknown) return;
+        const button = el('check-submit-status');
+        setRunnerLocked(true);
+        button.disabled = true;
+        button.textContent = 'Memeriksa status…';
+        try {
+            const result = await api(`/attempts/${encodeURIComponent(state.attemptId)}`, { method: 'GET' });
+            const status = result.data?.status;
+            if (status === 'SUBMITTED' || status === 'EXPIRED') {
+                await persistSubmitState('CONFIRMED', status).catch(() => {});
+                showCompletion(status, result.data?.result_url, result.data?.grading_status, result.data?.result_visibility);
+                return;
+            }
+            if (status === 'IN_PROGRESS') {
+                // Resume only through the server's existing active-Attempt execution
+                // endpoint. Never POST start here: an unknown submit must not create
+                // a second Attempt or silently pass the original admission gate.
+                const execution = await api('/execution', { method: 'GET' });
+                if (String(execution.data?.attempt?.id) !== String(state.attemptId)) {
+                    throw new Error('Attempt aktif di server tidak cocok dengan Attempt yang pengiriman statusnya sedang dipulihkan.');
+                }
+                // Clear the previous unknown-submit notice before rendering the
+                // resumed runner. loadExecution() may raise a new conflict warning.
+                el('fatal-error').textContent = '';
+                el('fatal-error').classList.add('hidden');
+                await loadExecution(execution, state.attemptId);
+                await persistSubmitState('RESUMED');
+                state.submitOutcomeUnknown = false;
+                setRunnerLocked(false);
+                // The unknown-submit path locks this control before checking
+                // the server. Once the server confirms the same Attempt is
+                // still IN_PROGRESS and execution data is restored, allow the
+                // student to submit again (the normal save/conflict barrier
+                // remains enforced by submitExam()).
+                el('submit-button').disabled = false;
+                button.classList.add('hidden');
+                return;
+            }
+            await persistSubmitState('UNKNOWN').catch(() => {});
+            showError('Server belum mengembalikan status terminal atau Attempt aktif yang dapat dilanjutkan. Tidak ada Attempt baru yang dibuat; hubungi Guru/Admin untuk pemeriksaan.');
+        } catch (error) {
+            showError(`Status pengiriman belum dapat dipastikan: ${error.message}. Jangan kirim ulang dan jangan hapus data browser; coba periksa status lagi atau hubungi Guru/Admin.`);
+        } finally {
+            if (state.submitOutcomeUnknown) {
+                button.disabled = false;
+                button.textContent = 'Periksa status pengiriman';
+                button.classList.remove('hidden');
+            }
+        }
+    }
+
+    async function submitExam(auto = false) {
+        if (state.submitting || state.submitOutcomeUnknown || !state.attemptId) return;
+        if (state.unsupportedQuestionIds.size) {
+            showError('Pengiriman diblokir karena ujian memuat tipe soal Jawaban Singkat yang dinonaktifkan. Hubungi Guru; jangan menutup halaman sebelum mendapat arahan.');
+            return;
+        }
+        if (!auto && !window.confirm('Yakin ingin mengirim ujian? Pastikan semua jawaban sudah tersimpan.')) return;
+        state.submitting = true; el('submit-button').disabled = true;
+        let submitRequestStarted = false;
+        try {
+            for (const timer of state.timers.values()) clearTimeout(timer);
+            state.timers.clear();
+            await flushPendingSaves();
+            stopHeartbeat();
+            // The save barrier is now clear. Lock the runner before the next
+            // asynchronous IndexedDB write so no new edit can slip between
+            // the final queue check and the submit request.
+            setRunnerLocked(true);
+            await persistSubmitState('SUBMITTING');
+            submitRequestStarted = true;
+            if (state.timerIntervalId !== null) {
+                window.clearInterval(state.timerIntervalId);
+                state.timerIntervalId = null;
+            }
+            const result = await api(`/attempts/${encodeURIComponent(state.attemptId)}/submit`, { method: 'POST', body: JSON.stringify({}) });
+            const status = result.data?.status;
+            if (status !== 'SUBMITTED' && status !== 'EXPIRED') {
+                throw new Error('Respons submit tidak memuat status terminal yang dapat diverifikasi.');
+            }
+            await persistSubmitState('CONFIRMED', status).catch(() => {});
+            showCompletion(status, result.data?.result_url, result.data?.grading_status, result.data?.result_visibility);
+        } catch (error) {
+            state.submitting = false;
+            if (submitRequestStarted) {
+                state.submitOutcomeUnknown = true;
+                setRunnerLocked(true);
+                el('submit-button').disabled = true;
+                el('check-submit-status').classList.remove('hidden');
+                showError('Respons pengiriman tidak dapat dipastikan. Sistem tidak akan mengirim ulang secara otomatis. Periksa status Attempt di server.');
+                await recoverSubmitStatus();
+                return;
+            }
+            setRunnerLocked(false);
+            el('submit-button').disabled = false;
+            if (auto) setSaveStatus('Waktu habis, tetapi ada jawaban yang belum terkonfirmasi. Attempt mengikuti expiry server; jangan tutup halaman.', true);
+            showError(`Ujian belum dapat dikirim: ${error.message}. Draft lokal dipertahankan. Jangan tutup halaman; periksa koneksi lalu coba lagi.`);
+        } finally {
+            if (state.submitting) state.submitting = false;
+        }
+    }
+
+    window.addEventListener('online', () => { if (state.attemptId && state.fenceGeneration) sendHeartbeat(); });
+    window.addEventListener('beforeunload', event => {
+        stopHeartbeat();
+        revokeMediaObjectUrls();
+        if (state.pending.size || state.conflicts.size || state.undurable.size || state.saving.size || state.submitOutcomeUnknown) {
+            event.preventDefault();
+            event.returnValue = '';
+        }
+    });
+
+    let desktopQuestionNavMode = window.innerWidth >= 1024;
+    function syncQuestionNavigationForViewport() {
+        const panel = el('question-nav-panel');
+        if (!panel) return;
+        const nextDesktopMode = window.innerWidth >= 1024;
+        // Only apply the automatic open/close default when crossing the
+        // desktop breakpoint. Preserve the student's manual mobile drawer
+        // choice during ordinary viewport/keyboard/browser-chrome resizes.
+        if (nextDesktopMode !== desktopQuestionNavMode) {
+            panel.open = nextDesktopMode;
+            desktopQuestionNavMode = nextDesktopMode;
+        }
+    }
+    syncQuestionNavigationForViewport();
+    window.addEventListener('resize', syncQuestionNavigationForViewport);
+
+    function isEditableQuestionTarget(target) {
+        return !!(target && target.closest && target.closest('input, textarea, select, button, audio, video, a, [contenteditable="true"]'));
+    }
+    function installQuestionCopyDeterrents() {
+        ['question-stem', 'question-media', 'question-input'].forEach(id => {
+            const area = el(id);
+            if (!area) return;
+            ['copy', 'cut', 'contextmenu', 'dragstart', 'selectstart'].forEach(type => {
+                area.addEventListener(type, event => {
+                    if (isEditableQuestionTarget(event.target)) return;
+                    event.preventDefault();
+                });
+            });
+        });
+        document.addEventListener('keydown', event => {
+            if (!(event.ctrlKey || event.metaKey) || !['c', 'x', 'p'].includes(String(event.key).toLowerCase())) return;
+            const selection = window.getSelection && window.getSelection();
+            const anchor = selection && selection.anchorNode;
+            const target = anchor && (anchor.nodeType === Node.ELEMENT_NODE ? anchor : anchor.parentElement);
+            if (target && target.closest && target.closest('#question-stem, #question-media, #question-input') && !isEditableQuestionTarget(event.target)) {
+                event.preventDefault();
+            }
+        });
+    }
+    installQuestionCopyDeterrents();
+
+    el('start-button').addEventListener('click', startOrResume);
+    el('previous-button').addEventListener('click', () => { if (state.current > 0) { state.current--; renderQuestion(); } });
+    el('next-button').addEventListener('click', () => { if (state.current < state.questions.length - 1) { state.current++; renderQuestion(); } });
+    el('submit-button').addEventListener('click', () => submitExam(false));
+    el('check-submit-status').addEventListener('click', recoverSubmitStatus);
+
+})();
+</script>
+</body>
+</html>
