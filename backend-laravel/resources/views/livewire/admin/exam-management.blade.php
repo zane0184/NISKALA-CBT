@@ -219,7 +219,7 @@
                             <option value="Asesmen Sumatif Akhir Semester / ASAS">Asesmen Sumatif Akhir Semester / ASAS</option>
                             <option value="Asesmen Sumatif Akhir Tahun / ASAT">Asesmen Sumatif Akhir Tahun / ASAT</option>
                             <option value="Asesmen Madrasah / AM">Asesmen Madrasah / AM</option>
-                            @if(\\App\\Livewire\\Admin\\ExamManagement::isTkaEligibleGradeName($selectedAssignment?->rombel?->gradeLevel?->name))
+                            @if(\App\Livewire\Admin\ExamManagement::isTkaEligibleGradeName($selectedAssignment?->rombel?->gradeLevel?->name))
                                 <option value="Simulasi TKA">Simulasi TKA</option>
                                 <option value="Uji Coba TKA">Uji Coba TKA</option>
                             @endif
