@@ -78,7 +78,104 @@ class ExamManagement extends Component
     public $selectedSubjectId = '';
     public $selectedAssignmentId = '';
     public $activityName = '';
+    public $selectedActivityPreset = '';
+    public $manualActivityName = '';
     public $assessmentPurpose = '';
+    public $autoFilledAssessmentPurpose = '';
+
+    private const ACTIVITY_PURPOSES = [
+        'Asesmen Harian / Sumatif Lingkup Materi' => 'Mengukur ketercapaian tujuan pembelajaran pada materi yang telah dipelajari, mengidentifikasi penguasaan konsep, serta menjadi dasar tindak lanjut pembelajaran dan perbaikan.',
+        'Asesmen Sumatif Tengah Semester / ASTS' => 'Menilai ketercapaian kompetensi dan tujuan pembelajaran pada lingkup materi selama pertengahan semester, serta memberikan gambaran kemajuan belajar peserta didik.',
+        'Asesmen Sumatif Akhir Semester / ASAS' => 'Menilai ketercapaian tujuan pembelajaran dan kompetensi peserta didik pada akhir semester sebagai bahan pelaporan hasil belajar dan perencanaan tindak lanjut.',
+        'Asesmen Sumatif Akhir Tahun / ASAT' => 'Menilai ketercapaian tujuan pembelajaran selama satu tahun pembelajaran sebagai bahan evaluasi hasil belajar dan pertimbangan tindak lanjut pendidikan.',
+        'Asesmen Madrasah / AM' => 'Mengukur pencapaian kompetensi lulusan madrasah berdasarkan capaian pembelajaran yang telah ditetapkan sebagai salah satu bahan evaluasi akhir jenjang.',
+        'Simulasi TKA' => 'Membiasakan peserta didik dengan bentuk, alur, dan kondisi pelaksanaan Tes Kemampuan Akademik (TKA), sekaligus memetakan kesiapan awal dan kebutuhan penguatan belajar.',
+        'Uji Coba TKA' => 'Menguji kesiapan teknis dan pelaksanaan Tes Kemampuan Akademik (TKA), memeriksa pemahaman peserta didik terhadap prosedur, serta mengidentifikasi kendala sebelum pelaksanaan sebenarnya.',
+    ];
+
+    public static function activityPurposeFor(string $activityName): ?string
+    {
+        return self::ACTIVITY_PURPOSES[$activityName] ?? null;
+    }
+
+    public static function isTkaEligibleGradeName(?string $gradeName): bool
+    {
+        if ($gradeName === null) {
+            return false;
+        }
+
+        return (bool) preg_match('/^(?:kelas|grade|tingkat)?\\s*(?:5|6|v|vi)$/iu', trim($gradeName));
+    }
+
+    private function activeAssignmentForCurrentTeacher(): ?TeacherSubjectAssignment
+    {
+        $profile = app(TeacherPortalAccess::class)->profile(auth()->user());
+
+        return TeacherSubjectAssignment::query()
+            ->where('teacher_profile_id', $profile->id)
+            ->whereKey($this->selectedAssignmentId)
+            ->where('status', 'ACTIVE')
+            ->where(fn ($query) => $query->whereNull('starts_at')->orWhereDate('starts_at', '<=', now()->toDateString()))
+            ->where(fn ($query) => $query->whereNull('ends_at')->orWhereDate('ends_at', '>=', now()->toDateString()))
+            ->with('rombel.gradeLevel')
+            ->first();
+    }
+
+    public function updatedSelectedActivityPreset($value): void
+    {
+        if ($value === '__MANUAL__') {
+            $this->activityName = trim((string) $this->manualActivityName);
+            return;
+        }
+
+        if (in_array($value, ['Simulasi TKA', 'Uji Coba TKA'], true)) {
+            $assignment = $this->activeAssignmentForCurrentTeacher();
+
+            if (!self::isTkaEligibleGradeName($assignment?->rombel?->gradeLevel?->name)) {
+                $this->selectedActivityPreset = '';
+                $this->activityName = '';
+                return;
+            }
+        }
+
+        $this->activityName = (string) $value;
+        $purpose = self::activityPurposeFor($this->activityName);
+
+        if ($purpose !== null
+            && (trim((string) $this->assessmentPurpose) === ''
+                || $this->assessmentPurpose === $this->autoFilledAssessmentPurpose)) {
+            $this->assessmentPurpose = $purpose;
+            $this->autoFilledAssessmentPurpose = $purpose;
+        }
+    }
+
+    public function updatedManualActivityName($value): void
+    {
+        if ($this->selectedActivityPreset === '__MANUAL__') {
+            $this->activityName = trim((string) $value);
+        }
+    }
+
+    public function updatedSelectedAssessmentFunctionOptionId($value): void
+    {
+        $option = $value !== ''
+            ? AssessmentTaxonomyOption::query()->whereKey($value)->where('dimension', 'FUNCTION')->first()
+            : null;
+
+        $purpose = match ($option?->code) {
+            'FORMATIF' => 'Memantau proses dan kemajuan belajar peserta didik, mengidentifikasi kebutuhan belajar, serta memberikan umpan balik untuk memperbaiki proses pembelajaran.',
+            'SUMATIF' => 'Menilai ketercapaian tujuan pembelajaran dan kompetensi peserta didik pada akhir lingkup atau periode pembelajaran sebagai bahan pelaporan dan tindak lanjut.',
+            'DIAGNOSTIK' => 'Mengidentifikasi kesiapan, kebutuhan, kekuatan, dan kesulitan belajar peserta didik sebagai dasar penyesuaian strategi pembelajaran.',
+            default => null,
+        };
+
+        if ($purpose !== null
+            && (trim((string) $this->assessmentPurpose) === ''
+                || $this->assessmentPurpose === $this->autoFilledAssessmentPurpose)) {
+            $this->assessmentPurpose = $purpose;
+            $this->autoFilledAssessmentPurpose = $purpose;
+        }
+    }
     public $assessmentOrigin = 'INTERNAL';
     public $externalProgramName = '';
     public $selectedAssessmentFunctionOptionId = '';
@@ -105,7 +202,7 @@ class ExamManagement extends Component
         $this->reset([
             'editingExamId', 'title', 'instructions', 'selectedSubjectId',
             'selectedAssignmentId', 'selectedSemesterId',
-            'activityName', 'assessmentPurpose', 'externalProgramName',
+            'activityName', 'selectedActivityPreset', 'manualActivityName', 'assessmentPurpose', 'autoFilledAssessmentPurpose', 'externalProgramName',
             'selectedAssessmentFunctionOptionId', 'selectedAssessmentScopeOptionId',
             'selectedInstrumentTypeOptionId', 'selectedDeliveryModeOptionId',
             'selectedCpIds', 'selectedOutcomeIds', 'selectedMaterialId',
@@ -151,8 +248,14 @@ class ExamManagement extends Component
         $this->selectedAssignmentId = $assessment->teacher_subject_assignment_id;
         $this->selectedSubjectId = $assessment->subject_id;
         $this->selectedSemesterId = $assessment->semester_id;
-        $this->activityName = $assessment->activity_name ?? '';
+        $savedActivityName = $assessment->activity_name ?? '';
+        $this->selectedActivityPreset = self::activityPurposeFor($savedActivityName) !== null
+            ? $savedActivityName
+            : '__MANUAL__';
+        $this->manualActivityName = $this->selectedActivityPreset === '__MANUAL__' ? $savedActivityName : '';
+        $this->activityName = $savedActivityName;
         $this->assessmentPurpose = $assessment->description ?? '';
+        $this->autoFilledAssessmentPurpose = '';
         $this->assessmentOrigin = $assessment->assessment_origin ?? 'INTERNAL';
         $this->externalProgramName = $assessment->external_program_name ?? '';
         $this->selectedAssessmentFunctionOptionId = $assessment->assessment_function_option_id ?? '';
@@ -187,6 +290,11 @@ class ExamManagement extends Component
 
         $this->selectedSubjectId = $assignment?->subject_id ?? '';
         $this->selectedSemesterId = $assignment?->semester_id ?? '';
+        if (in_array($this->selectedActivityPreset, ['Simulasi TKA', 'Uji Coba TKA'], true)
+            && !self::isTkaEligibleGradeName($assignment?->rombel?->gradeLevel?->name)) {
+            $this->selectedActivityPreset = '';
+            $this->activityName = '';
+        }
         $this->selectedCpIds = [];
         $this->selectedOutcomeIds = [];
         $this->selectedMaterialId = '';
@@ -210,6 +318,10 @@ class ExamManagement extends Component
     public function saveExam(): void
     {
         $this->assertCanAccess();
+
+        $this->activityName = $this->selectedActivityPreset === '__MANUAL__'
+            ? trim((string) $this->manualActivityName)
+            : trim((string) ($this->selectedActivityPreset !== '' ? $this->selectedActivityPreset : $this->activityName));
 
         $this->validate([
             'title' => ['required', 'string', 'max:255'],
@@ -250,6 +362,12 @@ class ExamManagement extends Component
 
         $assignmentGrade = $assignment->rombel?->gradeLevel;
         $assignmentPhase = $assignmentGrade?->phase;
+        if (in_array($this->activityName, ['Simulasi TKA', 'Uji Coba TKA'], true)
+            && !self::isTkaEligibleGradeName($assignmentGrade?->name)) {
+            throw \\Illuminate\\Validation\\ValidationException::withMessages([
+                'selectedActivityPreset' => 'Simulasi dan uji coba TKA hanya tersedia untuk penugasan Kelas 5 atau Kelas 6.',
+            ]);
+        }
         if (!$assignment->subject
             || !$assignment->rombel
             || !$assignmentGrade
