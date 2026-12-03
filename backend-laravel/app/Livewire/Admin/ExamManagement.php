@@ -24,6 +24,7 @@ use App\Support\Security\TeacherAccess;
 use App\Support\Security\TeacherPortalAccess;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Str;
 use Livewire\Component;
 use Livewire\WithPagination;
