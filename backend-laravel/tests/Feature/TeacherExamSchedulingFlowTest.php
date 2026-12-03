@@ -66,7 +66,17 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $view = file_get_contents(resource_path('views/livewire/admin/exam-management.blade.php'));
 
         $this->assertIsString($view);
-        $this->assertStringContainsString('wire:model="activityName" type="text" maxlength="255"', $view);
+
+        // Activity is selected through the smart preset dropdown; free text is only
+        // available through the conditional manual-activity field.
+        $this->assertStringContainsString('Nama Kegiatan', $view);
+        $this->assertStringContainsString('wire:model="selectedActivityPreset"', $view);
+        $this->assertStringContainsString('Lainnya / Input Manual', $view);
+        $this->assertStringContainsString('wire:model="manualActivityName"', $view);
+        $this->assertStringNotContainsString('wire:model="activityName" type="text" maxlength="255"', $view);
+
+        // Assessment purpose remains an optional editable metadata field.
+        $this->assertStringContainsString('Tujuan Asesmen', $view);
         $this->assertStringContainsString('wire:model="assessmentPurpose" rows="2" maxlength="5000"', $view);
         $this->assertStringNotContainsString('maxlength="255' . PHP_EOL . '                            class=', $view);
         $this->assertStringNotContainsString('maxlength="5000' . PHP_EOL . '                            class=', $view);
