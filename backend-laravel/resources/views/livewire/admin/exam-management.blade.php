@@ -210,11 +210,28 @@
                     </div>
 
                     <div>
-                        <label class="block text-xs font-bold text-navy-900 uppercase mb-1">Nama Kegiatan (opsional)</label>
-                        <input wire:model="activityName" type="text" maxlength="255"
-                            class="w-full border border-cardBorder rounded-xl px-3.5 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none"
-                            placeholder="Contoh: Asesmen Sumatif Akhir Semester Ganjil">
+                        <label class="block text-xs font-bold text-navy-900 uppercase mb-1">Nama Kegiatan</label>
+                        <select wire:model.live="selectedActivityPreset"
+                            class="w-full border border-cardBorder rounded-xl px-3.5 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none">
+                            <option value="">Pilih nama kegiatan...</option>
+                            <option value="Asesmen Harian / Sumatif Lingkup Materi">Asesmen Harian / Sumatif Lingkup Materi</option>
+                            <option value="Asesmen Sumatif Tengah Semester / ASTS">Asesmen Sumatif Tengah Semester / ASTS</option>
+                            <option value="Asesmen Sumatif Akhir Semester / ASAS">Asesmen Sumatif Akhir Semester / ASAS</option>
+                            <option value="Asesmen Sumatif Akhir Tahun / ASAT">Asesmen Sumatif Akhir Tahun / ASAT</option>
+                            <option value="Asesmen Madrasah / AM">Asesmen Madrasah / AM</option>
+                            @if(\\App\\Livewire\\Admin\\ExamManagement::isTkaEligibleGradeName($selectedAssignment?->rombel?->gradeLevel?->name))
+                                <option value="Simulasi TKA">Simulasi TKA</option>
+                                <option value="Uji Coba TKA">Uji Coba TKA</option>
+                            @endif
+                            <option value="__MANUAL__">Lainnya / Input Manual</option>
+                        </select>
+                        @if($selectedActivityPreset === '__MANUAL__')
+                            <input wire:model.live="manualActivityName" type="text" maxlength="255"
+                                class="w-full mt-2 border border-cardBorder rounded-xl px-3.5 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none"
+                                placeholder="Ketik nama kegiatan khusus">
+                        @endif
                         @error('activityName') <span class="text-red-500 text-xs block mt-1">{{ $message }}</span> @enderror
+                        @error('selectedActivityPreset') <span class="text-red-500 text-xs block mt-1">{{ $message }}</span> @enderror
                     </div>
 
                     <div>
