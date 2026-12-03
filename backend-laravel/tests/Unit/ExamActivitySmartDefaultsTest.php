@@ -1,9 +1,9 @@
 <?php
 
-namespace Tests\\Unit;
+namespace Tests\Unit;
 
-use App\\Livewire\\Admin\\ExamManagement;
-use PHPUnit\\Framework\\TestCase;
+use App\Livewire\Admin\ExamManagement;
+use PHPUnit\Framework\TestCase;
 
 class ExamActivitySmartDefaultsTest extends TestCase
 {
