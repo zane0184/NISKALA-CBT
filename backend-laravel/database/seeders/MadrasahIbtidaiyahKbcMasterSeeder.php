@@ -3,7 +3,6 @@
 namespace Database\\Seeders;
 
 use App\\Models\\MultiLearningOutcome;
-use App\\Models\\MultiCurriculumStructure;
 use App\\Models\\Subject;
 use App\\Models\\TenantCurriculumRegistration;
 use App\\Models\\TenantCurriculumSubjectMapping;
@@ -49,24 +48,26 @@ class MadrasahIbtidaiyahKbcMasterSeeder extends Seeder
                 ->orderBy('code')
                 ->get();
 
-            if ($cps->count() !== 103) {
-                throw new \\RuntimeException("Master KBC MI mengharuskan tepat 103 CP aktif; ditemukan {$cps->count()}.");
-            }
-
-            $phaseSubjectPairs = $cps->map(function (MultiLearningOutcome $cp): string {
-                $structure = $cp->structure;
-                $phase = (string) data_get($cp->metadata, 'phase', '');
-                $subject = (string) data_get($cp->metadata, 'subject_code', '');
-
-                if (!$structure || $phase === '' || $subject === '') {
-                    throw new \\RuntimeException("CP {$cp->code} belum memiliki struktur, fase, atau kode mapel.");
+            foreach ($cps->groupBy('multi_curriculum_version_id') as $versionId => $versionCps) {
+                if ($versionCps->count() !== 103) {
+                    throw new \\RuntimeException("Versi kurikulum {$versionId} harus memiliki tepat 103 CP aktif; ditemukan {$versionCps->count()}.");
                 }
 
-                return $cp->multi_curriculum_version_id.'|'.$subject.'|'.$phase;
-            })->unique();
+                $phaseSubjectPairs = $versionCps->map(function (MultiLearningOutcome $cp): string {
+                    $structure = $cp->structure;
+                    $phase = (string) data_get($cp->metadata, 'phase', '');
+                    $subject = (string) data_get($cp->metadata, 'subject_code', '');
 
-            if ($phaseSubjectPairs->count() !== 37) {
-                throw new \\RuntimeException('Master KBC MI mengharuskan 37 kombinasi mapel-fase; ditemukan '.$phaseSubjectPairs->count().'.');
+                    if (!$structure || $phase === '' || $subject === '') {
+                        throw new \\RuntimeException("CP {$cp->code} belum memiliki struktur, fase, atau kode mapel.");
+                    }
+
+                    return $subject.'|'.$phase;
+                })->unique();
+
+                if ($phaseSubjectPairs->count() !== 37) {
+                    throw new \\RuntimeException("Versi kurikulum {$versionId} harus memiliki 37 kombinasi mapel-fase; ditemukan ".$phaseSubjectPairs->count().'.');
+                }
             }
 
             $registrations = [];
