@@ -20,22 +20,8 @@ use App\Livewire\Admin\StudentAttemptRecovery;
 use App\Livewire\Admin\TenantProfileManagement;
 use App\Livewire\Admin\TenantBrandingAssetsManagement;
 
-Route::get('/', function () {
-    if (!auth()->check()) {
-        return view('welcome');
-    }
-
-    $roles = auth()->user()->roles()->pluck('name')->all();
-
-    abort_unless(count($roles) === 1, 403, 'Akun harus memiliki tepat satu role portal aktif.');
-
-    return match ($roles[0]) {
-        'ADMIN_MADRASAH' => redirect('/admin/dashboard'),
-        'GURU' => redirect('/guru/dashboard'),
-        'SISWA' => redirect('/student/exams'),
-        default => abort(403, 'Role akun tidak memiliki portal lokal.'),
-    };
-});
+Route::get('/', [AuthWebController::class, 'showLoginForm'])->name('home');
+Route::view('/system-status', 'welcome')->name('system-status');
 
 Route::get('/login', [AuthWebController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [AuthWebController::class, 'login']);
