@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Services\\Questions;
+namespace App\Services\Questions;
 
 use DOMDocument;
 use DOMElement;
-use Illuminate\\Validation\\ValidationException;
+use Illuminate\Validation\ValidationException;
 use ZipArchive;
 
 final class DocxQuestionMediaExtractor
@@ -37,7 +37,7 @@ final class DocxQuestionMediaExtractor
         $totalBytes = 0;
         $totalImages = 0;
         $uniquePayloads = [];
-        $finfo = new \\finfo(FILEINFO_MIME_TYPE);
+        $finfo = new \finfo(FILEINFO_MIME_TYPE);
 
         try {
             [$relationships, $documentImageReferences] = $this->readDocumentImageRelationships($zip);
@@ -54,7 +54,7 @@ final class DocxQuestionMediaExtractor
                 foreach (($question['options'] ?? []) as $option) {
                     foreach (($option['source_fragments'] ?? []) as $optionFragment) {
                         if (($optionFragment['kind'] ?? null) === 'IMAGE_REFERENCE') {
-                            $optionTarget = str_replace('\\\\', '/', (string) ($optionFragment['target'] ?? ''));
+                            $optionTarget = str_replace('\\', '/', (string) ($optionFragment['target'] ?? ''));
                             if ($optionTarget !== '') {
                                 $optionImageTargets[$optionTarget] = true;
                             }
@@ -68,7 +68,7 @@ final class DocxQuestionMediaExtractor
                         if (($fragment['kind'] ?? null) !== 'IMAGE_REFERENCE') {
                             return true;
                         }
-                        $target = str_replace('\\\\', '/', (string) ($fragment['target'] ?? ''));
+                        $target = str_replace('\\', '/', (string) ($fragment['target'] ?? ''));
                         return $target === '' || !isset($optionImageTargets[$target]);
                     }
                 ));
@@ -94,7 +94,7 @@ final class DocxQuestionMediaExtractor
                         }
 
                         $relationshipId = trim((string) ($fragment['relationship_id'] ?? ''));
-                        $target = str_replace('\\\\', '/', (string) ($fragment['target'] ?? ''));
+                        $target = str_replace('\\', '/', (string) ($fragment['target'] ?? ''));
                         $relationship = $relationships[$relationshipId] ?? null;
 
                         if (empty($fragment['relationship_resolved'])
@@ -105,8 +105,8 @@ final class DocxQuestionMediaExtractor
                             || $target === ''
                             || $target !== $relationship['target']
                             || !str_starts_with($target, 'word/media/')
-                            || str_contains($target, "\\0")
-                            || preg_match('#(^|/)\\.\\.?(/|$)#', $target) === 1) {
+                            || str_contains($target, "\0")
+                            || preg_match('#(^|/)\.\.?(/|$)#', $target) === 1) {
                             throw ValidationException::withMessages([
                                 'docx' => 'Relasi gambar DOCX tidak aman, rusak, atau tidak cocok dengan elemen gambar dokumen.',
                             ]);
@@ -134,7 +134,6 @@ final class DocxQuestionMediaExtractor
                                 'image/webp' => 'webp',
                                 default => null,
                             };
-                            $imageInfo = @getimagesizefromstring($bytes);
                             $targetExtension = strtolower(pathinfo($target, PATHINFO_EXTENSION));
                             $extensionMatches = match ($mime) {
                                 'image/jpeg' => in_array($targetExtension, ['jpg', 'jpeg'], true),
@@ -143,6 +142,7 @@ final class DocxQuestionMediaExtractor
                                 'image/webp' => $targetExtension === 'webp',
                                 default => false,
                             };
+                            $imageInfo = @getimagesizefromstring($bytes);
 
                             if ($extension === null
                                 || !$extensionMatches
@@ -224,7 +224,7 @@ final class DocxQuestionMediaExtractor
                 throw ValidationException::withMessages(['docx' => 'Relasi gambar DOCX tidak dapat dibaca.']);
             }
 
-            $relationshipXPath = new \\DOMXPath($relationshipDocument);
+            $relationshipXPath = new \DOMXPath($relationshipDocument);
             $relationships = [];
             foreach ($relationshipXPath->query('//*[local-name()="Relationship"]') as $node) {
                 if (!$node instanceof DOMElement) {
@@ -249,7 +249,7 @@ final class DocxQuestionMediaExtractor
                 throw ValidationException::withMessages(['docx' => 'Elemen gambar pada dokumen Word tidak dapat dibaca.']);
             }
 
-            $xpath = new \\DOMXPath($document);
+            $xpath = new \DOMXPath($document);
             $references = [];
             foreach ($xpath->query('//*[local-name()="blip"] | //*[local-name()="imagedata"]') as $imageNode) {
                 if (!$imageNode instanceof DOMElement) {
@@ -276,8 +276,8 @@ final class DocxQuestionMediaExtractor
 
     private function resolveMediaTarget(string $target): ?string
     {
-        $target = str_replace('\\\\', '/', trim($target));
-        if ($target === '' || str_contains($target, "\\0")
+        $target = str_replace('\\', '/', trim($target));
+        if ($target === '' || str_contains($target, "\0")
             || preg_match('/^[a-z][a-z0-9+.-]*:/i', $target) === 1
             || str_starts_with($target, '/')) {
             return null;
