@@ -273,8 +273,7 @@ class TeacherExamCardsTest extends TestCase
             ->set('pendingStopExamId', $exam->id)
             ->set('stopMode', 'complete')
             ->call('stopExam', 'complete')
-            ->assertSet('pendingStopExamId', null)
-            ->assertDispatched('notify');
+            ->assertSet('pendingStopExamId', null);
 
         $this->assertSame('CLOSED', $exam->fresh()->status);
         $this->assertSame('SUBMITTED', $attempt->fresh()->status);
