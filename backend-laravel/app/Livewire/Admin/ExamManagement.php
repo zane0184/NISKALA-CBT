@@ -1115,7 +1115,9 @@ class ExamManagement extends Component
             : collect();
 
         return view('livewire.admin.exam-management', [
-            'exams' => $exams,\n            'statusCounts' => $statusCounts,\n            'detailExam' => $this->detailExamId ? $this->authorizedCardExam($this->detailExamId) : null,\n            'participantsExam' => $this->participantsExamId ? $this->authorizedCardExam($this->participantsExamId) : null,\n            'rescheduleExam' => $this->rescheduleExamId ? $this->authorizedCardExam($this->rescheduleExamId) : null,
+            'exams' => $exams,
+            'statusCounts' => $statusCounts,
+            'detailExam' => $this->detailExamId ? $this->authorizedCardExam($this->detailExamId) : null,\n            'participantsExam' => $this->participantsExamId ? $this->authorizedCardExam($this->participantsExamId) : null,\n            'rescheduleExam' => $this->rescheduleExamId ? $this->authorizedCardExam($this->rescheduleExamId) : null,
             'activeSemester' => $activeSemester,
             'assignmentRows' => $assignmentRows,
             'selectedAssignment' => $selectedAssignment,
