@@ -40,7 +40,6 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use App\Services\ExamSnapshotService;
-use App\Services\TeacherPortal\AssessmentCurriculumMappingService;
 use App\Services\Reporting\ExamResultReportService;
 use Tests\TestCase;
 
@@ -794,26 +793,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $component->call('saveExam')->assertHasNoErrors();
         $exam = Exam::query()->where('title', 'Ujian Mapping CP TP ATP')->firstOrFail();
         $assessmentId = $exam->assessment_id;
-        $mappingCount = AssessmentCurriculumMapping::withoutGlobalScopes()->count();
-
-        if ($mappingCount === 0) {
-            // saveExam() intentionally catches sync exceptions to keep exam scheduling non-blocking.
-            // Re-run the exact sync directly so PHPUnit exposes the original exception.
-            app(AssessmentCurriculumMappingService::class)->sync(
-                $exam->assessment,
-                $assignment,
-                $expectedCpIds,
-                $expectedOutcomeIds
-            );
-
-            $mappingCount = AssessmentCurriculumMapping::withoutGlobalScopes()->count();
-        }
-
-        $this->assertSame(
-            14,
-            $mappingCount,
-            'The curriculum mapping service must persist four CP and ten TP/ATP rows.'
-        );
+        $this->assertDatabaseCount('assessment_curriculum_mappings', 14);
         $this->assertDatabaseHas('assessment_curriculum_mappings', [
             'assessment_id' => $assessmentId,
             'multi_learning_outcome_id' => $cp->id,
