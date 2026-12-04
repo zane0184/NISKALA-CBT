@@ -319,7 +319,7 @@ final class DocxQuestionMediaExtractor
         $references = [];
         foreach ($imageFragments as $fragment) {
             $id = trim((string) ($fragment['relationship_id'] ?? ''));
-                        $target = str_replace('\\', '/', trim((string) ($fragment['target'] ?? '')));
+            $target = str_replace('\\', '/', trim((string) ($fragment['target'] ?? '')));
             if ($id === '' || !isset($paragraphReferences[$id])
                 || empty($fragment['relationship_resolved'])
                 || empty($fragment['media_valid'])
