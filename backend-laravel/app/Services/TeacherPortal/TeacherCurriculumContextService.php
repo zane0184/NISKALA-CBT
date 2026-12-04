@@ -267,15 +267,12 @@ class TeacherCurriculumContextService
         $tenantOutcomes = TenantLearningOutcome::query()
             ->where(function ($query) use ($assignment, $gradeNumber): void {
                 $query->where('teacher_subject_assignment_id', $assignment->id)
-                    ->orWhere(function ($masterQuery) use ($gradeNumber): void {
+                    ->orWhere(function ($masterQuery) use ($assignment, $gradeNumber): void {
                         $masterQuery->whereNull('teacher_subject_assignment_id')
                             ->where('metadata->is_kbc_master', true)
-                            ->where('metadata->grade_level', 'MI_'.$gradeNumber);
+                            ->where('metadata->grade_level', 'MI_'.$gradeNumber)
+                            ->where('subject_id', $assignment->subject_id);
                     });
-            })
-            ->where(function ($query) use ($assignment): void {
-                $query->where('subject_id', $assignment->subject_id)
-                    ->orWhereNull('subject_id');
             })
             ->when($subjectNode, fn ($query) => $query->where('multi_curriculum_structure_id', $subjectNode->id))
             ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))

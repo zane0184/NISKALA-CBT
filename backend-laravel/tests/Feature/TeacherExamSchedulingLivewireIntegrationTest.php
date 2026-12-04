@@ -537,7 +537,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'term' => 'GANJIL',
             'is_active' => true,
         ]);
-        $subject = Subject::factory()->create(['name' => 'Matematika', 'code' => 'MAT']);
+        $subject = Subject::factory()->create(['name' => 'Matematika', 'code' => 'MATEMATIKA']);
         $rombel = Rombel::factory()->create([
             'academic_year_id' => $year->id,
             'grade_level_id' => $grade->id,
@@ -759,10 +759,11 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             ->where('multi_curriculum_structure_id', $subjectNode->id)
             ->where(function ($query) use ($assignment): void {
                 $query->where('teacher_subject_assignment_id', $assignment->id)
-                    ->orWhere(function ($masterQuery): void {
+                    ->orWhere(function ($masterQuery) use ($assignment): void {
                         $masterQuery->whereNull('teacher_subject_assignment_id')
                             ->where('metadata->is_kbc_master', true)
-                            ->where('metadata->grade_level', 'MI_5');
+                            ->where('metadata->grade_level', 'MI_5')
+                            ->where('subject_id', $assignment->subject_id);
                     });
             })
             ->whereIn('outcome_type', ['TP', 'ATP'])
