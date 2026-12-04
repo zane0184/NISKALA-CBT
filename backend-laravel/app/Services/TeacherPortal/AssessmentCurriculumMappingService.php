@@ -90,7 +90,7 @@ class AssessmentCurriculumMappingService
 
             $outcomes = collect();
             if ($outcomeIds !== []) {
-                $outcomes = TenantLearningOutcome::query()
+                $outcomes = TenantLearningOutcome::query()->withoutGlobalScopes()
                     ->where(function ($query) use ($lockedAssignment): void {
                         $query->where('teacher_subject_assignment_id', $lockedAssignment->id)
                             ->orWhere(function ($masterQuery) use ($lockedAssignment): void {
