@@ -1,11 +1,11 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Livewire\\Admin\\ExamManagement;
-use App\\Models\\Exam;
-use Illuminate\\Support\\Carbon;
-use Tests\\TestCase;
+use App\Livewire\Admin\ExamManagement;
+use App\Models\Exam;
+use Illuminate\Support\Carbon;
+use Tests\TestCase;
 
 class TeacherExamCardsTest extends TestCase
 {
