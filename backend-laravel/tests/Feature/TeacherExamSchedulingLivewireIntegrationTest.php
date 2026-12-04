@@ -549,6 +549,29 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $this->seed(\Database\Seeders\DatabaseSeeder::class);
         $this->seed(\Database\Seeders\MadrasahIbtidaiyahMasterCpSeeder::class);
 
+        $kbcMasterOutcomes = TenantLearningOutcome::query()
+            ->where('metadata->is_kbc_master', true)
+            ->get();
+        $this->assertCount(412, $kbcMasterOutcomes, 'Each of 103 CP must produce TP and ATP for both grades in its phase.');
+        $this->assertSame(
+            ['ATP', 'TP'],
+            $kbcMasterOutcomes->pluck('outcome_type')->unique()->sort()->values()->all()
+        );
+        $this->assertSame(
+            ['Berkesadaran (Mindful)', 'Bermakna (Meaningful)', 'Menggembirakan (Joyful)'],
+            data_get($kbcMasterOutcomes->first()->metadata, 'deep_learning_principles')
+        );
+        $this->assertSame(
+            ['Cinta Allah & Rasul-Nya', 'Cinta Ilmu', 'Cinta Diri & Sesama', 'Cinta Lingkungan', 'Cinta Tanah Air'],
+            data_get($kbcMasterOutcomes->first()->metadata, 'panca_cinta_pillars')
+        );
+        $this->seed(\Database\Seeders\MadrasahIbtidaiyahKbcMasterSeeder::class);
+        $this->assertSame(
+            412,
+            TenantLearningOutcome::query()->where('metadata->is_kbc_master', true)->count(),
+            'Rerunning KBC master seeder must update existing rows without duplicates.'
+        );
+
         $version = MultiCurriculumVersion::query()
             ->where('version_code', 'KMA-1503-2025')
             ->firstOrFail();
@@ -611,15 +634,11 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'Running the master CP seeder twice must not create duplicates.'
         );
 
-        // Register the shared curriculum version in this standalone madrasah DB
-        // so tenant-owned TP/ATP fixtures satisfy the registration FK constraint.
-        $registration = TenantCurriculumRegistration::create([
-            'tenant_id' => $tenant->id,
-            'multi_curriculum_version_id' => $version->id,
-            'curriculum_owner_id' => $systemTenant->id,
-            'status' => 'ACTIVE',
-            'registered_at' => now(),
-        ]);
+        // The KBC master seeder registers this version in the local madrasah DB.
+        $registration = TenantCurriculumRegistration::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('multi_curriculum_version_id', $version->id)
+            ->firstOrFail();
 
         $phaseCode = 'C';
         $phaseNode = MultiCurriculumStructure::query()
@@ -736,11 +755,29 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             ->all();
         $this->assertCount(4, $expectedCpIds);
 
+        $expectedOutcomeIds = TenantLearningOutcome::query()
+            ->where('multi_curriculum_structure_id', $subjectNode->id)
+            ->where(function ($query) use ($assignment): void {
+                $query->where('teacher_subject_assignment_id', $assignment->id)
+                    ->orWhere(function ($masterQuery): void {
+                        $masterQuery->whereNull('teacher_subject_assignment_id')
+                            ->where('metadata->is_kbc_master', true)
+                            ->where('metadata->grade_level', 'MI_5');
+                    });
+            })
+            ->whereIn('outcome_type', ['TP', 'ATP'])
+            ->orderBy('outcome_type')
+            ->orderBy('sequence_number')
+            ->orderBy('code')
+            ->pluck('id')
+            ->all();
+        $this->assertCount(10, $expectedOutcomeIds, 'Four CPs should supply four TP and four ATP for MI_5, plus the teacher TP and ATP.');
+
         $component = Livewire::test(ExamManagement::class)
             ->call('openCreateModal')
             ->set('selectedAssignmentId', $assignment->id)
             ->assertSet('selectedCpIds', $expectedCpIds)
-            ->assertSet('selectedOutcomeIds', [$atp->id, $tp->id])
+            ->assertSet('selectedOutcomeIds', $expectedOutcomeIds)
             ->set('title', 'Ujian Mapping CP TP ATP')
             ->set('selectedSemesterId', $semester->id)
             ->set('assessmentOrigin', 'INTERNAL')
@@ -755,7 +792,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $component->call('saveExam')->assertHasNoErrors();
         $exam = Exam::query()->where('title', 'Ujian Mapping CP TP ATP')->firstOrFail();
         $assessmentId = $exam->assessment_id;
-        $this->assertDatabaseCount('assessment_curriculum_mappings', 6);
+        $this->assertDatabaseCount('assessment_curriculum_mappings', 14);
         $this->assertDatabaseHas('assessment_curriculum_mappings', [
             'assessment_id' => $assessmentId,
             'multi_learning_outcome_id' => $cp->id,
@@ -781,12 +818,12 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $this->assertEqualsCanonicalizing($expectedCpIds, $cpOnly->pluck('multi_learning_outcome_id')->all());
 
         // Guru can retain TP/ATP only, without selecting the parent CP checkbox.
-        $component->set('selectedCpIds', [])->set('selectedOutcomeIds', [$tp->id, $atp->id])
+        $component->set('selectedCpIds', [])->set('selectedOutcomeIds', $expectedOutcomeIds)
             ->call('saveExam')->assertHasNoErrors();
         $outcomesOnly = AssessmentCurriculumMapping::query()->where('assessment_id', $assessmentId)->get();
-        $this->assertCount(2, $outcomesOnly);
-        $this->assertEqualsCanonicalizing([$tp->id, $atp->id], $outcomesOnly->pluck('tenant_learning_outcome_id')->all());
-        $this->assertEqualsCanonicalizing(['TP', 'ATP'], $outcomesOnly->pluck('mapping_role')->all());
+        $this->assertCount(10, $outcomesOnly);
+        $this->assertEqualsCanonicalizing($expectedOutcomeIds, $outcomesOnly->pluck('tenant_learning_outcome_id')->all());
+        $this->assertEqualsCanonicalizing(['TP', 'ATP'], $outcomesOnly->pluck('mapping_role')->unique()->values()->all());
 
         // Empty selections clear existing mapping rows but keep the CBT schedule.
         $component->set('selectedCpIds', [])->set('selectedOutcomeIds', [])
