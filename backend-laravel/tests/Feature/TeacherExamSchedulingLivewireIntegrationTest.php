@@ -734,7 +734,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             ->orderBy('code')
             ->pluck('id')
             ->all();
-        $this->assertCount(2, $expectedCpIds);
+        $this->assertCount(4, $expectedCpIds);
 
         $component = Livewire::test(ExamManagement::class)
             ->call('openCreateModal')
@@ -755,7 +755,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $component->call('saveExam')->assertHasNoErrors();
         $exam = Exam::query()->where('title', 'Ujian Mapping CP TP ATP')->firstOrFail();
         $assessmentId = $exam->assessment_id;
-        $this->assertDatabaseCount('assessment_curriculum_mappings', 3);
+        $this->assertDatabaseCount('assessment_curriculum_mappings', 6);
         $this->assertDatabaseHas('assessment_curriculum_mappings', [
             'assessment_id' => $assessmentId,
             'multi_learning_outcome_id' => $cp->id,
@@ -776,9 +776,9 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         // Guru can retain CP only.
         $component->set('selectedOutcomeIds', [])->call('saveExam')->assertHasNoErrors();
         $cpOnly = AssessmentCurriculumMapping::query()->where('assessment_id', $assessmentId)->get();
-        $this->assertCount(1, $cpOnly);
-        $this->assertSame('CP', $cpOnly->first()->mapping_role);
-        $this->assertSame($cp->id, $cpOnly->first()->multi_learning_outcome_id);
+        $this->assertCount(4, $cpOnly);
+        $this->assertSame(['CP'], $cpOnly->pluck('mapping_role')->unique()->values()->all());
+        $this->assertEqualsCanonicalizing($expectedCpIds, $cpOnly->pluck('multi_learning_outcome_id')->all());
 
         // Guru can retain TP/ATP only, without selecting the parent CP checkbox.
         $component->set('selectedCpIds', [])->set('selectedOutcomeIds', [$tp->id, $atp->id])
