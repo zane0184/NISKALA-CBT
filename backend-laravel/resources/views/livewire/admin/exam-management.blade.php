@@ -184,6 +184,7 @@
                             @if(\App\Livewire\Admin\ExamManagement::isTkaEligibleGradeName($selectedAssignment?->rombel?->gradeLevel?->name))
                                 <option value="Simulasi TKA">Simulasi TKA</option>
                                 <option value="Uji Coba TKA">Uji Coba TKA</option>
+                                <option value="Try Out TKA">Try Out TKA</option>
                             @endif
                             <option value="__MANUAL__">Lainnya / Input Manual</option>
                         </select>

@@ -77,7 +77,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
 
         $curriculum = Curriculum::factory()->create();
         $phase = Phase::factory()->create(['curriculum_id' => $curriculum->id]);
-        $grade = GradeLevel::factory()->create(['phase_id' => $phase->id, 'level' => 5]);
+        $grade = GradeLevel::factory()->create(['phase_id' => $phase->id, 'name' => 'Kelas 5', 'level' => 5]);
         $year = AcademicYear::factory()->create(['name' => '2026/2027']);
         $semester = Semester::create([
             'academic_year_id' => $year->id,
@@ -157,16 +157,35 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
 
         $start = now('Asia/Jakarta')->addMinutes(5)->startOfMinute();
         $end = $start->copy()->addHours(2);
+        $tryOutPurpose = 'Mengukur kesiapan akademik peserta didik kelas V dan VI Madrasah Ibtidaiyah melalui latihan soal dan kondisi pelaksanaan TKA, memetakan penguasaan literasi dan numerasi, serta menjadi dasar penguatan pembelajaran sebelum TKA.';
+
+        foreach (['Kelas 1', 'Kelas 2', 'Kelas 3', 'Kelas 4'] as $ineligibleGrade) {
+            $this->assertFalse(ExamManagement::isTkaEligibleGradeName($ineligibleGrade));
+        }
+        $this->assertTrue(ExamManagement::isTkaEligibleGradeName('Kelas 5'));
+        $this->assertTrue(ExamManagement::isTkaEligibleGradeName('Kelas 6'));
 
         Livewire::test(ExamManagement::class)
             ->call('openCreateModal')
-            ->set('title', 'Ujian Integrasi Tanpa CP TP ATP')
+            ->set('selectedActivityPreset', 'Try Out TKA')
+            ->assertSet('assessmentPurpose', $tryOutPurpose)
             ->set('selectedAssignmentId', $assignment->id)
+            ->assertSet('selectedActivityPreset', 'Try Out TKA')
+            ->assertSet('assessmentPurpose', $tryOutPurpose)
+            ->set('selectedAssessmentFunctionOptionId', $taxonomy['FUNCTION']->id)
+            ->assertSet('assessmentPurpose', $tryOutPurpose);
+
+        Livewire::test(ExamManagement::class)
+            ->call('openCreateModal')
+            ->set('selectedAssignmentId', $assignment->id)
+            ->assertSee('Try Out TKA')
+            ->set('selectedActivityPreset', 'Try Out TKA')
+            ->assertSet('assessmentPurpose', $tryOutPurpose)
+            ->set('title', 'Ujian Integrasi Tanpa CP TP ATP')
             ->set('selectedSemesterId', $semester->id)
-            ->set('activityName', '')
-            ->set('assessmentPurpose', '')
             ->set('assessmentOrigin', 'INTERNAL')
             ->set('selectedAssessmentFunctionOptionId', $taxonomy['FUNCTION']->id)
+            ->assertSet('assessmentPurpose', $tryOutPurpose)
             ->set('selectedAssessmentScopeOptionId', $taxonomy['SCOPE']->id)
             ->set('selectedInstrumentTypeOptionId', $taxonomy['INSTRUMENT']->id)
             ->set('selectedDeliveryModeOptionId', $taxonomy['DELIVERY_MODE']->id)
@@ -188,6 +207,8 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $this->assertNotNull($exam->start_at);
         $this->assertNotNull($exam->end_at);
         $this->assertSame('SUMATIF', $exam->assessment->assessment_type);
+        $this->assertSame('Try Out TKA', $exam->assessment->activity_name);
+        $this->assertSame($tryOutPurpose, $exam->assessment->description);
         $this->assertNull($exam->assessment->tenant_curriculum_registration_id);
         $this->assertNull($exam->assessment->curriculum_version_id);
         $this->assertSame(0, $exam->snapshots()->count());

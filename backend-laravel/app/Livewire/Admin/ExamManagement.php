@@ -103,6 +103,7 @@ class ExamManagement extends Component
         'Asesmen Madrasah / AM' => 'Mengukur pencapaian kompetensi lulusan madrasah berdasarkan capaian pembelajaran yang telah ditetapkan sebagai salah satu bahan evaluasi akhir jenjang.',
         'Simulasi TKA' => 'Membiasakan peserta didik dengan bentuk, alur, dan kondisi pelaksanaan Tes Kemampuan Akademik (TKA), sekaligus memetakan kesiapan awal dan kebutuhan penguatan belajar.',
         'Uji Coba TKA' => 'Menguji kesiapan teknis dan pelaksanaan Tes Kemampuan Akademik (TKA), memeriksa pemahaman peserta didik terhadap prosedur, serta mengidentifikasi kendala sebelum pelaksanaan sebenarnya.',
+        'Try Out TKA' => 'Mengukur kesiapan akademik peserta didik kelas V dan VI Madrasah Ibtidaiyah melalui latihan soal dan kondisi pelaksanaan TKA, memetakan penguasaan literasi dan numerasi, serta menjadi dasar penguatan pembelajaran sebelum TKA.',
     ];
 
     public static function activityPurposeFor(string $activityName): ?string
@@ -140,10 +141,13 @@ class ExamManagement extends Component
             return;
         }
 
-        if (in_array($value, ['Simulasi TKA', 'Uji Coba TKA'], true)) {
+        if (in_array($value, ['Simulasi TKA', 'Uji Coba TKA', 'Try Out TKA'], true)) {
             $assignment = $this->activeAssignmentForCurrentTeacher();
 
-            if (!self::isTkaEligibleGradeName($assignment?->rombel?->gradeLevel?->name)) {
+            // The activity may be selected before the class. Defer grade
+            // eligibility validation until an assignment is actually chosen.
+            if ($assignment !== null
+                && !self::isTkaEligibleGradeName($assignment?->rombel?->gradeLevel?->name)) {
                 $this->selectedActivityPreset = '';
                 $this->activityName = '';
                 return;
@@ -151,7 +155,12 @@ class ExamManagement extends Component
         }
 
         $this->activityName = (string) $value;
-        $purpose = self::activityPurposeFor($this->activityName);
+        $this->syncAssessmentPurposeFromActivity();
+    }
+
+    private function syncAssessmentPurposeFromActivity(): void
+    {
+        $purpose = self::activityPurposeFor(trim((string) $this->activityName));
 
         if ($purpose !== null
             && (trim((string) $this->assessmentPurpose) === ''
@@ -174,12 +183,15 @@ class ExamManagement extends Component
             ? AssessmentTaxonomyOption::query()->whereKey($value)->where('dimension', 'FUNCTION')->first()
             : null;
 
-        $purpose = match ($option?->code) {
-            'FORMATIF' => 'Memantau proses dan kemajuan belajar peserta didik, mengidentifikasi kebutuhan belajar, serta memberikan umpan balik untuk memperbaiki proses pembelajaran.',
-            'SUMATIF' => 'Menilai ketercapaian tujuan pembelajaran dan kompetensi peserta didik pada akhir lingkup atau periode pembelajaran sebagai bahan pelaporan dan tindak lanjut.',
-            'DIAGNOSTIK' => 'Mengidentifikasi kesiapan, kebutuhan, kekuatan, dan kesulitan belajar peserta didik sebagai dasar penyesuaian strategi pembelajaran.',
-            default => null,
-        };
+        // An activity-specific purpose takes precedence over the generic
+        // taxonomy purpose regardless of which dropdown the Guru changes first.
+        $purpose = self::activityPurposeFor(trim((string) $this->activityName))
+            ?? match ($option?->code) {
+                'FORMATIF' => 'Memantau proses dan kemajuan belajar peserta didik, mengidentifikasi kebutuhan belajar, serta memberikan umpan balik untuk memperbaiki proses pembelajaran.',
+                'SUMATIF' => 'Menilai ketercapaian tujuan pembelajaran dan kompetensi peserta didik pada akhir lingkup atau periode pembelajaran sebagai bahan pelaporan dan tindak lanjut.',
+                'DIAGNOSTIK' => 'Mengidentifikasi kesiapan, kebutuhan, kekuatan, dan kesulitan belajar peserta didik sebagai dasar penyesuaian strategi pembelajaran.',
+                default => null,
+            };
 
         if ($purpose !== null
             && (trim((string) $this->assessmentPurpose) === ''
@@ -302,10 +314,18 @@ class ExamManagement extends Component
 
         $this->selectedSubjectId = $assignment?->subject_id ?? '';
         $this->selectedSemesterId = $assignment?->semester_id ?? '';
-        if (in_array($this->selectedActivityPreset, ['Simulasi TKA', 'Uji Coba TKA'], true)
-            && !self::isTkaEligibleGradeName($assignment?->rombel?->gradeLevel?->name)) {
-            $this->selectedActivityPreset = '';
-            $this->activityName = '';
+        if (in_array($this->selectedActivityPreset, ['Simulasi TKA', 'Uji Coba TKA', 'Try Out TKA'], true)) {
+            if (!self::isTkaEligibleGradeName($assignment?->rombel?->gradeLevel?->name)) {
+                $this->selectedActivityPreset = '';
+                $this->activityName = '';
+
+                if ($this->assessmentPurpose === $this->autoFilledAssessmentPurpose) {
+                    $this->assessmentPurpose = '';
+                    $this->autoFilledAssessmentPurpose = '';
+                }
+            } else {
+                $this->syncAssessmentPurposeFromActivity();
+            }
         }
         $this->selectedCpIds = [];
         $this->selectedOutcomeIds = [];
@@ -374,10 +394,10 @@ class ExamManagement extends Component
 
         $assignmentGrade = $assignment->rombel?->gradeLevel;
         $assignmentPhase = $assignmentGrade?->phase;
-        if (in_array($this->activityName, ['Simulasi TKA', 'Uji Coba TKA'], true)
+        if (in_array($this->activityName, ['Simulasi TKA', 'Uji Coba TKA', 'Try Out TKA'], true)
             && !self::isTkaEligibleGradeName($assignmentGrade?->name)) {
             throw ValidationException::withMessages([
-                'selectedActivityPreset' => 'Simulasi dan uji coba TKA hanya tersedia untuk penugasan Kelas 5 atau Kelas 6.',
+                'selectedActivityPreset' => 'Simulasi, uji coba, dan try out TKA hanya tersedia untuk penugasan Kelas 5 atau Kelas 6.',
             ]);
         }
         if (!$assignment->subject
