@@ -1,16 +1,16 @@
 <?php
 
-namespace Database\\Seeders;
+namespace Database\Seeders;
 
-use App\\Models\\MultiLearningOutcome;
-use App\\Models\\Subject;
-use App\\Models\\TenantCurriculumRegistration;
-use App\\Models\\TenantCurriculumSubjectMapping;
-use App\\Models\\TenantLearningOutcome;
-use App\\Models\\Tenant;
-use App\\Contexts\\TenantContext;
-use Illuminate\\Database\\Seeder;
-use Illuminate\\Support\\Facades\\DB;
+use App\Models\MultiLearningOutcome;
+use App\Models\Subject;
+use App\Models\TenantCurriculumRegistration;
+use App\Models\TenantCurriculumSubjectMapping;
+use App\Models\TenantLearningOutcome;
+use App\Models\Tenant;
+use App\Contexts\TenantContext;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
 class MadrasahIbtidaiyahKbcMasterSeeder extends Seeder
 {
@@ -36,7 +36,7 @@ class MadrasahIbtidaiyahKbcMasterSeeder extends Seeder
             $madrasahTenantId = TenantContext::resolveDefaultTenantId();
 
             if (!$madrasahTenantId) {
-                throw new \\RuntimeException('Tenant lokal madrasah belum tersedia untuk registrasi master KBC.');
+                throw new \RuntimeException('Tenant lokal madrasah belum tersedia untuk registrasi master KBC.');
             }
 
             $cps = MultiLearningOutcome::query()
@@ -50,7 +50,7 @@ class MadrasahIbtidaiyahKbcMasterSeeder extends Seeder
 
             foreach ($cps->groupBy('multi_curriculum_version_id') as $versionId => $versionCps) {
                 if ($versionCps->count() !== 103) {
-                    throw new \\RuntimeException("Versi kurikulum {$versionId} harus memiliki tepat 103 CP aktif; ditemukan {$versionCps->count()}.");
+                    throw new \RuntimeException("Versi kurikulum {$versionId} harus memiliki tepat 103 CP aktif; ditemukan {$versionCps->count()}.");
                 }
 
                 $phaseSubjectPairs = $versionCps->map(function (MultiLearningOutcome $cp): string {
@@ -59,14 +59,14 @@ class MadrasahIbtidaiyahKbcMasterSeeder extends Seeder
                     $subject = (string) data_get($cp->metadata, 'subject_code', '');
 
                     if (!$structure || $phase === '' || $subject === '') {
-                        throw new \\RuntimeException("CP {$cp->code} belum memiliki struktur, fase, atau kode mapel.");
+                        throw new \RuntimeException("CP {$cp->code} belum memiliki struktur, fase, atau kode mapel.");
                     }
 
                     return $subject.'|'.$phase;
                 })->unique();
 
                 if ($phaseSubjectPairs->count() !== 37) {
-                    throw new \\RuntimeException("Versi kurikulum {$versionId} harus memiliki 37 kombinasi mapel-fase; ditemukan ".$phaseSubjectPairs->count().'.');
+                    throw new \RuntimeException("Versi kurikulum {$versionId} harus memiliki 37 kombinasi mapel-fase; ditemukan ".$phaseSubjectPairs->count().'.');
                 }
             }
 
@@ -77,7 +77,7 @@ class MadrasahIbtidaiyahKbcMasterSeeder extends Seeder
                 $gradeLevels = array_values(array_unique((array) data_get($cp->metadata, 'grade_levels', [])));
 
                 if ($gradeLevels === []) {
-                    throw new \\RuntimeException("CP {$cp->code} tidak memiliki grade_levels.");
+                    throw new \RuntimeException("CP {$cp->code} tidak memiliki grade_levels.");
                 }
 
                 $versionId = $cp->multi_curriculum_version_id;
@@ -125,7 +125,7 @@ class MadrasahIbtidaiyahKbcMasterSeeder extends Seeder
                         : 'MI_'.$gradeLevel;
                     $gradeNumber = (int) str_replace('MI_', '', $gradeLevel);
                     if ($gradeNumber < 1 || $gradeNumber > 6) {
-                        throw new \\RuntimeException("Tingkat kelas {$gradeLevel} pada CP {$cp->code} di luar MI_1 s.d. MI_6.");
+                        throw new \RuntimeException("Tingkat kelas {$gradeLevel} pada CP {$cp->code} di luar MI_1 s.d. MI_6.");
                     }
 
                     $tpCode = 'TP-KBC-'.$cp->code.'-'.$gradeLevel;
