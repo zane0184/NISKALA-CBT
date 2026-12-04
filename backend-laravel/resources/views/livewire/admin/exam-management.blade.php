@@ -1,6 +1,5 @@
 <div class="exam-management-component-root">
 <div class="space-y-6">
-    @php($assignmentOption = null)
     <div class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div><h1 class="text-2xl font-bold text-navy-900">Jadwal Ujian</h1><p class="mt-1 text-sm text-textSecondary">Kelola asesmen dan pantau pelaksanaan ujian kelas.</p></div>
         @can('create', App\Models\Exam::class)
@@ -210,18 +209,15 @@
                             <label class="block text-xs font-bold text-navy-900 uppercase mb-1">Mata Pelajaran</label>
                             <select wire:model.live="selectedAssignmentId" class="w-full border border-cardBorder rounded-xl px-3.5 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none">
                                 <option value="">Pilih Mapel, Kelas, dan Rombel...</option>
-                                @foreach($assignmentRows as $row)
-                                    @php
-                                        $assignmentOption = $row['assignment'];
-                                        $optionSubject = $assignmentOption->subject;
-                                        $optionRombel = $assignmentOption->rombel;
-                                        $optionGrade = $optionRombel?->gradeLevel;
-                                    @endphp
-                                    <option value="{{ $assignmentOption->id }}">
-                                        {{ $optionSubject?->name ?? 'Mapel' }} ({{ $optionSubject?->code ?? '-' }})
-                                        · {{ $optionGrade?->name ?? 'Kelas belum ditentukan' }}
-                                        · {{ $optionRombel?->name ?? 'Rombel belum ditentukan' }}
-                                    </option>
+                                @foreach(($assignmentRows ?? []) as $row)
+                                    @php($assignmentOption = data_get($row, 'assignment'))
+                                    @if($assignmentOption)
+                                        <option value="{{ $assignmentOption->id }}">
+                                            {{ $assignmentOption->subject?->name ?? 'Mapel' }} ({{ $assignmentOption->subject?->code ?? '-' }})
+                                            · {{ $assignmentOption->rombel?->gradeLevel?->name ?? 'Kelas belum ditentukan' }}
+                                            · {{ $assignmentOption->rombel?->name ?? 'Rombel belum ditentukan' }}
+                                        </option>
+                                    @endif
                                 @endforeach
                             </select>
                             @error('selectedAssignmentId') <span class="text-red-500 text-xs block mt-1">{{ $message }}</span> @enderror
