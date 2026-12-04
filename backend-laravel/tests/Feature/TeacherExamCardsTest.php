@@ -26,7 +26,6 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class TeacherExamCardsTest extends TestCase
@@ -314,9 +313,9 @@ class TeacherExamCardsTest extends TestCase
             'full_name' => 'Guru Tanpa Penugasan',
         ]);
 
-        Livewire::actingAs($other)
-            ->test(ExamManagement::class)
-            ->assertForbidden();
+        $component = Livewire::actingAs($other)->test(ExamManagement::class);
+
+        $component->assertForbidden();
     }
 
     public function test_model_card_statuses_cover_legacy_archived_and_cancelled_values(): void
