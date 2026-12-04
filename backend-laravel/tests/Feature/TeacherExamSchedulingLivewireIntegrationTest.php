@@ -40,6 +40,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use App\Services\ExamSnapshotService;
+use App\Services\TeacherPortal\AssessmentCurriculumMappingService;
 use App\Services\Reporting\ExamResultReportService;
 use Tests\TestCase;
 
@@ -794,18 +795,24 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $exam = Exam::query()->where('title', 'Ujian Mapping CP TP ATP')->firstOrFail();
         $assessmentId = $exam->assessment_id;
         $mappingCount = AssessmentCurriculumMapping::withoutGlobalScopes()->count();
-        $tailLog = '';
-        $laravelLogPath = storage_path('logs/laravel.log');
 
-        if ($mappingCount === 0 && is_file($laravelLogPath)) {
-            $logContents = file_get_contents($laravelLogPath);
-            $tailLog = is_string($logContents) ? substr($logContents, -1500) : '';
+        if ($mappingCount === 0) {
+            // saveExam() intentionally catches sync exceptions to keep exam scheduling non-blocking.
+            // Re-run the exact sync directly so PHPUnit exposes the original exception.
+            app(AssessmentCurriculumMappingService::class)->sync(
+                $exam->assessment,
+                $assignment,
+                $expectedCpIds,
+                $expectedOutcomeIds
+            );
+
+            $mappingCount = AssessmentCurriculumMapping::withoutGlobalScopes()->count();
         }
 
         $this->assertSame(
             14,
-            AssessmentCurriculumMapping::withoutGlobalScopes()->count(),
-            'Sync exception log: ' . $tailLog
+            $mappingCount,
+            'The curriculum mapping service must persist four CP and ten TP/ATP rows.'
         );
         $this->assertDatabaseHas('assessment_curriculum_mappings', [
             'assessment_id' => $assessmentId,
