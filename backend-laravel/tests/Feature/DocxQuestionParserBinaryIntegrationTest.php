@@ -78,7 +78,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             'KUNCI: A',
         ], withGif: true);
 
-        $parsed =         $media = app(\App\Services\Questions\DocxQuestionMediaExtractor::class)
+        $parsed = app(DocxQuestionParser::class)->parse($path);
 
         $this->assertSame(1, $parsed['total']);
         $question = $parsed['questions'][0];
@@ -92,7 +92,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $this->assertTrue($imageReference['media_valid']);
         $this->assertSame('image/gif', $imageReference['mime_type']);
 
-        $media = app(\\App\\Services\\Questions\\DocxQuestionMediaExtractor::class)
+        $media = app(\App\Services\Questions\DocxQuestionMediaExtractor::class)
             ->extractForQuestions($path, [$question]);
         $this->assertSame('image/gif', $media[1][0]['mime_type']);
         $this->assertSame('gif', $media[1][0]['extension']);
