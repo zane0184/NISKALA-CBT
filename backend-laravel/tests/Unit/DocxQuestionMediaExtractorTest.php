@@ -131,13 +131,18 @@ class DocxQuestionMediaExtractorTest extends TestCase
         $relationshipElements = '';
         foreach ($relationships as $id => $target) {
             $relationshipElements .= '<Relationship Id="' . htmlspecialchars($id, ENT_XML1) . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="' . htmlspecialchars($target, ENT_XML1) . '"/>';
-            $drawingElements .= '<w:p><w:r><w:drawing><a:blip r:embed="' . htmlspecialchars($id, ENT_XML1) . '"/></w:drawing></w:r></w:p>';
+            if (str_contains($id, 'Option')) {
+                $drawingElements .= '<w:p><w:pict><v:imagedata r:id="' . htmlspecialchars($id, ENT_XML1) . '"/></w:pict></w:p>';
+            } else {
+                $drawingElements .= '<w:p><w:r><w:drawing><a:blip r:embed="' . htmlspecialchars($id, ENT_XML1) . '"/></w:drawing></w:r></w:p>';
+            }
         }
 
         $documentXml = '<?xml version="1.0" encoding="UTF-8"?>'
             . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
             . ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
-            . ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+            . ' xmlns:v="urn:schemas-microsoft-com:vml">'
             . '<w:body>' . $drawingElements . '</w:body></w:document>';
 
         $zip->addFromString('word/document.xml', $documentXml);
