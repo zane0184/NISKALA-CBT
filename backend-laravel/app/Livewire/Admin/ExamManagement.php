@@ -1033,7 +1033,7 @@ class ExamManagement extends Component
         $user = auth()->user();
         $this->assertCanAccess();
 
-        $assignmentRows = app(TeacherPortalDataService::class)->assignmentOptions($user);
+        $assignmentRows = app(TeacherPortalDataService::class)->assignmentOptions($user) ?? [];
         if ($this->selectedAssignmentId === '' && $this->showModal && $assignmentRows !== []) {
             $preferredRow = collect($assignmentRows)->first(
                 fn (array $row) => (string) $row['assignment']->subject_id === (string) $this->selectedSubjectId
@@ -1046,8 +1046,9 @@ class ExamManagement extends Component
         $selectedAssignmentRow = collect($assignmentRows)->first(
             fn (array $row) => (string) $row['assignment']->id === (string) $this->selectedAssignmentId
         );
-        $selectedAssignment = $selectedAssignmentRow['assignment'] ?? null;
-        $curriculumContext = $selectedAssignmentRow['curriculum_context'] ?? [];
+        $selectedAssignmentRow = $selectedAssignmentRow ?? [];
+        $selectedAssignment = data_get($selectedAssignmentRow, 'assignment') ?? null;
+        $curriculumContext = data_get($selectedAssignmentRow, 'curriculum_context') ?? [];
 
         $taxonomyOptions = [
             'function' => AssessmentTaxonomyOption::query()->where('tenant_id', Tenant::SYSTEM_TENANT_ID)->where('dimension', 'FUNCTION')->where('status', 'ACTIVE')->where('is_selectable', true)->orderBy('sort_order')->get(),
