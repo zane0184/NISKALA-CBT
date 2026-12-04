@@ -9,7 +9,7 @@ use App\\Models\\TenantCurriculumRegistration;
 use App\\Models\\TenantCurriculumSubjectMapping;
 use App\\Models\\TenantLearningOutcome;
 use App\\Models\\Tenant;
-use App\\Support\\TenantContext;
+use App\\Contexts\\TenantContext;
 use Illuminate\\Database\\Seeder;
 use Illuminate\\Support\\Facades\\DB;
 
