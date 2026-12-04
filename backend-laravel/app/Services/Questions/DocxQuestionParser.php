@@ -742,8 +742,15 @@ class DocxQuestionParser
             $mediaValid = is_string($imageBytes)
                 && $imageBytes !== ''
                 && strlen($imageBytes) <= 2 * 1024 * 1024
-                && in_array($imageExtension, ['jpg', 'jpeg', 'png'], true)
-                && in_array($imageMime, ['image/jpeg', 'image/png'], true)
+                && in_array($imageExtension, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true)
+                && in_array($imageMime, ['image/jpeg', 'image/png', 'image/gif', 'image/webp'], true)
+                && match ($imageMime) {
+                    'image/jpeg' => in_array($imageExtension, ['jpg', 'jpeg'], true),
+                    'image/png' => $imageExtension === 'png',
+                    'image/gif' => $imageExtension === 'gif',
+                    'image/webp' => $imageExtension === 'webp',
+                    default => false,
+                }
                 && is_array($imageInfo)
                 && ($imageInfo['mime'] ?? null) === $imageMime
                 && ((int) ($imageInfo[0] ?? 0) * (int) ($imageInfo[1] ?? 0)) <= 25000000;
@@ -1049,13 +1056,13 @@ class DocxQuestionParser
                     if (empty($imageFragment['relationship_resolved'])
                         || empty($imageFragment['media_valid'])
                         || !str_starts_with($target, 'word/media/')
-                        || !in_array($extension, ['jpg', 'jpeg', 'png'], true)) {
+                        || !in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true)) {
                         $supportedImages = false;
                         break;
                     }
                 }
                 if (!$supportedImages) {
-                    $blockUnsupported[] = 'Gambar DOCX tidak memiliki relasi internal yang valid atau formatnya tidak didukung (hanya JPEG/PNG).';
+                    $blockUnsupported[] = 'Gambar DOCX tidak memiliki relasi internal yang valid atau formatnya tidak didukung (JPEG, PNG, GIF, WebP).';
                     $blockUnsupportedFeatures[] = 'IMAGE_OR_DIAGRAM';
                 } else {
                     $blockWarnings[] = 'Gambar terdeteksi dan akan diekstrak sebagai media privat tenant.';
