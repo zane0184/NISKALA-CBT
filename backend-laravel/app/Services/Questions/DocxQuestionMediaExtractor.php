@@ -40,7 +40,7 @@ final class DocxQuestionMediaExtractor
         $finfo = new \finfo(FILEINFO_MIME_TYPE);
 
         try {
-            [$relationships, $documentImageReferences] = $this->readDocumentImageRelationships($zip);
+            [$relationships, $documentImageReferences] = $this->readDocumentImageRelationships($zip, $questions);
 
             foreach ($questions as $question) {
                 $sequence = (int) ($question['source_locator']['sequence'] ?? 0);
@@ -201,14 +201,20 @@ final class DocxQuestionMediaExtractor
      *
      * @return array{0: array<string, array{target:string}>, 1: array<string, bool>}
      */
-    private function readDocumentImageRelationships(ZipArchive $zip): array
+    private function readDocumentImageRelationships(ZipArchive $zip, array $questions): array
     {
         $relationshipsXml = $zip->getFromName('word/_rels/document.xml.rels');
         $documentXml = $zip->getFromName('word/document.xml');
-        if (!is_string($relationshipsXml) || !is_string($documentXml)
-            || strlen($relationshipsXml) > 1024 * 1024
-            || strlen($documentXml) > 20 * 1024 * 1024) {
-            throw ValidationException::withMessages(['docx' => 'Relasi atau isi dokumen Word tidak tersedia untuk verifikasi gambar.']);
+        if (!is_string($relationshipsXml) || !is_string($documentXml)) {
+            // Some valid legacy DOCX producers omit one package part after the
+            // parser has already resolved relationships. In that case, rebuild
+            // a constrained map from parser fragments and verify every ID against
+            // the original paragraph OOXML retained by the parser. The image
+            // bytes are still read and validated from this exact ZIP archive.
+            return $this->readParserVerifiedImageRelationships($questions);
+        }
+        if (strlen($relationshipsXml) > 1024 * 1024 || strlen($documentXml) > 20 * 1024 * 1024) {
+            throw ValidationException::withMessages(['docx' => 'Relasi atau isi dokumen Word melebihi batas verifikasi gambar.']);
         }
 
         foreach ([$relationshipsXml, $documentXml] as $xml) {
@@ -272,6 +278,76 @@ final class DocxQuestionMediaExtractor
             libxml_clear_errors();
             libxml_use_internal_errors($previous);
         }
+    }
+
+
+    /**
+     * Rebuild a minimal relationship map from parser evidence when an OOXML
+     * producer omitted a relationship/document part. Every relationship ID must
+     * occur in retained paragraph XML, and every target must remain inside
+     * word/media. Payload validation still happens against the opened ZIP.
+     *
+     * @return array{0: array<string, array{target:string}>, 1: array<string, bool>}
+     */
+    private function readParserVerifiedImageRelationships(array $questions): array
+    {
+        $paragraphReferences = [];
+        $imageFragments = [];
+
+        foreach ($questions as $question) {
+            $fragments = $question['source_fragments'] ?? [];
+            foreach (($question['options'] ?? []) as $option) {
+                $fragments = array_merge($fragments, $option['source_fragments'] ?? []);
+            }
+
+            foreach ($fragments as $fragment) {
+                if (($fragment['kind'] ?? null) === 'WORD_PARAGRAPH_OOXML') {
+                    $xml = (string) ($fragment['xml'] ?? '');
+                    if ($xml !== '') {
+                        preg_match_all('/\\b(?:r:embed|r:link|r:id)\\s*=\\s*["\\\']([^"\\\']+)["\\\']/', $xml, $matches);
+                        foreach ($matches[1] ?? [] as $id) {
+                            $paragraphReferences[trim((string) $id)] = true;
+                        }
+                    }
+                } elseif (($fragment['kind'] ?? null) === 'IMAGE_REFERENCE') {
+                    $imageFragments[] = $fragment;
+                }
+            }
+        }
+
+        $relationships = [];
+        $references = [];
+        foreach ($imageFragments as $fragment) {
+            $id = trim((string) ($fragment['relationship_id'] ?? ''));
+            $target = str_replace('\\\\', '/', trim((string) ($fragment['target'] ?? '')));
+            if ($id === '' || !isset($paragraphReferences[$id])
+                || empty($fragment['relationship_resolved'])
+                || empty($fragment['media_valid'])
+                || $target === '' || str_contains($target, "\\0")) {
+                throw ValidationException::withMessages([
+                    'docx' => 'Peta relasi gambar dari parser tidak dapat diverifikasi secara aman.',
+                ]);
+            }
+
+            if (!str_starts_with($target, 'word/media/')) {
+                $target = $this->resolveMediaTarget($target) ?? '';
+            }
+            if ($target === '' || preg_match('#^word/media/[^/]+$#i', $target) !== 1) {
+                throw ValidationException::withMessages([
+                    'docx' => 'Target media dari parser berada di luar direktori media DOCX.',
+                ]);
+            }
+            if (isset($relationships[$id]) && $relationships[$id]['target'] !== $target) {
+                throw ValidationException::withMessages([
+                    'docx' => 'ID relasi gambar DOCX memiliki target yang bertentangan.',
+                ]);
+            }
+
+            $relationships[$id] = ['target' => $target];
+            $references[$id] = true;
+        }
+
+        return [$relationships, $references];
     }
 
     private function resolveMediaTarget(string $target): ?string
