@@ -1016,7 +1016,7 @@ class ExamManagement extends Component
                     );
                 }
                 // Force-submit all active attempts before closing the exam.
-                $locked->update(['status' => 'CLOSED', 'end_at' => now('Asia/Jakarta')]);
+                $locked->forceFill(['status' => 'CLOSED', 'end_at' => now('Asia/Jakarta')])->save();
             } else {
                 abort_unless($locked->status === 'PUBLISHED' && $locked->isLocked()
                     && !$locked->attempts()->exists(), 409, 'Ujian hanya dapat dibatalkan sebelum ada pengerjaan.');
