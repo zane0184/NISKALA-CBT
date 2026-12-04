@@ -144,7 +144,10 @@ class ExamManagement extends Component
         if (in_array($value, ['Simulasi TKA', 'Uji Coba TKA', 'Try Out TKA'], true)) {
             $assignment = $this->activeAssignmentForCurrentTeacher();
 
-            if (!self::isTkaEligibleGradeName($assignment?->rombel?->gradeLevel?->name)) {
+            // The activity may be selected before the class. Defer grade
+            // eligibility validation until an assignment is actually chosen.
+            if ($assignment !== null
+                && !self::isTkaEligibleGradeName($assignment?->rombel?->gradeLevel?->name)) {
                 $this->selectedActivityPreset = '';
                 $this->activityName = '';
                 return;
@@ -152,7 +155,12 @@ class ExamManagement extends Component
         }
 
         $this->activityName = (string) $value;
-        $purpose = self::activityPurposeFor($this->activityName);
+        $this->syncAssessmentPurposeFromActivity();
+    }
+
+    private function syncAssessmentPurposeFromActivity(): void
+    {
+        $purpose = self::activityPurposeFor(trim((string) $this->activityName));
 
         if ($purpose !== null
             && (trim((string) $this->assessmentPurpose) === ''
@@ -175,12 +183,15 @@ class ExamManagement extends Component
             ? AssessmentTaxonomyOption::query()->whereKey($value)->where('dimension', 'FUNCTION')->first()
             : null;
 
-        $purpose = match ($option?->code) {
-            'FORMATIF' => 'Memantau proses dan kemajuan belajar peserta didik, mengidentifikasi kebutuhan belajar, serta memberikan umpan balik untuk memperbaiki proses pembelajaran.',
-            'SUMATIF' => 'Menilai ketercapaian tujuan pembelajaran dan kompetensi peserta didik pada akhir lingkup atau periode pembelajaran sebagai bahan pelaporan dan tindak lanjut.',
-            'DIAGNOSTIK' => 'Mengidentifikasi kesiapan, kebutuhan, kekuatan, dan kesulitan belajar peserta didik sebagai dasar penyesuaian strategi pembelajaran.',
-            default => null,
-        };
+        // An activity-specific purpose takes precedence over the generic
+        // taxonomy purpose regardless of which dropdown the Guru changes first.
+        $purpose = self::activityPurposeFor(trim((string) $this->activityName))
+            ?? match ($option?->code) {
+                'FORMATIF' => 'Memantau proses dan kemajuan belajar peserta didik, mengidentifikasi kebutuhan belajar, serta memberikan umpan balik untuk memperbaiki proses pembelajaran.',
+                'SUMATIF' => 'Menilai ketercapaian tujuan pembelajaran dan kompetensi peserta didik pada akhir lingkup atau periode pembelajaran sebagai bahan pelaporan dan tindak lanjut.',
+                'DIAGNOSTIK' => 'Mengidentifikasi kesiapan, kebutuhan, kekuatan, dan kesulitan belajar peserta didik sebagai dasar penyesuaian strategi pembelajaran.',
+                default => null,
+            };
 
         if ($purpose !== null
             && (trim((string) $this->assessmentPurpose) === ''
@@ -303,10 +314,18 @@ class ExamManagement extends Component
 
         $this->selectedSubjectId = $assignment?->subject_id ?? '';
         $this->selectedSemesterId = $assignment?->semester_id ?? '';
-        if (in_array($this->selectedActivityPreset, ['Simulasi TKA', 'Uji Coba TKA', 'Try Out TKA'], true)
-            && !self::isTkaEligibleGradeName($assignment?->rombel?->gradeLevel?->name)) {
-            $this->selectedActivityPreset = '';
-            $this->activityName = '';
+        if (in_array($this->selectedActivityPreset, ['Simulasi TKA', 'Uji Coba TKA', 'Try Out TKA'], true)) {
+            if (!self::isTkaEligibleGradeName($assignment?->rombel?->gradeLevel?->name)) {
+                $this->selectedActivityPreset = '';
+                $this->activityName = '';
+
+                if ($this->assessmentPurpose === $this->autoFilledAssessmentPurpose) {
+                    $this->assessmentPurpose = '';
+                    $this->autoFilledAssessmentPurpose = '';
+                }
+            } else {
+                $this->syncAssessmentPurposeFromActivity();
+            }
         }
         $this->selectedCpIds = [];
         $this->selectedOutcomeIds = [];
