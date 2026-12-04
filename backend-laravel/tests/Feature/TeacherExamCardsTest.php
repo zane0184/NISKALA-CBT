@@ -269,9 +269,11 @@ class TeacherExamCardsTest extends TestCase
         ]);
 
         Livewire::test(ExamManagement::class)
-            ->set('pendingStopExamId', $exam->id)
-            ->set('stopMode', 'complete')
+            ->call('confirmStopExam', $exam->id)
+            ->assertSet('pendingStopExamId', $exam->id)
+            ->assertSet('stopMode', 'complete')
             ->call('stopExam', 'complete')
+            ->assertHasNoErrors()
             ->assertSet('pendingStopExamId', null);
 
         $this->assertSame('CLOSED', $exam->fresh()->status);
