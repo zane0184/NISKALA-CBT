@@ -70,7 +70,7 @@ class TeacherExamSchedulingFlowTest extends TestCase
         // Activity is selected through the smart preset dropdown; free text is only
         // available through the conditional manual-activity field.
         $this->assertStringContainsString('Nama Kegiatan', $view);
-        $this->assertStringContainsString('wire:model="selectedActivityPreset"', $view);
+        $this->assertStringContainsString('wire:model.live="selectedActivityPreset"', $view);
         $this->assertStringContainsString('Lainnya / Input Manual', $view);
         $this->assertStringContainsString('wire:model="manualActivityName"', $view);
         $this->assertStringNotContainsString('wire:model="activityName" type="text" maxlength="255"', $view);
