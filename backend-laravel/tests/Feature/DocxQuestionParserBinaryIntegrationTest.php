@@ -69,7 +69,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $this->assertSame([false, false], array_column($ambiguous['options'], 'is_correct'));
     }
 
-    public function test_real_docx_binary_marks_unsupported_gif_media_as_blocked(): void
+    public function test_real_docx_binary_recovers_valid_gif_media(): void
     {
         $path = $this->createDocx([
             '1. [PG] Perhatikan gambar berikut. Apa yang ditunjukkan?',
@@ -82,16 +82,21 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
 
         $this->assertSame(1, $parsed['total']);
         $question = $parsed['questions'][0];
-        $this->assertContains('IMAGE_OR_DIAGRAM', $question['blocked_features']);
-        $this->assertSame('NEEDS_REVIEW', $question['status']);
+        $this->assertNotContains('IMAGE_OR_DIAGRAM', $question['blocked_features']);
 
         $imageReference = collect($question['source_fragments'])
             ->first(fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE');
 
         $this->assertNotNull($imageReference);
         $this->assertTrue($imageReference['relationship_resolved']);
-        $this->assertFalse($imageReference['media_valid']);
+        $this->assertTrue($imageReference['media_valid']);
         $this->assertSame('image/gif', $imageReference['mime_type']);
+
+        $media = app(\\App\\Services\\Questions\\DocxQuestionMediaExtractor::class)
+            ->extractForQuestions($path, [$question]);
+        $this->assertSame('image/gif', $media[1][0]['mime_type']);
+        $this->assertSame('gif', $media[1][0]['extension']);
+        $this->assertNotEmpty($media[1][0]['bytes']);
     }
 
     private function createDocx(array $paragraphs, bool $withGif = false): string
