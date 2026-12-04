@@ -91,7 +91,13 @@ class AssessmentCurriculumMappingService
             $outcomes = collect();
             if ($outcomeIds !== []) {
                 $outcomes = TenantLearningOutcome::query()
-                    ->where('teacher_subject_assignment_id', $lockedAssignment->id)
+                    ->where(function ($query) use ($lockedAssignment): void {
+                        $query->where('teacher_subject_assignment_id', $lockedAssignment->id)
+                            ->orWhere(function ($masterQuery) use ($lockedAssignment): void {
+                                $masterQuery->whereNull('teacher_subject_assignment_id')
+                                    ->where('subject_id', $lockedAssignment->subject_id);
+                            });
+                    })
                     ->whereIn('id', $outcomeIds)
                     ->whereIn('outcome_type', ['TP', 'ATP'])
                     ->where('status', 'PUBLISHED')
