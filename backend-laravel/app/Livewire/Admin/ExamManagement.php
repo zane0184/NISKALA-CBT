@@ -35,6 +35,15 @@ class ExamManagement extends Component
 
     public $search = '';
     public $statusFilter = '';
+    public string $activeStatusTab = 'ALL';
+    public ?string $detailExamId = null;
+    public ?string $participantsExamId = null;
+    public ?string $rescheduleExamId = null;
+    public ?string $pendingStopExamId = null;
+    public string $stopMode = 'complete';
+    public string $rescheduleStartAt = '';
+    public string $rescheduleEndAt = '';
+    public int $rescheduleDurationMinutes = 60;
 
     public function boot(): void
     {
@@ -841,6 +850,108 @@ class ExamManagement extends Component
             ->orderBy('question_versions.id');
     }
 
+
+    private function authorizedCardExam(string $examId): Exam
+    {
+        $this->assertCanAccess();
+        $exam = Exam::query()->with(['assessment.subject', 'participants', 'snapshots', 'attempts'])->findOrFail($examId);
+        abort_unless(TeacherAccess::canManageExam(auth()->user(), $exam), 403, 'Ujian berada di luar penugasan Guru ini.');
+        return $exam;
+    }
+
+    public function updatedActiveStatusTab(): void
+    {
+        abort_unless(in_array($this->activeStatusTab, ['ALL', 'DRAFT', 'PUBLISHED', 'ONGOING', 'COMPLETED', 'CANCELLED'], true), 422);
+        $this->resetPage();
+    }
+
+    public function openDetailModal(string $examId): void
+    {
+        $this->authorizedCardExam($examId);
+        $this->detailExamId = $examId;
+    }
+
+    public function closeDetailModal(): void { $this->detailExamId = null; }
+
+    public function openParticipantsModal(string $examId): void
+    {
+        $this->authorizedCardExam($examId);
+        $this->participantsExamId = $examId;
+    }
+
+    public function closeParticipantsModal(): void { $this->participantsExamId = null; }
+
+    public function openRescheduleModal(string $examId): void
+    {
+        $exam = $this->authorizedCardExam($examId);
+        abort_unless($exam->status === 'PUBLISHED' && $exam->isLocked()
+            && $exam->end_at !== null && now()->lt($exam->end_at), 409, 'Hanya ujian terbit yang belum selesai dapat dijadwalkan ulang.');
+        $this->rescheduleExamId = $examId;
+        $this->rescheduleStartAt = $exam->start_at?->format('Y-m-d\\TH:i') ?? '';
+        $this->rescheduleEndAt = $exam->end_at?->format('Y-m-d\\TH:i') ?? '';
+        $this->rescheduleDurationMinutes = (int) floor($exam->duration_seconds / 60);
+    }
+
+    public function saveReschedule(): void
+    {
+        abort_unless($this->rescheduleExamId, 422);
+        $exam = $this->authorizedCardExam($this->rescheduleExamId);
+        abort_unless($exam->status === 'PUBLISHED' && $exam->isLocked()
+            && $exam->end_at !== null && now()->lt($exam->end_at), 409, 'Ujian tidak lagi dapat dijadwalkan ulang.');
+        $this->validate([
+            'rescheduleStartAt' => ['required', 'date_format:Y-m-d\\TH:i'],
+            'rescheduleEndAt' => ['required', 'date_format:Y-m-d\\TH:i', 'after:rescheduleStartAt'],
+            'rescheduleDurationMinutes' => ['required', 'integer', 'min:1', 'max:600'],
+        ]);
+        $start = \\Illuminate\\Support\\Carbon::createFromFormat('Y-m-d\\TH:i', $this->rescheduleStartAt, 'Asia/Jakarta');
+        $end = \\Illuminate\\Support\\Carbon::createFromFormat('Y-m-d\\TH:i', $this->rescheduleEndAt, 'Asia/Jakarta');
+        abort_unless($start && $end && $start->gt(now('Asia/Jakarta')), 422, 'Waktu mulai harus berada di masa depan.');
+        \\Illuminate\\Support\\Facades\\DB::transaction(function () use ($exam, $start, $end): void {
+            $locked = Exam::query()->whereKey($exam->id)->lockForUpdate()->firstOrFail();
+            abort_unless($locked->status === 'PUBLISHED' && $locked->end_at && now()->lt($locked->end_at), 409);
+            $locked->update([
+                'start_at' => $start,
+                'end_at' => $end,
+                'duration_seconds' => $this->rescheduleDurationMinutes * 60,
+            ]);
+            app(AuditService::class)->log('EXAM_RESCHEDULED', 'Exam', $locked->id, null, [
+                'start_at' => $start->toDateTimeString(), 'end_at' => $end->toDateTimeString(),
+                'duration_seconds' => $this->rescheduleDurationMinutes * 60,
+            ]);
+        });
+        $this->rescheduleExamId = null;
+        $this->dispatch('notify', ['type' => 'success', 'message' => 'Jadwal ujian berhasil diperbarui tanpa mengubah snapshot soal.']);
+    }
+
+    public function confirmStopExam(string $examId): void
+    {
+        $exam = $this->authorizedCardExam($examId);
+        $this->pendingStopExamId = $examId;
+        $this->stopMode = $exam->isOngoing() ? 'complete' : 'cancel';
+    }
+
+    public function stopExam(string $mode): void
+    {
+        abort_unless($this->pendingStopExamId && in_array($mode, ['complete', 'cancel'], true), 422);
+        $exam = $this->authorizedCardExam($this->pendingStopExamId);
+        \\Illuminate\\Support\\Facades\\DB::transaction(function () use ($exam, $mode): void {
+            $locked = Exam::query()->whereKey($exam->id)->lockForUpdate()->firstOrFail();
+            if ($mode === 'complete') {
+                abort_unless($locked->isOngoing(), 409, 'Hanya ujian yang sedang berlangsung dapat dihentikan.');
+                // Closing the exam immediately prevents any new attempt and makes the
+                // existing exam window unavailable; immutable question snapshots remain untouched.
+                $locked->update(['status' => 'CLOSED', 'end_at' => now('Asia/Jakarta')]);
+            } else {
+                abort_unless($locked->status === 'PUBLISHED' && $locked->isLocked()
+                    && !$locked->attempts()->exists(), 409, 'Ujian hanya dapat dibatalkan sebelum ada pengerjaan.');
+                $locked->update(['status' => 'CANCELLED']);
+            }
+            app(AuditService::class)->log('EXAM_STOPPED', 'Exam', $locked->id, null, ['mode' => $mode, 'status' => $locked->status]);
+        });
+        $this->pendingStopExamId = null;
+        $this->dispatch('notify', ['type' => 'success', 'message' => $mode === 'complete' ? 'Ujian dihentikan.' : 'Ujian dibatalkan.']);
+    }
+
     public function render()
     {
         $user = auth()->user();
@@ -901,20 +1012,26 @@ class ExamManagement extends Component
                 ->where('status', 'PUBLISHED')->orderBy('code')->get()
             : collect();
 
-        $query = Exam::query()
-            ->with([
-                'assessment.subject',
-                'assessment.assessmentFunctionOption',
-                'assessment.assessmentScopeOption',
-                'assessment.instrumentTypeOption',
-                'assessment.deliveryModeOption',
-                'participants',
-                'attempts',
-                'snapshots',
-            ])
-            ->latest();
-        TeacherAccess::constrainExamQuery($query, $user);
-        $exams = $query->paginate(10);
+        $baseQuery = Exam::query()->with([
+            'assessment.subject', 'assessment.assessmentFunctionOption', 'assessment.assessmentScopeOption',
+            'assessment.instrumentTypeOption', 'assessment.deliveryModeOption', 'participants', 'attempts', 'snapshots',
+        ]);
+        TeacherAccess::constrainExamQuery($baseQuery, $user);
+        if (trim((string) $this->search) !== '') {
+            $term = trim((string) $this->search);
+            $baseQuery->where(function ($q) use ($term) {
+                $q->where('title', 'like', '%' . $term . '%')
+                    ->orWhereHas('assessment.subject', fn ($subject) => $subject->where('name', 'like', '%' . $term . '%'));
+            });
+        }
+        $statusCounts = ['ALL' => (clone $baseQuery)->count()];
+        foreach (['DRAFT', 'PUBLISHED', 'ONGOING', 'COMPLETED', 'CANCELLED'] as $cardStatus) {
+            $statusCounts[$cardStatus] = (clone $baseQuery)->forCardStatus($cardStatus)->count();
+        }
+        if ($this->activeStatusTab !== 'ALL') {
+            $baseQuery->forCardStatus($this->activeStatusTab);
+        }
+        $exams = $baseQuery->latest()->paginate(10);
 
         $activeSemester = $selectedAssignment?->semester;
         $availableQuestionVersions = $this->showModal && $selectedAssignment
@@ -922,7 +1039,7 @@ class ExamManagement extends Component
             : collect();
 
         return view('livewire.admin.exam-management', [
-            'exams' => $exams,
+            'exams' => $exams,\n            'statusCounts' => $statusCounts,\n            'detailExam' => $this->detailExamId ? $this->authorizedCardExam($this->detailExamId) : null,\n            'participantsExam' => $this->participantsExamId ? $this->authorizedCardExam($this->participantsExamId) : null,\n            'rescheduleExam' => $this->rescheduleExamId ? $this->authorizedCardExam($this->rescheduleExamId) : null,
             'activeSemester' => $activeSemester,
             'assignmentRows' => $assignmentRows,
             'selectedAssignment' => $selectedAssignment,
