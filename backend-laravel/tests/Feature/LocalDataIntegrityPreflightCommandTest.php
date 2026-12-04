@@ -1,13 +1,13 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\\Feature;
 
-use App\Models\Tenant;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
-use Tests\TestCase;
+use App\\Models\\Tenant;
+use Illuminate\\Foundation\\Testing\\RefreshDatabase;
+use Illuminate\\Support\\Facades\\Artisan;
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\Support\\Str;
+use Tests\\TestCase;
 
 class LocalDataIntegrityPreflightCommandTest extends TestCase
 {
@@ -35,8 +35,8 @@ class LocalDataIntegrityPreflightCommandTest extends TestCase
         $report = json_decode($output, true, 512, JSON_THROW_ON_ERROR);
         $after = $this->tableCounts($tables);
 
-        $this->assertSame(83, $report['findings'][0]['details']['source_files']);
-        $this->assertSame(83, $report['findings'][0]['details']['applied_rows']);
+        $this->assertSame(84, $report['findings'][0]['details']['source_files']);
+        $this->assertSame(84, $report['findings'][0]['details']['applied_rows']);
         $this->assertSame(0, $report['summary']['blockers']);
         $this->assertSame(0, $report['summary']['not_verified']);
         $this->assertTrue($report['read_only']);
