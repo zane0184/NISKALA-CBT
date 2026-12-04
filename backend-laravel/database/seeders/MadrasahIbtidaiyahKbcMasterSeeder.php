@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\MultiLearningOutcome;
+use App\Models\MultiCurriculumStructure;
 use App\Models\Subject;
 use App\Models\TenantCurriculumRegistration;
 use App\Models\TenantCurriculumSubjectMapping;
@@ -97,18 +98,46 @@ class MadrasahIbtidaiyahKbcMasterSeeder extends Seeder
                     );
                 }
 
-                $subjectCode = strtoupper((string) data_get($cp->metadata, 'subject_code', ''));
-                $subjectId = TenantCurriculumSubjectMapping::query()
+                $subjectCode = strtoupper(trim((string) data_get($cp->metadata, 'subject_code', '')));
+                if ($subjectCode === '') {
+                    throw new \\RuntimeException("CP {$cp->code} tidak memiliki subject_code untuk resolusi mapel.");
+                }
+
+                $mappedSubjectId = TenantCurriculumSubjectMapping::query()
                     ->where('multi_curriculum_version_id', $versionId)
                     ->where('multi_curriculum_structure_id', $structure->id)
                     ->where('status', 'ACTIVE')
                     ->value('subject_id');
 
-                if (!$subjectId && $subjectCode !== '') {
-                    $subjectId = Subject::query()
-                        ->whereRaw('UPPER(code) = ?', [$subjectCode])
-                        ->value('id');
+                $subject = $mappedSubjectId
+                    ? Subject::query()->find($mappedSubjectId)
+                    : null;
+
+                $subject ??= Subject::query()
+                    ->whereRaw('UPPER(code) = ?', [$subjectCode])
+                    ->first();
+
+                if (!$subject) {
+                    $subject = Subject::withTrashed()->firstOrCreate(
+                        ['code' => $subjectCode],
+                        [
+                            'name' => $this->subjectName($structure, $subjectCode, $cp->metadata ?? []),
+                            'short_name' => $this->subjectShortName($subjectCode),
+                            'subject_category' => 'WAJIB',
+                            'status' => 'ACTIVE',
+                        ]
+                    );
+
+                    if ($subject->trashed()) {
+                        $subject->restore();
+                    }
                 }
+
+                if (!$subject->exists || !$subject->id) {
+                    throw new \\RuntimeException("Mapel {$subjectCode} gagal di-resolve atau dibuat untuk CP {$cp->code}.");
+                }
+
+                $subjectId = $subject->id;
 
                 $cpMetadata = $cp->metadata ?? [];
                 $cpMetadata['panca_cinta_pillars'] = self::PANCA_CINTA_PILLARS;
@@ -214,6 +243,50 @@ class MadrasahIbtidaiyahKbcMasterSeeder extends Seeder
                 }
             }
         });
+    }
+
+    private function subjectName(MultiCurriculumStructure $structure, string $subjectCode, array $metadata): string
+    {
+        $metadataName = trim((string) data_get($metadata, 'subject_name', ''));
+        if ($metadataName !== '') {
+            return $metadataName;
+        }
+
+        $current = $structure;
+        while ($current) {
+            if (in_array(strtoupper((string) $current->node_type), ['SUBJECT', 'MAPEL', 'MATA_PELAJARAN'], true)) {
+                $title = trim((string) $current->title);
+                if ($title !== '') {
+                    return $title;
+                }
+            }
+
+            $current = $current->parent_id
+                ? MultiCurriculumStructure::query()->find($current->parent_id)
+                : null;
+        }
+
+        $knownNames = [
+            'PAI' => 'Pendidikan Agama Islam',
+            'PJOK' => 'Pendidikan Jasmani, Olahraga, dan Kesehatan',
+            'IPAS' => 'Ilmu Pengetahuan Alam dan Sosial',
+            'SKI' => 'Sejarah Kebudayaan Islam',
+            'FIKIH' => 'Fikih',
+            'AL_QURAN_HADIS' => 'Al-Qur’an Hadis',
+            'AKIDAH_AKHLAK' => 'Akidah Akhlak',
+        ];
+
+        return $knownNames[$subjectCode] ?? ucwords(strtolower(str_replace('_', ' ', $subjectCode)));
+    }
+
+    private function subjectShortName(string $subjectCode): string
+    {
+        return match ($subjectCode) {
+            'AL_QURAN_HADIS' => 'Al-Qur’an Hadis',
+            'AKIDAH_AKHLAK' => 'Akidah Akhlak',
+            'PENDIDIKAN_PANCASILA' => 'Pendidikan Pancasila',
+            default => str_replace('_', ' ', $subjectCode),
+        };
     }
 
     private function gradeVerb(int $grade): string
