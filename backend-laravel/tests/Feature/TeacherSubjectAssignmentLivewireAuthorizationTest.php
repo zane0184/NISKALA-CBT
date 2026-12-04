@@ -87,8 +87,13 @@ class TeacherSubjectAssignmentLivewireAuthorizationTest extends TestCase
         $this->actingAs($teacher);
 
         Livewire::test(TeacherAssignmentsPage::class)
+            ->assertSee('Tahun Ajaran')
+            ->assertSee('Rombel')
+            ->assertSee('Semester')
+            ->assertSee('Mata Pelajaran')
             ->set('selectedTeacherProfileId', $otherProfile->id)
-            ->set('selectedSubjectId', $subject->id)
+            ->set('selectedAcademicYearId', $year->id)
+            ->set('selectedSubjectIds', [$subject->id])
             ->set('selectedRombelId', $rombel->id)
             ->set('selectedSemesterId', $semester->id)
             ->set('startsAt', '2026-12-03')
