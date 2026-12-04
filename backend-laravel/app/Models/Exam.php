@@ -104,17 +104,61 @@ class Exam extends Model
         return !is_null($this->locked_at);
     }
 
+
+    public function getCardStatusAttribute(): string
+    {
+        return $this->getCurrentStatusAttribute();
+    }
+
+    public function isCompleted(): bool
+    {
+        return in_array($this->status, ['CLOSED'], true)
+            || ($this->status === 'PUBLISHED' && $this->locked_at !== null
+                && $this->end_at !== null && now()->gte($this->end_at));
+    }
+
+    public function isCancelled(): bool
+    {
+        return $this->status === 'CANCELLED';
+    }
+
+    public function scopeForCardStatus($query, string $status)
+    {
+        $now = now();
+        return match (strtoupper($status)) {
+            'DRAFT' => $query->where('status', 'DRAFT')->whereNull('locked_at'),
+            'PUBLISHED' => $query->whereIn('status', ['PUBLISHED', 'SCHEDULED'])
+                ->whereNotNull('locked_at')->where(function ($q) use ($now) {
+                    $q->whereNull('start_at')->orWhere('start_at', '>', $now);
+                })->where(function ($q) use ($now) {
+                    $q->whereNull('end_at')->orWhere('end_at', '>', $now);
+                }),
+            'ONGOING' => $query->whereIn('status', ['PUBLISHED', 'ONGOING'])
+                ->whereNotNull('locked_at')->whereNotNull('start_at')->whereNotNull('end_at')
+                ->where('start_at', '<=', $now)->where('end_at', '>', $now),
+            'COMPLETED' => $query->where(function ($q) use ($now) {
+                $q->where('status', 'CLOSED')->orWhere(function ($published) use ($now) {
+                    $published->where('status', 'PUBLISHED')->whereNotNull('locked_at')
+                        ->whereNotNull('end_at')->where('end_at', '<=', $now);
+                });
+            }),
+            'CANCELLED' => $query->where('status', 'CANCELLED'),
+            default => $query,
+        };
+    }
+
     public function getCurrentStatusAttribute(): string
     {
         if ($this->status === 'ARCHIVED') return 'ARCHIVED';
-        if ($this->status === 'CLOSED') return 'CLOSED';
-        if (!$this->isLocked()) return 'DRAFT';
+        if ($this->status === 'CANCELLED') return 'CANCELLED';
+        if ($this->status === 'CLOSED') return 'COMPLETED';
+        if (!$this->isLocked() || $this->status === 'DRAFT') return 'DRAFT';
 
         $now = now();
-        if ($now->lt($this->start_at)) return 'SCHEDULED';
-        if ($now->lt($this->end_at)) return 'ONGOING';
+        if ($this->start_at !== null && $now->lt($this->start_at)) return 'PUBLISHED';
+        if ($this->end_at !== null && $now->lt($this->end_at)) return 'ONGOING';
 
-        return 'CLOSED';
+        return 'COMPLETED';
     }
 
     public function isOngoing(): bool
