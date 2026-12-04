@@ -78,7 +78,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             'KUNCI: A',
         ], withGif: true);
 
-        $parsed = app(DocxQuestionParser::class)->parse($path);
+        $parsed =         $media = app(\App\Services\Questions\DocxQuestionMediaExtractor::class)
 
         $this->assertSame(1, $parsed['total']);
         $question = $parsed['questions'][0];
