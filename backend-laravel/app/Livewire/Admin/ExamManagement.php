@@ -1115,21 +1115,23 @@ class ExamManagement extends Component
             : collect();
 
         return view('livewire.admin.exam-management', [
-            'exams' => $exams,
-            'statusCounts' => $statusCounts,
+            'exams' => $exams ?? Exam::query()->whereRaw('1 = 0')->paginate(10),
+            'statusCounts' => $statusCounts ?? ['ALL' => 0, 'DRAFT' => 0, 'PUBLISHED' => 0, 'ONGOING' => 0, 'COMPLETED' => 0, 'CANCELLED' => 0],
             'detailExam' => $this->detailExamId ? $this->authorizedCardExam($this->detailExamId) : null,
             'participantsExam' => $this->participantsExamId ? $this->authorizedCardExam($this->participantsExamId) : null,
             'rescheduleExam' => $this->rescheduleExamId ? $this->authorizedCardExam($this->rescheduleExamId) : null,
-            'activeSemester' => $activeSemester,
-            'assignmentRows' => $assignmentRows,
-            'selectedAssignment' => $selectedAssignment,
-            'curriculumContext' => $curriculumContext,
-            'taxonomyOptions' => $taxonomyOptions,
-            'cpOptions' => $cpOptions,
-            'outcomes' => $outcomes,
-            'materials' => $materials,
-            'topics' => $topics,
-            'availableQuestionVersions' => $availableQuestionVersions,
+            'activeSemester' => $activeSemester ?? null,
+            'assignmentRows' => $assignmentRows ?? [],
+            'selectedAssignment' => $selectedAssignment ?? null,
+            'curriculumContext' => $curriculumContext ?? [],
+            'taxonomyOptions' => $taxonomyOptions ?? ['function' => collect(), 'scope' => collect(), 'instrument' => collect(), 'delivery' => collect()],
+            'cpOptions' => $cpOptions ?? collect(),
+            'outcomes' => $outcomes ?? collect(),
+            'materials' => $materials ?? collect(),
+            'topics' => $topics ?? collect(),
+            'availableQuestionVersions' => $availableQuestionVersions ?? collect(),
+            'previewQuestionCount' => $this->previewQuestionCount ?? 0,
+            'canPreviewCurrentExam' => $this->canPreviewCurrentExam ?? false,
         ])->layout('layouts.teacher');
     }
 }
