@@ -51,6 +51,16 @@ class DocxQuestionDraftImporter
         $profile = app(TeacherPortalAccess::class)->profile($user);
         $tenantId = (string) $user->tenant_id;
 
+        // Resolve the uploaded DOCX once and capture this canonical source path
+        // through the transaction; do not substitute a preview/export path.
+        if ($docxPath !== null) {
+            $resolvedDocxPath = realpath($docxPath);
+            if ($resolvedDocxPath === false || !is_file($resolvedDocxPath) || !is_readable($resolvedDocxPath)) {
+                throw ValidationException::withMessages(['docx' => 'File DOCX sumber tidak tersedia untuk pemulihan media.']);
+            }
+            $docxPath = $resolvedDocxPath;
+        }
+
         $storedPaths = [];
         try {
             return DB::transaction(function () use (
@@ -119,8 +129,28 @@ class DocxQuestionDraftImporter
                 $validRows,
                 fn (array $row): bool => empty($row['blocked_features'])
             ));
-            $mediaByQuestion = $docxPath && $mediaSafeRows !== []
-                ? app(DocxQuestionMediaExtractor::class)->extractForQuestions($docxPath, $mediaSafeRows)
+            $hasRecoverableImageReferences = false;
+            foreach ($mediaSafeRows as $mediaRow) {
+                foreach (($mediaRow['source_fragments'] ?? []) as $fragment) {
+                    if (($fragment['kind'] ?? null) === 'IMAGE_REFERENCE') {
+                        $hasRecoverableImageReferences = true;
+                        break 2;
+                    }
+                }
+                foreach (($mediaRow['options'] ?? []) as $mediaOption) {
+                    foreach (($mediaOption['source_fragments'] ?? []) as $fragment) {
+                        if (($fragment['kind'] ?? null) === 'IMAGE_REFERENCE') {
+                            $hasRecoverableImageReferences = true;
+                            break 3;
+                        }
+                    }
+                }
+            }
+            if ($hasRecoverableImageReferences && $docxPath === null) {
+                throw ValidationException::withMessages(['docx' => 'Arsip DOCX sumber wajib tersedia untuk memulihkan gambar soal dan opsi.']);
+            }
+            $mediaByQuestion = $hasRecoverableImageReferences
+                ? app(DocxQuestionMediaExtractor::class)->extractForQuestions((string) $docxPath, $mediaSafeRows)
                 : [];
             $mappingService = app(QuestionVersionCurriculumMappingService::class);
             $importedIds = [];
