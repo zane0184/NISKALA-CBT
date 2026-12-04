@@ -252,7 +252,8 @@ class TeacherExamCardsTest extends TestCase
     public function test_stopping_ongoing_exam_force_submits_in_progress_attempt(): void
     {
         $exam = $this->makeExam('Ujian Dihentikan', 'PUBLISHED', now()->subHour(), now()->addHour(), true);
-        $student = User::factory()->create(['is_active' => true]);
+        $this->assertTrue($exam->isOngoing(), 'Fixture ujian harus berada dalam jadwal aktif sebelum dihentikan.');
+        $student = $this->enrollStudent('Siswa Ujian Dihentikan');
         $participant = ExamParticipant::create([
             'exam_id' => $exam->id,
             'user_id' => $student->id,
