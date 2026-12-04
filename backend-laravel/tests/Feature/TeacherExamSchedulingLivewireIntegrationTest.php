@@ -544,22 +544,75 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'name' => 'V-B',
         ]);
 
-        // The global curriculum version is registered for this standalone tenant
+        // Exercise the exact php artisan db:seed chain, then rerun the CP seeder
+        // to prove that the local standalone registry is idempotent.
+        $this->seed(\Database\Seeders\DatabaseSeeder::class);
+        $this->seed(\Database\Seeders\MadrasahIbtidaiyahMasterCpSeeder::class);
+
+        $version = MultiCurriculumVersion::query()
+            ->where('version_code', 'KMA-1503-2025')
+            ->firstOrFail();
+
+        $expectedSubjects = [
+            'A' => ['ALQURAN_HADIS', 'AKIDAH_AKHLAK', 'FIKIH', 'BAHASA_ARAB', 'PENDIDIKAN_PANCASILA', 'BAHASA_INDONESIA', 'MATEMATIKA', 'PJOK', 'SENI_BUDAYA', 'MUATAN_LOKAL'],
+            'B' => ['ALQURAN_HADIS', 'AKIDAH_AKHLAK', 'FIKIH', 'SEJARAH_KEBUDAYAAN_ISLAM', 'BAHASA_ARAB', 'PENDIDIKAN_PANCASILA', 'BAHASA_INDONESIA', 'MATEMATIKA', 'IPAS', 'PJOK', 'SENI_BUDAYA', 'BAHASA_INGGRIS', 'MUATAN_LOKAL'],
+            'C' => ['ALQURAN_HADIS', 'AKIDAH_AKHLAK', 'FIKIH', 'SEJARAH_KEBUDAYAAN_ISLAM', 'BAHASA_ARAB', 'PENDIDIKAN_PANCASILA', 'BAHASA_INDONESIA', 'MATEMATIKA', 'IPAS', 'PJOK', 'SENI_BUDAYA', 'BAHASA_INGGRIS', 'KODING_AI', 'MUATAN_LOKAL'],
+        ];
+
+        foreach ($expectedSubjects as $phaseKey => $subjectCodes) {
+            $registeredPhase = MultiCurriculumStructure::query()
+                ->where('multi_curriculum_version_id', $version->id)
+                ->where('node_type', 'PHASE')
+                ->where('code', 'FASE_'.$phaseKey)
+                ->firstOrFail();
+            $registeredSubjects = MultiCurriculumStructure::query()
+                ->where('multi_curriculum_version_id', $version->id)
+                ->where('parent_id', $registeredPhase->id)
+                ->where('node_type', 'SUBJECT')
+                ->get();
+
+            $this->assertEqualsCanonicalizing(
+                $subjectCodes,
+                $registeredSubjects->map(fn (MultiCurriculumStructure $node) => data_get($node->metadata, 'subject_code'))->all()
+            );
+
+            foreach ($registeredSubjects as $registeredSubject) {
+                $this->assertGreaterThanOrEqual(
+                    2,
+                    MultiLearningOutcome::query()
+                        ->where('multi_curriculum_structure_id', $registeredSubject->id)
+                        ->where('outcome_type', 'CP')
+                        ->where('status', 'ACTIVE')
+                        ->where('is_official', true)
+                        ->where('is_editable', false)
+                        ->count(),
+                    'Every registered MI subject must have at least two active official CP elements.'
+                );
+            }
+        }
+
+        $expectedCpCount = 103;
+        $this->assertSame(
+            $expectedCpCount,
+            MultiLearningOutcome::query()
+                ->where('multi_curriculum_version_id', $version->id)
+                ->where('outcome_type', 'CP')
+                ->count()
+        );
+        $this->assertTrue((bool) data_get($version->fresh()->metadata, 'cp_content_imported'));
+
+        $this->seed(\Database\Seeders\MadrasahIbtidaiyahMasterCpSeeder::class);
+        $this->assertSame(
+            $expectedCpCount,
+            MultiLearningOutcome::query()
+                ->where('multi_curriculum_version_id', $version->id)
+                ->where('outcome_type', 'CP')
+                ->count(),
+            'Running the master CP seeder twice must not create duplicates.'
+        );
+
+        // Register the shared curriculum version in this standalone madrasah DB
         // so tenant-owned TP/ATP fixtures satisfy the registration FK constraint.
-        $multiCurriculum = MultiCurriculum::create([
-            'tenant_id' => $systemTenant->id,
-            'code' => 'MERDEKA-TEST',
-            'name' => 'Kurikulum Merdeka Test',
-            'status' => 'ACTIVE',
-        ]);
-        $version = MultiCurriculumVersion::create([
-            'tenant_id' => $systemTenant->id,
-            'multi_curriculum_id' => $multiCurriculum->id,
-            'version_code' => 'TEST-2026',
-            'title' => 'Versi Test 2026',
-            'effective_year' => 2026,
-            'status' => 'ACTIVE',
-        ]);
         $registration = TenantCurriculumRegistration::create([
             'tenant_id' => $tenant->id,
             'multi_curriculum_version_id' => $version->id,
@@ -568,40 +621,17 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'registered_at' => now(),
         ]);
 
-        $phaseCode = strtoupper((string) ($phase->code ?: 'A'));
-        $phaseCode = str_replace('FASE_', '', $phaseCode);
-        $phaseNode = MultiCurriculumStructure::create([
-            'tenant_id' => $systemTenant->id,
-            'multi_curriculum_version_id' => $version->id,
-            'node_type' => 'PHASE',
-            'code' => 'FASE_'.$phaseCode,
-            'title' => 'Fase '.$phaseCode,
-            'status' => 'ACTIVE',
-            'is_official' => true,
-            'is_editable' => false,
-        ]);
-        MultiCurriculumStructure::create([
-            'tenant_id' => $systemTenant->id,
-            'multi_curriculum_version_id' => $version->id,
-            'parent_id' => $phaseNode->id,
-            'node_type' => 'GRADE_LEVEL',
-            'code' => 'MI_5',
-            'title' => 'Kelas 5',
-            'status' => 'ACTIVE',
-            'is_official' => true,
-            'is_editable' => false,
-        ]);
-        $subjectNode = MultiCurriculumStructure::create([
-            'tenant_id' => $systemTenant->id,
-            'multi_curriculum_version_id' => $version->id,
-            'parent_id' => $phaseNode->id,
-            'node_type' => 'SUBJECT',
-            'code' => 'MAT',
-            'title' => 'Matematika',
-            'status' => 'ACTIVE',
-            'is_official' => true,
-            'is_editable' => false,
-        ]);
+        $phaseCode = 'C';
+        $phaseNode = MultiCurriculumStructure::query()
+            ->where('multi_curriculum_version_id', $version->id)
+            ->where('node_type', 'PHASE')
+            ->where('code', 'FASE_C')
+            ->firstOrFail();
+        $subjectNode = MultiCurriculumStructure::query()
+            ->where('multi_curriculum_version_id', $version->id)
+            ->where('node_type', 'SUBJECT')
+            ->where('code', 'FASE_C_MATEMATIKA')
+            ->firstOrFail();
 
         $assignment = TeacherSubjectAssignment::create([
             'teacher_profile_id' => $profile->id,
@@ -623,19 +653,11 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             ],
         ]);
 
-        $cp = MultiLearningOutcome::create([
-            'tenant_id' => $systemTenant->id,
-            'multi_curriculum_structure_id' => $subjectNode->id,
-            'multi_curriculum_version_id' => $version->id,
-            'code' => 'CP-MAT-5-01',
-            'outcome_type' => 'CP',
-            'description' => 'Capaian pembelajaran matematika kelas lima.',
-            'status' => 'ACTIVE',
-            'is_official' => true,
-            'is_editable' => false,
-            'source_checksum' => null,
-            'metadata' => ['title' => 'Memahami bilangan dan operasi hitung'],
-        ]);
+        $cp = MultiLearningOutcome::query()
+            ->where('multi_curriculum_structure_id', $subjectNode->id)
+            ->where('outcome_type', 'CP')
+            ->orderBy('code')
+            ->firstOrFail();
 
         $tp = TenantLearningOutcome::create([
             'tenant_id' => $tenant->id,
@@ -706,10 +728,18 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $start = now('Asia/Jakarta')->addMinutes(5)->startOfMinute();
         $end = $start->copy()->addHours(2);
 
+        $expectedCpIds = MultiLearningOutcome::query()
+            ->where('multi_curriculum_structure_id', $subjectNode->id)
+            ->where('outcome_type', 'CP')
+            ->orderBy('code')
+            ->pluck('id')
+            ->all();
+        $this->assertCount(2, $expectedCpIds);
+
         $component = Livewire::test(ExamManagement::class)
             ->call('openCreateModal')
             ->set('selectedAssignmentId', $assignment->id)
-            ->assertSet('selectedCpIds', [$cp->id])
+            ->assertSet('selectedCpIds', $expectedCpIds)
             ->assertSet('selectedOutcomeIds', [$atp->id, $tp->id])
             ->set('title', 'Ujian Mapping CP TP ATP')
             ->set('selectedSemesterId', $semester->id)
