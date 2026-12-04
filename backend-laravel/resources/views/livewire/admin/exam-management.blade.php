@@ -1,9 +1,9 @@
 <div class="space-y-6">
     <div class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div><h1 class="text-2xl font-bold text-navy-900">Jadwal Ujian</h1><p class="mt-1 text-sm text-textSecondary">Kelola asesmen dan pantau pelaksanaan ujian kelas.</p></div>
-        @if(auth()->user()?->can('create', \App\Models\Exam::class))
+        @can('create', App\Models\Exam::class)
             <button wire:click="openCreateModal" class="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white">+ Buat Jadwal Ujian</button>
-        @endif
+        @endcan
     </div>
     <div class="rounded-2xl border border-cardBorder bg-white p-4 space-y-4">
         <div class="flex flex-wrap gap-2">
@@ -36,10 +36,10 @@
                 </div>
                 <div class="mt-5 flex flex-wrap gap-2 border-t border-cardBorder pt-4 text-xs">
                     @if($cardStatus === 'DRAFT')
-                        @if(auth()->user()?->can('update', $exam))<button wire:click="openEditModal('{{ $exam->id }}')" class="rounded-lg bg-blue-600 px-3 py-2 font-bold text-white">Edit</button>@endif
+                        @can('update', $exam)<button wire:click="openEditModal('{{ $exam->id }}')" class="rounded-lg bg-blue-600 px-3 py-2 font-bold text-white">Edit</button>@endcan
                         @if($exam->snapshots->isNotEmpty())<a href="{{ route('teacher.exams.preview',['exam'=>$exam->id]) }}" class="rounded-lg bg-indigo-600 px-3 py-2 font-bold text-white">Soal</a>@endif
                         <button wire:click="openParticipantsModal('{{ $exam->id }}')" class="rounded-lg border px-3 py-2">Peserta</button>
-                        @if(auth()->user()?->can('lock', $exam))<button wire:click="lockExam('{{ $exam->id }}')" wire:confirm="Publikasikan dan kunci ujian ini?" class="rounded-lg bg-emerald-600 px-3 py-2 font-bold text-white">Publikasikan</button>@endif
+                        @can('lock', $exam)<button wire:click="lockExam('{{ $exam->id }}')" wire:confirm="Publikasikan dan kunci ujian ini?" class="rounded-lg bg-emerald-600 px-3 py-2 font-bold text-white">Publikasikan</button>@endcan
                     @elseif($cardStatus === 'PUBLISHED')
                         <button wire:click="openDetailModal('{{ $exam->id }}')" class="rounded-lg border px-3 py-2">Detail</button>
                         <a href="{{ route('teacher.exams.preview',['exam'=>$exam->id]) }}" class="rounded-lg bg-indigo-600 px-3 py-2 font-bold text-white">Soal</a>
@@ -47,16 +47,16 @@
                         <button wire:click="openRescheduleModal('{{ $exam->id }}')" class="rounded-lg bg-blue-600 px-3 py-2 font-bold text-white">Jadwalkan Ulang</button>
                         <button wire:click="confirmStopExam('{{ $exam->id }}')" wire:confirm="Batalkan ujian yang belum memiliki pengerjaan?" class="rounded-lg bg-rose-600 px-3 py-2 font-bold text-white">Batalkan Ujian</button>
                     @elseif($cardStatus === 'ONGOING')
-                        @if(auth()->user()?->can('monitor', $exam))<a href="{{ route('exams.monitoring',['exam'=>$exam->id]) }}" class="rounded-lg bg-navy-900 px-3 py-2 font-bold text-white">Monitor Peserta</a>@endif
+                        @can('monitor', $exam)<a href="{{ route('exams.monitoring',['exam'=>$exam->id]) }}" class="rounded-lg bg-navy-900 px-3 py-2 font-bold text-white">Monitor Peserta</a>@endcan
                         <button wire:click="openDetailModal('{{ $exam->id }}')" class="rounded-lg border px-3 py-2">Detail</button>
                         <button wire:click="confirmStopExam('{{ $exam->id }}')" wire:confirm="Hentikan ujian yang sedang berlangsung?" class="rounded-lg bg-rose-600 px-3 py-2 font-bold text-white">Hentikan Ujian</button>
                     @elseif($cardStatus === 'COMPLETED')
-                        @if(auth()->user()?->can('viewExamResults', $exam))
+                        @can('viewExamResults', $exam)
                             <a href="{{ route('teacher.exams.results',['exam'=>$exam->id]) }}" class="rounded-lg bg-emerald-600 px-3 py-2 font-bold text-white">Lihat Hasil</a>
                             <a href="{{ route('teacher.exams.analytics',['exam'=>$exam->id]) }}" class="rounded-lg bg-blue-600 px-3 py-2 font-bold text-white">Analisis Soal</a>
                             <a href="{{ route('teacher.exams.export.excel',['exam'=>$exam->id]) }}" class="rounded-lg bg-teal-700 px-3 py-2 font-bold text-white">Rekap Excel</a>
                             <a href="{{ route('teacher.exams.export.pdf',['exam'=>$exam->id]) }}" class="rounded-lg bg-slate-700 px-3 py-2 font-bold text-white">Rekap PDF</a>
-                        @endif
+                        @endcan
                         <button wire:click="openDetailModal('{{ $exam->id }}')" class="rounded-lg border px-3 py-2">Detail</button>
                     @else
                         <button wire:click="openDetailModal('{{ $exam->id }}')" class="rounded-lg border px-3 py-2">Detail</button>
