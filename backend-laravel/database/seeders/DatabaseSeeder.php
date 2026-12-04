@@ -33,7 +33,7 @@ class DatabaseSeeder extends Seeder
                 ['name' => 'user.manage', 'label' => 'Kelola Akun Pengguna'],
                 ['name' => 'academic.manage', 'label' => 'Kelola Data Akademik dan Rombel'],
                 ['name' => 'question.view', 'label' => 'Lihat Bank Soal'],
-                ['name' => 'question.manage', 'label' => 'Kelola Bank Soal sesuai penugasan'], 
+                ['name' => 'question.manage', 'label' => 'Kelola Bank Soal sesuai penugasan'],
                 ['name' => 'exam.manage', 'label' => 'Kelola Ujian'],
                 ['name' => 'exam.assign', 'label' => 'Penugasan Peserta Ujian'],
                 ['name' => 'exam.monitor', 'label' => 'Monitoring Ujian'],
@@ -53,6 +53,7 @@ class DatabaseSeeder extends Seeder
 
         $this->call(CurriculumReferenceSourceSeeder::class);
         $this->call(CurriculumRegistryBootstrapSeeder::class);
+        $this->call(MadrasahIbtidaiyahMasterCpSeeder::class);
         $this->call(AssessmentTaxonomySeeder::class);
     }
 }
