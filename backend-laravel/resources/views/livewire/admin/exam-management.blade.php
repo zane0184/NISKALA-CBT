@@ -81,6 +81,14 @@
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><section class="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6">
             <div class="flex justify-between"><h2 class="text-lg font-bold">Peserta Ujian</h2><button wire:click="closeParticipantsModal">✕</button></div>
             <p class="mt-2 text-sm">{{ $participantsExam->title }} · {{ $participantsExam->participants->count() }} peserta</p>
+            @if(in_array($participantsExam->status, ['DRAFT', 'PUBLISHED'], true))
+                <button type="button" wire:click="syncParticipants('{{ $participantsExam->id }}')" wire:loading.attr="disabled" wire:target="syncParticipants"
+                    class="mt-3 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+                    <span wire:loading.remove wire:target="syncParticipants">Sinkronkan Roster Peserta</span>
+                    <span wire:loading wire:target="syncParticipants">Menyinkronkan...</span>
+                </button>
+                <p class="mt-1 text-xs text-textSecondary">Peserta baru dari rombel aktif akan ditambahkan. Peserta dan riwayat yang sudah ada tidak dihapus.</p>
+            @endif
             <ul class="mt-4 divide-y">@foreach($participantsExam->participants as $participant)<li class="py-2 text-sm">{{ $participant->user?->name ?? $participant->user_id }} <span class="float-right text-xs text-textSecondary">{{ $participant->status }}</span></li>@endforeach</ul>
             <button wire:click="closeParticipantsModal" class="mt-5 rounded-lg border px-4 py-2">Tutup</button>
         </section></div>
