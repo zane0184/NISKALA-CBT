@@ -995,10 +995,15 @@ class ExamManagement extends Component
 
     public function stopExam(string $mode): void
     {
-        abort_unless($this->pendingStopExamId && in_array($mode, ['complete', 'cancel'], true), 422);
-        $exam = $this->authorizedCardExam($this->pendingStopExamId);
-        \Illuminate\Support\Facades\DB::transaction(function () use ($exam, $mode): void {
-            $locked = Exam::query()->whereKey($exam->id)->lockForUpdate()->firstOrFail();
+        $examId = (string) $this->pendingStopExamId;
+        abort_unless($examId !== '' && in_array($mode, ['complete', 'cancel'], true), 422);
+
+        // Resolve and authorize the exact ID supplied by the confirmation state.
+        $this->authorizedCardExam($examId);
+
+        DB::transaction(function () use ($examId, $mode): void {
+            $locked = Exam::query()->whereKey($examId)->lockForUpdate()->firstOrFail();
+
             if ($mode === 'complete') {
                 $now = now('Asia/Jakarta');
                 $isActivelyRunning = $locked->card_status === 'ONGOING'
@@ -1013,10 +1018,11 @@ class ExamManagement extends Component
                 abort_unless($isActivelyRunning, 409, 'Hanya ujian yang sedang berlangsung dapat dihentikan.');
 
                 $activeAttempts = ExamAttempt::query()
-                    ->where('exam_id', $locked->id)
+                    ->where('exam_id', $examId)
                     ->whereIn('status', ['IN_PROGRESS', 'EXPIRED'])
                     ->lockForUpdate()
                     ->get();
+
                 $control = app(ExamAttemptControlService::class);
                 foreach ($activeAttempts as $attempt) {
                     $control->forceSubmit(
@@ -1027,22 +1033,40 @@ class ExamManagement extends Component
                     );
                 }
 
-                // Persist the terminal exam state through Eloquent after every active
-                // attempt has been force-submitted, so the model and database agree.
-                $locked->forceFill([
-                    'status' => 'CLOSED',
-                    'end_at' => $now,
-                ])->save();
+                // Update the exact authorized row after all active attempts are submitted.
+                // Query-builder persistence avoids any model event changing the terminal status.
+                $updated = DB::table('exams')
+                    ->where('id', $examId)
+                    ->where('tenant_id', $locked->tenant_id)
+                    ->whereNull('deleted_at')
+                    ->update([
+                        'status' => 'CLOSED',
+                        'end_at' => $now->toDateTimeString(),
+                        'updated_at' => now(),
+                    ]);
+
+                abort_unless($updated === 1, 500, 'Status ujian gagal disimpan sebagai CLOSED.');
+
                 $locked->refresh();
+                abort_unless($locked->status === 'CLOSED', 500, 'Status ujian tidak tersimpan sebagai CLOSED.');
             } else {
                 abort_unless($locked->status === 'PUBLISHED' && $locked->isLocked()
                     && !$locked->attempts()->exists(), 409, 'Ujian hanya dapat dibatalkan sebelum ada pengerjaan.');
+
                 $locked->update(['status' => 'CANCELLED']);
             }
-            app(AuditService::class)->log('EXAM_STOPPED', 'Exam', $locked->id, null, ['mode' => $mode, 'status' => $locked->status]);
+
+            app(AuditService::class)->log('EXAM_STOPPED', 'Exam', $locked->id, null, [
+                'mode' => $mode,
+                'status' => $locked->status,
+            ]);
         });
+
         $this->pendingStopExamId = null;
-        $this->dispatch('notify', ['type' => 'success', 'message' => $mode === 'complete' ? 'Ujian dihentikan.' : 'Ujian dibatalkan.']);
+        $this->dispatch('notify', [
+            'type' => 'success',
+            'message' => $mode === 'complete' ? 'Ujian dihentikan.' : 'Ujian dibatalkan.',
+        ]);
     }
 
     public function render()
