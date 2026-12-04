@@ -100,7 +100,7 @@ class MadrasahIbtidaiyahKbcMasterSeeder extends Seeder
 
                 $subjectCode = strtoupper(trim((string) data_get($cp->metadata, 'subject_code', '')));
                 if ($subjectCode === '') {
-                    throw new \\RuntimeException("CP {$cp->code} tidak memiliki subject_code untuk resolusi mapel.");
+                    throw new \RuntimeException("CP {$cp->code} tidak memiliki subject_code untuk resolusi mapel.");
                 }
 
                 $mappedSubjectId = TenantCurriculumSubjectMapping::query()
@@ -134,7 +134,7 @@ class MadrasahIbtidaiyahKbcMasterSeeder extends Seeder
                 }
 
                 if (!$subject->exists || !$subject->id) {
-                    throw new \\RuntimeException("Mapel {$subjectCode} gagal di-resolve atau dibuat untuk CP {$cp->code}.");
+                    throw new \RuntimeException("Mapel {$subjectCode} gagal di-resolve atau dibuat untuk CP {$cp->code}.");
                 }
 
                 $subjectId = $subject->id;
