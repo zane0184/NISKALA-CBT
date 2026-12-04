@@ -171,116 +171,103 @@ class TeacherCurriculumContextService
             'curriculumRegistration',
         ]);
 
-        $tenantId = $assignment->tenant_id;
-        $versionId = $assignment->multi_curriculum_version_id;
-        $ownerId = $assignment->curriculum_owner_id;
-        $registrationId = $assignment->tenant_curriculum_registration_id;
-
-        if (!$versionId || !$ownerId || !$registrationId) {
-            return [
-                'status' => 'CURRICULUM_NOT_PINNED',
-                'notice' => 'Penugasan belum dipatok ke registrasi dan versi kurikulum. Admin perlu memperbarui penugasan sebelum Guru menyusun TP/ATP.',
-                'cp_options' => [],
-                'teacher_outcomes' => [],
-            ];
-        }
-
-        $registration = TenantCurriculumRegistration::query()
-            ->where('tenant_id', $tenantId)
-            ->whereKey($registrationId)
-            ->where('multi_curriculum_version_id', $versionId)
-            ->where('curriculum_owner_id', $ownerId)
-            ->where('status', 'ACTIVE')
-            ->with('version.source')
-            ->first();
-
-        if (!$registration) {
-            return [
-                'status' => 'REGISTRATION_INACTIVE',
-                'notice' => 'Registrasi kurikulum yang dipatok pada penugasan tidak aktif atau tidak cocok dengan tenant.',
-                'cp_options' => [],
-                'teacher_outcomes' => [],
-            ];
-        }
-
         $snapshot = $assignment->curriculum_context_snapshot ?? [];
         $phaseCode = strtoupper((string) ($snapshot['phase']['code'] ?? $assignment->rombel?->gradeLevel?->phase?->code ?? ''));
         $phaseCode = str_replace('FASE_', '', $phaseCode);
         $gradeNumber = (int) ($snapshot['grade']['level'] ?? $assignment->rombel?->gradeLevel?->level ?? 0);
+        $versionId = $assignment->multi_curriculum_version_id
+            ?: data_get($snapshot, 'curriculum_version_id')
+            ?: data_get($snapshot, 'version.id');
+        $ownerId = $assignment->curriculum_owner_id ?: data_get($snapshot, 'curriculum_owner_id');
 
+        // Each madrasah is a standalone installation. Resolve operational
+        // curriculum records from this database without requiring a tenant
+        // registration or filtering records by a cross-install tenant owner.
         $phaseNode = MultiCurriculumStructure::query()
-            ->where('tenant_id', $ownerId)
-            ->where('multi_curriculum_version_id', $versionId)
             ->where('node_type', 'PHASE')
-            ->where('code', 'FASE_' . $phaseCode)
+            ->whereIn('code', array_values(array_unique(array_filter([$phaseCode, 'FASE_'.$phaseCode]))))
             ->where('status', 'ACTIVE')
             ->where('is_official', true)
+            ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
             ->with('source')
             ->first();
 
         $gradeNode = MultiCurriculumStructure::query()
-            ->where('tenant_id', $ownerId)
-            ->where('multi_curriculum_version_id', $versionId)
             ->where('node_type', 'GRADE_LEVEL')
-            ->where('code', 'MI_' . $gradeNumber)
-            ->where('parent_id', $phaseNode?->id)
+            ->whereIn('code', ['MI_'.$gradeNumber, (string) $gradeNumber])
             ->where('status', 'ACTIVE')
             ->where('is_official', true)
+            ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
+            ->when($phaseNode, fn ($query) => $query->where('parent_id', $phaseNode->id))
             ->with('source')
             ->first();
 
-        $subjectMapping = TenantCurriculumSubjectMapping::query()
-            ->where('tenant_id', $tenantId)
-            ->where('subject_id', $assignment->subject_id)
-            ->where('tenant_curriculum_registration_id', $registrationId)
-            ->where('multi_curriculum_version_id', $versionId)
-            ->where('curriculum_owner_id', $ownerId)
-            ->where('status', 'ACTIVE')
-            ->with('curriculumStructure.source')
-            ->get()
-            ->first(fn (TenantCurriculumSubjectMapping $mapping) => $mapping->curriculumStructure
-                && $mapping->curriculumStructure->parent_id === $phaseNode?->id);
+        $subjectCode = strtoupper(trim((string) ($assignment->subject?->code ?? '')));
+        $subjectNodeId = data_get($snapshot, 'subject.official_structure_id')
+            ?: data_get($snapshot, 'subject_node.id');
+        $subjectNode = $subjectNodeId
+            ? MultiCurriculumStructure::query()
+                ->whereKey($subjectNodeId)
+                ->where('node_type', 'SUBJECT')
+                ->where('status', 'ACTIVE')
+                ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
+                ->with('source')
+                ->first()
+            : null;
 
-        if (!$phaseNode || !$gradeNode || !$subjectMapping?->curriculumStructure) {
-            return [
-                'status' => 'SUBJECT_MAPPING_MISSING',
-                'notice' => 'Fase, kelas, atau pemetaan mata pelajaran resmi belum tersedia untuk penugasan ini.',
-                'phase' => $phaseNode ? $this->nodePayload($phaseNode) : null,
-                'grade' => $gradeNode ? $this->nodePayload($gradeNode) : null,
-                'cp_options' => [],
-                'teacher_outcomes' => [],
-            ];
+        if (!$subjectNode) {
+            $subjectMapping = TenantCurriculumSubjectMapping::query()
+                ->where('subject_id', $assignment->subject_id)
+                ->where('status', 'ACTIVE')
+                ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
+                ->with('curriculumStructure.source')
+                ->get()
+                ->first(fn (TenantCurriculumSubjectMapping $mapping) => $mapping->curriculumStructure
+                    && (!$phaseNode || $mapping->curriculumStructure->parent_id === $phaseNode->id));
+            $subjectNode = $subjectMapping?->curriculumStructure;
         }
 
-        $subjectNode = $subjectMapping->curriculumStructure;
-        $cpOutcomes = MultiLearningOutcome::query()
-            ->where('tenant_id', $ownerId)
-            ->where('multi_curriculum_version_id', $versionId)
-            ->where('multi_curriculum_structure_id', $subjectNode->id)
+        if (!$subjectNode && $subjectCode !== '') {
+            $subjectNode = MultiCurriculumStructure::query()
+                ->where('node_type', 'SUBJECT')
+                ->whereRaw('UPPER(code) = ?', [$subjectCode])
+                ->where('status', 'ACTIVE')
+                ->where('is_official', true)
+                ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
+                ->when($phaseNode, fn ($query) => $query->where('parent_id', $phaseNode->id))
+                ->with('source')
+                ->first();
+        }
+
+        $cpQuery = MultiLearningOutcome::query()
             ->where('outcome_type', 'CP')
             ->where('status', 'ACTIVE')
             ->where('is_official', true)
-            ->with('source')
-            ->orderBy('code')
-            ->get();
+            ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
+            ->when($subjectNode, fn ($query) => $query->where('multi_curriculum_structure_id', $subjectNode->id))
+            ->with(['source', 'structure'])
+            ->orderBy('code');
+
+        $cpOutcomes = $subjectNode ? $cpQuery->get() : collect();
+
+        $verifiedCp = $cpOutcomes->filter(fn (MultiLearningOutcome $outcome) => $this->outcomeArtifactVerified($outcome))->values();
 
         $cpOptions = $cpOutcomes->map(fn (MultiLearningOutcome $outcome) => [
             'id' => $outcome->id,
             'code' => $outcome->code,
-            'title' => $outcome->metadata['title'] ?? $outcome->code,
+            'title' => data_get($outcome->metadata, 'title') ?: $outcome->code,
             'description' => $outcome->description,
             'source_document' => $outcome->source?->document_number,
             'source_verification_status' => $outcome->source?->verification_status,
-            'selectable' => $this->outcomeArtifactVerified($outcome),
+            // Checksum verification is useful provenance metadata, not a
+            // prerequisite for selecting an otherwise active official CP.
+            'selectable' => true,
         ])->all();
 
         $tenantOutcomes = TenantLearningOutcome::query()
-            ->where('tenant_id', $tenantId)
-            ->where('tenant_curriculum_registration_id', $registrationId)
-            ->where('multi_curriculum_version_id', $versionId)
-            ->where('curriculum_owner_id', $ownerId)
             ->where('teacher_subject_assignment_id', $assignment->id)
             ->where('status', '!=', 'ARCHIVED')
+            ->whereIn('outcome_type', ['TP', 'ATP'])
             ->with([
                 'parentCp.source',
                 'parentTp',
@@ -291,10 +278,9 @@ class TeacherCurriculumContextService
             ->get();
 
         $structures = MultiCurriculumStructure::query()
-            ->where('tenant_id', $ownerId)
-            ->where('multi_curriculum_version_id', $versionId)
             ->where('status', 'ACTIVE')
             ->where('is_official', true)
+            ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
             ->with('source')
             ->orderBy('sort_order')
             ->get()
@@ -306,30 +292,27 @@ class TeacherCurriculumContextService
         $pmFramework = $structures->get('PM_FRAMEWORK', collect())->filter(fn ($node) => $this->sourceMetadataVerified($node->source))->values();
         $graduateDimensions = $structures->get('DIMENSI_PROFIL_LULUSAN', collect())->filter(fn ($node) => $this->sourceMetadataVerified($node->source))->values();
 
-        $verifiedCp = $cpOutcomes->filter(fn (MultiLearningOutcome $outcome) => $this->outcomeArtifactVerified($outcome))->values();
-
         return [
-            'status' => $cpOutcomes->isEmpty()
-                ? 'CP_REGISTRY_PENDING'
-                : ($verifiedCp->isEmpty() ? 'CP_SOURCE_UNVERIFIED' : 'READY'),
+            'status' => $cpOutcomes->isEmpty() && $tenantOutcomes->isEmpty() ? 'CURRICULUM_OPTIONAL'
+                : ($cpOutcomes->isEmpty() ? 'CP_REGISTRY_PENDING' : 'READY'),
             'assignment' => [
                 'id' => $assignment->id,
                 'subject' => $assignment->subject?->name,
                 'rombel' => $assignment->rombel?->name,
                 'academic_year' => $assignment->academicYear?->name,
                 'semester' => $assignment->semester?->name,
-                'version_code' => $registration->version?->version_code,
-                'version_title' => $registration->version?->title,
-                'phase' => $phaseNode->title,
-                'grade' => $gradeNode->title,
-                'official_subject' => $subjectNode->title,
+                'version_code' => $assignment->curriculumVersion?->version_code,
+                'version_title' => $assignment->curriculumVersion?->title,
+                'phase' => $phaseNode?->title,
+                'grade' => $gradeNode?->title,
+                'official_subject' => $subjectNode?->title,
             ],
-            'registration_id' => $registrationId,
+            'registration_id' => $assignment->tenant_curriculum_registration_id,
             'curriculum_version_id' => $versionId,
             'curriculum_owner_id' => $ownerId,
-            'phase' => $this->nodePayload($phaseNode),
-            'grade' => $this->nodePayload($gradeNode),
-            'subject_node' => $this->nodePayload($subjectNode),
+            'phase' => $phaseNode ? $this->nodePayload($phaseNode) : null,
+            'grade' => $gradeNode ? $this->nodePayload($gradeNode) : null,
+            'subject_node' => $subjectNode ? $this->nodePayload($subjectNode) : null,
             'cp_options' => $cpOptions,
             'official_cp_verified' => $cpOutcomes->isNotEmpty() && $verifiedCp->count() === $cpOutcomes->count(),
             'teacher_outcomes' => $tenantOutcomes->map(fn (TenantLearningOutcome $outcome) => [
@@ -360,10 +343,10 @@ class TeacherCurriculumContextService
             'panca_cinta_available' => $pancaCinta->count() === 5,
             'deep_learning_available' => $pmPrinciples->count() === 4 && $pmOlah->count() === 4 && $pmFramework->count() === 4,
             'graduate_dimensions_available' => $graduateDimensions->count() === 8,
-            'notice' => $cpOutcomes->isEmpty()
-                ? 'CP resmi untuk mata pelajaran dan fase ini belum diimpor atau diverifikasi. Penyusunan TP/ATP dinonaktifkan sampai CP induk tersedia.'
-                : ($verifiedCp->isEmpty()
-                    ? 'CP ditemukan, tetapi sumber/artefaknya belum checksum verified. CP belum dapat dipilih.'
+            'notice' => $cpOutcomes->isEmpty() && $tenantOutcomes->isEmpty()
+                ? 'CP, TP, dan ATP belum tersedia untuk penugasan ini. Jadwal ujian tetap dapat disimpan tanpa pemetaan kurikulum.'
+                : ($cpOutcomes->isEmpty()
+                    ? 'CP untuk mapel dan kelas ini belum tersedia. Jadwal ujian tetap dapat disimpan tanpa pemetaan CP.'
                     : null),
         ];
     }

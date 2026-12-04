@@ -9,6 +9,13 @@ use App\Livewire\Teacher\ResultList;
 use App\Models\AcademicYear;
 use App\Models\AssessmentTaxonomyOption;
 use App\Models\Curriculum;
+use App\Models\MultiCurriculum;
+use App\Models\MultiCurriculumVersion;
+use App\Models\MultiCurriculumStructure;
+use App\Models\MultiLearningOutcome;
+use App\Models\TenantCurriculumRegistration;
+use App\Models\TenantLearningOutcome;
+use App\Models\AssessmentCurriculumMapping;
 use App\Models\Exam;
 use App\Models\ExamAttempt;
 use App\Models\GradeLevel;
@@ -490,4 +497,274 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'release_reason' => 'STUDENT_SUBMITTED',
         ]);
     }
+
+    public function test_teacher_can_auto_populate_and_optionally_sync_cp_tp_and_atp_without_curriculum_manage_permission(): void
+    {
+        $systemTenant = Tenant::create([
+            'id' => Tenant::SYSTEM_TENANT_ID,
+            'name' => 'System Global',
+            'code' => Tenant::SYSTEM_TENANT_CODE,
+        ]);
+        $tenant = Tenant::query()->whereKey(TenantContext::resolveDefaultTenantId())->firstOrFail();
+
+        $context = new TenantContext();
+        $context->setTenantId($tenant->id);
+        $this->app->instance(TenantContext::class, $context);
+
+        $user = User::factory()->create(['is_active' => true]);
+        $role = Role::create(['name' => 'GURU', 'label' => 'Guru']);
+        $permission = Permission::create(['name' => 'exam.manage', 'label' => 'Kelola Ujian']);
+        $role->permissions()->attach($permission->id);
+        $user->roles()->attach($role->id);
+
+        $this->assertTrue($user->fresh()->hasPermission('exam.manage'));
+        $this->assertFalse($user->fresh()->hasPermission('curriculum.manage'));
+
+        $profile = TeacherProfile::create([
+            'user_id' => $user->id,
+            'employment_status' => 'HONORER',
+            'nik' => '3174010101900002',
+            'employee_identifier' => '3174010101900002',
+            'full_name' => 'Guru Uji CP TP ATP',
+        ]);
+
+        $curriculum = Curriculum::factory()->create();
+        $phase = Phase::factory()->create(['curriculum_id' => $curriculum->id]);
+        $grade = GradeLevel::factory()->create(['phase_id' => $phase->id, 'name' => 'Kelas 5', 'level' => 5]);
+        $year = AcademicYear::factory()->create(['name' => '2026/2027']);
+        $semester = Semester::create([
+            'academic_year_id' => $year->id,
+            'term' => 'GANJIL',
+            'is_active' => true,
+        ]);
+        $subject = Subject::factory()->create(['name' => 'Matematika', 'code' => 'MAT']);
+        $rombel = Rombel::factory()->create([
+            'academic_year_id' => $year->id,
+            'grade_level_id' => $grade->id,
+            'name' => 'V-B',
+        ]);
+
+        // The global curriculum version is registered for this standalone tenant
+        // so tenant-owned TP/ATP fixtures satisfy the registration FK constraint.
+        $multiCurriculum = MultiCurriculum::create([
+            'tenant_id' => $systemTenant->id,
+            'code' => 'MERDEKA-TEST',
+            'name' => 'Kurikulum Merdeka Test',
+            'status' => 'ACTIVE',
+        ]);
+        $version = MultiCurriculumVersion::create([
+            'tenant_id' => $systemTenant->id,
+            'multi_curriculum_id' => $multiCurriculum->id,
+            'version_code' => 'TEST-2026',
+            'title' => 'Versi Test 2026',
+            'effective_year' => 2026,
+            'status' => 'ACTIVE',
+        ]);
+        $registration = TenantCurriculumRegistration::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $systemTenant->id,
+            'status' => 'ACTIVE',
+            'registered_at' => now(),
+        ]);
+
+        $phaseCode = strtoupper((string) ($phase->code ?: 'A'));
+        $phaseCode = str_replace('FASE_', '', $phaseCode);
+        $phaseNode = MultiCurriculumStructure::create([
+            'tenant_id' => $systemTenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'node_type' => 'PHASE',
+            'code' => 'FASE_'.$phaseCode,
+            'title' => 'Fase '.$phaseCode,
+            'status' => 'ACTIVE',
+            'is_official' => true,
+            'is_editable' => false,
+        ]);
+        MultiCurriculumStructure::create([
+            'tenant_id' => $systemTenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'parent_id' => $phaseNode->id,
+            'node_type' => 'GRADE_LEVEL',
+            'code' => 'MI_5',
+            'title' => 'Kelas 5',
+            'status' => 'ACTIVE',
+            'is_official' => true,
+            'is_editable' => false,
+        ]);
+        $subjectNode = MultiCurriculumStructure::create([
+            'tenant_id' => $systemTenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'parent_id' => $phaseNode->id,
+            'node_type' => 'SUBJECT',
+            'code' => 'MAT',
+            'title' => 'Matematika',
+            'status' => 'ACTIVE',
+            'is_official' => true,
+            'is_editable' => false,
+        ]);
+
+        $assignment = TeacherSubjectAssignment::create([
+            'teacher_profile_id' => $profile->id,
+            'subject_id' => $subject->id,
+            'rombel_id' => $rombel->id,
+            'academic_year_id' => $year->id,
+            'semester_id' => $semester->id,
+            'status' => 'ACTIVE',
+            'starts_at' => now()->subDay()->toDateString(),
+            'ends_at' => now()->addMonth()->toDateString(),
+            'created_by' => $user->id,
+            'tenant_curriculum_registration_id' => $registration->id,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $systemTenant->id,
+            'curriculum_context_snapshot' => [
+                'phase' => ['code' => $phaseCode],
+                'grade' => ['level' => 5],
+                'subject' => ['official_structure_id' => $subjectNode->id],
+            ],
+        ]);
+
+        $cp = MultiLearningOutcome::create([
+            'tenant_id' => $systemTenant->id,
+            'multi_curriculum_structure_id' => $subjectNode->id,
+            'multi_curriculum_version_id' => $version->id,
+            'code' => 'CP-MAT-5-01',
+            'outcome_type' => 'CP',
+            'description' => 'Capaian pembelajaran matematika kelas lima.',
+            'status' => 'ACTIVE',
+            'is_official' => true,
+            'is_editable' => false,
+            'source_checksum' => null,
+            'metadata' => ['title' => 'Memahami bilangan dan operasi hitung'],
+        ]);
+
+        $tp = TenantLearningOutcome::create([
+            'tenant_id' => $tenant->id,
+            'tenant_curriculum_registration_id' => $registration->id,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $systemTenant->id,
+            'subject_id' => $subject->id,
+            'multi_curriculum_structure_id' => $subjectNode->id,
+            'teacher_subject_assignment_id' => $assignment->id,
+            'academic_year_id' => $year->id,
+            'semester_id' => $semester->id,
+            'parent_cp_id' => $cp->id,
+            'outcome_type' => 'TP',
+            'code' => 'TP-MAT-5-01',
+            'title' => 'Menjelaskan nilai tempat bilangan',
+            'description' => 'Tujuan pembelajaran test.',
+            'sequence_number' => 1,
+            'version_code' => 'V1',
+            'is_current' => true,
+            'status' => 'PUBLISHED',
+            'author_user_id' => $user->id,
+        ]);
+        $atp = TenantLearningOutcome::create([
+            'tenant_id' => $tenant->id,
+            'tenant_curriculum_registration_id' => $registration->id,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $systemTenant->id,
+            'subject_id' => $subject->id,
+            'multi_curriculum_structure_id' => $subjectNode->id,
+            'teacher_subject_assignment_id' => $assignment->id,
+            'academic_year_id' => $year->id,
+            'semester_id' => $semester->id,
+            'parent_cp_id' => $cp->id,
+            'parent_tp_id' => $tp->id,
+            'outcome_type' => 'ATP',
+            'code' => 'ATP-MAT-5-01',
+            'title' => 'Mengurutkan kegiatan pembelajaran bilangan',
+            'description' => 'Alur tujuan pembelajaran test.',
+            'sequence_number' => 1,
+            'version_code' => 'V1',
+            'is_current' => true,
+            'status' => 'PUBLISHED',
+            'author_user_id' => $user->id,
+        ]);
+
+        $taxonomy = [];
+        foreach ([
+            ['FUNCTION', 'SUMATIF', 'Asesmen Sumatif'],
+            ['SCOPE', 'LINGKUP_MATERI', 'Sumatif Lingkup Materi'],
+            ['INSTRUMENT', 'TES_TERTULIS', 'Tes Tertulis'],
+            ['DELIVERY_MODE', 'CBT', 'CBT'],
+        ] as [$dimension, $code, $label]) {
+            $taxonomy[$dimension] = AssessmentTaxonomyOption::create([
+                'tenant_id' => $systemTenant->id,
+                'dimension' => $dimension,
+                'code' => $code,
+                'label' => $label,
+                'version_code' => 'TEST-CP-TP',
+                'status' => 'ACTIVE',
+                'is_selectable' => true,
+                'is_official' => true,
+                'is_editable' => false,
+                'sort_order' => 1,
+            ]);
+        }
+
+        $this->actingAs($user);
+        $start = now('Asia/Jakarta')->addMinutes(5)->startOfMinute();
+        $end = $start->copy()->addHours(2);
+
+        $component = Livewire::test(ExamManagement::class)
+            ->call('openCreateModal')
+            ->set('selectedAssignmentId', $assignment->id)
+            ->assertSet('selectedCpIds', [$cp->id])
+            ->assertSet('selectedOutcomeIds', [$atp->id, $tp->id])
+            ->set('title', 'Ujian Mapping CP TP ATP')
+            ->set('selectedSemesterId', $semester->id)
+            ->set('assessmentOrigin', 'INTERNAL')
+            ->set('selectedAssessmentFunctionOptionId', $taxonomy['FUNCTION']->id)
+            ->set('selectedAssessmentScopeOptionId', $taxonomy['SCOPE']->id)
+            ->set('selectedInstrumentTypeOptionId', $taxonomy['INSTRUMENT']->id)
+            ->set('selectedDeliveryModeOptionId', $taxonomy['DELIVERY_MODE']->id)
+            ->set('startAt', $start->format('Y-m-d\\TH:i'))
+            ->set('endAt', $end->format('Y-m-d\\TH:i'));
+
+        // Keep the automatic CP + TP + ATP selections and persist all mappings.
+        $component->call('saveExam')->assertHasNoErrors();
+        $exam = Exam::query()->where('title', 'Ujian Mapping CP TP ATP')->firstOrFail();
+        $assessmentId = $exam->assessment_id;
+        $this->assertDatabaseCount('assessment_curriculum_mappings', 3);
+        $this->assertDatabaseHas('assessment_curriculum_mappings', [
+            'assessment_id' => $assessmentId,
+            'multi_learning_outcome_id' => $cp->id,
+            'tenant_learning_outcome_id' => null,
+            'mapping_role' => 'CP',
+        ]);
+        $this->assertDatabaseHas('assessment_curriculum_mappings', [
+            'assessment_id' => $assessmentId,
+            'tenant_learning_outcome_id' => $tp->id,
+            'mapping_role' => 'TP',
+        ]);
+        $this->assertDatabaseHas('assessment_curriculum_mappings', [
+            'assessment_id' => $assessmentId,
+            'tenant_learning_outcome_id' => $atp->id,
+            'mapping_role' => 'ATP',
+        ]);
+
+        // Guru can retain CP only.
+        $component->set('selectedOutcomeIds', [])->call('saveExam')->assertHasNoErrors();
+        $cpOnly = AssessmentCurriculumMapping::query()->where('assessment_id', $assessmentId)->get();
+        $this->assertCount(1, $cpOnly);
+        $this->assertSame('CP', $cpOnly->first()->mapping_role);
+        $this->assertSame($cp->id, $cpOnly->first()->multi_learning_outcome_id);
+
+        // Guru can retain TP/ATP only, without selecting the parent CP checkbox.
+        $component->set('selectedCpIds', [])->set('selectedOutcomeIds', [$tp->id, $atp->id])
+            ->call('saveExam')->assertHasNoErrors();
+        $outcomesOnly = AssessmentCurriculumMapping::query()->where('assessment_id', $assessmentId)->get();
+        $this->assertCount(2, $outcomesOnly);
+        $this->assertEqualsCanonicalizing([$tp->id, $atp->id], $outcomesOnly->pluck('tenant_learning_outcome_id')->all());
+        $this->assertEqualsCanonicalizing(['TP', 'ATP'], $outcomesOnly->pluck('mapping_role')->all());
+
+        // Empty selections clear existing mapping rows but keep the CBT schedule.
+        $component->set('selectedCpIds', [])->set('selectedOutcomeIds', [])
+            ->call('saveExam')->assertHasNoErrors();
+        $this->assertDatabaseMissing('assessment_curriculum_mappings', [
+            'assessment_id' => $assessmentId,
+        ]);
+        $this->assertSame('DRAFT', $exam->fresh()->status);
+    }
+
 }

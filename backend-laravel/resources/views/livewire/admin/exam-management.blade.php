@@ -248,6 +248,45 @@
                         </div>
                     </div>
 
+                    <div class="rounded-xl border border-sky-200 bg-sky-50/60 p-3 space-y-3">
+                        <div>
+                            <p class="text-xs font-bold text-navy-900">CP, TP &amp; ATP (Otomatis — Opsional)</p>
+                            <p class="text-[11px] text-textSecondary mt-1">Terisi otomatis sesuai Mapel &amp; Kelas. Silakan sesuaikan atau kosongkan bila tidak diperlukan.</p>
+                        </div>
+
+                        @if(($cpOptions ?? collect())->isNotEmpty() || ($outcomes ?? collect())->isNotEmpty())
+                            @if(($cpOptions ?? collect())->isNotEmpty())
+                                <div>
+                                    <p class="mb-2 text-[11px] font-bold uppercase tracking-wide text-navy-800">Capaian Pembelajaran (CP)</p>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        @foreach($cpOptions as $cp)
+                                            <label wire:key="exam-cp-{{ $cp['id'] }}" class="flex items-start gap-2 rounded-lg border border-sky-100 bg-white px-3 py-2 text-xs">
+                                                <input type="checkbox" wire:model="selectedCpIds" value="{{ $cp['id'] }}" class="mt-0.5 rounded text-emerald-600 focus:ring-emerald-600">
+                                                <span><span class="font-semibold">{{ $cp['code'] }}</span> — {{ $cp['title'] }}</span>
+                                            </label>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @endif
+
+                            @if(($outcomes ?? collect())->isNotEmpty())
+                                <div>
+                                    <p class="mb-2 text-[11px] font-bold uppercase tracking-wide text-navy-800">Tujuan Pembelajaran (TP) &amp; Alur Tujuan Pembelajaran (ATP)</p>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        @foreach($outcomes as $outcome)
+                                            <label wire:key="exam-outcome-{{ $outcome['id'] }}" class="flex items-start gap-2 rounded-lg border border-sky-100 bg-white px-3 py-2 text-xs">
+                                                <input type="checkbox" wire:model="selectedOutcomeIds" value="{{ $outcome['id'] }}" class="mt-0.5 rounded text-emerald-600 focus:ring-emerald-600">
+                                                <span><span class="font-semibold">{{ $outcome['outcome_type'] }} · {{ $outcome['code'] }}</span> — {{ $outcome['title'] }}</span>
+                                            </label>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @endif
+                        @else
+                            <p class="rounded-lg border border-sky-100 bg-white px-3 py-2 text-[11px] text-sky-900">Master CP/TP/ATP belum tersedia untuk penugasan ini. Jadwal ujian tetap dapat disimpan tanpa pemetaan kurikulum.</p>
+                        @endif
+                    </div>
+
                     <div class="rounded-xl border border-cardBorder bg-white p-3 space-y-3">
                         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                             <div>
