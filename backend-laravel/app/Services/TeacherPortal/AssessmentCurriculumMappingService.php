@@ -180,9 +180,6 @@ class AssessmentCurriculumMappingService
             foreach ($outcomes as $index => $outcome) {
                 $rows[] = [
                     ...$baseAttributes,
-                    // The outcome-scope FK validates these four fields against the
-                    // referenced outcome. Keep teacher_subject_assignment_id from
-                    // the mapping context: master KBC outcomes intentionally store NULL.
                     'multi_learning_outcome_id' => $outcome->parent_cp_id,
                     'tenant_learning_outcome_id' => $outcome->id,
                     'mapping_role' => $outcome->outcome_type,
