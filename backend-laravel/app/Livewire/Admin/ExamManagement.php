@@ -103,6 +103,7 @@ class ExamManagement extends Component
         'Asesmen Madrasah / AM' => 'Mengukur pencapaian kompetensi lulusan madrasah berdasarkan capaian pembelajaran yang telah ditetapkan sebagai salah satu bahan evaluasi akhir jenjang.',
         'Simulasi TKA' => 'Membiasakan peserta didik dengan bentuk, alur, dan kondisi pelaksanaan Tes Kemampuan Akademik (TKA), sekaligus memetakan kesiapan awal dan kebutuhan penguatan belajar.',
         'Uji Coba TKA' => 'Menguji kesiapan teknis dan pelaksanaan Tes Kemampuan Akademik (TKA), memeriksa pemahaman peserta didik terhadap prosedur, serta mengidentifikasi kendala sebelum pelaksanaan sebenarnya.',
+        'Try Out TKA' => 'Mengukur kesiapan akademik peserta didik kelas V dan VI Madrasah Ibtidaiyah melalui latihan soal dan kondisi pelaksanaan TKA, memetakan penguasaan literasi dan numerasi, serta menjadi dasar penguatan pembelajaran sebelum TKA.',
     ];
 
     public static function activityPurposeFor(string $activityName): ?string
@@ -140,7 +141,7 @@ class ExamManagement extends Component
             return;
         }
 
-        if (in_array($value, ['Simulasi TKA', 'Uji Coba TKA'], true)) {
+        if (in_array($value, ['Simulasi TKA', 'Uji Coba TKA', 'Try Out TKA'], true)) {
             $assignment = $this->activeAssignmentForCurrentTeacher();
 
             if (!self::isTkaEligibleGradeName($assignment?->rombel?->gradeLevel?->name)) {
@@ -377,7 +378,7 @@ class ExamManagement extends Component
         if (in_array($this->activityName, ['Simulasi TKA', 'Uji Coba TKA'], true)
             && !self::isTkaEligibleGradeName($assignmentGrade?->name)) {
             throw ValidationException::withMessages([
-                'selectedActivityPreset' => 'Simulasi dan uji coba TKA hanya tersedia untuk penugasan Kelas 5 atau Kelas 6.',
+                'selectedActivityPreset' => 'Simulasi, uji coba, dan try out TKA hanya tersedia untuk penugasan Kelas 5 atau Kelas 6.',
             ]);
         }
         if (!$assignment->subject
