@@ -793,7 +793,20 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $component->call('saveExam')->assertHasNoErrors();
         $exam = Exam::query()->where('title', 'Ujian Mapping CP TP ATP')->firstOrFail();
         $assessmentId = $exam->assessment_id;
-        $this->assertDatabaseCount('assessment_curriculum_mappings', 14);
+        $mappingCount = AssessmentCurriculumMapping::withoutGlobalScopes()->count();
+        $tailLog = '';
+        $laravelLogPath = storage_path('logs/laravel.log');
+
+        if ($mappingCount === 0 && is_file($laravelLogPath)) {
+            $logContents = file_get_contents($laravelLogPath);
+            $tailLog = is_string($logContents) ? substr($logContents, -1500) : '';
+        }
+
+        $this->assertSame(
+            14,
+            AssessmentCurriculumMapping::withoutGlobalScopes()->count(),
+            'Sync exception log: ' . $tailLog
+        );
         $this->assertDatabaseHas('assessment_curriculum_mappings', [
             'assessment_id' => $assessmentId,
             'multi_learning_outcome_id' => $cp->id,
