@@ -180,9 +180,9 @@ class AssessmentCurriculumMappingService
             foreach ($outcomes as $index => $outcome) {
                 $rows[] = [
                     ...$baseAttributes,
-                    // The composite outcome-scope FK must use the exact scope
-                    // persisted on the referenced outcome, not potentially stale
-                    // assignment context values.
+                    // The outcome-scope FK validates these four fields against the
+                    // referenced outcome. Keep teacher_subject_assignment_id from
+                    // the mapping context: master KBC outcomes intentionally store NULL.
                     'tenant_id' => $outcome->tenant_id,
                     'tenant_curriculum_registration_id' => $outcome->tenant_curriculum_registration_id,
                     'multi_curriculum_version_id' => $outcome->multi_curriculum_version_id,
