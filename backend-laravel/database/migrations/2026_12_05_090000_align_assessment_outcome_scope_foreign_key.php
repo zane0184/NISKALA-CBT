@@ -71,7 +71,19 @@ return new class extends Migration
                     ->on('tlo.curriculum_owner_id', '=', 'acm.curriculum_owner_id');
             })
             ->whereNotNull('acm.tenant_learning_outcome_id')
-            ->whereRaw('NOT (acm.teacher_subject_assignment_id <=> tlo.teacher_subject_assignment_id)')
+            ->where(function ($query): void {
+                $query->whereColumn(
+                    'acm.teacher_subject_assignment_id',
+                    '!=',
+                    'tlo.teacher_subject_assignment_id'
+                )->orWhere(function ($query): void {
+                    $query->whereNull('acm.teacher_subject_assignment_id')
+                        ->whereNotNull('tlo.teacher_subject_assignment_id');
+                })->orWhere(function ($query): void {
+                    $query->whereNotNull('acm.teacher_subject_assignment_id')
+                        ->whereNull('tlo.teacher_subject_assignment_id');
+                });
+            })
             ->exists();
 
         if ($hasMasterOutcomeMappings) {
