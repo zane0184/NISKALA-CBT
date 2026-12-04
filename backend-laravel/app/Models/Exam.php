@@ -107,7 +107,18 @@ class Exam extends Model
 
     public function getCardStatusAttribute(): string
     {
-        return $this->getCurrentStatusAttribute();
+        if ($this->status === 'CANCELLED') return 'CANCELLED';
+        if ($this->status === 'ARCHIVED') return 'ARCHIVED';
+        if ($this->status === 'CLOSED') return 'COMPLETED';
+        if (!$this->isLocked() || $this->status === 'DRAFT') return 'DRAFT';
+
+        $now = now();
+        if ($this->end_at !== null && $now->gte($this->end_at)) return 'COMPLETED';
+        if ($this->start_at !== null && $now->lt($this->start_at)) return 'PUBLISHED';
+        if ($this->start_at !== null && $this->end_at !== null
+            && $now->gte($this->start_at) && $now->lt($this->end_at)) return 'ONGOING';
+
+        return in_array($this->status, ['PUBLISHED', 'SCHEDULED'], true) ? 'PUBLISHED' : 'DRAFT';
     }
 
     public function isCompleted(): bool
@@ -150,15 +161,15 @@ class Exam extends Model
     public function getCurrentStatusAttribute(): string
     {
         if ($this->status === 'ARCHIVED') return 'ARCHIVED';
+        if ($this->status === 'CLOSED') return 'CLOSED';
         if ($this->status === 'CANCELLED') return 'CANCELLED';
-        if ($this->status === 'CLOSED') return 'COMPLETED';
         if (!$this->isLocked() || $this->status === 'DRAFT') return 'DRAFT';
 
         $now = now();
-        if ($this->start_at !== null && $now->lt($this->start_at)) return 'PUBLISHED';
-        if ($this->end_at !== null && $now->lt($this->end_at)) return 'ONGOING';
+        if ($now->lt($this->start_at)) return 'SCHEDULED';
+        if ($now->lt($this->end_at)) return 'ONGOING';
 
-        return 'COMPLETED';
+        return 'CLOSED';
     }
 
     public function isOngoing(): bool
