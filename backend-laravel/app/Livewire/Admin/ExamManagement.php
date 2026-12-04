@@ -1092,7 +1092,15 @@ class ExamManagement extends Component
             'assessment.subject', 'assessment.assessmentFunctionOption', 'assessment.assessmentScopeOption',
             'assessment.instrumentTypeOption', 'assessment.deliveryModeOption', 'participants', 'attempts', 'snapshots',
         ]);
-        TeacherAccess::constrainExamQuery($baseQuery, $user);
+        $profile = app(TeacherPortalAccess::class)->profile($user);
+        $activeAssignmentIds = TeacherSubjectAssignment::query()
+            ->where('teacher_profile_id', $profile->id)
+            ->where('status', 'ACTIVE')
+            ->where(fn ($dates) => $dates->whereNull('starts_at')->orWhereDate('starts_at', '<=', now()->toDateString()))
+            ->where(fn ($dates) => $dates->whereNull('ends_at')->orWhereDate('ends_at', '>=', now()->toDateString()))
+            ->select('id');
+        $baseQuery->whereHas('assessment', fn ($assessment) => $assessment
+            ->whereIn('teacher_subject_assignment_id', $activeAssignmentIds));
         if (trim((string) $this->search) !== '') {
             $term = trim((string) $this->search);
             $baseQuery->where(function ($q) use ($term) {
