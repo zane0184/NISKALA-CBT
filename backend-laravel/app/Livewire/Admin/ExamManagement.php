@@ -1027,7 +1027,7 @@ class ExamManagement extends Component
                 // saveQuietly keeps unrelated model observers from rewriting the status.
                 $locked->forceFill([
                     'status' => 'CLOSED',
-                    'end_at' => now(),
+                    'end_at' => now('Asia/Jakarta'),
                 ])->saveQuietly();
 
                 $locked->refresh();
