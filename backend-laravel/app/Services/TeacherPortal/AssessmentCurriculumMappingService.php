@@ -13,6 +13,7 @@ use App\Services\AuditService;
 use App\Support\Security\TeacherPortalAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class AssessmentCurriculumMappingService
 {
@@ -31,8 +32,10 @@ class AssessmentCurriculumMappingService
         $cpIds = array_values(array_unique(array_filter($cpIds)));
         $outcomeIds = array_values(array_unique(array_filter($outcomeIds)));
 
-        return DB::transaction(function () use (
-            $assessment, $assignment, $cpIds, $outcomeIds, $materialId, $topicId, $user, $profile
+        $auditPayload = null;
+
+        $result = DB::transaction(function () use (
+            $assessment, $assignment, $cpIds, $outcomeIds, $materialId, $topicId, $user, $profile, &$auditPayload
         ): array {
             $lockedAssignment = TeacherSubjectAssignment::query()->withoutGlobalScopes()
                 ->where('teacher_profile_id', $profile->id)
@@ -215,18 +218,14 @@ class AssessmentCurriculumMappingService
                 ],
             ]);
 
-            app(AuditService::class)->log(
-                $rows === [] ? 'ASSESSMENT_CURRICULUM_UNMAPPED' : 'ASSESSMENT_CURRICULUM_MAPPED',
-                Assessment::class,
-                $lockedAssessment->id,
-                null,
-                [
-                    'teacher_subject_assignment_id' => $lockedAssignment->id,
-                    'cp_ids' => $cps->pluck('id')->all(),
-                    'outcome_ids' => $outcomes->pluck('id')->all(),
-                    'mapping_status' => $mappingStatus,
-                ]
-            );
+            $auditPayload = [
+                'action' => $rows === [] ? 'ASSESSMENT_CURRICULUM_UNMAPPED' : 'ASSESSMENT_CURRICULUM_MAPPED',
+                'assessment_id' => $lockedAssessment->id,
+                'teacher_subject_assignment_id' => $lockedAssignment->id,
+                'cp_ids' => $cps->pluck('id')->all(),
+                'outcome_ids' => $outcomes->pluck('id')->all(),
+                'mapping_status' => $mappingStatus,
+            ];
 
             return [
                 'cp_count' => $cps->count(),
@@ -236,5 +235,28 @@ class AssessmentCurriculumMappingService
                 'mapping_status' => $mappingStatus,
             ];
         }, 3);
+
+        // Audit logging is secondary to mapping persistence. Run it after the
+        // transaction so an audit failure cannot roll back mappings/snapshot.
+        if ($auditPayload !== null) {
+            try {
+                app(AuditService::class)->log(
+                    $auditPayload['action'],
+                    Assessment::class,
+                    $auditPayload['assessment_id'],
+                    null,
+                    [
+                        'teacher_subject_assignment_id' => $auditPayload['teacher_subject_assignment_id'],
+                        'cp_ids' => $auditPayload['cp_ids'],
+                        'outcome_ids' => $auditPayload['outcome_ids'],
+                        'mapping_status' => $auditPayload['mapping_status'],
+                    ]
+                );
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        return $result;
     }
 }
