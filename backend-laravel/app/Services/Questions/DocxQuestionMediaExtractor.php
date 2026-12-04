@@ -304,7 +304,7 @@ final class DocxQuestionMediaExtractor
                 if (($fragment['kind'] ?? null) === 'WORD_PARAGRAPH_OOXML') {
                     $xml = (string) ($fragment['xml'] ?? '');
                     if ($xml !== '') {
-                        preg_match_all('/\\b(?:r:embed|r:link|r:id)\\s*=\\s*["\\\']([^"\\\']+)["\\\']/', $xml, $matches);
+                        preg_match_all('/\b(?:r:embed|r:link|r:id)\s*=\s*["\']([^"\']+)["\']/', $xml, $matches);
                         foreach ($matches[1] ?? [] as $id) {
                             $paragraphReferences[trim((string) $id)] = true;
                         }
@@ -319,11 +319,11 @@ final class DocxQuestionMediaExtractor
         $references = [];
         foreach ($imageFragments as $fragment) {
             $id = trim((string) ($fragment['relationship_id'] ?? ''));
-            $target = str_replace('\\\\', '/', trim((string) ($fragment['target'] ?? '')));
+                        $target = str_replace('\\', '/', trim((string) ($fragment['target'] ?? '')));
             if ($id === '' || !isset($paragraphReferences[$id])
                 || empty($fragment['relationship_resolved'])
                 || empty($fragment['media_valid'])
-                || $target === '' || str_contains($target, "\\0")) {
+                || $target === '' || str_contains($target, "\0")) {
                 throw ValidationException::withMessages([
                     'docx' => 'Peta relasi gambar dari parser tidak dapat diverifikasi secara aman.',
                 ]);
