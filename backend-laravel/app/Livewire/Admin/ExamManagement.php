@@ -1000,7 +1000,18 @@ class ExamManagement extends Component
         \Illuminate\Support\Facades\DB::transaction(function () use ($exam, $mode): void {
             $locked = Exam::query()->whereKey($exam->id)->lockForUpdate()->firstOrFail();
             if ($mode === 'complete') {
-                abort_unless($locked->isOngoing(), 409, 'Hanya ujian yang sedang berlangsung dapat dihentikan.');
+                $now = now('Asia/Jakarta');
+                $isActivelyRunning = $locked->card_status === 'ONGOING'
+                    || $locked->current_status === 'ONGOING'
+                    || ($locked->status === 'PUBLISHED'
+                        && $locked->isLocked()
+                        && $locked->start_at !== null
+                        && $locked->end_at !== null
+                        && $now->gte($locked->start_at)
+                        && $now->lt($locked->end_at));
+
+                abort_unless($isActivelyRunning, 409, 'Hanya ujian yang sedang berlangsung dapat dihentikan.');
+
                 $activeAttempts = ExamAttempt::query()
                     ->where('exam_id', $locked->id)
                     ->whereIn('status', ['IN_PROGRESS', 'EXPIRED'])
@@ -1015,8 +1026,14 @@ class ExamManagement extends Component
                         'Ujian dihentikan oleh guru.'
                     );
                 }
-                // Force-submit all active attempts before closing the exam.
-                DB::table('exams')->where('id', $locked->id)->update(['status' => 'CLOSED', 'end_at' => now('Asia/Jakarta')->toDateTimeString(), 'updated_at' => now()]);
+
+                // Persist the terminal exam state through Eloquent after every active
+                // attempt has been force-submitted, so the model and database agree.
+                $locked->forceFill([
+                    'status' => 'CLOSED',
+                    'end_at' => $now,
+                ])->save();
+                $locked->refresh();
             } else {
                 abort_unless($locked->status === 'PUBLISHED' && $locked->isLocked()
                     && !$locked->attempts()->exists(), 409, 'Ujian hanya dapat dibatalkan sebelum ada pengerjaan.');
