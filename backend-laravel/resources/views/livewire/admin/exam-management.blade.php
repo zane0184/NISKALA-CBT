@@ -210,7 +210,7 @@
                             <select wire:model.live="selectedAssignmentId" class="w-full border border-cardBorder rounded-xl px-3.5 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none">
                                 <option value="">Pilih Mapel, Kelas, dan Rombel...</option>
                                 @foreach(($assignmentRows ?? []) as $row)
-                                    @php($assignmentOption = data_get($row, 'assignment'))
+                                    @php($assignmentOption = data_get($row, 'assignment') ?? null)
                                     @if($assignmentOption)
                                         <option value="{{ $assignmentOption->id }}">
                                             {{ $assignmentOption->subject?->name ?? 'Mapel' }} ({{ $assignmentOption->subject?->code ?? '-' }})
