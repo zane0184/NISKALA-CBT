@@ -303,7 +303,7 @@ class ExamManagement extends Component
 
         $this->selectedSubjectId = $assignment?->subject_id ?? '';
         $this->selectedSemesterId = $assignment?->semester_id ?? '';
-        if (in_array($this->selectedActivityPreset, ['Simulasi TKA', 'Uji Coba TKA'], true)
+        if (in_array($this->selectedActivityPreset, ['Simulasi TKA', 'Uji Coba TKA', 'Try Out TKA'], true)
             && !self::isTkaEligibleGradeName($assignment?->rombel?->gradeLevel?->name)) {
             $this->selectedActivityPreset = '';
             $this->activityName = '';
@@ -375,7 +375,7 @@ class ExamManagement extends Component
 
         $assignmentGrade = $assignment->rombel?->gradeLevel;
         $assignmentPhase = $assignmentGrade?->phase;
-        if (in_array($this->activityName, ['Simulasi TKA', 'Uji Coba TKA'], true)
+        if (in_array($this->activityName, ['Simulasi TKA', 'Uji Coba TKA', 'Try Out TKA'], true)
             && !self::isTkaEligibleGradeName($assignmentGrade?->name)) {
             throw ValidationException::withMessages([
                 'selectedActivityPreset' => 'Simulasi, uji coba, dan try out TKA hanya tersedia untuk penugasan Kelas 5 atau Kelas 6.',
