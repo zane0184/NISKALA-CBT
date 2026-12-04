@@ -167,6 +167,16 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
 
         Livewire::test(ExamManagement::class)
             ->call('openCreateModal')
+            ->set('selectedActivityPreset', 'Try Out TKA')
+            ->assertSet('assessmentPurpose', $tryOutPurpose)
+            ->set('selectedAssignmentId', $assignment->id)
+            ->assertSet('selectedActivityPreset', 'Try Out TKA')
+            ->assertSet('assessmentPurpose', $tryOutPurpose)
+            ->set('selectedAssessmentFunctionOptionId', $taxonomy['FUNCTION']->id)
+            ->assertSet('assessmentPurpose', $tryOutPurpose);
+
+        Livewire::test(ExamManagement::class)
+            ->call('openCreateModal')
             ->set('selectedAssignmentId', $assignment->id)
             ->assertSee('Try Out TKA')
             ->set('selectedActivityPreset', 'Try Out TKA')
@@ -175,6 +185,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             ->set('selectedSemesterId', $semester->id)
             ->set('assessmentOrigin', 'INTERNAL')
             ->set('selectedAssessmentFunctionOptionId', $taxonomy['FUNCTION']->id)
+            ->assertSet('assessmentPurpose', $tryOutPurpose)
             ->set('selectedAssessmentScopeOptionId', $taxonomy['SCOPE']->id)
             ->set('selectedInstrumentTypeOptionId', $taxonomy['INSTRUMENT']->id)
             ->set('selectedDeliveryModeOptionId', $taxonomy['DELIVERY_MODE']->id)
