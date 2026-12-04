@@ -17,7 +17,7 @@
     @if (session()->has('error'))<div class="rounded-xl bg-red-50 p-4 text-sm text-red-800">{{ session('error') }}</div>@endif
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
         @forelse($exams as $exam)
-            @php($cardStatus = $exam->current_status)
+            @php($cardStatus = $exam->card_status)
             @php($totalParticipants = $exam->participants->count())
             @php($finishedAttempts = $exam->attempts->whereIn('status', ['SUBMITTED','COMPLETED','FINALIZED'])->count())
             @php($statusClass = ['DRAFT'=>'bg-amber-50 text-amber-800','PUBLISHED'=>'bg-blue-50 text-blue-800','ONGOING'=>'bg-emerald-50 text-emerald-800','COMPLETED'=>'bg-gray-100 text-gray-700','CANCELLED'=>'bg-rose-50 text-rose-800'][$cardStatus] ?? 'bg-gray-100 text-gray-700')
@@ -84,6 +84,19 @@
             <ul class="mt-4 divide-y">@foreach($participantsExam->participants as $participant)<li class="py-2 text-sm">{{ $participant->user?->name ?? $participant->user_id }} <span class="float-right text-xs text-textSecondary">{{ $participant->status }}</span></li>@endforeach</ul>
             <button wire:click="closeParticipantsModal" class="mt-5 rounded-lg border px-4 py-2">Tutup</button>
         </section></div>
+    @endif
+
+    @if($pendingStopExamId)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <section class="w-full max-w-md rounded-2xl bg-white p-6">
+                <h2 class="text-lg font-bold">{{ $stopMode === 'complete' ? 'Hentikan Ujian' : 'Batalkan Ujian' }}</h2>
+                <p class="mt-2 text-sm text-textSecondary">{{ $stopMode === 'complete' ? 'Ujian akan ditutup sekarang. Attempt yang sedang berjalan tidak dihapus dan riwayat jawaban tetap dipertahankan.' : 'Pembatalan hanya dapat dilakukan jika belum ada attempt siswa.' }}</p>
+                <div class="mt-5 flex justify-end gap-2">
+                    <button wire:click="$set('pendingStopExamId', null)" class="rounded-lg border px-4 py-2">Kembali</button>
+                    <button wire:click="stopExam('{{ $stopMode }}')" wire:loading.attr="disabled" class="rounded-lg bg-rose-600 px-4 py-2 font-bold text-white">Konfirmasi</button>
+                </div>
+            </section>
+        </div>
     @endif
     @if($rescheduleExam)
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><section class="w-full max-w-lg rounded-2xl bg-white p-6">
