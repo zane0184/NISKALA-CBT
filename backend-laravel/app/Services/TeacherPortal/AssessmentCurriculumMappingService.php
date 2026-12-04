@@ -34,14 +34,14 @@ class AssessmentCurriculumMappingService
         return DB::transaction(function () use (
             $assessment, $assignment, $cpIds, $outcomeIds, $materialId, $topicId, $user, $profile
         ): array {
-            $lockedAssignment = TeacherSubjectAssignment::query()
+            $lockedAssignment = TeacherSubjectAssignment::query()->withoutGlobalScopes()
                 ->where('teacher_profile_id', $profile->id)
                 ->whereKey($assignment->id)
                 ->where('status', 'ACTIVE')
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $lockedAssessment = Assessment::query()
+            $lockedAssessment = Assessment::query()->withoutGlobalScopes()
                 ->whereKey($assessment->id)
                 ->where('teacher_subject_assignment_id', $lockedAssignment->id)
                 ->lockForUpdate()
@@ -135,7 +135,7 @@ class AssessmentCurriculumMappingService
                     ->firstOrFail();
             }
 
-            AssessmentCurriculumMapping::query()
+            AssessmentCurriculumMapping::query()->withoutGlobalScopes()
                 ->where('assessment_id', $lockedAssessment->id)
                 ->delete();
 
@@ -143,7 +143,7 @@ class AssessmentCurriculumMappingService
             $firstOutcome = $outcomes->first();
 
             $baseAttributes = [
-                'tenant_id' => $lockedAssignment->tenant_id ?? $user->tenant_id,
+                'tenant_id' => $lockedAssignment->tenant_id ?? $lockedAssessment->tenant_id ?? $user->tenant_id,
                 'assessment_id' => $lockedAssessment->id,
                 'teacher_subject_assignment_id' => $lockedAssignment->id,
                 'tenant_curriculum_registration_id' => $lockedAssignment->tenant_curriculum_registration_id
@@ -190,7 +190,7 @@ class AssessmentCurriculumMappingService
             }
 
             foreach ($rows as $row) {
-                AssessmentCurriculumMapping::query()->create($row);
+                AssessmentCurriculumMapping::query()->withoutGlobalScopes()->create($row);
             }
 
             $mappingStatus = $rows === [] ? 'NOT_MAPPED' : 'MAPPED';
