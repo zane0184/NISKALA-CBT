@@ -9,6 +9,8 @@ use App\Models\Material;
 use App\Models\MaterialTopic;
 use App\Models\Exam;
 use App\Models\ExamParticipant;
+use App\Models\ExamAttempt;
+use App\Services\ExamAttemptControlService;
 use App\Models\QuestionVersion;
 use App\Models\Rombel;
 use App\Models\StudentProfile;
@@ -881,6 +883,67 @@ class ExamManagement extends Component
 
     public function closeParticipantsModal(): void { $this->participantsExamId = null; }
 
+    public function syncParticipants(string $examId): void
+    {
+        $exam = $this->authorizedCardExam($examId);
+        abort_unless(in_array($exam->status, ['DRAFT', 'PUBLISHED'], true), 409, 'Sinkronisasi peserta hanya tersedia untuk ujian DRAFT atau PUBLISHED.');
+
+        $assignmentId = $exam->assessment?->teacher_subject_assignment_id;
+        abort_unless($assignmentId, 409, 'Ujian belum terikat pada penugasan Guru.');
+        $profile = app(TeacherPortalAccess::class)->profile(auth()->user());
+        $assignment = TeacherSubjectAssignment::query()
+            ->whereKey($assignmentId)
+            ->where('teacher_profile_id', $profile->id)
+            ->where('status', 'ACTIVE')
+            ->firstOrFail();
+
+        $user = auth()->user();
+        $tenantId = (string) $user->tenant_id;
+        $added = DB::transaction(function () use ($exam, $assignment, $tenantId, $user): int {
+            $locked = Exam::query()->whereKey($exam->id)->lockForUpdate()->firstOrFail();
+            abort_unless(in_array($locked->status, ['DRAFT', 'PUBLISHED'], true), 409);
+
+            $studentUserIds = DB::table('rombel_student')
+                ->join('student_profiles', function ($join): void {
+                    $join->on('rombel_student.student_id', '=', 'student_profiles.id')
+                        ->whereNull('student_profiles.deleted_at');
+                })
+                ->join('users', 'student_profiles.user_id', '=', 'users.id')
+                ->where('rombel_student.rombel_id', $assignment->rombel_id)
+                ->whereExists(function ($query): void {
+                    $query->selectRaw('1')->from('role_user')->join('roles', 'role_user.role_id', '=', 'roles.id')
+                        ->whereColumn('role_user.user_id', 'users.id')->where('roles.name', 'SISWA');
+                })
+                ->whereNotExists(function ($query): void {
+                    $query->selectRaw('1')->from('role_user')->join('roles', 'role_user.role_id', '=', 'roles.id')
+                        ->whereColumn('role_user.user_id', 'users.id')->where('roles.name', '!=', 'SISWA');
+                })
+                ->distinct()->pluck('users.id');
+
+            $created = 0;
+            foreach ($studentUserIds as $studentUserId) {
+                $participant = ExamParticipant::query()->firstOrCreate([
+                    'tenant_id' => $tenantId,
+                    'exam_id' => $locked->id,
+                    'user_id' => $studentUserId,
+                ], [
+                    'status' => 'ELIGIBLE',
+                    'assigned_at' => now(),
+                    'assigned_by' => $user->id,
+                ]);
+                $created += (int) $participant->wasRecentlyCreated;
+            }
+
+            app(AuditService::class)->log('EXAM_PARTICIPANTS_SYNCED', 'Exam', $locked->id, null, [
+                'roster_count' => $studentUserIds->count(),
+                'participants_added' => $created,
+            ]);
+            return $created;
+        }, 3);
+
+        $this->dispatch('notify', ['type' => 'success', 'message' => "Sinkronisasi peserta selesai. {$added} peserta baru ditambahkan; peserta yang sudah terdaftar tetap dipertahankan."]);
+    }
+
     public function openRescheduleModal(string $examId): void
     {
         $exam = $this->authorizedCardExam($examId);
@@ -938,8 +1001,21 @@ class ExamManagement extends Component
             $locked = Exam::query()->whereKey($exam->id)->lockForUpdate()->firstOrFail();
             if ($mode === 'complete') {
                 abort_unless($locked->isOngoing(), 409, 'Hanya ujian yang sedang berlangsung dapat dihentikan.');
-                // Closing the exam immediately prevents any new attempt and makes the
-                // existing exam window unavailable; immutable question snapshots remain untouched.
+                $activeAttempts = ExamAttempt::query()
+                    ->where('exam_id', $locked->id)
+                    ->whereIn('status', ['IN_PROGRESS', 'EXPIRED'])
+                    ->lockForUpdate()
+                    ->get();
+                $control = app(ExamAttemptControlService::class);
+                foreach ($activeAttempts as $attempt) {
+                    $control->forceSubmit(
+                        auth()->user(),
+                        $locked,
+                        $attempt,
+                        'Ujian dihentikan oleh guru.'
+                    );
+                }
+                // Force-submit all active attempts before closing the exam.
                 $locked->update(['status' => 'CLOSED', 'end_at' => now('Asia/Jakarta')]);
             } else {
                 abort_unless($locked->status === 'PUBLISHED' && $locked->isLocked()
