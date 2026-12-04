@@ -109,14 +109,14 @@ class MadrasahIbtidaiyahMasterCpSeeder extends Seeder
     public function run(): void
     {
         DB::transaction(function (): void {
-            $phaseNodes = MultiCurriculumStructure::query()
+            $phaseNodesByVersion = MultiCurriculumStructure::query()
                 ->where('node_type', 'PHASE')
                 ->whereIn('code', ['FASE_A', 'FASE_B', 'FASE_C'])
                 ->where('status', 'ACTIVE')
                 ->get()
-                ->keyBy(fn (MultiCurriculumStructure $node): string => substr($node->code, -1));
+                ->groupBy('multi_curriculum_version_id');
 
-            if ($phaseNodes->count() !== 3) {
+            if ($phaseNodesByVersion->isEmpty()) {
                 throw new \RuntimeException(
                     'Master CP MI membutuhkan node FASE_A, FASE_B, dan FASE_C. Jalankan CurriculumRegistryBootstrapSeeder terlebih dahulu.'
                 );
@@ -124,15 +124,26 @@ class MadrasahIbtidaiyahMasterCpSeeder extends Seeder
 
             $processedVersions = [];
 
-            foreach ($phaseNodes as $phaseCode => $phaseNode) {
-                $subjects = MultiCurriculumStructure::query()
-                    ->where('node_type', 'SUBJECT')
-                    ->where('parent_id', $phaseNode->id)
-                    ->where('multi_curriculum_version_id', $phaseNode->multi_curriculum_version_id)
-                    ->where('status', 'ACTIVE')
-                    ->where('is_official', true)
-                    ->orderBy('sort_order')
-                    ->get();
+            foreach ($phaseNodesByVersion as $versionId => $versionPhaseNodes) {
+                $phaseNodes = $versionPhaseNodes->keyBy(
+                    fn (MultiCurriculumStructure $node): string => substr($node->code, -1)
+                );
+
+                if ($phaseNodes->count() !== 3) {
+                    throw new \RuntimeException(
+                        "Versi kurikulum {$versionId} harus memiliki node FASE_A, FASE_B, dan FASE_C."
+                    );
+                }
+
+                foreach ($phaseNodes as $phaseCode => $phaseNode) {
+                    $subjects = MultiCurriculumStructure::query()
+                        ->where('node_type', 'SUBJECT')
+                        ->where('parent_id', $phaseNode->id)
+                        ->where('multi_curriculum_version_id', $versionId)
+                        ->where('status', 'ACTIVE')
+                        ->where('is_official', true)
+                        ->orderBy('sort_order')
+                        ->get();
 
                 foreach ($subjects as $subjectNode) {
                     $subjectCode = strtoupper((string) (
@@ -220,6 +231,7 @@ class MadrasahIbtidaiyahMasterCpSeeder extends Seeder
                     }
 
                     $processedVersions[$subjectNode->multi_curriculum_version_id] = true;
+                    }
                 }
             }
 
