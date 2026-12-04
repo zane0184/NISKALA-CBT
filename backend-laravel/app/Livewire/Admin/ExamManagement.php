@@ -21,6 +21,8 @@ use App\Models\TeacherSubjectAssignment;
 use App\Models\User;
 use App\Services\ExamSnapshotService;
 use App\Services\TeacherPortal\TeacherPortalDataService;
+use App\Services\TeacherPortal\TeacherCurriculumContextService;
+use App\Services\TeacherPortal\AssessmentCurriculumMappingService;
 use App\Services\AuditService;
 use App\Support\Security\TeacherAccess;
 use App\Support\Security\TeacherPortalAccess;
@@ -28,6 +30,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Str;
+use Throwable;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -314,6 +317,17 @@ class ExamManagement extends Component
 
         $this->selectedSubjectId = $assignment?->subject_id ?? '';
         $this->selectedSemesterId = $assignment?->semester_id ?? '';
+
+        $curriculumContext = $assignment
+            ? app(TeacherCurriculumContextService::class)->forAssignment($assignment)
+            : [];
+        $this->selectedCpIds = collect($curriculumContext['cp_options'] ?? [])
+            ->pluck('id')->filter()->unique()->values()->all();
+        $this->selectedOutcomeIds = collect($curriculumContext['teacher_outcomes'] ?? [])
+            ->filter(fn (array $outcome) => in_array($outcome['outcome_type'] ?? null, ['TP', 'ATP'], true)
+                && ($outcome['status'] ?? null) === 'PUBLISHED'
+                && ($outcome['is_current'] ?? false) === true)
+            ->pluck('id')->filter()->unique()->values()->all();
         if (in_array($this->selectedActivityPreset, ['Simulasi TKA', 'Uji Coba TKA', 'Try Out TKA'], true)) {
             if (!self::isTkaEligibleGradeName($assignment?->rombel?->gradeLevel?->name)) {
                 $this->selectedActivityPreset = '';
@@ -327,8 +341,6 @@ class ExamManagement extends Component
                 $this->syncAssessmentPurposeFromActivity();
             }
         }
-        $this->selectedCpIds = [];
-        $this->selectedOutcomeIds = [];
         $this->selectedMaterialId = '';
         $this->selectedMaterialTopicId = '';
         // A preview belongs to the exact saved assignment snapshot. Do not
@@ -457,18 +469,15 @@ class ExamManagement extends Component
             ]);
         }
 
-        // CP/TP assessment mapping is intentionally non-blocking while CBT
-        // operations are stabilized. Existing mappings remain untouched and
-        // are still captured by ExamSnapshotService for historical context.
-
         // Question versions are resolved only after the exact assignment is locked in the transaction.
         $selectedVersionIds = [];
 
         $exam = null;
+        $assessment = null;
         DB::transaction(function () use (
             $user, $tenantId, $assignment, $taxonomyOwnerId, $functionOption, $scopeOption,
             $instrumentOption, $deliveryOption, $startAt, $endAt,
-            &$selectedVersionIds, &$exam
+            &$selectedVersionIds, &$exam, &$assessment
         ): void {
             $lockedAssignment = TeacherSubjectAssignment::query()
                     ->where('teacher_profile_id', $assignment->teacher_profile_id)
@@ -598,11 +607,6 @@ class ExamManagement extends Component
                 ]);
             }
 
-            // Do not run AssessmentCurriculumMappingService here: CP/TP is
-            // temporarily outside the CBT save critical path. In particular,
-            // do not delete or rewrite mappings on an existing assessment.
-            // ExamSnapshotService continues to serialize any existing mappings.
-
             // Skip snapshot construction for a brand-new empty draft. If an
             // existing mutable draft had snapshots and the Guru clears selection,
             // rebuild with an empty list to remove those snapshots safely.
@@ -673,6 +677,25 @@ class ExamManagement extends Component
                 ]
             );
         }, 3);
+
+        // Curriculum mapping is deliberately outside the CBT transaction and
+        // non-blocking: a curriculum-data problem must never undo a saved exam.
+        try {
+            app(AssessmentCurriculumMappingService::class)->sync(
+                $assessment,
+                $assignment,
+                (array) $this->selectedCpIds,
+                (array) $this->selectedOutcomeIds,
+                $this->selectedMaterialId !== '' ? $this->selectedMaterialId : null,
+                $this->selectedMaterialTopicId !== '' ? $this->selectedMaterialTopicId : null
+            );
+        } catch (Throwable $exception) {
+            report($exception);
+            $this->dispatch('notify', [
+                'type' => 'warning',
+                'message' => 'Jadwal ujian tersimpan, tetapi pemetaan CP/TP/ATP belum berhasil disinkronkan. Anda dapat mengosongkan atau memilih ulang pemetaan lalu menyimpan kembali.',
+            ]);
+        }
 
         // Keep the scheduling modal open so the Guru can preview the exact
         // immutable snapshot just created, without returning to the exam card.
