@@ -903,10 +903,10 @@ class ExamManagement extends Component
             'rescheduleEndAt' => ['required', 'date_format:Y-m-d\\TH:i', 'after:rescheduleStartAt'],
             'rescheduleDurationMinutes' => ['required', 'integer', 'min:1', 'max:600'],
         ]);
-        $start = \\Illuminate\\Support\\Carbon::createFromFormat('Y-m-d\\TH:i', $this->rescheduleStartAt, 'Asia/Jakarta');
-        $end = \\Illuminate\\Support\\Carbon::createFromFormat('Y-m-d\\TH:i', $this->rescheduleEndAt, 'Asia/Jakarta');
+        $start = \Illuminate\Support\Carbon::createFromFormat('Y-m-d\\TH:i', $this->rescheduleStartAt, 'Asia/Jakarta');
+        $end = \Illuminate\Support\Carbon::createFromFormat('Y-m-d\\TH:i', $this->rescheduleEndAt, 'Asia/Jakarta');
         abort_unless($start && $end && $start->gt(now('Asia/Jakarta')), 422, 'Waktu mulai harus berada di masa depan.');
-        \\Illuminate\\Support\\Facades\\DB::transaction(function () use ($exam, $start, $end): void {
+        \Illuminate\Support\Facades\DB::transaction(function () use ($exam, $start, $end): void {
             $locked = Exam::query()->whereKey($exam->id)->lockForUpdate()->firstOrFail();
             abort_unless($locked->status === 'PUBLISHED' && $locked->end_at && now()->lt($locked->end_at), 409);
             $locked->update([
@@ -934,7 +934,7 @@ class ExamManagement extends Component
     {
         abort_unless($this->pendingStopExamId && in_array($mode, ['complete', 'cancel'], true), 422);
         $exam = $this->authorizedCardExam($this->pendingStopExamId);
-        \\Illuminate\\Support\\Facades\\DB::transaction(function () use ($exam, $mode): void {
+        \Illuminate\Support\Facades\DB::transaction(function () use ($exam, $mode): void {
             $locked = Exam::query()->whereKey($exam->id)->lockForUpdate()->firstOrFail();
             if ($mode === 'complete') {
                 abort_unless($locked->isOngoing(), 409, 'Hanya ujian yang sedang berlangsung dapat dihentikan.');
