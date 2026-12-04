@@ -1,4 +1,6 @@
+<div class="exam-management-component-root">
 <div class="space-y-6">
+    @php($assignmentOption = null)
     <div class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div><h1 class="text-2xl font-bold text-navy-900">Jadwal Ujian</h1><p class="mt-1 text-sm text-textSecondary">Kelola asesmen dan pantau pelaksanaan ujian kelas.</p></div>
         @can('create', App\Models\Exam::class)
@@ -353,4 +355,5 @@
                 </form>
             </div>
         </div>
+</div>
 </div>
