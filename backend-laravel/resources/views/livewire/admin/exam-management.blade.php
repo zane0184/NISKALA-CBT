@@ -118,7 +118,6 @@
     @endif
 
     <!-- Create / Edit Exam Modal -->
-    @if($showModal)
         <style>
             .exam-create-overlay {
                 position: fixed; inset: 0; z-index: 50; display: flex;
@@ -153,7 +152,7 @@
                 .exam-create-pane { overflow: visible; }
             }
         </style>
-        <div class="exam-create-overlay">
+        <div class="exam-create-overlay" style="{{ $showModal ? '' : 'display:none' }}">
             <div class="exam-create-dialog">
                 <div class="flex justify-between items-center border-b border-cardBorder pb-3 mb-3 exam-create-header">
                     <h3 class="text-lg font-bold text-navy-900">
@@ -354,5 +353,4 @@
                 </form>
             </div>
         </div>
-    @endif
 </div>
