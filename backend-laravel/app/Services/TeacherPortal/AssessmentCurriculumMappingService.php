@@ -74,9 +74,13 @@ class AssessmentCurriculumMappingService
 
                 if (!$subjectStructureId && $lockedAssignment->subject?->code) {
                     $subjectCode = strtoupper((string) $lockedAssignment->subject->code);
-                    if ($cps->contains(fn (MultiLearningOutcome $cp) =>
-                        strtoupper((string) $cp->structure?->code) !== $subjectCode
-                    )) {
+                    if ($cps->contains(function (MultiLearningOutcome $cp) use ($subjectCode): bool {
+                        $metadataSubjectCode = strtoupper(trim((string) data_get($cp->metadata, 'subject_code')));
+                        $structureCode = strtoupper(trim((string) $cp->structure?->code));
+
+                        return $metadataSubjectCode !== $subjectCode
+                            && !str_contains($structureCode, $subjectCode);
+                    })) {
                         throw ValidationException::withMessages([
                             'selectedCpIds' => 'CP tidak sesuai dengan mata pelajaran penugasan.',
                         ]);
@@ -129,13 +133,21 @@ class AssessmentCurriculumMappingService
                 ->where('assessment_id', $lockedAssessment->id)
                 ->delete();
 
+            $firstCp = $cps->first();
+            $firstOutcome = $outcomes->first();
+
             $baseAttributes = [
                 'tenant_id' => $lockedAssignment->tenant_id ?? $user->tenant_id,
                 'assessment_id' => $lockedAssessment->id,
                 'teacher_subject_assignment_id' => $lockedAssignment->id,
-                'tenant_curriculum_registration_id' => $lockedAssignment->tenant_curriculum_registration_id,
-                'multi_curriculum_version_id' => $lockedAssignment->multi_curriculum_version_id,
-                'curriculum_owner_id' => $lockedAssignment->curriculum_owner_id,
+                'tenant_curriculum_registration_id' => $lockedAssignment->tenant_curriculum_registration_id
+                    ?? $firstOutcome?->tenant_curriculum_registration_id,
+                'multi_curriculum_version_id' => $lockedAssignment->multi_curriculum_version_id
+                    ?? $firstOutcome?->multi_curriculum_version_id
+                    ?? $firstCp?->multi_curriculum_version_id,
+                'curriculum_owner_id' => $lockedAssignment->curriculum_owner_id
+                    ?? $firstOutcome?->curriculum_owner_id
+                    ?? $firstCp?->tenant_id,
                 'material_id' => $material?->id,
                 'material_topic_id' => $topic?->id,
                 'academic_year_id' => $lockedAssignment->academic_year_id,
