@@ -77,7 +77,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
 
         $curriculum = Curriculum::factory()->create();
         $phase = Phase::factory()->create(['curriculum_id' => $curriculum->id]);
-        $grade = GradeLevel::factory()->create(['phase_id' => $phase->id, 'level' => 5]);
+        $grade = GradeLevel::factory()->create(['phase_id' => $phase->id, 'name' => 'Kelas 5', 'level' => 5]);
         $year = AcademicYear::factory()->create(['name' => '2026/2027']);
         $semester = Semester::create([
             'academic_year_id' => $year->id,
