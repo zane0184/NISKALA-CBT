@@ -13,6 +13,7 @@ use App\Models\MultiCurriculum;
 use App\Models\MultiCurriculumVersion;
 use App\Models\MultiCurriculumStructure;
 use App\Models\MultiLearningOutcome;
+use App\Models\TenantCurriculumRegistration;
 use App\Models\TenantLearningOutcome;
 use App\Models\AssessmentCurriculumMapping;
 use App\Models\Exam;
@@ -543,8 +544,8 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'name' => 'V-B',
         ]);
 
-        // Curriculum registry is local to this standalone installation. No
-        // tenant registration or checksum artifact is required for selecting CP.
+        // The global curriculum version is registered for this standalone tenant
+        // so tenant-owned TP/ATP fixtures satisfy the registration FK constraint.
         $multiCurriculum = MultiCurriculum::create([
             'tenant_id' => $systemTenant->id,
             'code' => 'MERDEKA-TEST',
@@ -559,6 +560,14 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'effective_year' => 2026,
             'status' => 'ACTIVE',
         ]);
+        $registration = TenantCurriculumRegistration::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $systemTenant->id,
+            'status' => 'ACTIVE',
+            'registered_at' => now(),
+        ]);
+
         $phaseCode = strtoupper((string) ($phase->code ?: 'A'));
         $phaseCode = str_replace('FASE_', '', $phaseCode);
         $phaseNode = MultiCurriculumStructure::create([
@@ -630,9 +639,9 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
 
         $tp = TenantLearningOutcome::create([
             'tenant_id' => $tenant->id,
-            'tenant_curriculum_registration_id' => null,
+            'tenant_curriculum_registration_id' => $registration->id,
             'multi_curriculum_version_id' => $version->id,
-            'curriculum_owner_id' => null,
+            'curriculum_owner_id' => $systemTenant->id,
             'subject_id' => $subject->id,
             'teacher_subject_assignment_id' => $assignment->id,
             'academic_year_id' => $year->id,
@@ -650,9 +659,9 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         ]);
         $atp = TenantLearningOutcome::create([
             'tenant_id' => $tenant->id,
-            'tenant_curriculum_registration_id' => null,
+            'tenant_curriculum_registration_id' => $registration->id,
             'multi_curriculum_version_id' => $version->id,
-            'curriculum_owner_id' => null,
+            'curriculum_owner_id' => $systemTenant->id,
             'subject_id' => $subject->id,
             'teacher_subject_assignment_id' => $assignment->id,
             'academic_year_id' => $year->id,
