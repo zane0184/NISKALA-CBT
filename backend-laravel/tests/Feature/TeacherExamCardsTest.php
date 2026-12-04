@@ -305,7 +305,6 @@ class TeacherExamCardsTest extends TestCase
 
     public function test_teacher_without_assignment_is_denied_access_to_exam_management(): void
     {
-        $exam = $this->makeExam('Ujian Milik Guru Lain', 'PUBLISHED', now()->addDay(), now()->addDay()->addHour(), true);
         $other = User::factory()->create(['is_active' => true]);
         $guru = Role::query()->where('name', 'GURU')->firstOrFail();
         $other->roles()->attach($guru->id);
@@ -317,13 +316,9 @@ class TeacherExamCardsTest extends TestCase
             'full_name' => 'Guru Tanpa Penugasan',
         ]);
 
-        $this->actingAs($other);
-        try {
-            Livewire::test(ExamManagement::class)->call('openDetailModal', $exam->id);
-            $this->fail('Guru tanpa penugasan tidak boleh membuka manajemen ujian.');
-        } catch (HttpException $exception) {
-            $this->assertSame(403, $exception->getStatusCode());
-        }
+        Livewire::actingAs($other)
+            ->test(ExamManagement::class)
+            ->assertForbidden();
     }
 
     public function test_model_card_statuses_cover_legacy_archived_and_cancelled_values(): void
