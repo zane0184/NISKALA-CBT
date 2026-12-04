@@ -1,162 +1,124 @@
+<div class="exam-management-component-root">
 <div class="space-y-6">
-    <!-- Header Card -->
-    <div class="bg-white border border-cardBorder rounded-2xl p-6 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-            <h1 class="text-2xl font-bold text-navy-900">{{ auth()->user()->hasRole('GURU') ? 'Manajemen Pembuatan Ujian & Sesi' : 'Daftar Ujian Madrasah' }}</h1>
-            <p class="text-xs text-textSecondary mt-1">{{ auth()->user()->hasRole('GURU') ? 'Buat, jadwalkan, terbitkan, dan kelola asesmen sesuai penugasan.' : 'Daftar jadwal ujian yang diterbitkan Guru. Admin hanya melihat informasi ringkas dan mengelola penugasan Guru pengawas.' }}</p>
-        </div>
-        @can('create', \App\Models\Exam::class)
-            <button wire:click="openCreateModal" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2.5 rounded-xl transition text-xs flex items-center gap-2 shadow-sm">
-                <span>+</span> Buat Ujian Baru
-            </button>
+    <div class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div><h1 class="text-2xl font-bold text-navy-900">Jadwal Ujian</h1><p class="mt-1 text-sm text-textSecondary">Kelola asesmen dan pantau pelaksanaan ujian kelas.</p></div>
+        @can('create', App\Models\Exam::class)
+            <button wire:click="openCreateModal" class="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white">+ Buat Jadwal Ujian</button>
         @endcan
     </div>
-
-    @if (session()->has('message'))
-        <div class="bg-emerald-50 border-l-4 border-emerald-600 text-emerald-800 p-4 rounded-xl shadow-sm text-sm">
-            {{ session('message') }}
+    <div class="rounded-2xl border border-cardBorder bg-white p-4 space-y-4">
+        <div class="flex flex-wrap gap-2">
+            @foreach(['ALL'=>'Semua','DRAFT'=>'Draft','PUBLISHED'=>'Terjadwal','ONGOING'=>'Berlangsung','COMPLETED'=>'Selesai','CANCELLED'=>'Dibatalkan'] as $key=>$label)
+                <button wire:click="$set('activeStatusTab','{{ $key }}')" class="rounded-full border px-4 py-2 text-xs font-bold {{ $activeStatusTab === $key ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-cardBorder text-textSecondary' }}">{{ $label }} <span class="ml-1 rounded-full bg-gray-100 px-2 py-0.5">{{ $statusCounts[$key] ?? 0 }}</span></button>
+            @endforeach
         </div>
-    @endif
-
-    @if (session()->has('error'))
-        <div class="bg-red-50 border-l-4 border-red-600 text-red-800 p-4 rounded-xl shadow-sm text-sm">
-            {{ session('error') }}
-        </div>
-    @endif
-    @error('exam')
-        <div class="bg-amber-50 border-l-4 border-amber-600 text-amber-900 p-4 rounded-xl shadow-sm text-sm">{{ $message }}</div>
-    @enderror
-
-    <!-- Filter Bar -->
-    <div class="bg-white border border-cardBorder rounded-2xl p-4 shadow-sm flex flex-col md:flex-row gap-3">
-        <input wire:model.live="search" type="text" placeholder="Cari judul ujian..." class="border border-cardBorder rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none flex-1">
-        <select wire:model.live="statusFilter" class="border border-cardBorder rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none md:w-48">
-            <option value="">Semua Status</option>
-            <option value="DRAFT">Draf (Dapat Diubah)</option>
-            <option value="PUBLISHED">Dikunci / Dijadwalkan</option>
-            <option value="CLOSED">Selesai / Ditutup</option>
-        </select>
+        <input wire:model.live.debounce.300ms="search" type="search" placeholder="Cari nama ujian atau mata pelajaran..." class="w-full rounded-xl border border-cardBorder px-4 py-3 text-sm">
     </div>
-
-    <!-- Exam Cards List -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    @if (session()->has('message'))<div class="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">{{ session('message') }}</div>@endif
+    @if (session()->has('error'))<div class="rounded-xl bg-red-50 p-4 text-sm text-red-800">{{ session('error') }}</div>@endif
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
         @forelse($exams as $exam)
-            <div class="bg-white border border-cardBorder rounded-2xl shadow-sm p-6 space-y-4 flex flex-col justify-between">
-                <div>
-                    <div class="flex justify-between items-start gap-2 border-b border-cardBorder pb-3 mb-3">
-                        <div>
-                            <span class="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
-                                {{ $exam->assessment->subject->name ?? 'Asesmen' }}
-                            </span>
-                            <h3 class="text-lg font-bold text-navy-900 mt-2">{{ $exam->title }}</h3>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <span class="px-2.5 py-1 text-xs font-bold rounded-full
-                                {{ $exam->status === 'PUBLISHED' ? 'bg-blue-50 text-blue-700 border border-blue-200' :
-                                   ($exam->status === 'CLOSED' ? 'bg-gray-100 text-gray-700 border border-gray-200' : 'bg-amber-50 text-amber-700 border border-amber-200') }}">
-                                {{ $exam->current_status }}
-                            </span>
-                            @can('update', $exam)
-                                @if($exam->canBeEdited())
-                                    <button wire:click="openEditModal('{{ $exam->id }}')" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-1 px-2.5 rounded-lg shadow-sm">✎ Edit</button>
-                                @endif
-                            @endcan
-                            @can('delete', $exam)
-                                @if($exam->canBeEdited())
-                                    <button type="button" wire:click="deleteExam('{{ $exam->id }}')"
-                                        wire:confirm="Hapus ujian draf ini? Ujian yang sudah diterbitkan atau memiliki Attempt tidak dapat dihapus."
-                                        wire:loading.attr="disabled"
-                                        class="bg-red-600 hover:bg-red-700 text-white text-xs font-bold py-1 px-2.5 rounded-lg shadow-sm">Hapus</button>
-                                @endif
-                            @endcan
-                        </div>
+            @php($cardStatus = $exam->card_status)
+            @php($totalParticipants = $exam->participants->count())
+            @php($finishedAttempts = $exam->attempts->whereIn('status', ['SUBMITTED','COMPLETED','FINALIZED'])->count())
+            @php($statusClass = ['DRAFT'=>'bg-amber-50 text-amber-800','PUBLISHED'=>'bg-blue-50 text-blue-800','ONGOING'=>'bg-emerald-50 text-emerald-800','COMPLETED'=>'bg-gray-100 text-gray-700','CANCELLED'=>'bg-rose-50 text-rose-800'][$cardStatus] ?? 'bg-gray-100 text-gray-700')
+            <article wire:key="exam-card-{{ $exam->id }}" class="flex flex-col justify-between rounded-2xl border border-cardBorder bg-white p-5 shadow-sm">
+                <div class="space-y-4">
+                    <div class="flex items-start justify-between gap-3"><div><span class="text-xs font-semibold text-emerald-700">{{ $exam->assessment->subject->name ?? 'Asesmen' }} · {{ data_get($exam->assessment_context_snapshot, 'assignment.rombel_name', 'Rombel') }}</span><h2 class="mt-2 text-lg font-bold text-navy-900">{{ $exam->title }}</h2></div><span class="shrink-0 rounded-full px-3 py-1 text-xs font-bold {{ $statusClass }}">{{ $cardStatus }}</span></div>
+                    <div class="grid grid-cols-2 gap-3 rounded-xl bg-contentBg p-3 text-xs text-textSecondary">
+                        <div><b class="block text-navy-900">Tanggal</b>{{ $exam->start_at?->format('d M Y') ?? '-' }}</div>
+                        <div><b class="block text-navy-900">Waktu (WIB)</b>{{ $exam->start_at?->format('H:i') ?? '-' }}–{{ $exam->end_at?->format('H:i') ?? '-' }} · {{ (int) floor($exam->duration_seconds/60) }} menit</div>
+                        <div><b class="block text-navy-900">Soal</b>{{ $exam->snapshots->count() }}</div>
+                        <div><b class="block text-navy-900">Peserta</b>{{ $totalParticipants }} siswa</div>
                     </div>
-
-                    <div class="grid grid-cols-2 gap-2 text-xs text-textSecondary bg-contentBg p-3 rounded-xl border border-cardBorder">
-                        @if(auth()->user()->hasRole('GURU'))
-                            <div><span class="font-bold text-navy-900">Durasi:</span> {{ floor($exam->duration_seconds / 60) }} Menit</div>
-                            <div><span class="font-bold text-navy-900">Batas Attempt:</span> {{ $exam->attempt_limit }}x</div>
-                            <div><span class="font-bold text-navy-900">Jumlah Soal Snapshot:</span> <strong class="text-emerald-700">{{ $exam->snapshots->count() }} Soal</strong></div>
-                            <div><span class="font-bold text-navy-900">Peserta Ditugaskan:</span> <strong class="text-indigo-700">{{ $exam->participants->count() }} Siswa</strong></div>
-                            <div><span class="font-bold text-navy-900">Kelas/Rombel:</span> <strong class="text-indigo-700">{{ data_get($exam->assessment_context_snapshot, 'assignment.rombel_name', '-') }}</strong></div>
-                        @endif
-                        <div><span class="font-bold text-navy-900">Mulai (WIB):</span> {{ $exam->start_at ? $exam->start_at->format('d M Y, H:i') : '-' }}</div>
-                        <div><span class="font-bold text-navy-900">Selesai (WIB):</span> {{ $exam->end_at ? $exam->end_at->format('d M H:i') : '-' }}</div>
-                    </div>
-
-                    @if(auth()->user()->hasRole('GURU') && $exam->require_token)
-                        @if($exam->status === 'PUBLISHED' && $exam->locked_at)
-                            <div class="mt-3 flex items-center justify-between bg-navy-900 text-white p-3 rounded-xl text-xs">
-                                <span class="text-gray-300 font-medium">Token Masuk Ujian:</span>
-                                <span class="font-mono font-bold text-emerald-400 text-sm tracking-widest">{{ $exam->token ?? '-' }}</span>
-                                @can('generateToken', $exam)
-                                    <button type="button" wire:click="generateToken('{{ $exam->id }}')"
-                                        wire:confirm="Buat token baru? Token lama tidak akan berlaku lagi. Bagikan token baru kepada peserta setelah diperbarui."
-                                        wire:loading.attr="disabled"
-                                        class="text-[10px] text-emerald-300 hover:text-white underline font-bold disabled:opacity-50">
-                                        Ganti Token
-                                    </button>
-                                @endcan
-                            </div>
-                        @else
-                            <p class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Token dibuat otomatis setelah ujian diterbitkan.</p>
-                        @endif
+                    @if($cardStatus === 'ONGOING' || $cardStatus === 'COMPLETED')
+                        <div class="space-y-1"><div class="flex justify-between text-xs"><span>{{ $cardStatus === 'ONGOING' ? 'Progres pengerjaan' : 'Penyelesaian' }}</span><b>{{ $totalParticipants ? round(($finishedAttempts/$totalParticipants)*100) : 0 }}%</b></div><div class="h-2 overflow-hidden rounded-full bg-gray-100"><div class="h-full rounded-full bg-emerald-600" style="width: {{ $totalParticipants ? min(100, ($finishedAttempts/$totalParticipants)*100) : 0 }}%"></div></div></div>
                     @endif
                 </div>
-
-                <!-- Action Links -->
-                <div class="pt-3 border-t border-cardBorder flex flex-wrap gap-2 text-xs">
-                    @can('monitor', $exam)
-                        <a href="{{ route('exams.monitoring', ['exam' => $exam->id]) }}" class="bg-navy-900 hover:bg-navy-800 text-white font-bold py-2 px-3 rounded-xl transition shadow-sm">
-                            🖥️ Live Monitoring
-                        </a>
-                    @endcan
-                    @if(auth()->user()->hasExactRole('GURU'))
-                        @if($exam->isLocked())
-                            @can('viewExamResults', $exam)
-                                <a href="{{ route('teacher.exams.results', ['exam' => $exam->id]) }}" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-3 rounded-xl transition shadow-sm">📊 Hasil & Finalisasi</a>
-                                <a href="{{ route('teacher.exams.analytics', ['exam' => $exam->id]) }}" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-3 rounded-xl transition shadow-sm">📈 Analisis</a>
-                                <a href="{{ route('teacher.exams.export.pdf', ['exam' => $exam->id]) }}" class="bg-slate-700 hover:bg-slate-800 text-white font-bold py-2 px-3 rounded-xl transition shadow-sm">PDF</a>
-                                <a href="{{ route('teacher.exams.export.excel', ['exam' => $exam->id]) }}" class="bg-teal-700 hover:bg-teal-800 text-white font-bold py-2 px-3 rounded-xl transition shadow-sm">Excel</a>
-                            @endcan
-                        @endif
-                    @elseif(auth()->user()->hasExactRole('ADMIN_MADRASAH'))
-                        @can('revokeProctor', $exam)
-                            <a href="{{ route('admin.proctor-assignments') }}" class="bg-amber-600 hover:bg-amber-700 text-white font-bold py-2 px-3 rounded-xl transition shadow-sm">Kelola Penugasan Pengawas</a>
+                <div class="mt-5 flex flex-wrap gap-2 border-t border-cardBorder pt-4 text-xs">
+                    @if($cardStatus === 'DRAFT')
+                        @can('update', $exam)<button wire:click="openEditModal('{{ $exam->id }}')" class="rounded-lg bg-blue-600 px-3 py-2 font-bold text-white">Edit</button>@endcan
+                        @if($exam->snapshots->isNotEmpty())<a href="{{ route('teacher.exams.preview',['exam'=>$exam->id]) }}" class="rounded-lg bg-indigo-600 px-3 py-2 font-bold text-white">Soal</a>@endif
+                        <button wire:click="openParticipantsModal('{{ $exam->id }}')" class="rounded-lg border px-3 py-2">Peserta</button>
+                        @can('lock', $exam)<button wire:click="lockExam('{{ $exam->id }}')" wire:confirm="Publikasikan dan kunci ujian ini?" class="rounded-lg bg-emerald-600 px-3 py-2 font-bold text-white">Publikasikan</button>@endcan
+                    @elseif($cardStatus === 'PUBLISHED')
+                        <button wire:click="openDetailModal('{{ $exam->id }}')" class="rounded-lg border px-3 py-2">Detail</button>
+                        <a href="{{ route('teacher.exams.preview',['exam'=>$exam->id]) }}" class="rounded-lg bg-indigo-600 px-3 py-2 font-bold text-white">Soal</a>
+                        <button wire:click="openParticipantsModal('{{ $exam->id }}')" class="rounded-lg border px-3 py-2">Peserta</button>
+                        <button wire:click="openRescheduleModal('{{ $exam->id }}')" class="rounded-lg bg-blue-600 px-3 py-2 font-bold text-white">Jadwalkan Ulang</button>
+                        <button wire:click="confirmStopExam('{{ $exam->id }}')" wire:confirm="Batalkan ujian yang belum memiliki pengerjaan?" class="rounded-lg bg-rose-600 px-3 py-2 font-bold text-white">Batalkan Ujian</button>
+                    @elseif($cardStatus === 'ONGOING')
+                        @can('monitor', $exam)<a href="{{ route('exams.monitoring',['exam'=>$exam->id]) }}" class="rounded-lg bg-navy-900 px-3 py-2 font-bold text-white">Monitor Peserta</a>@endcan
+                        <button wire:click="openDetailModal('{{ $exam->id }}')" class="rounded-lg border px-3 py-2">Detail</button>
+                        <button wire:click="confirmStopExam('{{ $exam->id }}')" wire:confirm="Hentikan ujian yang sedang berlangsung?" class="rounded-lg bg-rose-600 px-3 py-2 font-bold text-white">Hentikan Ujian</button>
+                    @elseif($cardStatus === 'COMPLETED')
+                        @can('viewExamResults', $exam)
+                            <a href="{{ route('teacher.exams.results',['exam'=>$exam->id]) }}" class="rounded-lg bg-emerald-600 px-3 py-2 font-bold text-white">Lihat Hasil</a>
+                            <a href="{{ route('teacher.exams.analytics',['exam'=>$exam->id]) }}" class="rounded-lg bg-blue-600 px-3 py-2 font-bold text-white">Analisis Soal</a>
+                            <a href="{{ route('teacher.exams.export.excel',['exam'=>$exam->id]) }}" class="rounded-lg bg-teal-700 px-3 py-2 font-bold text-white">Rekap Excel</a>
+                            <a href="{{ route('teacher.exams.export.pdf',['exam'=>$exam->id]) }}" class="rounded-lg bg-slate-700 px-3 py-2 font-bold text-white">Rekap PDF</a>
                         @endcan
+                        <button wire:click="openDetailModal('{{ $exam->id }}')" class="rounded-lg border px-3 py-2">Detail</button>
+                    @else
+                        <button wire:click="openDetailModal('{{ $exam->id }}')" class="rounded-lg border px-3 py-2">Detail</button>
                     @endif
-                    @can('lock', $exam)
-                        @if(!$exam->isLocked())
-                            @if($exam->snapshots->isNotEmpty() && $exam->assessment_context_snapshot)
-                                <button type="button" wire:click="lockExam('{{ $exam->id }}')"
-                                    wire:confirm="Terbitkan dan kunci ujian ini sekarang? Setelah diterbitkan, soal dan pengaturan ujian tidak dapat diedit. Token ujian akan aktif untuk dibagikan kepada peserta."
-                                    wire:loading.attr="disabled"
-                                    class="bg-amber-600 hover:bg-amber-700 text-white font-bold py-2 px-3 rounded-xl transition shadow-sm ml-auto disabled:opacity-50">
-                                    🔒 Terbitkan & Kunci Ujian
-                                </button>
-                            @else
-                                <button type="button" disabled class="cursor-not-allowed rounded-xl bg-gray-200 px-3 py-2 font-bold text-gray-500 ml-auto">
-                                    🔒 Terbitkan & Kunci Ujian
-                                </button>
-                                <p class="w-full text-right text-[11px] text-amber-700">Lengkapi jadwal ujian dan pastikan tersedia minimal satu soal PUBLISHED pada penugasan Guru.</p>
-                            @endif
-                        @endif
-                    @endcan
                 </div>
-            </div>
+            </article>
         @empty
-            <div class="col-span-2 bg-white border border-cardBorder rounded-2xl p-12 text-center text-textSecondary text-sm shadow-sm">
-                Belum ada ujian yang dibuat.
-            </div>
+            <div class="col-span-full rounded-2xl border border-cardBorder bg-white p-12 text-center text-sm text-textSecondary">Tidak ada jadwal ujian yang sesuai filter.</div>
         @endforelse
     </div>
+    <div class="rounded-xl border border-cardBorder bg-white p-4">{{ $exams->links() }}</div>
 
-    <div class="p-4 bg-white border border-cardBorder rounded-2xl shadow-sm">
-        {{ $exams->links() }}
-    </div>
+    @if($detailExam)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><section class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6">
+            <div class="flex justify-between"><h2 class="text-lg font-bold">Detail Ujian</h2><button wire:click="closeDetailModal">✕</button></div>
+            <h3 class="mt-4 font-bold">{{ $detailExam->title }}</h3><p class="text-sm">{{ $detailExam->assessment->subject->name ?? '-' }} · {{ $detailExam->current_status }}</p>
+            <dl class="mt-4 grid grid-cols-2 gap-3 text-sm"><div>Mulai: {{ $detailExam->start_at?->format('d-m-Y H:i') }}</div><div>Selesai: {{ $detailExam->end_at?->format('d-m-Y H:i') }}</div><div>Durasi: {{ floor($detailExam->duration_seconds/60) }} menit</div><div>Token: {{ $detailExam->token ?? '-' }}</div><div>Acak soal: {{ $detailExam->shuffle_questions ? 'Ya':'Tidak' }}</div><div>Acak opsi: {{ $detailExam->shuffle_options ? 'Ya':'Tidak' }}</div><div>Snapshot: {{ $detailExam->snapshots->count() }} soal</div><div>Locked: {{ $detailExam->locked_at ? 'Ya':'Tidak' }}</div></dl>
+            <button wire:click="closeDetailModal" class="mt-5 rounded-lg border px-4 py-2">Tutup</button>
+        </section></div>
+    @endif
+    @if($participantsExam)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><section class="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6">
+            <div class="flex justify-between"><h2 class="text-lg font-bold">Peserta Ujian</h2><button wire:click="closeParticipantsModal">✕</button></div>
+            <p class="mt-2 text-sm">{{ $participantsExam->title }} · {{ $participantsExam->participants->count() }} peserta</p>
+            @if(in_array($participantsExam->status, ['DRAFT', 'PUBLISHED'], true))
+                <button type="button" wire:click="syncParticipants('{{ $participantsExam->id }}')" wire:loading.attr="disabled" wire:target="syncParticipants"
+                    class="mt-3 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+                    <span wire:loading.remove wire:target="syncParticipants">Sinkronkan Roster Peserta</span>
+                    <span wire:loading wire:target="syncParticipants">Menyinkronkan...</span>
+                </button>
+                <p class="mt-1 text-xs text-textSecondary">Peserta baru dari rombel aktif akan ditambahkan. Peserta dan riwayat yang sudah ada tidak dihapus.</p>
+            @endif
+            <ul class="mt-4 divide-y">@foreach($participantsExam->participants as $participant)<li class="py-2 text-sm">{{ $participant->user?->name ?? $participant->user_id }} <span class="float-right text-xs text-textSecondary">{{ $participant->status }}</span></li>@endforeach</ul>
+            <button wire:click="closeParticipantsModal" class="mt-5 rounded-lg border px-4 py-2">Tutup</button>
+        </section></div>
+    @endif
+
+    @if($pendingStopExamId)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <section class="w-full max-w-md rounded-2xl bg-white p-6">
+                <h2 class="text-lg font-bold">{{ $stopMode === 'complete' ? 'Hentikan Ujian' : 'Batalkan Ujian' }}</h2>
+                <p class="mt-2 text-sm text-textSecondary">{{ $stopMode === 'complete' ? 'Ujian akan ditutup sekarang. Attempt yang sedang berjalan tidak dihapus dan riwayat jawaban tetap dipertahankan.' : 'Pembatalan hanya dapat dilakukan jika belum ada attempt siswa.' }}</p>
+                <div class="mt-5 flex justify-end gap-2">
+                    <button wire:click="$set('pendingStopExamId', null)" class="rounded-lg border px-4 py-2">Kembali</button>
+                    <button wire:click="stopExam('{{ $stopMode }}')" wire:loading.attr="disabled" class="rounded-lg bg-rose-600 px-4 py-2 font-bold text-white">Konfirmasi</button>
+                </div>
+            </section>
+        </div>
+    @endif
+    @if($rescheduleExam)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><section class="w-full max-w-lg rounded-2xl bg-white p-6">
+            <h2 class="text-lg font-bold">Jadwalkan Ulang</h2>
+            <label class="mt-3 block text-xs font-bold">Mulai</label><input type="datetime-local" wire:model="rescheduleStartAt" class="w-full rounded-lg border p-2">
+            <label class="mt-3 block text-xs font-bold">Selesai</label><input type="datetime-local" wire:model="rescheduleEndAt" class="w-full rounded-lg border p-2">
+            <label class="mt-3 block text-xs font-bold">Durasi (menit)</label><input type="number" min="1" max="600" wire:model="rescheduleDurationMinutes" class="w-full rounded-lg border p-2">
+            @error('rescheduleStartAt')<p class="text-xs text-red-600">{{ $message }}</p>@enderror @error('rescheduleEndAt')<p class="text-xs text-red-600">{{ $message }}</p>@enderror
+            <div class="mt-5 flex justify-end gap-2"><button wire:click="$set('rescheduleExamId',null)" class="rounded-lg border px-4 py-2">Batal</button><button wire:click="saveReschedule" class="rounded-lg bg-emerald-600 px-4 py-2 font-bold text-white">Simpan Jadwal</button></div>
+        </section></div>
+    @endif
 
     <!-- Create / Edit Exam Modal -->
-    @if($showModal)
         <style>
             .exam-create-overlay {
                 position: fixed; inset: 0; z-index: 50; display: flex;
@@ -191,7 +153,7 @@
                 .exam-create-pane { overflow: visible; }
             }
         </style>
-        <div class="exam-create-overlay">
+        <div class="exam-create-overlay" style="{{ $showModal ? '' : 'display:none' }}">
             <div class="exam-create-dialog">
                 <div class="flex justify-between items-center border-b border-cardBorder pb-3 mb-3 exam-create-header">
                     <h3 class="text-lg font-bold text-navy-900">
@@ -247,18 +209,15 @@
                             <label class="block text-xs font-bold text-navy-900 uppercase mb-1">Mata Pelajaran</label>
                             <select wire:model.live="selectedAssignmentId" class="w-full border border-cardBorder rounded-xl px-3.5 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none">
                                 <option value="">Pilih Mapel, Kelas, dan Rombel...</option>
-                                @foreach($assignmentRows as $row)
-                                    @php
-                                        $assignmentOption = $row['assignment'];
-                                        $optionSubject = $assignmentOption->subject;
-                                        $optionRombel = $assignmentOption->rombel;
-                                        $optionGrade = $optionRombel?->gradeLevel;
-                                    @endphp
-                                    <option value="{{ $assignmentOption->id }}">
-                                        {{ $optionSubject?->name ?? 'Mapel' }} ({{ $optionSubject?->code ?? '-' }})
-                                        · {{ $optionGrade?->name ?? 'Kelas belum ditentukan' }}
-                                        · {{ $optionRombel?->name ?? 'Rombel belum ditentukan' }}
-                                    </option>
+                                @foreach(($assignmentRows ?? []) as $row)
+                                    @php($assignmentOption = data_get($row, 'assignment') ?? null)
+                                    @if($assignmentOption)
+                                        <option value="{{ $assignmentOption->id }}">
+                                            {{ $assignmentOption->subject?->name ?? 'Mapel' }} ({{ $assignmentOption->subject?->code ?? '-' }})
+                                            · {{ $assignmentOption->rombel?->gradeLevel?->name ?? 'Kelas belum ditentukan' }}
+                                            · {{ $assignmentOption->rombel?->name ?? 'Rombel belum ditentukan' }}
+                                        </option>
+                                    @endif
                                 @endforeach
                             </select>
                             @error('selectedAssignmentId') <span class="text-red-500 text-xs block mt-1">{{ $message }}</span> @enderror
@@ -383,14 +342,14 @@
                     </div>
                     <div class="flex justify-end gap-3 pt-3 border-t border-cardBorder exam-create-footer">
                         <button type="button" wire:click="$set('showModal', false)" class="px-4 py-2 text-xs font-bold text-textSecondary rounded-xl bg-gray-100">Tutup</button>
-                        @can('create', \App\Models\Exam::class)
+                        @if(auth()->user()?->can('create', \App\Models\Exam::class))
                             <button type="submit" class="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-md">
                                 {{ $editingExamId ? 'Simpan Perubahan Jadwal & Soal' : 'Simpan Jadwal Ujian' }}
                             </button>
-                        @endcan
+                        @endif
                     </div>
                 </form>
             </div>
         </div>
-    @endif
+</div>
 </div>
