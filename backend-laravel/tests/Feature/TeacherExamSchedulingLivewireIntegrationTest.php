@@ -699,7 +699,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             ->call('openCreateModal')
             ->set('selectedAssignmentId', $assignment->id)
             ->assertSet('selectedCpIds', [$cp->id])
-            ->assertSet('selectedOutcomeIds', [$tp->id, $atp->id])
+            ->assertSet('selectedOutcomeIds', [$atp->id, $tp->id])
             ->set('title', 'Ujian Mapping CP TP ATP')
             ->set('selectedSemesterId', $semester->id)
             ->set('assessmentOrigin', 'INTERNAL')
