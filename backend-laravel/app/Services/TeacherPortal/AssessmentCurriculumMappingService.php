@@ -183,10 +183,6 @@ class AssessmentCurriculumMappingService
                     // The outcome-scope FK validates these four fields against the
                     // referenced outcome. Keep teacher_subject_assignment_id from
                     // the mapping context: master KBC outcomes intentionally store NULL.
-                    'tenant_id' => $outcome->tenant_id,
-                    'tenant_curriculum_registration_id' => $outcome->tenant_curriculum_registration_id,
-                    'multi_curriculum_version_id' => $outcome->multi_curriculum_version_id,
-                    'curriculum_owner_id' => $outcome->curriculum_owner_id,
                     'multi_learning_outcome_id' => $outcome->parent_cp_id,
                     'tenant_learning_outcome_id' => $outcome->id,
                     'mapping_role' => $outcome->outcome_type,
