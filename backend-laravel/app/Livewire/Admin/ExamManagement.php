@@ -1005,17 +1005,7 @@ class ExamManagement extends Component
             $locked = Exam::query()->whereKey($examId)->lockForUpdate()->firstOrFail();
 
             if ($mode === 'complete') {
-                $now = now('Asia/Jakarta');
-                $isActivelyRunning = $locked->card_status === 'ONGOING'
-                    || $locked->current_status === 'ONGOING'
-                    || ($locked->status === 'PUBLISHED'
-                        && $locked->isLocked()
-                        && $locked->start_at !== null
-                        && $locked->end_at !== null
-                        && $now->gte($locked->start_at)
-                        && $now->lt($locked->end_at));
-
-                abort_unless($isActivelyRunning, 409, 'Hanya ujian yang sedang berlangsung dapat dihentikan.');
+                abort_unless($locked->isOngoing(), 409, 'Hanya ujian yang sedang berlangsung dapat dihentikan.');
 
                 $activeAttempts = ExamAttempt::query()
                     ->where('exam_id', $examId)
@@ -1037,7 +1027,7 @@ class ExamManagement extends Component
                 // saveQuietly keeps unrelated model observers from rewriting the status.
                 $locked->forceFill([
                     'status' => 'CLOSED',
-                    'end_at' => $now,
+                    'end_at' => now(),
                 ])->saveQuietly();
 
                 $locked->refresh();
