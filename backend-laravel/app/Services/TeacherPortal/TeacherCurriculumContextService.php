@@ -265,7 +265,17 @@ class TeacherCurriculumContextService
         ])->all();
 
         $tenantOutcomes = TenantLearningOutcome::query()
-            ->where('teacher_subject_assignment_id', $assignment->id)
+            ->where(function ($query) use ($assignment, $gradeNumber): void {
+                $query->where('teacher_subject_assignment_id', $assignment->id)
+                    ->orWhere(function ($masterQuery) use ($assignment, $gradeNumber): void {
+                        $masterQuery->whereNull('teacher_subject_assignment_id')
+                            ->where('metadata->is_kbc_master', true)
+                            ->where('metadata->grade_level', 'MI_'.$gradeNumber)
+                            ->where('subject_id', $assignment->subject_id);
+                    });
+            })
+            ->when($subjectNode, fn ($query) => $query->where('multi_curriculum_structure_id', $subjectNode->id))
+            ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
             ->where('status', '!=', 'ARCHIVED')
             ->whereIn('outcome_type', ['TP', 'ATP'])
             ->with([
@@ -275,6 +285,7 @@ class TeacherCurriculumContextService
             ])
             ->orderBy('outcome_type')
             ->orderBy('sequence_number')
+            ->orderBy('code')
             ->get();
 
         $structures = MultiCurriculumStructure::query()
@@ -329,6 +340,7 @@ class TeacherCurriculumContextService
                 'parent_tp' => $outcome->parentTp?->code,
                 'parent_tp_id' => $outcome->parent_tp_id,
                 'is_current' => (bool) $outcome->is_current,
+                'metadata' => $outcome->metadata ?? [],
                 'mappings' => $outcome->structureMappings->map(fn ($mapping) => [
                     'role' => $mapping->mapping_role,
                     'code' => $mapping->structure?->code,

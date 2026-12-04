@@ -54,6 +54,7 @@ class DatabaseSeeder extends Seeder
         $this->call(CurriculumReferenceSourceSeeder::class);
         $this->call(CurriculumRegistryBootstrapSeeder::class);
         $this->call(MadrasahIbtidaiyahMasterCpSeeder::class);
+        $this->call(MadrasahIbtidaiyahKbcMasterSeeder::class);
         $this->call(AssessmentTaxonomySeeder::class);
     }
 }

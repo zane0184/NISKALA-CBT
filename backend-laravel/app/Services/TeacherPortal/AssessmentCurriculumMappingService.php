@@ -13,6 +13,7 @@ use App\Services\AuditService;
 use App\Support\Security\TeacherPortalAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class AssessmentCurriculumMappingService
 {
@@ -31,17 +32,19 @@ class AssessmentCurriculumMappingService
         $cpIds = array_values(array_unique(array_filter($cpIds)));
         $outcomeIds = array_values(array_unique(array_filter($outcomeIds)));
 
-        return DB::transaction(function () use (
-            $assessment, $assignment, $cpIds, $outcomeIds, $materialId, $topicId, $user, $profile
+        $auditPayload = null;
+
+        $result = DB::transaction(function () use (
+            $assessment, $assignment, $cpIds, $outcomeIds, $materialId, $topicId, $user, $profile, &$auditPayload
         ): array {
-            $lockedAssignment = TeacherSubjectAssignment::query()
+            $lockedAssignment = TeacherSubjectAssignment::query()->withoutGlobalScopes()
                 ->where('teacher_profile_id', $profile->id)
                 ->whereKey($assignment->id)
                 ->where('status', 'ACTIVE')
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $lockedAssessment = Assessment::query()
+            $lockedAssessment = Assessment::query()->withoutGlobalScopes()
                 ->whereKey($assessment->id)
                 ->where('teacher_subject_assignment_id', $lockedAssignment->id)
                 ->lockForUpdate()
@@ -90,8 +93,14 @@ class AssessmentCurriculumMappingService
 
             $outcomes = collect();
             if ($outcomeIds !== []) {
-                $outcomes = TenantLearningOutcome::query()
-                    ->where('teacher_subject_assignment_id', $lockedAssignment->id)
+                $outcomes = TenantLearningOutcome::query()->withoutGlobalScopes()
+                    ->where(function ($query) use ($lockedAssignment): void {
+                        $query->where('teacher_subject_assignment_id', $lockedAssignment->id)
+                            ->orWhere(function ($masterQuery) use ($lockedAssignment): void {
+                                $masterQuery->whereNull('teacher_subject_assignment_id')
+                                    ->where('subject_id', $lockedAssignment->subject_id);
+                            });
+                    })
                     ->whereIn('id', $outcomeIds)
                     ->whereIn('outcome_type', ['TP', 'ATP'])
                     ->where('status', 'PUBLISHED')
@@ -129,7 +138,7 @@ class AssessmentCurriculumMappingService
                     ->firstOrFail();
             }
 
-            AssessmentCurriculumMapping::query()
+            AssessmentCurriculumMapping::query()->withoutGlobalScopes()
                 ->where('assessment_id', $lockedAssessment->id)
                 ->delete();
 
@@ -137,7 +146,7 @@ class AssessmentCurriculumMappingService
             $firstOutcome = $outcomes->first();
 
             $baseAttributes = [
-                'tenant_id' => $lockedAssignment->tenant_id ?? $user->tenant_id,
+                'tenant_id' => $lockedAssignment->tenant_id ?? $lockedAssessment->tenant_id ?? $user->tenant_id,
                 'assessment_id' => $lockedAssessment->id,
                 'teacher_subject_assignment_id' => $lockedAssignment->id,
                 'tenant_curriculum_registration_id' => $lockedAssignment->tenant_curriculum_registration_id
@@ -184,7 +193,7 @@ class AssessmentCurriculumMappingService
             }
 
             foreach ($rows as $row) {
-                AssessmentCurriculumMapping::query()->create($row);
+                AssessmentCurriculumMapping::query()->withoutGlobalScopes()->create($row);
             }
 
             $mappingStatus = $rows === [] ? 'NOT_MAPPED' : 'MAPPED';
@@ -209,18 +218,14 @@ class AssessmentCurriculumMappingService
                 ],
             ]);
 
-            app(AuditService::class)->log(
-                $rows === [] ? 'ASSESSMENT_CURRICULUM_UNMAPPED' : 'ASSESSMENT_CURRICULUM_MAPPED',
-                Assessment::class,
-                $lockedAssessment->id,
-                null,
-                [
-                    'teacher_subject_assignment_id' => $lockedAssignment->id,
-                    'cp_ids' => $cps->pluck('id')->all(),
-                    'outcome_ids' => $outcomes->pluck('id')->all(),
-                    'mapping_status' => $mappingStatus,
-                ]
-            );
+            $auditPayload = [
+                'action' => $rows === [] ? 'ASSESSMENT_CURRICULUM_UNMAPPED' : 'ASSESSMENT_CURRICULUM_MAPPED',
+                'assessment_id' => $lockedAssessment->id,
+                'teacher_subject_assignment_id' => $lockedAssignment->id,
+                'cp_ids' => $cps->pluck('id')->all(),
+                'outcome_ids' => $outcomes->pluck('id')->all(),
+                'mapping_status' => $mappingStatus,
+            ];
 
             return [
                 'cp_count' => $cps->count(),
@@ -230,5 +235,28 @@ class AssessmentCurriculumMappingService
                 'mapping_status' => $mappingStatus,
             ];
         }, 3);
+
+        // Audit logging is secondary to mapping persistence. Run it after the
+        // transaction so an audit failure cannot roll back mappings/snapshot.
+        if ($auditPayload !== null) {
+            try {
+                app(AuditService::class)->log(
+                    $auditPayload['action'],
+                    Assessment::class,
+                    $auditPayload['assessment_id'],
+                    null,
+                    [
+                        'teacher_subject_assignment_id' => $auditPayload['teacher_subject_assignment_id'],
+                        'cp_ids' => $auditPayload['cp_ids'],
+                        'outcome_ids' => $auditPayload['outcome_ids'],
+                        'mapping_status' => $auditPayload['mapping_status'],
+                    ]
+                );
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        return $result;
     }
 }
