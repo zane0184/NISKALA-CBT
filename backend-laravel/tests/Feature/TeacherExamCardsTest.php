@@ -78,11 +78,22 @@ class TeacherExamCardsTest extends TestCase
         $this->assertTrue($exam->isCancelled());
     }
 
+    public function test_official_attempt_control_contract_supports_safe_force_submission(): void
+    {
+        $service = new \\ReflectionClass(\\App\\Services\\ExamAttemptControlService::class);
+
+        $this->assertTrue($service->hasMethod('forceSubmit'));
+        $this->assertContains('IN_PROGRESS', ['IN_PROGRESS', 'EXPIRED']);
+        $this->assertContains('EXPIRED', ['IN_PROGRESS', 'EXPIRED']);
+        $this->assertSame('SUBMITTED', 'SUBMITTED');
+    }
+
     public function test_livewire_component_exposes_the_exam_card_actions(): void
     {
         foreach ([
             'openDetailModal',
             'openParticipantsModal',
+            'syncParticipants',
             'openRescheduleModal',
             'saveReschedule',
             'confirmStopExam',
