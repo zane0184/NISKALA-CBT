@@ -613,9 +613,9 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'starts_at' => now()->subDay()->toDateString(),
             'ends_at' => now()->addMonth()->toDateString(),
             'created_by' => $user->id,
-            'tenant_curriculum_registration_id' => null,
+            'tenant_curriculum_registration_id' => $registration->id,
             'multi_curriculum_version_id' => $version->id,
-            'curriculum_owner_id' => null,
+            'curriculum_owner_id' => $systemTenant->id,
             'curriculum_context_snapshot' => [
                 'phase' => ['code' => $phaseCode],
                 'grade' => ['level' => 5],
