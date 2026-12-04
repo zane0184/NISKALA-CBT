@@ -1033,19 +1033,12 @@ class ExamManagement extends Component
                     );
                 }
 
-                // Update the exact authorized row after all active attempts are submitted.
-                // Query-builder persistence avoids any model event changing the terminal status.
-                $updated = DB::table('exams')
-                    ->where('id', $examId)
-                    ->where('tenant_id', $locked->tenant_id)
-                    ->whereNull('deleted_at')
-                    ->update([
-                        'status' => 'CLOSED',
-                        'end_at' => $now->toDateTimeString(),
-                        'updated_at' => now(),
-                    ]);
-
-                abort_unless($updated === 1, 500, 'Status ujian gagal disimpan sebagai CLOSED.');
+                // Persist the terminal state on the already-authorized, row-locked model.
+                // saveQuietly keeps unrelated model observers from rewriting the status.
+                $locked->forceFill([
+                    'status' => 'CLOSED',
+                    'end_at' => $now,
+                ])->saveQuietly();
 
                 $locked->refresh();
                 abort_unless($locked->status === 'CLOSED', 500, 'Status ujian tidak tersimpan sebagai CLOSED.');
