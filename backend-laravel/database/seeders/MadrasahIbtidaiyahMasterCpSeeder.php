@@ -84,6 +84,12 @@ class MadrasahIbtidaiyahMasterCpSeeder extends Seeder
         ],
     ];
 
+    private const EXPECTED_SUBJECTS_BY_PHASE = [
+        'A' => ['ALQURAN_HADIS', 'AKIDAH_AKHLAK', 'FIKIH', 'BAHASA_ARAB', 'PENDIDIKAN_PANCASILA', 'BAHASA_INDONESIA', 'MATEMATIKA', 'PJOK', 'SENI_BUDAYA', 'MUATAN_LOKAL'],
+        'B' => ['ALQURAN_HADIS', 'AKIDAH_AKHLAK', 'FIKIH', 'SEJARAH_KEBUDAYAAN_ISLAM', 'BAHASA_ARAB', 'PENDIDIKAN_PANCASILA', 'BAHASA_INDONESIA', 'MATEMATIKA', 'IPAS', 'PJOK', 'SENI_BUDAYA', 'BAHASA_INGGRIS', 'MUATAN_LOKAL'],
+        'C' => ['ALQURAN_HADIS', 'AKIDAH_AKHLAK', 'FIKIH', 'SEJARAH_KEBUDAYAAN_ISLAM', 'BAHASA_ARAB', 'PENDIDIKAN_PANCASILA', 'BAHASA_INDONESIA', 'MATEMATIKA', 'IPAS', 'PJOK', 'SENI_BUDAYA', 'BAHASA_INGGRIS', 'KODING_AI', 'MUATAN_LOKAL'],
+    ];
+
     private const KBC_SUBJECTS = [
         'ALQURAN_HADIS',
         'AKIDAH_AKHLAK',
@@ -145,7 +151,21 @@ class MadrasahIbtidaiyahMasterCpSeeder extends Seeder
                         ->orderBy('sort_order')
                         ->get();
 
-                foreach ($subjects as $subjectNode) {
+                    $actualSubjectCodes = $subjects->map(fn (MultiCurriculumStructure $node): string => strtoupper((string) (
+                        data_get($node->metadata, 'subject_code')
+                        ?: preg_replace('/^FASE_[ABC]_/', '', $node->code)
+                    )))->all();
+                    $expectedSubjectCodes = self::EXPECTED_SUBJECTS_BY_PHASE[$phaseCode];
+                    sort($actualSubjectCodes);
+                    sort($expectedSubjectCodes);
+
+                    if ($actualSubjectCodes !== $expectedSubjectCodes) {
+                        throw new \RuntimeException(
+                            "Daftar mapel Fase {$phaseCode} pada versi {$versionId} tidak lengkap atau tidak sesuai registry MI."
+                        );
+                    }
+
+                    foreach ($subjects as $subjectNode) {
                     $subjectCode = strtoupper((string) (
                         data_get($subjectNode->metadata, 'subject_code')
                         ?: preg_replace('/^FASE_[ABC]_/', '', $subjectNode->code)
