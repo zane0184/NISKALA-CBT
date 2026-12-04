@@ -72,7 +72,7 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $this->assertStringContainsString('Nama Kegiatan', $view);
         $this->assertStringContainsString('wire:model.live="selectedActivityPreset"', $view);
         $this->assertStringContainsString('Lainnya / Input Manual', $view);
-        $this->assertStringContainsString('wire:model="manualActivityName"', $view);
+        $this->assertStringContainsString('wire:model.live="manualActivityName"', $view);
         $this->assertStringNotContainsString('wire:model="activityName" type="text" maxlength="255"', $view);
 
         // Assessment purpose remains an optional editable metadata field.
