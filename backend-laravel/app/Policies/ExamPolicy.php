@@ -261,9 +261,18 @@ class ExamPolicy
      */
     public function controlAttempt(User $user, Exam $exam): bool
     {
-        if (!$user->hasPermission('exam.monitor')
-            || !$exam->locked_at
+        if (!$exam->locked_at
             || !in_array($exam->status, ['PUBLISHED', 'CLOSED'], true)) {
+            return false;
+        }
+
+        // The assigned teacher's exact management scope is sufficient for
+        // lifecycle controls; exam.monitor remains required for admin/proctor access.
+        if ($user->hasExactRole('GURU') && TeacherAccess::canManageExam($user, $exam)) {
+            return true;
+        }
+
+        if (!$user->hasPermission('exam.monitor')) {
             return false;
         }
 
@@ -275,12 +284,11 @@ class ExamPolicy
             return false;
         }
 
-        return TeacherAccess::canManageExam($user, $exam)
-            || ExamProctorAssignment::query()
-                ->activeNow()
-                ->where('exam_id', $exam->id)
-                ->where('proctor_user_id', $user->id)
-                ->exists();
+        return ExamProctorAssignment::query()
+            ->activeNow()
+            ->where('exam_id', $exam->id)
+            ->where('proctor_user_id', $user->id)
+            ->exists();
     }
 
     /**
