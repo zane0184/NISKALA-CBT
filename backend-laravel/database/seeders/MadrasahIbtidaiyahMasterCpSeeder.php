@@ -166,91 +166,91 @@ class MadrasahIbtidaiyahMasterCpSeeder extends Seeder
                     }
 
                     foreach ($subjects as $subjectNode) {
-                    $subjectCode = strtoupper((string) (
-                        data_get($subjectNode->metadata, 'subject_code')
-                        ?: preg_replace('/^FASE_[ABC]_/', '', $subjectNode->code)
-                    ));
+                        $subjectCode = strtoupper((string) (
+                            data_get($subjectNode->metadata, 'subject_code')
+                            ?: preg_replace('/^FASE_[ABC]_/', '', $subjectNode->code)
+                        ));
 
-                    $elements = self::SUBJECT_ELEMENTS[$subjectCode] ?? null;
+                        $elements = self::SUBJECT_ELEMENTS[$subjectCode] ?? null;
 
-                    if (!$elements) {
-                        throw new \RuntimeException(
-                            "Belum ada definisi elemen CP untuk mapel {$subjectCode} pada Fase {$phaseCode}."
-                        );
-                    }
-
-                    $gradeNumbers = data_get($subjectNode->metadata, 'applicable_grades', []);
-                    if (!is_array($gradeNumbers) || $gradeNumbers === []) {
-                        $gradeNumbers = data_get($phaseNode->metadata, 'grades', []);
-                    }
-
-                    $gradeLevels = array_values(array_map(
-                        static fn ($grade): string => str_starts_with((string) $grade, 'MI_')
-                            ? (string) $grade
-                            : 'MI_' . $grade,
-                        $gradeNumbers
-                    ));
-
-                    foreach ($elements as $index => [$elementCode, $elementTitle, $focus]) {
-                        $code = 'CP-' . $subjectCode . '-' . $phaseCode . '-' . $elementCode;
-                        $title = $elementTitle . ' — ' . $subjectNode->title . ' Fase ' . $phaseCode;
-                        $description = 'Pada akhir Fase ' . $phaseCode . ' (kelas '
-                            . implode(' dan ', array_map(
-                                static fn (string $grade): string => str_replace('MI_', '', $grade),
-                                $gradeLevels
-                            ))
-                            . ' MI), peserta didik mampu '
-                            . self::PHASE_VERBS[$phaseCode] . ' '
-                            . $focus . '.';
-
-                        $metadata = [
-                            'title' => $title,
-                            'element' => $elementTitle,
-                            'phase' => 'FASE_' . $phaseCode,
-                            'grade_levels' => $gradeLevels,
-                            'subject_code' => $subjectCode,
-                            'sort_order' => $index + 1,
-                            'source_document' => in_array($subjectCode, self::KBC_SUBJECTS, true)
-                                ? 'Keputusan Dirjen Pendidikan Islam Nomor 3302 Tahun 2024'
-                                : ($subjectCode === 'KODING_AI'
-                                    ? 'Keputusan Kepala BSKAP Nomor 046/H/KR/2025'
-                                    : 'Keputusan Kepala BSKAP Nomor 032/H/KR/2024'),
-                            'source_basis' => 'KMA Nomor 450 Tahun 2024; struktur kurikulum madrasah yang terdaftar pada versi ini',
-                            'content_note' => $subjectCode === 'MUATAN_LOKAL'
-                                ? 'Templat capaian berbasis kerangka resmi muatan lokal; konten dan konteks wajib ditetapkan oleh madrasah.'
-                                : 'Rumusan ringkas/parafrase elemen CP untuk pemetaan awal; rujuk dokumen regulasi untuk redaksi lengkap.',
-                        ];
-
-                        if (in_array($subjectCode, self::KBC_SUBJECTS, true)) {
-                            $metadata['kbc_values'] = self::PANCA_CINTA;
-                            $metadata['kbc_integration'] = 'Penguatan nilai Panca Cinta dilakukan melalui keteladanan, kasih sayang, adab, kepedulian, dan praktik pembelajaran; tidak mengubah substansi kompetensi CP.';
+                        if (!$elements) {
+                            throw new \RuntimeException(
+                                "Belum ada definisi elemen CP untuk mapel {$subjectCode} pada Fase {$phaseCode}."
+                            );
                         }
 
-                        if ($subjectCode === 'MUATAN_LOKAL') {
-                            $metadata['requires_local_adaptation'] = true;
+                        $gradeNumbers = data_get($subjectNode->metadata, 'applicable_grades', []);
+                        if (!is_array($gradeNumbers) || $gradeNumbers === []) {
+                            $gradeNumbers = data_get($phaseNode->metadata, 'grades', []);
                         }
 
-                        MultiLearningOutcome::query()->updateOrCreate(
-                            [
-                                'multi_curriculum_version_id' => $subjectNode->multi_curriculum_version_id,
-                                'code' => $code,
-                            ],
-                            [
-                                'tenant_id' => $subjectNode->tenant_id,
-                                'multi_curriculum_structure_id' => $subjectNode->id,
-                                'code' => $code,
-                                'outcome_type' => 'CP',
-                                'description' => $description,
-                                'status' => 'ACTIVE',
-                                'is_official' => true,
-                                'is_editable' => false,
-                                'source_locator' => $metadata['source_document'],
-                                'metadata' => $metadata,
-                            ]
-                        );
-                    }
+                        $gradeLevels = array_values(array_map(
+                            static fn ($grade): string => str_starts_with((string) $grade, 'MI_')
+                                ? (string) $grade
+                                : 'MI_' . $grade,
+                            $gradeNumbers
+                        ));
 
-                    $processedVersions[$subjectNode->multi_curriculum_version_id] = true;
+                        foreach ($elements as $index => [$elementCode, $elementTitle, $focus]) {
+                            $code = 'CP-' . $subjectCode . '-' . $phaseCode . '-' . $elementCode;
+                            $title = $elementTitle . ' — ' . $subjectNode->title . ' Fase ' . $phaseCode;
+                            $description = 'Pada akhir Fase ' . $phaseCode . ' (kelas '
+                                . implode(' dan ', array_map(
+                                    static fn (string $grade): string => str_replace('MI_', '', $grade),
+                                    $gradeLevels
+                                ))
+                                . ' MI), peserta didik mampu '
+                                . self::PHASE_VERBS[$phaseCode] . ' '
+                                . $focus . '.';
+
+                            $metadata = [
+                                'title' => $title,
+                                'element' => $elementTitle,
+                                'phase' => 'FASE_' . $phaseCode,
+                                'grade_levels' => $gradeLevels,
+                                'subject_code' => $subjectCode,
+                                'sort_order' => $index + 1,
+                                'source_document' => in_array($subjectCode, self::KBC_SUBJECTS, true)
+                                    ? 'Keputusan Dirjen Pendidikan Islam Nomor 3302 Tahun 2024'
+                                    : ($subjectCode === 'KODING_AI'
+                                        ? 'Keputusan Kepala BSKAP Nomor 046/H/KR/2025'
+                                        : 'Keputusan Kepala BSKAP Nomor 032/H/KR/2024'),
+                                'source_basis' => 'KMA Nomor 450 Tahun 2024; struktur kurikulum madrasah yang terdaftar pada versi ini',
+                                'content_note' => $subjectCode === 'MUATAN_LOKAL'
+                                    ? 'Templat capaian berbasis kerangka resmi muatan lokal; konten dan konteks wajib ditetapkan oleh madrasah.'
+                                    : 'Rumusan ringkas/parafrase elemen CP untuk pemetaan awal; rujuk dokumen regulasi untuk redaksi lengkap.',
+                            ];
+
+                            if (in_array($subjectCode, self::KBC_SUBJECTS, true)) {
+                                $metadata['kbc_values'] = self::PANCA_CINTA;
+                                $metadata['kbc_integration'] = 'Penguatan nilai Panca Cinta dilakukan melalui keteladanan, kasih sayang, adab, kepedulian, dan praktik pembelajaran; tidak mengubah substansi kompetensi CP.';
+                            }
+
+                            if ($subjectCode === 'MUATAN_LOKAL') {
+                                $metadata['requires_local_adaptation'] = true;
+                            }
+
+                            MultiLearningOutcome::query()->updateOrCreate(
+                                [
+                                    'multi_curriculum_version_id' => $subjectNode->multi_curriculum_version_id,
+                                    'code' => $code,
+                                ],
+                                [
+                                    'tenant_id' => $subjectNode->tenant_id,
+                                    'multi_curriculum_structure_id' => $subjectNode->id,
+                                    'code' => $code,
+                                    'outcome_type' => 'CP',
+                                    'description' => $description,
+                                    'status' => 'ACTIVE',
+                                    'is_official' => true,
+                                    'is_editable' => false,
+                                    'source_locator' => $metadata['source_document'],
+                                    'metadata' => $metadata,
+                                ]
+                            );
+                        }
+
+                        $processedVersions[$subjectNode->multi_curriculum_version_id] = true;
                     }
                 }
             }
