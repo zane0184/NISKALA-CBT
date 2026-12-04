@@ -1,0 +1,236 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\MultiCurriculumStructure;
+use App\Models\MultiCurriculumVersion;
+use App\Models\MultiLearningOutcome;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+
+class MadrasahIbtidaiyahMasterCpSeeder extends Seeder
+{
+    /**
+     * Elemen diringkas/parafrase dari CP resmi MI. Teks ini bukan pengganti
+     * dokumen regulasi atau ATP operasional yang disusun oleh madrasah.
+     */
+    private const SUBJECT_ELEMENTS = [
+        'ALQURAN_HADIS' => [
+            ['TAJWID', 'Tajwid', 'huruf hijaiyah, tanda baca, makharijul huruf, dan kaidah bacaan sesuai tahap perkembangan fase'],
+            ['AL_QURAN_HADIS', 'Al-Qur’an dan Hadis', 'membaca, menghafal, memahami pesan surah pilihan dan hadis tematik, serta membiasakan pengamalannya'],
+        ],
+        'AKIDAH_AKHLAK' => [
+            ['AKIDAH', 'Akidah', 'kalimat syahadat, rukun iman, sifat-sifat Allah, dan al-Asma’ al-Husna sesuai cakupan fase'],
+            ['AKHLAK_ADAB', 'Akhlak dan Adab', 'kalimah tayyibah, kebersihan, kejujuran, kasih sayang, adab kepada Allah, diri sendiri, keluarga, dan sesama'],
+            ['KISAH_KETELADANAN', 'Kisah Keteladanan', 'kisah nabi, rasul, dan tokoh teladan serta nilai yang dapat diterapkan dalam kehidupan'],
+        ],
+        'FIKIH' => [
+            ['IBADAH', 'Ibadah', 'bersuci, salat, puasa, zakat, dan ibadah harian sesuai kompetensi fase'],
+            ['MUAMALAH_DAN_ADAB', 'Muamalah dan Adab', 'ketentuan dasar hubungan antarmanusia, tanggung jawab, kepedulian, dan perilaku sesuai tuntunan fikih'],
+        ],
+        'SEJARAH_KEBUDAYAAN_ISLAM' => [
+            ['SEJARAH_ISLAM', 'Sejarah Kebudayaan Islam', 'peristiwa dan perkembangan sejarah Islam sesuai lingkup materi MI pada fase'],
+            ['KETELADANAN_TOKOH', 'Keteladanan Tokoh Islam', 'keteladanan Rasulullah, keluarga, sahabat, dan tokoh Islam serta penerapannya dalam kehidupan'],
+        ],
+        'BAHASA_ARAB' => [
+            ['MENYIMAK_BERBICARA', 'Menyimak dan Berbicara', 'memahami kosakata, ungkapan, dan informasi lisan serta menggunakannya dalam interaksi sederhana sesuai topik fase'],
+            ['MEMBACA_MENULIS', 'Membaca dan Menulis', 'mengenali unsur bahasa, membaca teks sederhana, memahami makna, dan menulis ungkapan sesuai topik fase'],
+        ],
+        'PENDIDIKAN_PANCASILA' => [
+            ['PANCASILA', 'Pancasila', 'simbol dan nilai Pancasila serta penerapannya dalam kehidupan sehari-hari'],
+            ['UUD_1945', 'Undang-Undang Dasar Negara Republik Indonesia Tahun 1945', 'aturan, hak, kewajiban, dan kesepakatan dalam lingkungan keluarga, madrasah, dan masyarakat'],
+            ['BHINNEKA_TUNGGAL_IKA', 'Bhinneka Tunggal Ika', 'identitas, keberagaman, sikap saling menghargai, dan hidup rukun'],
+            ['NKRI', 'Negara Kesatuan Republik Indonesia', 'lingkungan, wilayah, persatuan, kerja sama, dan tanggung jawab sebagai warga negara'],
+        ],
+        'BAHASA_INDONESIA' => [
+            ['MENYIMAK', 'Menyimak', 'memahami informasi, instruksi, percakapan, dan teks lisan sesuai konteks'],
+            ['MEMBACA_MEMIRSA', 'Membaca dan Memirsa', 'membaca lancar, memahami informasi tersurat dan tersirat, serta memaknai teks visual dan multimodal'],
+            ['BERBICARA_MEMPRESENTASIKAN', 'Berbicara dan Mempresentasikan', 'menyampaikan gagasan, tanggapan, dan informasi secara santun, runtut, dan sesuai tujuan'],
+            ['MENULIS', 'Menulis', 'menyampaikan gagasan dan informasi dalam tulisan dengan kosakata, struktur, dan kaidah kebahasaan sesuai fase'],
+        ],
+        'MATEMATIKA' => [
+            ['BILANGAN', 'Bilangan', 'pemahaman bilangan, nilai tempat, operasi hitung, dan pemecahan masalah kontekstual'],
+            ['ALJABAR', 'Aljabar', 'pola, relasi, kalimat matematika, dan penalaran tentang kuantitas sesuai fase'],
+            ['PENGUKURAN_GEOMETRI', 'Pengukuran dan Geometri', 'pengukuran besaran, bangun datar dan ruang, posisi, serta hubungan keruangan'],
+            ['ANALISIS_DATA', 'Analisis Data dan Peluang', 'mengumpulkan, mengelompokkan, menyajikan, dan menafsirkan data serta peluang sederhana'],
+        ],
+        'IPAS' => [
+            ['PEMAHAMAN_IPAS', 'Pemahaman IPAS', 'fenomena alam dan sosial, makhluk hidup dan lingkungannya, materi, energi, bumi, masyarakat, serta keterkaitan ruang dan waktu'],
+            ['KETERAMPILAN_PROSES', 'Keterampilan Proses', 'mengamati, mempertanyakan, memprediksi, menyelidiki, mengolah bukti, menyimpulkan, dan mengomunikasikan hasil'],
+        ],
+        'PJOK' => [
+            ['TERAMPIL_BERGERAK', 'Terampil Bergerak', 'keterampilan gerak fundamental dan penerapannya dalam berbagai aktivitas jasmani'],
+            ['BELAJAR_MELALUI_GERAK', 'Belajar melalui Gerak', 'aturan, strategi, kolaborasi, tanggung jawab, dan fair play dalam aktivitas jasmani'],
+            ['GAYA_HIDUP_AKTIF', 'Bergaya Hidup Aktif', 'partisipasi dalam aktivitas jasmani dan pemahaman manfaat aktivitas fisik'],
+            ['HIDUP_SEHAT', 'Memilih Hidup yang Menyehatkan', 'kebugaran, kebersihan, gizi seimbang, keselamatan, dan perilaku hidup sehat'],
+        ],
+        'SENI_BUDAYA' => [
+            ['MENGALAMI_MEREFLEKSIKAN', 'Mengalami dan Merefleksikan', 'mengamati, mengeksplorasi, merespons, dan merefleksikan pengalaman serta karya seni'],
+            ['BERKARYA_DAN_BERDAMPAK', 'Berpikir Artistik, Mencipta, dan Berdampak', 'mengembangkan gagasan, menggunakan media dan teknik seni, menciptakan karya, serta mengaitkannya dengan lingkungan'],
+        ],
+        'MUATAN_LOKAL' => [
+            ['PENGETAHUAN_LOKAL', 'Pengetahuan dan Kearifan Lokal', 'mengenali bahasa, budaya, lingkungan, potensi, dan kearifan lokal yang ditetapkan oleh madrasah'],
+            ['PRAKTIK_LOKAL', 'Praktik Kontekstual', 'menerapkan pengetahuan dan keterampilan lokal melalui karya, praktik, atau pemecahan masalah di lingkungan sekitar'],
+        ],
+        'BAHASA_INGGRIS' => [
+            ['MENYIMAK_BERBICARA', 'Menyimak dan Berbicara', 'memahami dan menggunakan ungkapan lisan sederhana untuk berinteraksi sesuai konteks dan topik fase'],
+            ['MEMBACA_MEMIRSA_MENULIS', 'Membaca, Memirsa, dan Menulis', 'memahami teks sederhana serta menyampaikan informasi melalui kata, frasa, dan kalimat sesuai perkembangan fase'],
+        ],
+        'KODING_AI' => [
+            ['BERPIKIR_KOMPUTASIONAL', 'Berpikir Komputasional', 'memecahkan masalah sederhana secara sistematis dan menyusun instruksi logis serta terstruktur'],
+            ['LITERASI_DIGITAL', 'Literasi Digital', 'memahami perangkat dan teknologi digital, menggunakan internet, serta menjaga keamanan informasi pribadi'],
+            ['LITERASI_ETIKA_AI', 'Literasi dan Etika Kecerdasan Artifisial', 'memahami konsep, manfaat, keterbatasan, dampak, dan etika penggunaan kecerdasan artifisial'],
+            ['PEMANFAATAN_AI', 'Pemanfaatan dan Pengembangan Kecerdasan Artifisial', 'mengeksplorasi pola, klasifikasi, dan simulasi sederhana serta memahami pengaruh data masukan terhadap hasil sistem'],
+        ],
+    ];
+
+    private const KBC_SUBJECTS = [
+        'ALQURAN_HADIS',
+        'AKIDAH_AKHLAK',
+        'FIKIH',
+        'SEJARAH_KEBUDAYAAN_ISLAM',
+        'BAHASA_ARAB',
+    ];
+
+    private const PANCA_CINTA = [
+        'CINTA_ALLAH_RASUL',
+        'CINTA_ILMU',
+        'CINTA_LINGKUNGAN',
+        'CINTA_DIRI_SESAMA',
+        'CINTA_TANAH_AIR',
+    ];
+
+    private const PHASE_VERBS = [
+        'A' => 'mengenali, memahami dasar, dan mempraktikkan dengan bimbingan',
+        'B' => 'memahami, menerapkan, dan menjelaskan dalam situasi yang beragam',
+        'C' => 'menganalisis, mengaitkan, menerapkan, dan mengomunikasikan secara lebih mandiri',
+    ];
+
+    public function run(): void
+    {
+        DB::transaction(function (): void {
+            $phaseNodes = MultiCurriculumStructure::query()
+                ->where('node_type', 'PHASE')
+                ->whereIn('code', ['FASE_A', 'FASE_B', 'FASE_C'])
+                ->where('status', 'ACTIVE')
+                ->get()
+                ->keyBy(fn (MultiCurriculumStructure $node): string => substr($node->code, -1));
+
+            if ($phaseNodes->count() !== 3) {
+                throw new \RuntimeException(
+                    'Master CP MI membutuhkan node FASE_A, FASE_B, dan FASE_C. Jalankan CurriculumRegistryBootstrapSeeder terlebih dahulu.'
+                );
+            }
+
+            $processedVersions = [];
+
+            foreach ($phaseNodes as $phaseCode => $phaseNode) {
+                $subjects = MultiCurriculumStructure::query()
+                    ->where('node_type', 'SUBJECT')
+                    ->where('parent_id', $phaseNode->id)
+                    ->where('multi_curriculum_version_id', $phaseNode->multi_curriculum_version_id)
+                    ->where('status', 'ACTIVE')
+                    ->where('is_official', true)
+                    ->orderBy('sort_order')
+                    ->get();
+
+                foreach ($subjects as $subjectNode) {
+                    $subjectCode = strtoupper((string) (
+                        data_get($subjectNode->metadata, 'subject_code')
+                        ?: preg_replace('/^FASE_[ABC]_/', '', $subjectNode->code)
+                    ));
+
+                    $elements = self::SUBJECT_ELEMENTS[$subjectCode] ?? null;
+
+                    if (!$elements) {
+                        throw new \RuntimeException(
+                            "Belum ada definisi elemen CP untuk mapel {$subjectCode} pada Fase {$phaseCode}."
+                        );
+                    }
+
+                    $gradeNumbers = data_get($subjectNode->metadata, 'applicable_grades', []);
+                    if (!is_array($gradeNumbers) || $gradeNumbers === []) {
+                        $gradeNumbers = data_get($phaseNode->metadata, 'grades', []);
+                    }
+
+                    $gradeLevels = array_values(array_map(
+                        static fn ($grade): string => str_starts_with((string) $grade, 'MI_')
+                            ? (string) $grade
+                            : 'MI_' . $grade,
+                        $gradeNumbers
+                    ));
+
+                    foreach ($elements as $index => [$elementCode, $elementTitle, $focus]) {
+                        $code = 'CP-' . $subjectCode . '-' . $phaseCode . '-' . $elementCode;
+                        $title = $elementTitle . ' — ' . $subjectNode->title . ' Fase ' . $phaseCode;
+                        $description = 'Pada akhir Fase ' . $phaseCode . ' (kelas '
+                            . implode(' dan ', array_map(
+                                static fn (string $grade): string => str_replace('MI_', '', $grade),
+                                $gradeLevels
+                            ))
+                            . ' MI), peserta didik mampu '
+                            . self::PHASE_VERBS[$phaseCode] . ' '
+                            . $focus . '.';
+
+                        $metadata = [
+                            'title' => $title,
+                            'element' => $elementTitle,
+                            'phase' => 'FASE_' . $phaseCode,
+                            'grade_levels' => $gradeLevels,
+                            'subject_code' => $subjectCode,
+                            'sort_order' => $index + 1,
+                            'source_document' => in_array($subjectCode, self::KBC_SUBJECTS, true)
+                                ? 'Keputusan Dirjen Pendidikan Islam Nomor 3302 Tahun 2024'
+                                : ($subjectCode === 'KODING_AI'
+                                    ? 'Keputusan Kepala BSKAP Nomor 046/H/KR/2025'
+                                    : 'Keputusan Kepala BSKAP Nomor 032/H/KR/2024'),
+                            'source_basis' => 'KMA Nomor 450 Tahun 2024; struktur kurikulum madrasah yang terdaftar pada versi ini',
+                            'content_note' => $subjectCode === 'MUATAN_LOKAL'
+                                ? 'Templat capaian berbasis kerangka resmi muatan lokal; konten dan konteks wajib ditetapkan oleh madrasah.'
+                                : 'Rumusan ringkas/parafrase elemen CP untuk pemetaan awal; rujuk dokumen regulasi untuk redaksi lengkap.',
+                        ];
+
+                        if (in_array($subjectCode, self::KBC_SUBJECTS, true)) {
+                            $metadata['kbc_values'] = self::PANCA_CINTA;
+                            $metadata['kbc_integration'] = 'Penguatan nilai Panca Cinta dilakukan melalui keteladanan, kasih sayang, adab, kepedulian, dan praktik pembelajaran; tidak mengubah substansi kompetensi CP.';
+                        }
+
+                        if ($subjectCode === 'MUATAN_LOKAL') {
+                            $metadata['requires_local_adaptation'] = true;
+                        }
+
+                        MultiLearningOutcome::query()->updateOrCreate(
+                            [
+                                'multi_curriculum_version_id' => $subjectNode->multi_curriculum_version_id,
+                                'code' => $code,
+                            ],
+                            [
+                                'tenant_id' => $subjectNode->tenant_id,
+                                'multi_curriculum_structure_id' => $subjectNode->id,
+                                'code' => $code,
+                                'outcome_type' => 'CP',
+                                'description' => $description,
+                                'status' => 'ACTIVE',
+                                'is_official' => true,
+                                'is_editable' => false,
+                                'source_locator' => $metadata['source_document'],
+                                'metadata' => $metadata,
+                            ]
+                        );
+                    }
+
+                    $processedVersions[$subjectNode->multi_curriculum_version_id] = true;
+                }
+            }
+
+            foreach (array_keys($processedVersions) as $versionId) {
+                $version = MultiCurriculumVersion::query()->findOrFail($versionId);
+                $metadata = $version->metadata ?? [];
+                $metadata['cp_content_imported'] = true;
+                $metadata['cp_content_imported_at'] = now()->toIso8601String();
+                $version->metadata = $metadata;
+                $version->save();
+            }
+        });
+    }
+}
