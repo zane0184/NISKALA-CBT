@@ -1,17 +1,58 @@
 <div class="student-profile-page">
     <section class="student-section-heading student-profile-heading"><div><span class="student-eyebrow">AKUN PESERTA DIDIK</span><h1>Profil Saya</h1><p>Periksa identitas, data akademik, dan keamanan akunmu.</p></div><span class="student-count-pill">SISWA</span></section>
     @if (session('status'))<div role="status" class="student-alert student-alert-success">{{ session('status') }}</div>@endif
-    <section class="student-profile-hero"><div class="student-profile-avatar">{{ strtoupper(substr($profile->full_name ?: $user->name, 0, 1)) }}</div><div class="student-profile-hero-copy"><span class="student-eyebrow">IDENTITAS SISWA</span><h2>{{ $profile->full_name ?: $user->name }}</h2><p>{{ $schoolProfile?->name ?? 'Madrasah' }}</p><div class="student-profile-badges"><span class="student-profile-badge">Siswa</span><span class="student-profile-badge is-active">{{ $user->is_active ? 'Akun aktif' : 'Akun nonaktif' }}</span></div></div><div class="student-profile-hero-decoration" aria-hidden="true">✦</div></section>
-    <div class="student-profile-grid">
+
+    <section class="student-profile-hero">
+        <div class="student-profile-avatar overflow-hidden">
+            @if ($user->avatar_url)
+                <img src="{{ $user->avatar_url }}" alt="Foto profil {{ $profile->full_name ?: $user->name }}" class="h-full w-full rounded-full object-cover">
+            @else
+                {{ strtoupper(substr($profile->full_name ?: $user->name, 0, 1)) }}
+            @endif
+        </div>
+        <div class="student-profile-hero-copy min-w-0">
+            <span class="student-eyebrow">IDENTITAS SISWA</span><h2>{{ $profile->full_name ?: $user->name }}</h2><p>{{ $schoolProfile?->name ?? 'Madrasah' }}</p>
+            <div class="student-profile-badges"><span class="student-profile-badge">Siswa</span><span class="student-profile-badge is-active">{{ $user->is_active ? 'Akun aktif' : 'Akun nonaktif' }}</span></div>
+        </div>
+        <div class="student-profile-hero-decoration" aria-hidden="true">✦</div>
+    </section>
+
+    <section class="student-info-card mt-5">
+        <div class="student-card-heading"><span class="student-card-icon">◎</span><div><h3>Foto Profil</h3><p>Unggah foto dari galeri atau kamera</p></div></div>
+        <div class="mt-4 grid gap-3">
+            <input id="student-profile-photo" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" class="portal-input"
+                x-on:change="window.niskalaCompressAvatar($event, $wire)">
+            <p class="text-xs portal-muted">Foto dikecilkan maksimal 512 × 512 piksel dan dikompresi di perangkat sebelum diunggah. Format JPG, PNG, atau WebP; ukuran hasil maksimal 2 MB.</p>
+            @error('photo')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
+            @if ($user->avatar_url)
+                <div><button type="button" class="student-profile-badge" wire:click="removeAvatar" wire:confirm="Hapus foto profil saat ini?" wire:loading.attr="disabled" wire:target="removeAvatar">Hapus foto profil</button></div>
+            @endif
+        </div>
+    </section>
+
+    <section class="student-info-card mt-5">
+        <div class="student-card-heading"><span class="student-card-icon is-violet">⌁</span><div><h3>Status Profil</h3><p>Status singkat maksimal 160 karakter</p></div></div>
+        <form wire:submit="saveBioStatus" class="student-password-form mt-4">
+            <div>
+                <label for="student-bio-status">Status singkat</label>
+                <textarea id="student-bio-status" wire:model.live.debounce.300ms="bioStatus" maxlength="160" rows="3" placeholder="Tuliskan status singkat..." class="portal-input"></textarea>
+                @error('bioStatus')<small class="is-error">{{ $message }}</small>@enderror
+                <small>{{ max(0, 160 - mb_strlen($bioStatus ?? '')) }} karakter tersisa</small>
+            </div>
+            <button type="submit" wire:loading.attr="disabled" wire:target="saveBioStatus">Simpan status <span aria-hidden="true">→</span></button>
+        </form>
+    </section>
+
+    <div class="student-profile-grid mt-5">
         <section class="student-info-card"><div class="student-card-heading"><span class="student-card-icon">◎</span><div><h3>Identitas Pribadi</h3><p>Data diri peserta didik</p></div></div>
             <dl class="student-detail-list">
                 <div><dt>Nama lengkap</dt><dd>{{ $profile->full_name ?: $user->name }}</dd></div><div><dt>Jenis kelamin</dt><dd>{{ $profile->gender === 'M' ? 'Laki-laki' : ($profile->gender === 'F' ? 'Perempuan' : 'Belum tersedia') }}</dd></div>
-                <div><dt>Tempat lahir</dt><dd>{{ $profile->birth_place ?: 'Belum tersedia' }}</dd></div><div><dt>Tanggal lahir</dt><dd>{{ $profile->birth_date ? \Illuminate\Support\Carbon::parse($profile->birth_date)->format('d/m/Y') : 'Belum tersedia' }}</dd></div>
+                <div><dt>Tempat lahir</dt><dd>{{ $profile->birth_place ?: 'Belum tersedia' }}</dd></div><div><dt>Tanggal lahir</dt><dd>{{ $profile->birth_date ? \\Illuminate\\Support\\Carbon::parse($profile->birth_date)->format('d/m/Y') : 'Belum tersedia' }}</dd></div>
                 <div><dt>Orang tua / wali</dt><dd>{{ $profile->parent_name ?: 'Belum tersedia' }}</dd></div><div><dt>Nomor kontak</dt><dd>{{ $profile->phone ?: 'Belum tersedia' }}</dd></div><div class="is-wide"><dt>Alamat</dt><dd>{{ $profile->address ?: 'Belum tersedia' }}</dd></div>
             </dl>
         </section>
         <section class="student-info-card"><div class="student-card-heading"><span class="student-card-icon is-blue">▤</span><div><h3>Data Peserta Didik</h3><p>Nomor induk dan penempatan kelas</p></div></div>
-            <dl class="student-detail-list"><div><dt>NIS</dt><dd>{{ $profile->nis ?: 'Belum tersedia' }}</dd></div><div><dt>NISN</dt><dd>{{ $profile->nisn ? '••••••'.substr($profile->nisn, -4) : 'Belum tersedia' }}</dd></div></dl>
+            <dl class="student-detail-list"><div><dt>NIS</dt><dd>{{ $profile->nis ?: 'Belum tersedia' }}</dd></div><div><dt>NISN</dt><dd>{{ $profile->nisn ?: 'Belum tersedia' }}</dd></div></dl>
             <div class="student-subsection-heading"><h4>Kelas / Rombel</h4><span>AKADEMIK</span></div>
             @if ($rombels->isEmpty())<div class="student-inline-notice">Belum ada rombel yang terhubung dengan akun ini. Hubungi Admin Madrasah jika data kelas belum sesuai.</div>
             @else<ul class="student-rombel-list">@foreach ($rombels as $rombel)<li><span>▦</span>{{ $rombel->name }}</li>@endforeach</ul>@endif
@@ -32,3 +73,49 @@
     </div>
     <p class="student-time-note">Jika terdapat data yang tidak sesuai, hubungi Admin Madrasah.</p>
 </div>
+
+@script
+<script>
+    window.niskalaCompressAvatar = async (event, wire) => {
+        const input = event.target;
+        const file = input.files && input.files[0];
+        if (!file) return;
+
+        try {
+            if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+                throw new Error('Pilih file JPG, PNG, atau WebP.');
+            }
+
+            const bitmap = await createImageBitmap(file);
+            const scale = Math.min(1, 512 / bitmap.width, 512 / bitmap.height);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+            canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+            const context = canvas.getContext('2d');
+            context.fillStyle = '#ffffff';
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            bitmap.close();
+
+            const toBlob = quality => new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+            let blob = null;
+            for (const quality of [0.88, 0.78, 0.68, 0.58, 0.48, 0.38, 0.28]) {
+                blob = await toBlob(quality);
+                if (blob && blob.size <= 2 * 1024 * 1024) break;
+            }
+
+            if (!blob || blob.size > 2 * 1024 * 1024) {
+                throw new Error('Foto tidak dapat dikompresi hingga 2 MB. Silakan pilih foto lain.');
+            }
+
+            const compressed = new File([blob], 'profile-avatar.jpg', { type: 'image/jpeg', lastModified: Date.now() });
+            await new Promise((resolve, reject) => wire.upload('photo', compressed, resolve, reject));
+            await wire.call('updateAvatar');
+        } catch (error) {
+            window.alert(error.message || 'Foto gagal diproses.');
+        } finally {
+            input.value = '';
+        }
+    };
+</script>
+@endscript
