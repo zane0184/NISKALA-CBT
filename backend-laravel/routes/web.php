@@ -2,7 +2,6 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthWebController;
-use App\Http\Controllers\WebAuthnPasskeyController;
 use App\Http\Controllers\StudentExamController;
 use App\Livewire\Teacher\ResultList;
 use App\Livewire\Teacher\ResultDetail;
@@ -30,19 +29,7 @@ Route::view('/system-status', 'welcome')->name('system-status');
 Route::get('/login', [AuthWebController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [AuthWebController::class, 'login']);
 Route::post('/logout', [AuthWebController::class, 'logout'])->name('logout');
-Route::post('/auth/logout', [AuthWebController::class, 'logout']);
-
-Route::middleware(['guest', 'throttle:20,1'])->group(function (): void {
-    Route::post('/passkeys/login/options', [WebAuthnPasskeyController::class, 'authenticationOptions'])->name('passkeys.login.options');
-    Route::post('/passkeys/login', [WebAuthnPasskeyController::class, 'authenticate'])->name('passkeys.login');
-});
-
-Route::middleware(['auth', 'active.user'])->group(function (): void {
-    Route::post('/passkeys/register/options', [WebAuthnPasskeyController::class, 'registrationOptions'])->name('passkeys.register.options');
-    Route::post('/passkeys/register', [WebAuthnPasskeyController::class, 'register'])->name('passkeys.register');
-    Route::delete('/passkeys/{passkey}', [WebAuthnPasskeyController::class, 'destroy'])->name('passkeys.destroy');
-});
-
+Route::post('/auth/logout', [AuthWebController::class, 'logout']);\n\nRoute::middleware(['guest', 'throttle:20,1'])->group(function (): void {\n    Route::post('/passkeys/login/options', [WebAuthnPasskeyController::class, 'authenticationOptions'])->name('passkeys.login.options');\n    Route::post('/passkeys/login', [WebAuthnPasskeyController::class, 'authenticate'])->name('passkeys.login');\n});\n\nRoute::middleware(['auth', 'active.user'])->group(function (): void {\n    Route::post('/passkeys/register/options', [WebAuthnPasskeyController::class, 'registrationOptions'])->name('passkeys.register.options');\n    Route::post('/passkeys/register', [WebAuthnPasskeyController::class, 'register'])->name('passkeys.register');\n    Route::delete('/passkeys/{passkey}', [WebAuthnPasskeyController::class, 'destroy'])->name('passkeys.destroy');\n});
 Route::get('/license/status', \App\Http\Controllers\LicenseStatusController::class)->middleware(['auth', 'active.user', 'tenant'])->name('license.status');
 Route::post('/license/refresh', [\App\Http\Controllers\LicenseStatusController::class, 'refresh'])->middleware(['auth', 'active.user', 'tenant', 'throttle:5,1'])->name('license.refresh');
 
@@ -107,14 +94,22 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
         ->prefix('guru')
         ->name('teacher.')
         ->group(function (): void {
-            Route::get('/exams/{exam}/preview', \App\Http\Controllers\Teacher\ExamPreviewController::class)->name('exams.preview');
-            Route::get('/exams/{exam}/results', ResultList::class)->name('exams.results');
-            Route::get('/exams/{exam}/results/{attempt}', ResultDetail::class)->name('exams.results.detail');
-            Route::get('/exams/{exam}/export/excel', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportExcel'])->name('exams.export.excel');
-            Route::get('/exams/{exam}/export/pdf', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportPdf'])->name('exams.export.pdf');
-            Route::get('/students/{student}/export/pdf', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportStudentPdf'])->name('students.export.pdf');
-            Route::get('/exams/{exam}/analytics', \App\Livewire\Teacher\AnalyticsDashboard::class)->name('exams.analytics');
-            Route::get('/exams/{exam}/analytics/items', \App\Livewire\Teacher\ItemAnalysis::class)->name('exams.analytics.items');
+            Route::get('/exams/{exam}/preview', \App\Http\Controllers\Teacher\ExamPreviewController::class)
+                ->name('exams.preview');
+            Route::get('/exams/{exam}/results', ResultList::class)
+                ->name('exams.results');
+            Route::get('/exams/{exam}/results/{attempt}', ResultDetail::class)
+                ->name('exams.results.detail');
+            Route::get('/exams/{exam}/export/excel', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportExcel'])
+                ->name('exams.export.excel');
+            Route::get('/exams/{exam}/export/pdf', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportPdf'])
+                ->name('exams.export.pdf');
+            Route::get('/students/{student}/export/pdf', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportStudentPdf'])
+                ->name('students.export.pdf');
+            Route::get('/exams/{exam}/analytics', \App\Livewire\Teacher\AnalyticsDashboard::class)
+                ->name('exams.analytics');
+            Route::get('/exams/{exam}/analytics/items', \App\Livewire\Teacher\ItemAnalysis::class)
+                ->name('exams.analytics.items');
         });
 });
 
