@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Contexts\TenantContext;
+use App\Models\ExamAttempt;
 use App\Models\LocalInstallationIdentity;
 use App\Models\User;
 use App\Models\UserPasskey;
