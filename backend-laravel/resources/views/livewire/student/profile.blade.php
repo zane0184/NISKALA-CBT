@@ -99,8 +99,8 @@
 <script>
     (() => {
         const registerButton = document.getElementById('student-register-passkey');
-        const passkeyRegisterOptionsUrl = @json(route('passkeys.register.options', [], false));
-        const passkeyRegisterUrl = @json(route('passkeys.register', [], false));
+        const passkeyRegisterOptionsUrl = @json(app()->bound('url') ? route('passkeys.register.options', [], false) : '/passkeys/register/options');
+        const passkeyRegisterUrl = @json(app()->bound('url') ? route('passkeys.register', [], false) : '/passkeys/register');
         if (!registerButton) return;
         const message = document.getElementById('student-passkey-message');
         const csrf = document.getElementById('student-passkey-csrf')?.value;
