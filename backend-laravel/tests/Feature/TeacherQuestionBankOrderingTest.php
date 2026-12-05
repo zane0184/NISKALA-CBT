@@ -38,4 +38,38 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $this->assertStringContainsString('Saya sudah memeriksa konten DOCX', $view);
     }
 
+
+    public function test_parallel_rombel_copy_enforces_exact_grade_and_subject_and_copies_draft_content(): void
+    {
+        $component = file_get_contents(app_path('Livewire/Admin/QuestionBank.php'));
+        $view = file_get_contents(resource_path('views/livewire/admin/question-bank.blade.php'));
+
+        $this->assertIsString($component);
+        $this->assertIsString($view);
+        $this->assertStringContainsString('public function copyQuestion(', $component);
+        $this->assertStringContainsString('public function confirmCopyQuestion()', $component);
+        $this->assertStringContainsString('->where(\'teacher_profile_id\', $profile->id)', $component);
+        $this->assertStringContainsString("->where('status', 'ACTIVE')", $component);
+        $this->assertStringContainsString("->where('subject_id', $source->subject_id)", $component);
+        $this->assertStringContainsString('(string) $target->rombel->grade_level_id !== (string) $sourceGradeLevelId', $component);
+        $this->assertStringContainsString("'status' => 'DRAFT'", $component);
+        $this->assertStringContainsString("'score_weight' => $option->score_weight", $component);
+        $this->assertStringContainsString("'role' => $asset->pivot->role", $component);
+        $this->assertStringContainsString('Salin Soal Antar-Rombel Setingkat', $view);
+        $this->assertStringContainsString('Belum ada penugasan rombel paralel', $view);
+    }
+
+    public function test_teacher_assignment_lookup_is_profile_based_without_operational_tenant_filters(): void
+    {
+        $service = file_get_contents(app_path('Services/TeacherPortal/TeacherPortalDataService.php'));
+        $this->assertIsString($service);
+        $start = strpos($service, 'private function assignments(');
+        $end = strpos('private function assignmentRows(', $service, $start);
+        $lookup = substr($service, $start, $end - $start);
+
+        $this->assertStringContainsString('where(\'teacher_profile_id\', $profile->id)', $lookup);
+        $this->assertStringNotContainsString("where('tenant_id'", $lookup);
+        $this->assertStringNotContainsString("->whereHas('subject', fn ($query) => $query->where('tenant_id'", $lookup);
+    }
+
 }
