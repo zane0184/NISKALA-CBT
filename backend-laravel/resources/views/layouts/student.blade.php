@@ -32,8 +32,8 @@
             <nav class="student-nav" aria-label="Navigasi Siswa">
                 <a href="{{ route('student.exams.index') }}" @class(['student-nav-link', 'is-active' => request()->routeIs('student.exams.index')])><span aria-hidden="true">⌂</span> Beranda</a>
                 <a href="{{ route('student.classes.index') }}" @class(['student-nav-link', 'is-active' => request()->routeIs('student.classes.*')])><span aria-hidden="true">▦</span> Kelas Saya</a>
-                <a href="{{ route('student.exams.index', ['tab' => 'grades']) }}" @class(['student-nav-link', 'is-active' => request()->query('tab') === 'grades'])><span aria-hidden="true">▤</span> Rekap Nilai</a>
-                <a href="{{ route('student.exams.index') }}" @class(['student-nav-link', 'is-active' => request()->routeIs('student.exams.show')])><span aria-hidden="true">✎</span> Ujian</a>
+                <a href="{{ route('student.grades.index') }}" @class(['student-nav-link', 'is-active' => request()->routeIs('student.grades.*')])><span aria-hidden="true">▤</span> Rekap Nilai</a>
+                <a href="{{ route('student.exams.index') }}" @class(['student-nav-link', 'is-active' => request()->routeIs('student.exams.*', 'student.results.*')])><span aria-hidden="true">✎</span> Ujian</a>
                 <a href="{{ route('student.profile') }}" @class(['student-nav-link', 'student-nav-account', 'is-active' => request()->routeIs('student.profile')])><span aria-hidden="true">◎</span> Pengaturan Akun / Profil</a>
                 <form method="POST" action="{{ route('logout') }}">@csrf<button class="student-nav-logout" type="submit"><span aria-hidden="true">↗</span> Keluar / Logout</button></form>
             </nav>
@@ -43,8 +43,8 @@
     <nav class="student-mobile-nav" aria-label="Navigasi Siswa Mobile">
         <a href="{{ route('student.exams.index') }}" @class(['is-active' => request()->routeIs('student.exams.index')])><span aria-hidden="true">⌂</span><span>Beranda</span></a>
         <a href="{{ route('student.classes.index') }}" @class(['is-active' => request()->routeIs('student.classes.*')])><span aria-hidden="true">▦</span><span>Kelas Saya</span></a>
-        <a href="{{ route('student.exams.index', ['tab' => 'grades']) }}" @class(['is-active' => request()->query('tab') === 'grades'])><span aria-hidden="true">▤</span><span>Nilai</span></a>
-        <a href="{{ route('student.exams.index') }}" @class(['is-active' => request()->routeIs('student.exams.show')])><span aria-hidden="true">✎</span><span>Ujian</span></a>
+        <a href="{{ route('student.grades.index') }}" @class(['is-active' => request()->routeIs('student.grades.*')])><span aria-hidden="true">▤</span><span>Nilai</span></a>
+        <a href="{{ route('student.exams.index') }}" @class(['is-active' => request()->routeIs('student.exams.*', 'student.results.*')])><span aria-hidden="true">✎</span><span>Ujian</span></a>
         <a href="{{ route('student.profile') }}" @class(['is-active' => request()->routeIs('student.profile')])><span aria-hidden="true">◎</span><span>Profil</span></a>
         <form method="POST" action="{{ route('logout') }}" style="display:flex;flex:1">@csrf<button type="submit"><span aria-hidden="true">↗</span><span>Keluar</span></button></form>
     </nav>
