@@ -47,8 +47,10 @@
                 <th width="5%">No</th>
                 <th>Nama Siswa</th>
                 <th>Rombel</th>
+                <th width="11%">Kehadiran</th>
+                <th width="10%">Keterangan</th>
                 <th width="10%">Skor</th>
-                <th width="10%">Persen</th>
+                <th width="9%">Persen</th>
                 <th width="15%">Status</th>
             </tr>
         </thead>
@@ -57,10 +59,31 @@
                 <tr>
                     <td>{{ $index + 1 }}</td>
                     <td>{{ $attempt->participant?->user?->name ?? '-' }}</td>
-                    <td>{{ data_get($attempt->participant?->roster_snapshot, 'rombel_name', '-') }}</td>
-                    <td>{{ number_format((float) ($attempt->score?->raw_score ?? 0), 2, ',', '.') }} / {{ number_format((float) ($attempt->score?->max_score ?? 0), 2, ',', '.') }}</td>
-                    <td>{{ number_format((float) ($attempt->score?->percentage ?? 0), 2, ',', '.') }}%</td>
-                    <td>{{ $attempt->score ? $attempt->score->grading_status : $attempt->status }}</td>
+                    <td>{{ $attempt->participant?->room_name ?? data_get($attempt->participant?->roster_snapshot, 'rombel_name', '-') }}</td>
+                    <td>
+                        @switch($attempt->participant?->attendance_status ?? 'UNMARKED')
+                            @case('PRESENT') Hadir @break
+                            @case('ABSENT') Tidak Hadir @break
+                            @case('EXCUSED') Izin @break
+                            @default Belum Ditandai
+                        @endswitch
+                    </td>
+                    <td>{{ ($attempt->participant?->is_makeup ?? ($attempt->participant?->eligible_until !== null)) ? 'Susulan' : 'Reguler' }}</td>
+                    <td>
+                        @if($attempt->status === 'NOT_ATTEMPTED')
+                            -
+                        @else
+                            {{ number_format((float) ($attempt->score?->raw_score ?? 0), 2, ',', '.') }} / {{ number_format((float) ($attempt->score?->max_score ?? 0), 2, ',', '.') }}
+                        @endif
+                    </td>
+                    <td>
+                        @if($attempt->status === 'NOT_ATTEMPTED')
+                            -
+                        @else
+                            {{ number_format((float) ($attempt->score?->percentage ?? 0), 2, ',', '.') }}%
+                        @endif
+                    </td>
+                    <td>{{ $attempt->status === 'NOT_ATTEMPTED' ? 'Belum Mengerjakan' : ($attempt->score ? $attempt->score->grading_status : $attempt->status) }}</td>
                 </tr>
             @endforeach
         </tbody>
