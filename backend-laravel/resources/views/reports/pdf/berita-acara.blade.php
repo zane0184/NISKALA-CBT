@@ -13,7 +13,7 @@ h1 { text-align:center; font-size:14px; margin:8px 0 3px; } .subtitle{text-align
 <table class="meta">
 <tr><td width="22%">Nama asesmen / ujian</td><td width="2%">:</td><td>{{ $exam->title }}</td></tr>
 <tr><td>Mata pelajaran</td><td>:</td><td>{{ $subjectName }}</td></tr>
-<tr><td>Tanggal pelaksanaan</td><td>:</td><td>{{ ($exam->start_at ?? $printedAt)->timezone('Asia/Jakarta')->translatedFormat('l, d F Y') }}</td></tr>
+<tr><td>Tanggal pelaksanaan</td><td>:</td><td>{{ ($exam->start_at ?? $printedAt)->timezone('Asia/Jakarta')->locale('id')->translatedFormat('l, d F Y') }}</td></tr>
 <tr><td>Waktu pelaksanaan</td><td>:</td><td>{{ $exam->start_at?->timezone('Asia/Jakarta')->format('H:i') ?? '-' }} s.d. {{ $exam->end_at?->timezone('Asia/Jakarta')->format('H:i') ?? '-' }} WIB</td></tr>
 <tr><td>Rombel</td><td>:</td><td>{{ $rombelNames->isNotEmpty() ? $rombelNames->implode(', ') : '-' }}</td></tr>
 <tr><td>Ruang ujian</td><td>:</td><td>{{ $roomName !== '' ? $roomName : '................................................' }}</td></tr>
@@ -31,5 +31,5 @@ h1 { text-align:center; font-size:14px; margin:8px 0 3px; } .subtitle{text-align
 <p><strong>Catatan pelaksanaan:</strong></p><div class="notes">{{ $notes !== '' ? $notes : ' ' }}</div>
 <table class="signatures"><tr>
 <td>Mengetahui,<br>Kepala Madrasah<div class="signature-space"></div><strong>{{ $schoolProfile?->principal_name ?: '........................................' }}</strong><br>NIP. ........................................</td>
-<td>{{ $schoolProfile?->city ?: '...........................' }}, {{ $printedAt->translatedFormat('d F Y') }}<br>Pengawas / Proktor<div class="signature-space"></div><strong>{{ $proctorName }}</strong><br>NIP. ........................................</td>
+<td>{{ $schoolProfile?->city ?: '...........................' }}, {{ $printedAt->locale('id')->translatedFormat('d F Y') }}<br>Pengawas / Proktor<div class="signature-space"></div><strong>{{ $proctorName }}</strong><br>NIP. ........................................</td>
 </tr></table></body></html>

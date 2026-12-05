@@ -3,6 +3,8 @@ namespace Tests\Feature;
 use App\Contexts\TenantContext;
 use App\Models\Exam;
 use App\Models\ExamParticipant;
+use App\Models\ExamAttempt;
+use App\Models\AuditLog;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Tenant;
@@ -29,10 +31,67 @@ class MonitoringBeritaAcaraTest extends TestCase
         $this->postJson('/api/v1/exams/'.$exam->id.'/monitoring/participants/'.$participant->id.'/attendance',['attendance_status'=>'PRESENT'])
             ->assertOk()->assertJsonPath('success',true)->assertJsonPath('data.attendance_status','PRESENT');
         $this->assertDatabaseHas('exam_participants',['id'=>$participant->id,'delivery_mode_override'=>'ONLINE','attendance_status'=>'PRESENT']);
+
+        $modeAudit = AuditLog::query()->where('entity_type', 'ExamParticipant')
+            ->where('entity_id', $participant->id)
+            ->where('action', 'PARTICIPANT_DELIVERY_MODE_OVERRIDE_UPDATED')->firstOrFail();
+        $this->assertSame(['delivery_mode_override' => null], $modeAudit->old_values);
+        $this->assertSame(['delivery_mode_override' => 'ONLINE'], $modeAudit->new_values);
+
+        $attendanceAudit = AuditLog::query()->where('entity_type', 'ExamParticipant')
+            ->where('entity_id', $participant->id)
+            ->where('action', 'PARTICIPANT_ATTENDANCE_STATUS_UPDATED')->firstOrFail();
+        $this->assertSame(['attendance_status' => 'UNMARKED'], $attendanceAudit->old_values);
+        $this->assertSame(['attendance_status' => 'PRESENT'], $attendanceAudit->new_values);
         $monitoring = $this->getJson('/api/v1/exams/'.$exam->id.'/monitoring/participants')->assertOk();
         $monitoring->assertJsonPath('data.0.participant_id', $participant->id)
             ->assertJsonPath('data.0.effective_delivery_mode', 'ONLINE')
             ->assertJsonPath('data.0.attendance_status', 'PRESENT');
+    }
+
+    public function test_delivery_mode_change_is_rejected_while_attempt_is_in_progress(): void
+    {
+        $tenant = $this->createTenant();
+        $admin = $this->createUserWithRole($tenant, 'ADMIN_MADRASAH', ['exam.monitor']);
+        $student = User::factory()->create();
+        $exam = Exam::factory()->create(['created_by' => $admin->id]);
+        $participant = ExamParticipant::factory()->create(['exam_id' => $exam->id, 'user_id' => $student->id]);
+        ExamAttempt::factory()->create(['exam_id' => $exam->id, 'participant_id' => $participant->id, 'status' => 'IN_PROGRESS']);
+
+        $this->actingAs($admin, 'sanctum')
+            ->postJson('/api/v1/exams/'.$exam->id.'/monitoring/participants/'.$participant->id.'/delivery-mode', ['delivery_mode_override' => 'ONLINE'])
+            ->assertUnprocessable()
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'Mode ujian tidak dapat diubah saat peserta sedang mengerjakan (IN_PROGRESS).');
+
+        $this->assertDatabaseHas('exam_participants', ['id' => $participant->id, 'delivery_mode_override' => null]);
+        $this->assertDatabaseMissing('audit_logs', ['entity_type' => 'ExamParticipant', 'entity_id' => $participant->id, 'action' => 'PARTICIPANT_DELIVERY_MODE_OVERRIDE_UPDATED']);
+    }
+
+    public function test_berita_acara_dates_are_rendered_in_indonesian_when_app_locale_is_english(): void
+    {
+        config(['app.locale' => 'en']);
+        \\Carbon\\Carbon::setLocale('en');
+        $date = \\Carbon\\Carbon::parse('2026-12-04 08:00:00', 'Asia/Jakarta');
+        $exam = Exam::factory()->create(['start_at' => $date, 'end_at' => $date->copy()->addHours(2)]);
+
+        $html = view('reports.pdf.berita-acara', [
+            'exam' => $exam,
+            'tenant' => (object) ['name' => 'Madrasah Uji'],
+            'logoDataUri' => null,
+            'schoolProfile' => null,
+            'subjectName' => 'Matematika',
+            'participants' => collect(),
+            'attendanceStats' => ['registered' => 0, 'present' => 0, 'absent' => 0, 'excused' => 0, 'unmarked' => 0],
+            'proctorName' => 'Proktor Uji',
+            'rombelNames' => collect(),
+            'roomName' => '',
+            'notes' => '',
+            'printedAt' => $date->copy(),
+        ])->render();
+
+        $this->assertStringContainsString('Jumat, 04 Desember 2026', $html);
+        $this->assertStringContainsString('04 Desember 2026', $html);
     }
 
     public function test_user_without_monitor_permission_is_forbidden(): void

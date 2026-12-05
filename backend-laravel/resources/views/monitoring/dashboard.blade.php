@@ -66,7 +66,8 @@
                 <h2 class="text-lg font-bold text-navy-900">Daftar Peserta Ujian</h2>
                 <div class="flex items-center gap-3">
                     <input id="search-student" type="search" maxlength="100" placeholder="Cari nama siswa…" aria-label="Cari nama siswa" class="w-full md:w-64 border border-cardBorder rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none">
-                    <select id="filter-status" aria-label="Filter status peserta" class="border border-cardBorder rounded-xl px-4 py-2 text-sm font-medium focus:ring-2 focus:ring-emerald-600 focus:outline-none"><option value="">Semua</option><option value="ATTENTION">Perlu Perhatian</option><option value="IN_PROGRESS">Sedang Mengerjakan</option><option value="NOT_STARTED">Belum Mulai</option><option value="SUBMITTED">Selesai</option></select>
+                    <select id="filter-status" aria-label="Filter status ujian" class="border border-cardBorder rounded-xl px-4 py-2 text-sm font-medium focus:ring-2 focus:ring-emerald-600 focus:outline-none"><option value="">Semua status ujian</option><option value="ATTENTION">Perlu Perhatian</option><option value="IN_PROGRESS">Sedang Mengerjakan</option><option value="NOT_STARTED">Belum Mulai</option><option value="SUBMITTED">Selesai</option></select>
+                    <select id="filter-attendance" aria-label="Filter status kehadiran" class="border border-cardBorder rounded-xl px-4 py-2 text-sm font-medium focus:ring-2 focus:ring-emerald-600 focus:outline-none"><option value="">Semua kehadiran</option><option value="PRESENT">Hadir</option><option value="ABSENT">Tidak Hadir</option><option value="EXCUSED">Izin/Sakit</option><option value="UNMARKED">Belum Ditandai</option></select>
                 </div>
             </div>
 
@@ -179,10 +180,12 @@
             currentPage = page;
             try {
                 const status = document.getElementById('filter-status').value;
+                const attendance = document.getElementById('filter-attendance').value;
                 const search = document.getElementById('search-student').value.trim();
                 const params = new URLSearchParams({ page: String(page) });
                 if (status === 'ATTENTION') params.set('requires_attention', '1');
                 else if (status) params.set('status', status);
+                if (attendance) params.set('attendance_status', attendance);
                 if (search) params.set('search', search);
                 const url = `${apiBase}/participants?${params.toString()}`;
                 const result = await fetchMonitoringJson(url);
@@ -218,15 +221,25 @@
             const participantId = select.dataset.participantMode || select.dataset.participantAttendance;
             const previousValue = select.dataset.previousValue ?? select.value;
             select.disabled = true;
+
             try {
                 await postMonitoringJson(`${apiBase}/participants/${encodeURIComponent(participantId)}/${endpoint}`, payload);
-                select.dataset.previousValue = select.value;
-                showControlFeedback(successMessage);
-                await Promise.all([fetchParticipants(currentPage), fetchSummary()]);
             } catch (error) {
                 select.value = previousValue;
                 showControlFeedback(error.message, true);
-            } finally { select.disabled = false; }
+                select.disabled = false;
+                return;
+            }
+
+            select.dataset.previousValue = select.value;
+            showControlFeedback(successMessage);
+            try {
+                await Promise.all([fetchParticipants(currentPage), fetchSummary()]);
+            } catch (error) {
+                showControlFeedback(`${successMessage} Data tersimpan, tetapi penyegaran tampilan gagal: ${error.message}`, false);
+            } finally {
+                select.disabled = false;
+            }
         }
 
         document.getElementById('participant-table-body').addEventListener('change', event => {
@@ -503,6 +516,7 @@
             if (event.key === 'Escape') { document.getElementById('attempt-detail-modal').classList.add('hidden'); closeControlAction(); }
         });
         document.getElementById('filter-status').onchange = () => fetchParticipants(1);
+        document.getElementById('filter-attendance').onchange = () => fetchParticipants(1);
         document.getElementById('search-student').addEventListener('input', () => {
             window.clearTimeout(searchDebounce);
             searchDebounce = window.setTimeout(() => fetchParticipants(1), 300);
