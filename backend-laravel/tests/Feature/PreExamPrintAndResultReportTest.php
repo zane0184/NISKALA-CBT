@@ -8,6 +8,8 @@ use App\Models\ExamAttempt;
 use App\Models\ExamParticipant;
 use App\Models\User;
 use App\Services\AuditService;
+use App\Services\ReportHeaderService;
+use App\Services\SchoolProfileResolver;
 use App\Services\Reporting\ExamResultReportService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -62,6 +64,15 @@ class PreExamPrintAndResultReportTest extends TestCase
         $this->participant($exam, $two, 'Ruang 02');
         $this->participant($exam, $three, null);
 
+        $capturedViews = [];
+        $pdf = Mockery::mock();
+        $pdf->shouldReceive('setPaper')->twice()->andReturnSelf();
+        $pdf->shouldReceive('stream')->twice()->andReturn(response('%PDF-test', 200, ['Content-Type' => 'application/pdf']));
+        Pdf::shouldReceive('loadView')->twice()->andReturnUsing(function ($view, $data) use (&$capturedViews, $pdf) {
+            $capturedViews[] = $data;
+            return $pdf;
+        });
+
         $this->actingAs($admin)
             ->get('/api/v1/exams/'.$exam->id.'/monitoring/berita-acara/pdf?room_name=Ruang%2001')
             ->assertOk()
@@ -71,6 +82,11 @@ class PreExamPrintAndResultReportTest extends TestCase
             ->get('/api/v1/exams/'.$exam->id.'/monitoring/berita-acara/pdf?room_name=__UNASSIGNED__')
             ->assertOk()
             ->assertHeader('content-type', 'application/pdf');
+
+        $this->assertCount(1, $capturedViews[0]['participants']);
+        $this->assertSame('Ruang 01', $capturedViews[0]['participants']->first()['room_name']);
+        $this->assertCount(1, $capturedViews[1]['participants']);
+        $this->assertNull($capturedViews[1]['participants']->first()['room_name']);
     }
 
     public function test_login_cards_reset_password_return_pdf_and_never_write_plaintext_to_audit_log(): void
