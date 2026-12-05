@@ -165,6 +165,9 @@ class MonitoringController extends Controller
                 'exam_participants.id as participant_id',
                 'exam_participants.user_id',
                 'exam_participants.delivery_mode_override',
+                'exam_participants.eligible_from',
+                'exam_participants.eligible_until',
+                'exam_participants.attempt_limit_override',
                 'exam_participants.attendance_status',
                 'exam_participants.attendance_marked_at',
                 'exam_attempts.id as attempt_id',
@@ -289,6 +292,9 @@ class MonitoringController extends Controller
                 'student_name' => $participant->user?->name ?? 'Siswa tidak tersedia',
                 'delivery_mode_override' => $participant->delivery_mode_override,
                 'effective_delivery_mode' => $participant->resolveEffectiveDeliveryMode($exam),
+                'eligible_from' => $participant->eligible_from?->toIso8601String(),
+                'eligible_until' => $participant->eligible_until?->toIso8601String(),
+                'attempt_limit_override' => $participant->attempt_limit_override,
                 'attendance_status' => $participant->attendance_status ?? ExamParticipant::ATTENDANCE_UNMARKED,
                 'attendance_marked_at' => $participant->attendance_marked_at?->toIso8601String(),
                 'attempt' => $participant->attempt_id ? [
@@ -320,6 +326,111 @@ class MonitoringController extends Controller
                 'total' => $participants->total(),
             ],
         ]);
+    }
+
+    public function scheduleMakeupExam(Request $request, Exam $exam, ExamParticipant $participant)
+    {
+        $this->authorize('monitor', $exam);
+        abort_unless((string) $participant->exam_id === (string) $exam->id
+            && (string) $participant->tenant_id === (string) $exam->tenant_id, 404);
+
+        $rules = [
+            'eligible_from' => ['nullable', 'date'],
+            'eligible_until' => [
+                'required',
+                'date',
+                'after:now',
+                ...($request->filled('eligible_from') ? ['after_or_equal:eligible_from'] : []),
+            ],
+            'attempt_limit_override' => ['nullable', 'integer', 'min:1', 'max:10'],
+            'reason' => ['required', 'string', 'min:5', 'max:255'],
+        ];
+        $validated = $request->validate($rules);
+        $reason = trim($validated['reason']);
+        if (mb_strlen($reason) < 5 || mb_strlen($reason) > 255) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Alasan penjadwalan wajib berisi 5 sampai 255 karakter.',
+            ], 422);
+        }
+
+        return DB::transaction(function () use ($validated, $reason, $exam, $participant) {
+            $lockedParticipant = ExamParticipant::query()
+                ->whereKey($participant->id)
+                ->where('exam_id', $exam->id)
+                ->where('tenant_id', $exam->tenant_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $activeAttempt = $lockedParticipant->attempts()
+                ->where('status', 'IN_PROGRESS')
+                ->lockForUpdate()
+                ->first();
+            if ($activeAttempt) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Jadwal susulan tidak dapat diubah saat peserta memiliki Attempt IN_PROGRESS.',
+                    'code' => 'PARTICIPANT_ATTEMPT_IN_PROGRESS',
+                ], 422);
+            }
+
+            $oldValues = [
+                'eligible_from' => $lockedParticipant->eligible_from?->toIso8601String(),
+                'eligible_until' => $lockedParticipant->eligible_until?->toIso8601String(),
+                'attempt_limit_override' => $lockedParticipant->attempt_limit_override,
+                'attendance_status' => $lockedParticipant->attendance_status,
+                'status' => $lockedParticipant->status,
+            ];
+
+            $updates = [
+                'eligible_from' => $validated['eligible_from'] ?? null,
+                'eligible_until' => $validated['eligible_until'],
+            ];
+            if (array_key_exists('attempt_limit_override', $validated)
+                && $validated['attempt_limit_override'] !== null) {
+                $updates['attempt_limit_override'] = (int) $validated['attempt_limit_override'];
+            }
+
+            if (in_array($lockedParticipant->attendance_status, [
+                ExamParticipant::ATTENDANCE_ABSENT,
+                ExamParticipant::ATTENDANCE_EXCUSED,
+            ], true)) {
+                $updates['attendance_status'] = ExamParticipant::ATTENDANCE_UNMARKED;
+                $updates['status'] = 'ELIGIBLE';
+            }
+
+            $lockedParticipant->forceFill($updates)->save();
+            $lockedParticipant->refresh();
+
+            $newValues = [
+                'eligible_from' => $lockedParticipant->eligible_from?->toIso8601String(),
+                'eligible_until' => $lockedParticipant->eligible_until?->toIso8601String(),
+                'attempt_limit_override' => $lockedParticipant->attempt_limit_override,
+                'attendance_status' => $lockedParticipant->attendance_status,
+                'status' => $lockedParticipant->status,
+                'reason' => $reason,
+            ];
+
+            app(AuditService::class)->log(
+                'PARTICIPANT_MAKEUP_EXAM_SCHEDULED',
+                'ExamParticipant',
+                (string) $lockedParticipant->id,
+                $oldValues,
+                $newValues,
+            );
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'participant_id' => $lockedParticipant->id,
+                    'eligible_from' => $lockedParticipant->eligible_from?->toIso8601String(),
+                    'eligible_until' => $lockedParticipant->eligible_until?->toIso8601String(),
+                    'attempt_limit_override' => $lockedParticipant->attempt_limit_override,
+                    'attendance_status' => $lockedParticipant->attendance_status,
+                    'status' => $lockedParticipant->status,
+                ],
+            ]);
+        }, 3);
     }
 
     public function updateParticipantMode(Request $request, Exam $exam, ExamParticipant $participant)
