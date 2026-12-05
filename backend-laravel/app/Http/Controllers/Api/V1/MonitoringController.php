@@ -8,6 +8,12 @@ use App\Models\Exam;
 use App\Models\ExamAttempt;
 use App\Models\ExamAttemptAnswer;
 use App\Models\ExamParticipant;
+use App\Models\ExamProctorAssignment;
+use App\Models\SchoolProfile;
+use App\Models\User;
+use App\Services\SchoolProfileResolver;
+use App\Services\Reporting\ReportHeaderService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use App\Services\ExamAttemptControlService;
 use DomainException;
 use Illuminate\Validation\ValidationException;
@@ -705,6 +711,86 @@ class MonitoringController extends Controller
                 'lease_expires_at' => $lockedAttempt->device_lease_expires_at?->toIso8601String(),
             ]);
         });
+    }
+
+
+    public function exportBeritaAcaraPdf(Request $request, Exam $exam)
+    {
+        $this->authorize('monitor', $exam);
+        $exam->loadMissing(['assessment.subject']);
+
+        $schoolProfile = SchoolProfile::query()->first();
+        $tenant = app(SchoolProfileResolver::class)->resolve();
+        $logoDataUri = app(ReportHeaderService::class)->getLocalLogoDataUri($tenant);
+        $creator = User::query()->whereKey($exam->created_by)->first();
+
+        $participants = ExamParticipant::query()
+            ->where('exam_id', $exam->id)
+            ->with(['user', 'attempts' => fn ($query) => $query->orderByDesc('created_at')->orderByDesc('id')])
+            ->orderBy('id')->get()
+            ->map(function (ExamParticipant $participant) use ($exam) {
+                $attempt = $participant->attempts->first();
+                $snapshot = $participant->roster_snapshot ?? [];
+                $attemptStatus = $attempt?->status ?? 'NOT_STARTED';
+                $attendance = $participant->attendance_status ?: ExamParticipant::ATTENDANCE_UNMARKED;
+                if ($attendance === ExamParticipant::ATTENDANCE_UNMARKED
+                    && in_array($attemptStatus, ['IN_PROGRESS', 'SUBMITTED', 'EXPIRED', 'LOCKED'], true)) {
+                    $attendance = ExamParticipant::ATTENDANCE_PRESENT;
+                }
+
+                return [
+                    'student_name' => $participant->user?->name ?? data_get($snapshot, 'student_name', 'Siswa tidak tersedia'),
+                    'rombel_name' => data_get($snapshot, 'rombel_name', '-'),
+                    'roster_number' => data_get($snapshot, 'number', data_get($snapshot, 'student_number', '')),
+                    'delivery_mode' => $participant->resolveEffectiveDeliveryMode($exam),
+                    'attendance_status' => $attendance,
+                    'attempt_status' => $attemptStatus,
+                    'notes' => data_get($snapshot, 'notes', ''),
+                ];
+            })
+            ->sort(function (array $a, array $b) {
+                $room = strnatcasecmp((string) $a['rombel_name'], (string) $b['rombel_name']);
+                if ($room !== 0) return $room;
+                $number = strnatcasecmp((string) $a['roster_number'], (string) $b['roster_number']);
+                return $number !== 0 ? $number : strnatcasecmp((string) $a['student_name'], (string) $b['student_name']);
+            })->values();
+
+        $attendanceStats = [
+            'registered' => $participants->count(),
+            'present' => $participants->where('attendance_status', 'PRESENT')->count(),
+            'absent' => $participants->where('attendance_status', 'ABSENT')->count(),
+            'excused' => $participants->where('attendance_status', 'EXCUSED')->count(),
+            'unmarked' => $participants->where('attendance_status', 'UNMARKED')->count(),
+        ];
+
+        $proctors = ExamProctorAssignment::query()
+            ->where('exam_id', $exam->id)->whereNull('revoked_at')->with('proctor')->get()
+            ->map(fn (ExamProctorAssignment $assignment) => $assignment->proctor?->name)
+            ->filter()->unique()->values();
+        if ($proctors->isEmpty()) {
+            $fallback = $creator?->name ?? $request->user()?->name;
+            if ($fallback) $proctors = collect([$fallback]);
+        }
+
+        $rombelNames = $participants->pluck('rombel_name')->filter(fn ($name) => $name !== '-')->unique()->sort()->values();
+        $roomName = mb_substr(trim(strip_tags((string) $request->query('room_name', ''))), 0, 120);
+        $notes = mb_substr(trim(strip_tags((string) $request->query('notes', ''))), 0, 2000);
+
+        return Pdf::loadView('reports.pdf.berita-acara', [
+            'exam' => $exam,
+            'tenant' => $tenant,
+            'logoDataUri' => $logoDataUri,
+            'schoolProfile' => $schoolProfile,
+            'subjectName' => $exam->assessment?->subject?->name ?? '-',
+            'participants' => $participants,
+            'attendanceStats' => $attendanceStats,
+            'proctorName' => $proctors->implode(', ') ?: '...........................',
+            'rombelNames' => $rombelNames,
+            'roomName' => $roomName,
+            'notes' => $notes,
+            'printedAt' => now('Asia/Jakarta'),
+        ])->setPaper('a4', 'portrait')
+            ->stream('berita-acara-' . \Illuminate\Support\Str::slug($exam->title) . '.pdf');
     }
 
 }

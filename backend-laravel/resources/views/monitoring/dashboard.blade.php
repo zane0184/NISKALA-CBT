@@ -44,9 +44,12 @@
                 <h1 class="text-2xl font-bold text-navy-900" id="exam-title">Memuat Informasi Ujian...</h1>
                 <p class="text-sm text-textSecondary" id="exam-status">Status: -</p>
             </div>
-            <div class="bg-navy-900 text-white px-5 py-3 rounded-xl shadow-md text-right">
-                <p class="text-xs font-medium text-gray-300 uppercase tracking-wider">Waktu Server</p>
-                <p class="text-xl font-bold text-emerald-400 font-mono" id="server-time">00:00:00</p>
+            <div class="flex flex-wrap items-center gap-3">
+                <a id="print-berita-acara" href="#" target="_blank" rel="noopener" class="inline-flex items-center rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 hover:bg-emerald-100">Cetak Berita Acara</a>
+                <div class="bg-navy-900 text-white px-5 py-3 rounded-xl shadow-md text-right">
+                    <p class="text-xs font-medium text-gray-300 uppercase tracking-wider">Waktu Server</p>
+                    <p class="text-xl font-bold text-emerald-400 font-mono" id="server-time">00:00:00</p>
+                </div>
             </div>
         </header>
 
@@ -134,6 +137,7 @@
     <script>
         const examId = "{{ $examId }}";
         const apiBase = "/api/v1/exams/" + encodeURIComponent(examId) + "/monitoring";
+        document.getElementById('print-berita-acara').href = apiBase + "/berita-acara/pdf";
         let currentPage = 1;
         let searchDebounce = null;
 
@@ -190,6 +194,49 @@
                 showMonitoringError(`Daftar peserta tidak dapat dimuat: ${e.message}`);
             }
         }
+
+
+        async function postMonitoringJson(url, payload) {
+            const response = await fetch(url, {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' },
+                body: JSON.stringify(payload)
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok || result.success !== true) throw new Error(result.message || `Pembaruan monitoring gagal (HTTP ${response.status}).`);
+            return result;
+        }
+
+        function showControlFeedback(message, isError = false) {
+            const panel = document.getElementById('control-action-feedback');
+            panel.textContent = message;
+            panel.className = 'mx-auto mt-4 max-w-7xl rounded-xl border p-4 text-sm font-semibold ' + (isError ? 'border-red-200 bg-red-50 text-red-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800');
+            panel.classList.remove('hidden');
+        }
+
+        async function updateParticipantField(select, endpoint, payload, successMessage) {
+            const participantId = select.dataset.participantMode || select.dataset.participantAttendance;
+            const previousValue = select.dataset.previousValue ?? select.value;
+            select.disabled = true;
+            try {
+                await postMonitoringJson(`${apiBase}/participants/${encodeURIComponent(participantId)}/${endpoint}`, payload);
+                select.dataset.previousValue = select.value;
+                showControlFeedback(successMessage);
+                await Promise.all([fetchParticipants(currentPage), fetchSummary()]);
+            } catch (error) {
+                select.value = previousValue;
+                showControlFeedback(error.message, true);
+            } finally { select.disabled = false; }
+        }
+
+        document.getElementById('participant-table-body').addEventListener('change', event => {
+            const select = event.target;
+            if (select.matches('[data-participant-mode]')) {
+                updateParticipantField(select, 'delivery-mode', { delivery_mode_override: select.value || null }, 'Mode pengiriman peserta berhasil diperbarui.');
+            } else if (select.matches('[data-participant-attendance]')) {
+                updateParticipantField(select, 'attendance', { attendance_status: select.value }, 'Status kehadiran peserta berhasil diperbarui.');
+            }
+        });
 
         function updateSummaryUI(data) {
             document.getElementById('exam-title').textContent = data.title;
@@ -258,8 +305,8 @@
                     : '<span class="font-medium text-textSecondary">Belum ada Attempt</span>';
                 return `
                     <tr class="hover:bg-gray-50/80 transition">
-                        <td class="px-6 py-4 whitespace-nowrap text-sm font-bold text-navy-900">${escapeHtml(p.student_name)}</td>
-                        <td class="px-6 py-4 whitespace-nowrap"><span class="px-3 py-1 inline-flex text-xs font-bold rounded-full ${statusClass}">${attemptStatus === 'LOCKED' ? 'TERKUNCI (LOCKED)' : escapeHtml(attemptStatus)}</span>${lockedReason}${p.requires_attention ? '<span class="ml-2 text-red-500 font-bold" title="Memerlukan Perhatian">⚠️</span>' : ''}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-bold text-navy-900">${escapeHtml(p.student_name)}<div class="mt-2 flex flex-col items-start gap-1"><span class="text-[10px] font-semibold uppercase tracking-wide text-textSecondary">Mode efektif: ${escapeHtml(p.effective_delivery_mode || 'SEMI_ONLINE')}</span><select data-participant-mode="${escapeHtml(p.participant_id)}" aria-label="Mode pengiriman untuk ${escapeHtml(p.student_name)}" class="max-w-40 rounded-lg border border-cardBorder px-2 py-1 text-xs font-semibold"><option value="" ${!p.delivery_mode_override ? 'selected' : ''}>Ikuti ujian</option><option value="ONLINE" ${p.delivery_mode_override === 'ONLINE' ? 'selected' : ''}>ONLINE</option><option value="SEMI_ONLINE" ${p.delivery_mode_override === 'SEMI_ONLINE' ? 'selected' : ''}>SEMI_ONLINE</option></select></div></td>
+                        <td class="px-6 py-4 whitespace-nowrap"><span class="px-3 py-1 inline-flex text-xs font-bold rounded-full ${statusClass}">${attemptStatus === 'LOCKED' ? 'TERKUNCI (LOCKED)' : escapeHtml(attemptStatus)}</span>${lockedReason}${p.requires_attention ? '<span class="ml-2 text-red-500 font-bold" title="Memerlukan Perhatian">⚠️</span>' : ''}<div class="mt-2"><label class="block text-[10px] font-semibold uppercase tracking-wide text-textSecondary" for="attendance-${escapeHtml(p.participant_id)}">Kehadiran</label><select id="attendance-${escapeHtml(p.participant_id)}" data-participant-attendance="${escapeHtml(p.participant_id)}" aria-label="Kehadiran ${escapeHtml(p.student_name)}" class="mt-1 rounded-lg border border-cardBorder px-2 py-1 text-xs font-semibold"><option value="UNMARKED" ${(p.attendance_status || 'UNMARKED') === 'UNMARKED' ? 'selected' : ''}>Belum ditandai</option><option value="PRESENT" ${p.attendance_status === 'PRESENT' ? 'selected' : ''}>Hadir</option><option value="ABSENT" ${p.attendance_status === 'ABSENT' ? 'selected' : ''}>Tidak hadir</option><option value="EXCUSED" ${p.attendance_status === 'EXCUSED' ? 'selected' : ''}>Izin</option></select></div></td>
                         <td class="px-6 py-4 whitespace-nowrap"><span class="inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${syncHealthClass}" title="Status sinkronisasi: ${escapeHtml(syncHealth)}">${syncHealthLabel}</span></td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-mono text-textSecondary">${remaining}</td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm text-textSecondary">${lastActivity}</td>
