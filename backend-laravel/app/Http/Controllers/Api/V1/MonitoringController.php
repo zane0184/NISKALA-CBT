@@ -156,6 +156,9 @@ class MonitoringController extends Controller
             ->select([
                 'exam_participants.id as participant_id',
                 'exam_participants.user_id',
+                'exam_participants.delivery_mode_override',
+                'exam_participants.attendance_status',
+                'exam_participants.attendance_marked_at',
                 'exam_attempts.id as attempt_id',
                 'exam_attempts.status as attempt_status',
                 'exam_attempts.started_at',
@@ -230,7 +233,7 @@ class MonitoringController extends Controller
             ->where('tenant_id', $tenantId)
             ->count();
 
-        $data = collect($participants->items())->map(function ($participant) use ($serverNow, $answerStats, $totalQuestions) {
+        $data = collect($participants->items())->map(function ($participant) use ($serverNow, $answerStats, $totalQuestions, $exam) {
             $remainingSeconds = 0;
             $requiresAttention = false;
             $syncHealth = 'HEALTHY';
@@ -265,6 +268,10 @@ class MonitoringController extends Controller
             return [
                 'participant_id' => $participant->participant_id,
                 'student_name' => $participant->user?->name ?? 'Siswa tidak tersedia',
+                'delivery_mode_override' => $participant->delivery_mode_override,
+                'effective_delivery_mode' => $participant->resolveEffectiveDeliveryMode($exam),
+                'attendance_status' => $participant->attendance_status ?? ExamParticipant::ATTENDANCE_UNMARKED,
+                'attendance_marked_at' => $participant->attendance_marked_at?->toIso8601String(),
                 'attempt' => $participant->attempt_id ? [
                     'id' => $participant->attempt_id,
                     'status' => $attemptStatus,
@@ -292,6 +299,58 @@ class MonitoringController extends Controller
                 'current_page' => $participants->currentPage(),
                 'last_page' => $participants->lastPage(),
                 'total' => $participants->total(),
+            ],
+        ]);
+    }
+
+    public function updateParticipantMode(Request $request, Exam $exam, ExamParticipant $participant)
+    {
+        $this->authorize('monitor', $exam);
+        abort_unless((string) $participant->exam_id === (string) $exam->id
+            && (string) $participant->tenant_id === (string) $exam->tenant_id, 404);
+
+        $validated = $request->validate([
+            'delivery_mode_override' => ['nullable', 'in:ONLINE,SEMI_ONLINE'],
+        ]);
+
+        $participant->delivery_mode_override = $validated['delivery_mode_override'] ?? null;
+        $participant->save();
+        $participant->refresh();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'participant_id' => $participant->id,
+                'delivery_mode_override' => $participant->delivery_mode_override,
+                'effective_delivery_mode' => $participant->resolveEffectiveDeliveryMode($exam),
+            ],
+        ]);
+    }
+
+    public function updateParticipantAttendance(Request $request, Exam $exam, ExamParticipant $participant)
+    {
+        $this->authorize('monitor', $exam);
+        abort_unless((string) $participant->exam_id === (string) $exam->id
+            && (string) $participant->tenant_id === (string) $exam->tenant_id, 404);
+
+        $validated = $request->validate([
+            'attendance_status' => ['required', 'in:UNMARKED,PRESENT,ABSENT,EXCUSED'],
+        ]);
+
+        $participant->forceFill([
+            'attendance_status' => $validated['attendance_status'],
+            'attendance_marked_at' => now(),
+            'attendance_marked_by' => $request->user()->id,
+        ])->save();
+        $participant->refresh();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'participant_id' => $participant->id,
+                'attendance_status' => $participant->attendance_status,
+                'attendance_marked_at' => $participant->attendance_marked_at?->toIso8601String(),
+                'attendance_marked_by' => $participant->attendance_marked_by,
             ],
         ]);
     }
