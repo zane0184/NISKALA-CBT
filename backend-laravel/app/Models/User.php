@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Contexts\TenantContext;
 use App\Models\Tenant;
+use App\Services\UserAvatarService;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -79,7 +80,23 @@ class User extends Authenticatable
         'username',
         'email',
         'password',
+        'avatar_path',
+        'bio_status',
     ];
+
+    public function getAvatarUrlAttribute(): ?string
+    {
+        return app(UserAvatarService::class)->publicUrl($this->avatar_path);
+    }
+
+    public function setBioStatusAttribute(?string $value): void
+    {
+        $clean = $value === null ? null : trim(strip_tags($value));
+        $clean = $clean === '' ? null : $clean;
+        $this->attributes['bio_status'] = $clean === null
+            ? null
+            : mb_substr(preg_replace('/\s+/u', ' ', $clean) ?? $clean, 0, 160);
+    }
 
     public function roles(): BelongsToMany
     {
