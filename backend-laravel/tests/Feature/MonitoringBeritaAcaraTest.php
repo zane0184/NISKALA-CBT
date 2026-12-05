@@ -71,8 +71,8 @@ class MonitoringBeritaAcaraTest extends TestCase
     public function test_berita_acara_dates_are_rendered_in_indonesian_when_app_locale_is_english(): void
     {
         config(['app.locale' => 'en']);
-        \\Carbon\\Carbon::setLocale('en');
-        $date = \\Carbon\\Carbon::parse('2026-12-04 08:00:00', 'Asia/Jakarta');
+        \Carbon\Carbon::setLocale('en');
+        $date = \Carbon\Carbon::parse('2026-12-04 08:00:00', 'Asia/Jakarta');
         $exam = Exam::factory()->create(['start_at' => $date, 'end_at' => $date->copy()->addHours(2)]);
 
         $html = view('reports.pdf.berita-acara', [
