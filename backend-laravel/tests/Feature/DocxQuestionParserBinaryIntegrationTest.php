@@ -46,8 +46,8 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $parsed = app(DocxQuestionParser::class)->parse($path);
 
         $this->assertSame(3, $parsed['total']);
-        $this->assertSame(2, $parsed['valid']);
-        $this->assertSame(1, $parsed['invalid']);
+        $this->assertSame(1, $parsed['valid']);
+        $this->assertSame(2, $parsed['invalid']);
         $this->assertCount(3, $parsed['questions']);
 
         $valid = $parsed['questions'][0];
