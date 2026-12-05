@@ -109,6 +109,10 @@
         data-student-id="{{ $student->id }}"
         data-device-binding="{{ $deviceBindingId }}"
         data-require-token="{{ $exam->require_token ? '1' : '0' }}"
+        data-delivery-mode="{{ $deliveryMode }}"
+        data-require-camera="{{ $requireCamera ? '1' : '0' }}"
+        data-attempt-status="{{ $attemptStatus }}"
+        data-attempt-id="{{ $activeAttempt?->id }}"
         data-has-active-attempt="{{ $activeAttempt ? '1' : '0' }}"
         data-can-start="{{ $canStart ? '1' : '0' }}">
         <section id="instruction-panel" class="rounded-2xl bg-white p-4 shadow-sm sm:p-6">
@@ -144,8 +148,15 @@
                 </div>
                 <input id="exam-token" type="hidden" value="{{ $exam->token }}" autocomplete="off">
             @endif
+            <div id="server-locked-panel" class="{{ $attemptStatus === 'LOCKED' ? 'mt-6 rounded-2xl border-2 border-red-300 bg-red-50 p-5 text-red-950' : 'hidden mt-6 rounded-2xl border-2 border-red-300 bg-red-50 p-5 text-red-950' }}" role="alert">
+                    <div class="text-lg font-black">TERKUNCI (LOCKED)</div>
+                    <p id="server-locked-reason" class="mt-2 font-semibold">{{ $lockedReason ?: 'Sesi ujian dikunci oleh sistem.' }}</p>
+                    <p class="mt-2 text-sm">Hubungi Proktor/Pengawas Ruang untuk pemeriksaan dan pembukaan kunci. Jangan menutup halaman ujian.</p>
+                    <button id="check-lock-status" type="button" class="mt-4 rounded-xl bg-red-800 px-4 py-3 font-bold text-white">Cek Status Kunci</button>
+                    <p id="lock-status-feedback" class="mt-2 text-sm" aria-live="polite"></p>
+                </div>
             <div class="mt-6 flex flex-wrap items-center gap-3">
-                <button id="start-button" type="button" {{ (!$activeAttempt && !$canStart) ? 'disabled' : '' }} class="rounded-xl bg-blue-700 px-6 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300">{{ $activeAttempt ? 'Lanjutkan Ujian' : 'Mulai Ujian' }}</button>
+                <button id="start-button" type="button" {{ ($attemptStatus === 'LOCKED' || (!$activeAttempt && !$canStart)) ? 'disabled' : '' }} class="rounded-xl bg-blue-700 px-6 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300">{{ $attemptStatus === 'LOCKED' ? 'Ujian Terkunci' : ($activeAttempt ? 'Lanjutkan Ujian' : 'Mulai Ujian') }}</button>
                 <span id="start-status" class="text-sm text-slate-500" aria-live="polite">{{ $activeAttempt ? 'Attempt aktif ditemukan. Jawaban akan dipulihkan dari server.' : 'Ujian hanya dapat dimulai sesuai jadwal server.' }}</span>
             </div>
         </section>
@@ -183,6 +194,21 @@
             <div class="text-4xl">✓</div><h2 id="completion-title" class="mt-3 text-2xl font-bold">Ujian berhasil dikirim</h2><p id="completion-message" class="mt-2 text-slate-600">Jawaban Anda telah diterima server. Silakan kembali ke daftar ujian.</p><a href="{{ route('student.exams.index') }}" class="mt-6 inline-flex rounded-xl bg-blue-700 px-6 py-3 font-semibold text-white">Kembali ke Daftar Ujian</a>
         </section>
         <div id="fatal-error" class="mt-4 hidden rounded-xl bg-red-50 p-4 text-red-800" role="alert"></div>
+        <div id="airplane-gate" class="hidden fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/80 p-5" role="alertdialog" aria-modal="true" aria-labelledby="airplane-gate-title">
+            <div class="w-full max-w-lg rounded-2xl bg-white p-6 text-center shadow-2xl">
+                <h2 id="airplane-gate-title" class="text-xl font-black text-amber-900">⚠️ Aktifkan Mode Pesawat (Airplane Mode) Sekarang Sebelum Mengerjakan Soal</h2>
+                <p class="mt-3 text-sm text-slate-700">Paket soal sudah tersimpan secara lokal. Aktifkan Mode Pesawat pada perangkat; layar ini akan terbuka otomatis saat koneksi internet terputus.</p>
+                <p id="airplane-gate-status" class="mt-3 font-bold text-amber-800">Menunggu perangkat offline…</p>
+            </div>
+        </div>
+        <div id="reconnect-gate" class="hidden fixed inset-0 z-[121] flex items-center justify-center bg-slate-950/80 p-5" role="alertdialog" aria-modal="true" aria-labelledby="reconnect-gate-title">
+            <div class="w-full max-w-lg rounded-2xl bg-white p-6 text-center shadow-2xl">
+                <h2 id="reconnect-gate-title" class="text-xl font-black text-blue-900">📶 Matikan Mode Pesawat &amp; Nyalakan Data Internet / Wi-Fi Sekarang untuk Mengirim Jawaban</h2>
+                <p class="mt-3 text-sm text-slate-700">Jawaban tetap tersimpan di perangkat. Sistem akan menyinkronkan jawaban dan melanjutkan pengumpulan otomatis saat koneksi kembali.</p>
+                <p id="reconnect-gate-status" class="mt-3 font-bold text-blue-800">Menunggu koneksi internet…</p>
+            </div>
+        </div>
+        <div id="camera-active-indicator" class="hidden fixed right-3 top-3 z-[90] rounded-full border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-black text-emerald-900 shadow-lg">● KAMERA AKTIF</div>
         <button id="check-submit-status" type="button" class="mt-3 hidden rounded-xl border border-amber-500 px-4 py-2 text-sm font-semibold text-amber-900" aria-live="polite">Periksa status pengiriman</button>
     </main>
     <div id="exam-image-lightbox" class="exam-lightbox" role="dialog" aria-modal="true" aria-label="Perbesar gambar soal" aria-hidden="true"><button type="button" class="exam-lightbox-close" aria-label="Tutup gambar">&times;</button><img alt="Gambar soal diperbesar"></div>
@@ -193,9 +219,13 @@
     const examId = app.dataset.examId;
     const deviceBinding = app.dataset.deviceBinding;
     const requireToken = app.dataset.requireToken === '1';
+    const deliveryMode = app.dataset.deliveryMode === 'ONLINE' ? 'ONLINE' : 'SEMI_ONLINE';
+    const requireCamera = app.dataset.requireCamera === '1';
+    const initialAttemptStatus = app.dataset.attemptStatus || 'NOT_STARTED';
+    const initialAttemptId = app.dataset.attemptId || null;
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
     const apiBase = `/api/v1/exams/${encodeURIComponent(examId)}`;
-    const state = { attemptId: null, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, unsupportedQuestionIds: new Set(), submitting: false, submitOutcomeUnknown: false, expired: false };
+    const state = { attemptLocked: initialAttemptStatus === 'LOCKED', pendingViolationReason: null, airplaneGateActive: false, waitingForReconnect: false, hiddenSince: null, visibilityTimer: null, cameraStream: null, offlineDb: null, attemptId: initialAttemptId, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, unsupportedQuestionIds: new Set(), submitting: false, submitOutcomeUnknown: false, expired: false };
     const el = id => document.getElementById(id);
 
     async function api(path, options = {}) {
@@ -318,7 +348,7 @@
     function setRunnerLocked(locked) {
         const panel = el('runner-panel');
         if (!panel) return;
-        const shouldLock = Boolean(locked) || state.fenceBlocked;
+        const shouldLock = Boolean(locked) || state.fenceBlocked || state.attemptLocked || state.airplaneGateActive;
         panel.inert = shouldLock;
         panel.setAttribute('aria-busy', shouldLock ? 'true' : 'false');
     }
@@ -380,6 +410,160 @@
 
     const LOCAL_DB_NAME = 'cbt-madrasah-student-v1';
     const LOCAL_STORES = ['attempt_context', 'answers', 'sync_queue', 'server_receipts', 'conflicts', 'local_meta'];
+
+    function openSemiOnlineDatabase() {
+        return new Promise((resolve, reject) => {
+            if (!window.indexedDB) return reject(new Error('IndexedDB tidak tersedia; paket Semi-Online tidak dapat diamankan.'));
+            const request = indexedDB.open('niskala_cbt_offline_db', 1);
+            request.onupgradeneeded = () => {
+                const db = request.result;
+                if (!db.objectStoreNames.contains('bundles')) db.createObjectStore('bundles', { keyPath: 'key' });
+                if (!db.objectStoreNames.contains('answers')) db.createObjectStore('answers', { keyPath: 'key' });
+            };
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error || new Error('Database Semi-Online gagal dibuka.'));
+        });
+    }
+
+    async function persistSemiOnlineBundle(examData) {
+        if (deliveryMode !== 'SEMI_ONLINE') return;
+        if (!state.offlineDb) state.offlineDb = await openSemiOnlineDatabase();
+        const bundle = { examId: String(examId), attemptId: String(state.attemptId), exam: examData.exam || {}, questions: state.questions, capturedAt: new Date().toISOString() };
+        const serialized = JSON.stringify(canonicalizeJson(bundle));
+        const integrityHash = await sha256Hex(serialized);
+        await new Promise((resolve, reject) => {
+            const tx = state.offlineDb.transaction(['bundles'], 'readwrite');
+            tx.objectStore('bundles').put({ key: String(state.attemptId), bundle, integrityHash, algorithm: 'SHA-256', updatedAt: Date.now() });
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error || new Error('Paket soal gagal disimpan.'));
+        });
+    }
+
+    async function persistSemiOnlineAnswer(snapshotId, payload) {
+        if (deliveryMode !== 'SEMI_ONLINE') return;
+        if (!state.offlineDb) state.offlineDb = await openSemiOnlineDatabase();
+        const row = { attemptId: String(state.attemptId), snapshotId: String(snapshotId), payload, updatedAt: Date.now() };
+        const integrityHash = await sha256Hex(JSON.stringify(canonicalizeJson(row)));
+        await new Promise((resolve, reject) => {
+            const tx = state.offlineDb.transaction(['answers'], 'readwrite');
+            tx.objectStore('answers').put({ key: localKey(state.attemptId, snapshotId), ...row, integrityHash, algorithm: 'SHA-256' });
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error || new Error('Jawaban offline gagal disimpan.'));
+        });
+    }
+
+    function updateAirplaneGate() {
+        if (deliveryMode !== 'SEMI_ONLINE' || !state.attemptId) return;
+        state.airplaneGateActive = navigator.onLine === true;
+        el('airplane-gate').classList.toggle('hidden', !state.airplaneGateActive);
+        setRunnerLocked(false);
+        if (!state.airplaneGateActive) el('airplane-gate-status').textContent = 'Perangkat offline terdeteksi. Silakan lanjutkan ujian.';
+    }
+
+    async function lockForViolation(reason) {
+        if (!state.attemptId) return;
+        if (state.attemptLocked && !state.pendingViolationReason) return;
+        reason = String(reason || 'Pelanggaran integritas sesi ujian terdeteksi.').slice(0, 300);
+        state.attemptLocked = true;
+        state.pendingViolationReason = reason;
+        if (state.localDb) {
+            await localTransaction(['local_meta'], 'readwrite', tx => tx.objectStore('local_meta').put({
+                key: 'violation:' + String(state.attemptId), attemptId: String(state.attemptId),
+                reason, status: 'PENDING_REPORT', updatedAt: Date.now()
+            })).catch(() => {});
+        }
+        if (state.cameraStream) state.cameraStream.getTracks().forEach(track => track.stop());
+        el('camera-active-indicator').classList.add('hidden');
+        stopHeartbeat();
+        setRunnerLocked(true);
+        el('runner-panel').classList.add('hidden');
+        el('instruction-panel').classList.remove('hidden');
+        const panel = el('server-locked-panel');
+        panel?.classList.remove('hidden');
+        if (el('server-locked-reason')) el('server-locked-reason').textContent = reason;
+        try {
+            const response = await fetch('/api/v1/student/attempts/' + encodeURIComponent(state.attemptId) + '/violation-lock', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf },
+                body: JSON.stringify({ reason })
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok || result.success !== true) throw new Error(result.message || 'Status kunci belum dapat dikonfirmasi server.');
+            state.pendingViolationReason = null;
+            if (state.localDb) {
+                await localTransaction(['local_meta'], 'readwrite', tx => tx.objectStore('local_meta').delete('violation:' + String(state.attemptId))).catch(() => {});
+            }
+            if (el('lock-status-feedback')) el('lock-status-feedback').textContent = 'Status LOCKED telah dicatat server. Hubungi Proktor/Pengawas Ruang.';
+        } catch (error) {
+            if (el('lock-status-feedback')) el('lock-status-feedback').textContent = 'Kunci lokal aktif; pelaporan server gagal: ' + error.message;
+        }
+    }
+
+    async function checkServerLockStatus() {
+        const feedback = el('lock-status-feedback');
+        if (!state.attemptId) { feedback.textContent = 'ID Attempt belum tersedia.'; return; }
+        feedback.textContent = 'Memeriksa status kunci dan sesi pada server…';
+        try {
+            const response = await fetch('/api/v1/student/attempts/' + encodeURIComponent(state.attemptId) + '/resume', {
+                method: 'POST', credentials: 'same-origin',
+                headers: {
+                    'Accept': 'application/json', 'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf,
+                    'X-Device-Binding-ID': deviceBinding
+                },
+                body: JSON.stringify({})
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok || result.success !== true) throw new Error(result.message || 'Pemeriksaan status gagal.');
+            if (result.data?.status === 'LOCKED') {
+                if (result.data.locked_reason && el('server-locked-reason')) el('server-locked-reason').textContent = result.data.locked_reason;
+                feedback.textContent = 'Masih terkunci. Hubungi Proktor/Pengawas Ruang.';
+                return;
+            }
+            if (result.data?.status === 'IN_PROGRESS' && Number.isSafeInteger(Number(result.data.fence_generation))) {
+                state.fenceGeneration = Number(result.data.fence_generation);
+                state.leaseExpiresAt = result.data.lease_expires_at || null;
+                state.attemptLocked = false;
+                setRunnerLocked(false);
+                feedback.textContent = 'Proktor telah membuka kunci. Sesi dan lease perangkat dipulihkan…';
+                await loadExecution();
+                return;
+            }
+            feedback.textContent = 'Status server tidak dapat dilanjutkan. Hubungi Proktor/Pengawas Ruang.';
+        } catch (error) { feedback.textContent = 'Pemeriksaan/pemulihan gagal: ' + error.message; }
+    }
+
+    async function startOnlineCameraGuard() {
+        if (deliveryMode !== 'ONLINE' || !requireCamera) return true;
+        try {
+            if (!navigator.mediaDevices?.getUserMedia) throw new Error('Browser tidak mendukung akses kamera.');
+            state.cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+            const track = state.cameraStream.getVideoTracks()[0];
+            if (!track || track.readyState !== 'live' || !track.enabled) throw new Error('Kamera depan tidak aktif.');
+            el('camera-active-indicator').classList.remove('hidden');
+            track.addEventListener('ended', () => lockForViolation('Kamera dinonaktifkan atau izin kamera dicabut selama ujian.'));
+            track.addEventListener('mute', () => lockForViolation('Aliran kamera terputus selama ujian.'));
+            return true;
+        } catch (error) {
+            if (state.attemptId) await lockForViolation('Akses kamera wajib ditolak atau tidak aktif: ' + error.message);
+            else showError('Ujian ONLINE memerlukan kamera depan aktif. Izinkan akses kamera sebelum memulai. ' + error.message);
+            return false;
+        }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+            state.hiddenSince = Date.now();
+            state.visibilityTimer = window.setTimeout(() => {
+                if (document.hidden && state.hiddenSince && Date.now() - state.hiddenSince > 2000) lockForViolation('Siswa meninggalkan tab/aplikasi ujian lebih dari 2 detik.');
+            }, 2100);
+        } else {
+            if (state.visibilityTimer !== null) window.clearTimeout(state.visibilityTimer);
+            state.visibilityTimer = null;
+            if (state.hiddenSince && Date.now() - state.hiddenSince > 2000) lockForViolation('Siswa meninggalkan tab/aplikasi ujian lebih dari 2 detik.');
+            state.hiddenSince = null;
+        }
+    });
 
     function openLocalDatabase() {
         return new Promise((resolve, reject) => {
@@ -492,6 +676,7 @@
             .sort((a, b) => Number(b.submit.updatedAt || 0) - Number(a.submit.updatedAt || 0))[0] || null;
     }
     async function persistPending(snapshotId, item) {
+        await persistSemiOnlineAnswer(snapshotId, item.payload);
         const key = localKey(state.attemptId, snapshotId);
         await localTransaction(['answers', 'sync_queue'], 'readwrite', tx => {
             tx.objectStore('answers').put({
@@ -545,6 +730,8 @@
     }
 
     async function startOrResume() {
+        if (state.attemptLocked) return;
+        if (deliveryMode === 'ONLINE' && requireCamera && !await startOnlineCameraGuard()) return;
         el('start-button').disabled = true;
         el('start-status').textContent = 'Memeriksa penyimpanan perangkat…';
         try {
@@ -651,6 +838,10 @@
             state.answers.set(answer.exam_question_snapshot_id, { payload: answer.answer_payload, state: answer.answer_state });
             state.revisions.set(answer.exam_question_snapshot_id, Number(answer.revision_number || 0));
         });
+        if (deliveryMode === 'SEMI_ONLINE') {
+            await Promise.all((answersResponse.data || []).map(answer => persistSemiOnlineAnswer(answer.exam_question_snapshot_id, answer.answer_payload)));
+        }
+        await persistSemiOnlineBundle(data);
         await persistAttemptContext();
         const localPending = await readPersistedPending();
         const localConflicts = await readPersistedConflicts();
@@ -680,6 +871,7 @@
         }
         el('instruction-panel').classList.add('hidden');
         el('runner-panel').classList.remove('hidden');
+        if (deliveryMode === 'SEMI_ONLINE') updateAirplaneGate();
         renderNavigation(); renderQuestion();
         if (state.timerIntervalId !== null) window.clearInterval(state.timerIntervalId);
         state.timerIntervalId = window.setInterval(() => updateTimer(data.attempt.expires_at), 1000);
@@ -1283,7 +1475,13 @@
     }
 
     async function submitExam(auto = false) {
-        if (state.submitting || state.submitOutcomeUnknown || !state.attemptId) return;
+        if (state.submitting || state.submitOutcomeUnknown || !state.attemptId || state.attemptLocked) return;
+        if (deliveryMode === 'SEMI_ONLINE' && navigator.onLine === false) {
+            state.waitingForReconnect = true;
+            el('reconnect-gate').classList.remove('hidden');
+            el('reconnect-gate-status').textContent = 'Jawaban tersimpan. Menunggu koneksi internet untuk sinkronisasi…';
+            return;
+        }
         if (state.unsupportedQuestionIds.size) {
             showError('Pengiriman diblokir karena ujian memuat tipe soal Jawaban Singkat yang dinonaktifkan. Hubungi Guru; jangan menutup halaman sebelum mendapat arahan.');
             return;
@@ -1333,7 +1531,37 @@
         }
     }
 
-    window.addEventListener('online', () => { if (state.attemptId && state.fenceGeneration) sendHeartbeat(); });
+    window.addEventListener('offline', () => {
+        if (deliveryMode === 'SEMI_ONLINE') {
+            state.airplaneGateActive = false;
+            el('airplane-gate').classList.add('hidden');
+            setRunnerLocked(false);
+            setSaveStatus('Mode offline aktif. Jawaban disimpan secara lokal.', false);
+        }
+    });
+    window.addEventListener('online', async () => {
+        if (state.pendingViolationReason) {
+            await lockForViolation(state.pendingViolationReason);
+        }
+        if (deliveryMode === 'SEMI_ONLINE') {
+            el('airplane-gate').classList.add('hidden');
+            if (state.attemptId && state.localDb && !state.attemptLocked) {
+                try {
+                    await flushPendingSaves();
+                    setSaveStatus('Koneksi pulih; jawaban tertunda telah disinkronkan.', false);
+                    if (state.waitingForReconnect) {
+                        state.waitingForReconnect = false;
+                        el('reconnect-gate-status').textContent = 'Sinkronisasi berhasil. Mengirim ujian…';
+                        el('reconnect-gate').classList.add('hidden');
+                        await submitExam(true);
+                    }
+                } catch (error) {
+                    el('reconnect-gate-status').textContent = 'Sinkronisasi gagal: ' + error.message + '. Tetap buka halaman.';
+                }
+            }
+        }
+        if (state.attemptId && state.fenceGeneration && !state.attemptLocked) sendHeartbeat();
+    });
     window.addEventListener('beforeunload', event => {
         stopHeartbeat();
         revokeMediaObjectUrls();
@@ -1416,6 +1644,13 @@
     el('doubt-button').addEventListener('click', () => { const question = state.questions[state.current]; if (!question) return; if (state.flaggedQuestions.has(question.id)) state.flaggedQuestions.delete(question.id); else state.flaggedQuestions.add(question.id); renderQuestion(); });
     el('submit-button').addEventListener('click', () => submitExam(false));
     el('check-submit-status').addEventListener('click', recoverSubmitStatus);
+    el('check-lock-status')?.addEventListener('click', checkServerLockStatus);
+    if (initialAttemptStatus === 'LOCKED') {
+        el('start-button').disabled = true;
+        el('start-status').textContent = 'Attempt terkunci. Hubungi Proktor/Pengawas Ruang.';
+        el('runner-panel').classList.add('hidden');
+    }
+    window.addEventListener('pagehide', () => { if (state.cameraStream) state.cameraStream.getTracks().forEach(track => track.stop()); });
 
 })();
 </script>
