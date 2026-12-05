@@ -106,7 +106,9 @@ class QuestionBank extends Component
     public ?string $copyingQuestionCode = null;
     public ?string $copySourceAssignmentId = null;
     public ?string $copySourceGradeLevelId = null;
-    public ?string $copyTargetAssignmentId = null;\n    public ?string $copyTargetAcademicYearId = null;\n    public ?string $copyTargetSemesterId = null;
+    public ?string $copyTargetAssignmentId = null;
+    public ?string $copyTargetAcademicYearId = null;
+    public ?string $copyTargetSemesterId = null;
 
     // Delete Confirmation State
     public $showDeleteModal = false;
