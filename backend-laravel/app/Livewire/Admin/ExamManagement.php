@@ -87,6 +87,9 @@ class ExamManagement extends Component
     public $editingExamId = null;
     public int $previewQuestionCount = 0;
     public bool $canPreviewCurrentExam = false;
+    public string $deliveryMode = 'SEMI_ONLINE';
+    public bool $requireCamera = false;
+    public bool $isSchoolWide = false;
 
     public $title = '';
     public $instructions = 'Kerjakan soal dengan jujur dan teliti.';
@@ -237,6 +240,9 @@ class ExamManagement extends Component
         ]);
         $this->resetPage('questionPickerPage');
         $this->assessmentOrigin = 'INTERNAL';
+        $this->deliveryMode = 'SEMI_ONLINE';
+        $this->requireCamera = false;
+        $this->isSchoolWide = false;
         $this->durationMinutes = 60;
         $this->attemptLimit = 1;
         // Preserve source order by default. Randomization is an explicit Guru choice.
@@ -268,6 +274,9 @@ class ExamManagement extends Component
         abort_unless($assessment && $assessment->teacher_subject_assignment_id, 409, 'Asesmen lama belum terikat ke penugasan Guru. Buat asesmen baru melalui penugasan Guru yang aktif.');
 
         $this->editingExamId = $exam->id;
+        $this->deliveryMode = in_array($exam->delivery_mode, ['ONLINE', 'SEMI_ONLINE'], true) ? $exam->delivery_mode : 'ONLINE';
+        $this->requireCamera = (bool) $exam->require_camera;
+        $this->isSchoolWide = (bool) $exam->is_school_wide;
         $this->previewQuestionCount = $exam->snapshots->count();
         $this->canPreviewCurrentExam = Gate::allows('preview', $exam);
         $this->title = $exam->title;
@@ -354,6 +363,15 @@ class ExamManagement extends Component
         $this->selectedMaterialTopicId = '';
     }
 
+    public function updatedDeliveryMode($value): void
+    {
+        if (!in_array($value, ['ONLINE', 'SEMI_ONLINE'], true)) {
+            $this->deliveryMode = 'SEMI_ONLINE';
+        }
+
+        $this->requireCamera = $this->deliveryMode === 'ONLINE';
+    }
+
     public function createExam()
     {
         return $this->saveExam();
@@ -366,6 +384,25 @@ class ExamManagement extends Component
         $this->activityName = $this->selectedActivityPreset === '__MANUAL__'
             ? trim((string) $this->manualActivityName)
             : trim((string) ($this->selectedActivityPreset !== '' ? $this->selectedActivityPreset : $this->activityName));
+
+        // School-wide mode is a database policy; never trust mutable Livewire state.
+        $persistedExam = $this->editingExamId ? Exam::query()->findOrFail($this->editingExamId) : null;
+        if ($persistedExam) {
+            Gate::authorize('update', $persistedExam);
+            abort_unless(TeacherAccess::canManageExam(auth()->user(), $persistedExam), 403, 'Ujian berada di luar penugasan Guru ini.');
+            abort_unless($persistedExam->canBeEdited(), 403, 'Ujian yang telah diterbitkan tidak dapat diedit.');
+        }
+        if ($persistedExam?->is_school_wide) {
+            $this->deliveryMode = (string) $persistedExam->delivery_mode;
+            $this->requireCamera = (bool) $persistedExam->require_camera;
+            $this->isSchoolWide = true;
+        } else {
+            $this->isSchoolWide = false;
+            if (!in_array($this->deliveryMode, ['SEMI_ONLINE', 'ONLINE'], true)) {
+                throw ValidationException::withMessages(['deliveryMode' => 'Mode pelaksanaan ujian tidak valid.']);
+            }
+            $this->requireCamera = $this->deliveryMode === 'ONLINE';
+        }
 
         $this->validate([
             'title' => ['required', 'string', 'max:255'],
@@ -387,6 +424,7 @@ class ExamManagement extends Component
             'instructions' => ['nullable', 'string', 'max:10000'],
             'durationMinutes' => ['required', 'integer', 'min:1', 'max:600'],
             'attemptLimit' => ['required', 'integer', 'min:1', 'max:10'],
+            'deliveryMode' => ['required', 'in:SEMI_ONLINE,ONLINE'],
             'startAt' => ['required', 'date_format:Y-m-d\TH:i'],
             'endAt' => ['required', 'date_format:Y-m-d\TH:i'],
         ]);
@@ -571,6 +609,7 @@ class ExamManagement extends Component
 
                 $assessment = $exam->assessment;
                 $assessment->update($assessmentAttributes);
+                $effectiveDeliveryMode = $exam->is_school_wide ? (string) $exam->delivery_mode : $this->deliveryMode;
                 $exam->update([
                     'title' => trim($this->title),
                     'instructions' => trim($this->instructions),
@@ -579,6 +618,8 @@ class ExamManagement extends Component
                     'timezone' => config('app.timezone', 'Asia/Jakarta'),
                     'duration_seconds' => $this->durationMinutes * 60,
                     'attempt_limit' => $this->attemptLimit,
+                    'delivery_mode' => $effectiveDeliveryMode,
+                    'require_camera' => $exam->is_school_wide ? (bool) $exam->require_camera : $effectiveDeliveryMode === 'ONLINE',
                     'shuffle_questions' => $this->shuffleQuestions,
                     'shuffle_options' => $this->shuffleOptions,
                 ]);
@@ -596,6 +637,9 @@ class ExamManagement extends Component
                     'timezone' => config('app.timezone', 'Asia/Jakarta'),
                     'duration_seconds' => $this->durationMinutes * 60,
                     'attempt_limit' => $this->attemptLimit,
+                    'delivery_mode' => $this->deliveryMode,
+                    'require_camera' => $this->deliveryMode === 'ONLINE',
+                    'is_school_wide' => false,
                     'require_token' => true,
                     'shuffle_questions' => $this->shuffleQuestions,
                     'shuffle_options' => $this->shuffleOptions,

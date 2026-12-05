@@ -24,7 +24,7 @@
             @php($statusClass = ['DRAFT'=>'bg-amber-50 text-amber-800','PUBLISHED'=>'bg-blue-50 text-blue-800','ONGOING'=>'bg-emerald-50 text-emerald-800','COMPLETED'=>'bg-gray-100 text-gray-700','CANCELLED'=>'bg-rose-50 text-rose-800'][$cardStatus] ?? 'bg-gray-100 text-gray-700')
             <article wire:key="exam-card-{{ $exam->id }}" class="flex flex-col justify-between rounded-2xl border border-cardBorder bg-white p-5 shadow-sm">
                 <div class="space-y-4">
-                    <div class="flex items-start justify-between gap-3"><div><span class="text-xs font-semibold text-emerald-700">{{ $exam->assessment->subject->name ?? 'Asesmen' }} · {{ data_get($exam->assessment_context_snapshot, 'assignment.rombel_name', 'Rombel') }}</span><h2 class="mt-2 text-lg font-bold text-navy-900">{{ $exam->title }}</h2></div><span class="shrink-0 rounded-full px-3 py-1 text-xs font-bold {{ $statusClass }}">{{ $cardStatus }}</span></div>
+                    <div class="flex items-start justify-between gap-3"><div><span class="text-xs font-semibold text-emerald-700">{{ $exam->assessment->subject->name ?? 'Asesmen' }} · {{ data_get($exam->assessment_context_snapshot, 'assignment.rombel_name', 'Rombel') }}</span><h2 class="mt-2 text-lg font-bold text-navy-900">{{ $exam->title }}</h2><span class="mt-2 inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold {{ $exam->delivery_mode === 'ONLINE' ? 'border-indigo-200 bg-indigo-50 text-indigo-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800' }}">{{ $exam->delivery_mode === 'ONLINE' ? 'Full Online' : 'Semi-Online' }}</span></div><span class="shrink-0 rounded-full px-3 py-1 text-xs font-bold {{ $statusClass }}">{{ $cardStatus }}</span></div>
                     <div class="grid grid-cols-2 gap-3 rounded-xl bg-contentBg p-3 text-xs text-textSecondary">
                         <div><b class="block text-navy-900">Tanggal</b>{{ $exam->start_at?->format('d M Y') ?? '-' }}</div>
                         <div><b class="block text-navy-900">Waktu (WIB)</b>{{ $exam->start_at?->format('H:i') ?? '-' }}–{{ $exam->end_at?->format('H:i') ?? '-' }} · {{ (int) floor($exam->duration_seconds/60) }} menit</div>
@@ -169,6 +169,27 @@
                         <label class="block text-xs font-bold text-navy-900 uppercase mb-1">Judul Ujian</label>
                         <input wire:model="title" type="text" class="w-full border border-cardBorder rounded-xl px-3.5 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none" placeholder="Contoh: Asesmen Sumatif Akhir Semester Akidah Akhlak Kelas 5">
                         @error('title') <span class="text-red-500 text-xs block mt-1">{{ $message }}</span> @enderror
+                    </div>
+
+                    <div class="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 space-y-2">
+                        <label class="block text-xs font-bold text-navy-900 uppercase">Mode Pelaksanaan Ujian</label>
+                        @if($isSchoolWide)
+                            <div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900">
+                                {{ $deliveryMode === 'ONLINE' ? 'Full Online (PJJ / Jarak Jauh)' : 'Semi-Online (Ruang Kelas / Mode Pesawat)' }}
+                                <p class="mt-1 text-[11px] font-normal">Mode ditentukan oleh kebijakan Admin Madrasah untuk Ujian Serentak</p>
+                            </div>
+                        @else
+                            <select wire:model.live="deliveryMode" class="w-full border border-cardBorder rounded-xl px-3.5 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none">
+                                <option value="SEMI_ONLINE">Semi-Online (Ruang Kelas / Mode Pesawat)</option>
+                                <option value="ONLINE">Full Online (PJJ / Jarak Jauh)</option>
+                            </select>
+                            @if($deliveryMode === 'ONLINE')
+                                <p class="text-[11px] text-indigo-900">Untuk ujian dari rumah; koneksi internet tetap aktif, wajib kamera depan, tanpa peringatan Mode Pesawat.</p>
+                            @else
+                                <p class="text-[11px] text-emerald-900">Direkomendasikan untuk ujian di kelas; paket soal diunduh ke perangkat siswa, ada peringatan Mode Pesawat, tanpa kamera.</p>
+                            @endif
+                        @endif
+                        @error('deliveryMode') <span class="text-red-500 text-xs block">{{ $message }}</span> @enderror
                     </div>
 
                     <div>
