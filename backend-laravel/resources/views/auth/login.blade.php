@@ -161,6 +161,8 @@
         }
 
         const passkeyLoginButton = document.getElementById('passkeyLoginButton');
+        const passkeyLoginOptionsUrl = @json(route('passkeys.login.options', [], false));
+        const passkeyLoginUrl = @json(route('passkeys.login', [], false));
         const passkeyLoginMessage = document.getElementById('passkeyLoginMessage');
         const encodeBase64Url = buffer => {
             const bytes = new Uint8Array(buffer);
@@ -197,7 +199,7 @@
                     if (!response.ok) throw new Error(data.message || 'Permintaan Passkey gagal.');
                     return data;
                 };
-                const optionsResponse = await request('/passkeys/login/options');
+                const optionsResponse = await request(passkeyLoginOptionsUrl);
                 const publicKey = optionsResponse.publicKey;
                 publicKey.challenge = decodeBase64Url(publicKey.challenge);
                 if (publicKey.allowCredentials) {
@@ -217,7 +219,7 @@
                     },
                     clientExtensionResults: credential.getClientExtensionResults()
                 };
-                const result = await request('/passkeys/login', { credential: assertion });
+                const result = await request(passkeyLoginUrl, { credential: assertion });
                 if (!result.redirect_url) throw new Error('Server tidak memberikan alamat tujuan setelah login.');
                 window.location.assign(result.redirect_url);
             } catch (error) {
