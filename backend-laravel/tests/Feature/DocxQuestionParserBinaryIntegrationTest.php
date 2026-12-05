@@ -70,6 +70,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $this->assertSame('AMBIGUOUS', $ambiguous['source_answer_key']['status']);
         $this->assertNull($ambiguous['source_answer_key']['text']);
         $this->assertSame([false, false], array_column($ambiguous['options'], 'is_correct'));
+        $this->assertSame('NEEDS_REVIEW', $ambiguous['status']);
     }
 
     public function test_real_docx_binary_auto_maps_answer_key_section_for_pg_pgk_and_true_false_groups(): void

@@ -1664,6 +1664,8 @@ class DocxQuestionParser
                     $sourceAnswerKey['warning'] = $mapping['warning'];
                     $errors[] = $mapping['warning'];
                 }
+            } elseif ($sourceAnswerKey['status'] === 'AMBIGUOUS') {
+                $errors[] = $sourceAnswerKey['warning'];
             }
 
             $warningsForQuestion = array_values(array_unique(array_merge(
@@ -1809,8 +1811,7 @@ class DocxQuestionParser
                 'difficulty' => 'MEDIUM',
                 'stimulus' => $raw['stimulus'],
                 'source_locator' => $raw['locator'],
-                // A detected source key is evidence for teacher review only.
-                // It is deliberately not converted into is_correct here.
+                // Preserve the detected source key as review evidence alongside mapped answer flags.
                 'source_answer_key' => $sourceAnswerKey,
                 'errors' => array_values(array_unique($errors)),
                 'warnings' => $warningsForQuestion,
