@@ -65,6 +65,7 @@
     </section>
 
     <section class="portal-card max-w-2xl p-5" id="teacher-passkey-security">
+        <input type="hidden" id="teacher-passkey-csrf" value="{{ csrf_token() }}">
         <h2 class="text-lg font-bold">Keamanan &amp; Login Cepat (Sidik Jari / Face ID / PIN Laptop)</h2>
         <p class="mt-1 text-sm portal-muted">Passkey adalah pilihan tambahan untuk masuk lebih cepat. Login Username dan Password tetap tersedia seperti biasa.</p>
         <div class="mt-4 space-y-3">
@@ -123,7 +124,7 @@
         const registerButton = document.getElementById('teacher-register-passkey');
         if (!registerButton) return;
         const message = document.getElementById('teacher-passkey-message');
-        const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
+        const csrf = document.getElementById('teacher-passkey-csrf')?.value;
         const toBuffer = value => {
             const binary = atob(value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4));
             const bytes = new Uint8Array(binary.length);
