@@ -49,6 +49,7 @@
                 <option value="IN_PROGRESS">Sedang Berjalan</option>
                 <option value="SUBMITTED">Submitted</option>
                 <option value="EXPIRED">Expired</option>
+                <option value="NOT_ATTEMPTED">Belum Mengerjakan</option>
             </select>
 
             <select wire:model.live="rombelId" class="border border-cardBorder rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none">
@@ -78,6 +79,8 @@
                     <th class="px-6 py-3.5 text-left text-xs font-bold text-textSecondary uppercase tracking-wider">Kelas/Rombel</th>
                     <th class="px-6 py-3.5 text-left text-xs font-bold text-textSecondary uppercase tracking-wider">Status Attempt</th>
                     <th class="px-6 py-3.5 text-left text-xs font-bold text-textSecondary uppercase tracking-wider">Skor Akhir</th>
+                    <th class="px-6 py-3.5 text-left text-xs font-bold text-textSecondary uppercase tracking-wider">Kehadiran</th>
+                    <th class="px-6 py-3.5 text-left text-xs font-bold text-textSecondary uppercase tracking-wider">Keterangan</th>
                     <th class="px-6 py-3.5 text-left text-xs font-bold text-textSecondary uppercase tracking-wider">Status Penilaian</th>
                     <th class="px-6 py-3.5 text-left text-xs font-bold text-textSecondary uppercase tracking-wider">Aksi</th>
                 </tr>
@@ -87,7 +90,7 @@
                     <tr class="hover:bg-gray-50/80 transition">
                         <td class="px-6 py-4 whitespace-nowrap">
                             <div class="text-sm font-bold text-navy-900">{{ $attempt->participant->user->name }}</div>
-                            <div class="text-xs text-textSecondary">Attempt #{{ $attempt->attempt_number }}</div>
+                            <div class="text-xs text-textSecondary">Attempt #{{ $attempt->attempt_number ?? '-' }}</div>
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm text-textSecondary">
                             {{ data_get($attempt->participant?->roster_snapshot, 'rombel_name') ?: data_get($exam->assessment_context_snapshot, 'assignment.rombel_name', '-') }}
@@ -95,7 +98,7 @@
                         <td class="px-6 py-4 whitespace-nowrap">
                             <span class="px-3 py-1 inline-flex text-xs font-bold rounded-full
                                 {{ $attempt->status === 'SUBMITTED' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200' }}">
-                                {{ $attempt->status }}
+                                {{ $attempt->status === 'NOT_ATTEMPTED' ? 'Belum Mengerjakan' : $attempt->status }}
                             </span>
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm text-textPrimary font-mono">
@@ -104,6 +107,22 @@
                                 <span class="text-xs font-sans text-textSecondary">({{ $attempt->score->percentage }}%)</span>
                             @else
                                 <span class="text-gray-400">-</span>
+                            @endif
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">
+                            @php
+                                $attendanceLabels = ['PRESENT' => 'Hadir', 'ABSENT' => 'Tidak Hadir', 'EXCUSED' => 'Izin', 'UNMARKED' => 'Belum Ditandai'];
+                                $attendanceStatus = $attempt->attendance_status ?: 'UNMARKED';
+                            @endphp
+                            <span class="px-3 py-1 inline-flex text-xs font-bold rounded-full {{ $attendanceStatus === 'PRESENT' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : ($attendanceStatus === 'ABSENT' ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-gray-100 text-gray-700 border border-gray-200') }}">
+                                {{ $attendanceLabels[$attendanceStatus] ?? 'Belum Ditandai' }}
+                            </span>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">
+                            @if($attempt->is_makeup)
+                                <span class="px-3 py-1 inline-flex text-xs font-bold rounded-full bg-violet-50 text-violet-700 border border-violet-200">Susulan</span>
+                            @else
+                                <span class="text-xs text-gray-400">Reguler</span>
                             @endif
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm">
@@ -118,7 +137,11 @@
                             @endif
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-bold">
-                            <a href="{{ route('teacher.exams.results.detail', ['exam' => $exam->id, 'attempt' => $attempt->id]) }}" class="text-emerald-600 hover:text-emerald-700">Lihat Detail</a>
+                            @if($attempt->exists)
+                                <a href="{{ route('teacher.exams.results.detail', ['exam' => $exam->id, 'attempt' => $attempt->id]) }}" class="text-emerald-600 hover:text-emerald-700">Lihat Detail</a>
+                            @else
+                                <span class="text-xs font-medium text-gray-400">Belum ada attempt</span>
+                            @endif
                         </td>
                     </tr>
                 @endforeach
