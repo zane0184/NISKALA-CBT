@@ -45,6 +45,7 @@ class WebAuthnPasskeyUiMarkupTest extends TestCase
         TeacherProfile::query()->create([
             'user_id' => $user->id,
             'employee_identifier' => '198801012010011201',
+            'nip' => '198801012010011201',
             'full_name' => $user->name,
         ]);
 
