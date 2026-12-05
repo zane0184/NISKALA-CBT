@@ -6,6 +6,7 @@ use App\Livewire\Teacher\TeacherAssignmentsPage;
 use App\Livewire\Teacher\TeacherLearning;
 use App\Livewire\Teacher\TeacherMaterialManagement;
 use App\Livewire\Teacher\TeacherProfilePage;
+use App\Livewire\Shared\PublicUserProfilePage;
 use App\Livewire\Admin\QuestionBank;
 use App\Livewire\Teacher\QuestionDocxImport;
 use App\Livewire\Teacher\QuestionDocxImportRepair;
@@ -26,6 +27,7 @@ Route::middleware(['auth', 'active.user', 'license', EnsureTeacherPortalAccess::
         Route::get('/materi', TeacherMaterialManagement::class)->name('materials');
         Route::get('/kurikulum', TeacherLearning::class)->name('curriculum');
         Route::get('/profil', TeacherProfilePage::class)->name('profile');
+        Route::get('/pengguna/{user}/profil', PublicUserProfilePage::class)->name('users.public-profile');
         Route::get('/bank-soal', QuestionBank::class)->name('questions.index');
         Route::get('/bank-soal/import-docx', QuestionDocxImport::class)->name('questions.import-docx');
         Route::get('/bank-soal/import-docx/perbaikan', QuestionDocxImportRepair::class)->name('questions.import-docx.repair');
@@ -35,6 +37,5 @@ Route::middleware(['auth', 'active.user', 'license', EnsureTeacherPortalAccess::
         Route::post('/bank-soal/{question}/versions/{version}/media', [TeacherQuestionMediaController::class, 'storeAndAttach'])->name('questions.media.store');
         Route::delete('/bank-soal/{question}/versions/{version}/media/{media}', [TeacherQuestionMediaController::class, 'detach'])->name('questions.media.detach');
         Route::get('/bank-soal/media/{media}', [MediaController::class, 'show'])->name('questions.media.show');
-        Route::get('/exams/{exam}/media/{media}', [MediaController::class, 'showForExamPreview'])
-            ->name('exams.media.show');
+        Route::get('/exams/{exam}/media/{media}', [MediaController::class, 'showForExamPreview'])->name('exams.media.show');
     });
