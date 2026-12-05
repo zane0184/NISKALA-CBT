@@ -1346,8 +1346,12 @@ class DocxQuestionParser
             // A numbered question may legitimately begin with "Perhatikan ...".
             // Do not consume that paragraph as a standalone/shared stimulus before
             // the automatic Word question-numbering branch can create the question.
-            if ($active === null && !$isQuestionStart
+            if (!$isQuestionStart
                 && preg_match('/^(?:BACA(?:LAH)?|CERMATI|SIMAK|PERHATIKAN)\b/iu', $primaryText) === 1) {
+                if ($active !== null) {
+                    $rawQuestions[] = $active;
+                    $active = null;
+                }
                 $isSingleQuestionPrompt = preg_match('/^PERHATIKAN\b/iu', $primaryText) === 1;
                 $stimulus = [
                     'id' => 'STIMULUS-' . ($locator['sequence'] ?? (count($rawQuestions) + 1)),
