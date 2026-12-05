@@ -1,15 +1,15 @@
 <?php
 
-namespace App\\Livewire\\Student;
+namespace App\Livewire\Student;
 
-use App\\Contexts\\TenantContext;
-use App\\Models\\StudentProfile;
-use App\\Services\\SchoolProfileResolver;
-use App\\Models\\User;
-use App\\Services\\AccountPasswordService;
-use App\\Services\\UserAvatarService;
-use Livewire\\Component;
-use Livewire\\WithFileUploads;
+use App\Contexts\TenantContext;
+use App\Models\StudentProfile;
+use App\Services\SchoolProfileResolver;
+use App\Models\User;
+use App\Services\AccountPasswordService;
+use App\Services\UserAvatarService;
+use Livewire\Component;
+use Livewire\WithFileUploads;
 
 class StudentProfilePage extends Component
 {
@@ -66,7 +66,7 @@ class StudentProfilePage extends Component
             $avatarService->storeAvatar(auth()->user(), $this->photo);
             $this->reset('photo');
             session()->flash('status', 'Foto profil berhasil diperbarui.');
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             report($exception);
             $this->addError('photo', 'Foto profil gagal diproses. Pilih gambar JPEG, PNG, atau WebP yang valid.');
         }
@@ -78,7 +78,7 @@ class StudentProfilePage extends Component
             $avatarService->deleteAvatar(auth()->user());
             $this->reset('photo');
             session()->flash('status', 'Foto profil berhasil dihapus.');
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             report($exception);
             session()->flash('status', 'Foto profil gagal dihapus. Silakan coba kembali.');
         }
@@ -91,8 +91,8 @@ class StudentProfilePage extends Component
         ]);
 
         $bioStatus = strip_tags((string) ($validated['bioStatus'] ?? ''));
-        $bioStatus = preg_replace('/[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]/u', '', $bioStatus) ?? '';
-        $bioStatus = trim(preg_replace('/\\s+/u', ' ', $bioStatus) ?? $bioStatus);
+        $bioStatus = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $bioStatus) ?? '';
+        $bioStatus = trim(preg_replace('/\s+/u', ' ', $bioStatus) ?? $bioStatus);
 
         $user = auth()->user();
         $user->bio_status = $bioStatus === '' ? null : mb_substr($bioStatus, 0, 160);
