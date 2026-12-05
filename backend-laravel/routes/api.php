@@ -67,6 +67,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/exams/{exam}/monitoring/participants', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'participants']);
         Route::post('/exams/{exam}/monitoring/participants/{participant}/delivery-mode', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'updateParticipantMode'])->middleware('throttle:20,1');
         Route::post('/exams/{exam}/monitoring/participants/{participant}/attendance', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'updateParticipantAttendance'])->middleware('throttle:20,1');
+        Route::post('/exams/{exam}/monitoring/participants/{participant}/makeup-exam', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'scheduleMakeupExam'])->middleware('throttle:20,1');
         Route::get('/exams/{exam}/monitoring/attempts/{attempt}', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'attempt']);
         Route::get('/exams/{exam}/monitoring/events', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'events']);
         Route::post('/exams/{exam}/monitoring/attempts/{attempt}/release-device', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'releaseDevice'])->middleware('throttle:10,1');
