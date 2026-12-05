@@ -61,6 +61,26 @@
         <section class="student-info-card"><div class="student-card-heading"><span class="student-card-icon is-violet">⌁</span><div><h3>Informasi Akun</h3><p>Informasi akses akun CBT</p></div></div>
             <dl class="student-detail-list"><div><dt>Username</dt><dd>{{ $user->username ?: 'Belum tersedia' }}</dd></div><div><dt>Email</dt><dd>{{ $user->email ?: 'Belum tersedia' }}</dd></div><div><dt>Madrasah</dt><dd>{{ $schoolProfile?->name ?? 'Belum tersedia' }}</dd></div><div><dt>Terdaftar sejak</dt><dd>{{ $user->created_at?->format('d/m/Y') ?? 'Belum tercatat' }}</dd></div><div><dt>Terakhir masuk</dt><dd>{{ $user->last_login_at?->format('d/m/Y H:i') ?? 'Belum tercatat' }}</dd></div></dl>
         </section>
+        <section class="student-info-card mt-5" id="student-passkey-security">
+            <div class="student-card-heading"><span class="student-card-icon is-green">◇</span><div><h3>Login Cepat Perangkat (Sidik Jari / PIN HP)</h3><p>Passkey pilihan tambahan; password tetap bisa digunakan.</p></div></div>
+            <div class="mt-4 grid gap-3">
+                <label for="student-passkey-device-name" class="text-sm font-semibold">Nama perangkat (opsional)</label>
+                <input id="student-passkey-device-name" type="text" maxlength="120" class="portal-input" placeholder="Nama perangkat otomatis">
+                <button type="button" id="student-register-passkey" class="student-profile-badge is-active justify-center">Daftarkan Sidik Jari / PIN HP Ini</button>
+                <p id="student-passkey-message" role="status" aria-live="polite" class="text-sm portal-muted"></p>
+            </div>
+            <div class="student-subsection-heading mt-5"><h4>Perangkat terdaftar</h4><span>PASSKEY</span></div>
+            <ul class="mt-3 grid gap-3">
+                @forelse ($user->passkeys as $passkey)
+                    <li class="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
+                        <div class="min-w-0"><p class="break-words text-sm font-semibold">{{ $passkey->device_name }}</p><p class="text-xs portal-muted">Terakhir dipakai: {{ $passkey->last_used_at?->format('d/m/Y H:i') ?? 'Belum pernah' }}</p></div>
+                        <button type="button" class="student-profile-badge" data-student-passkey-delete="{{ $passkey->id }}">Hapus</button>
+                    </li>
+                @empty
+                    <li class="text-sm portal-muted">Belum ada perangkat Passkey yang terdaftar.</li>
+                @endforelse
+            </ul>
+        </section>
         <section class="student-info-card student-security-card"><div class="student-card-heading"><span class="student-card-icon is-green">◇</span><div><h3>Keamanan Akun</h3><p>Ganti password secara mandiri</p></div></div>
             <p class="student-security-intro">Masukkan password lama untuk memastikan perubahan dilakukan oleh pemilik akun.</p>
             <form wire:submit="changePassword" class="student-password-form" autocomplete="off">
@@ -76,6 +96,84 @@
 
 @script
 <script>
+    (() => {
+        const registerButton = document.getElementById('student-register-passkey');
+        if (!registerButton) return;
+        const message = document.getElementById('student-passkey-message');
+        const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
+        const toBuffer = value => {
+            const binary = atob(value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4));
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+            return bytes.buffer;
+        };
+        const toBase64Url = buffer => {
+            const bytes = new Uint8Array(buffer);
+            let binary = '';
+            bytes.forEach(byte => binary += String.fromCharCode(byte));
+            return btoa(binary).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');
+        };
+        const request = async (url, method = 'POST', body = undefined) => {
+            const response = await fetch(url, {
+                method, credentials: 'same-origin',
+                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+                ...(body ? { body: JSON.stringify(body) } : {})
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(data.message || 'Permintaan Passkey gagal.');
+            return data;
+        };
+        if (!window.isSecureContext || !('PublicKeyCredential' in window) || !navigator.credentials) {
+            registerButton.disabled = true;
+            message.textContent = 'Perangkat/browser belum mendukung Passkey atau koneksi belum aman (HTTPS).';
+            return;
+        }
+        registerButton.addEventListener('click', async () => {
+            registerButton.disabled = true;
+            message.textContent = 'Menyiapkan pendaftaran perangkat...';
+            try {
+                const options = await request('/passkeys/register/options');
+                const publicKey = options.publicKey;
+                publicKey.challenge = toBuffer(publicKey.challenge);
+                publicKey.user.id = toBuffer(publicKey.user.id);
+                if (publicKey.excludeCredentials) publicKey.excludeCredentials = publicKey.excludeCredentials.map(item => ({ ...item, id: toBuffer(item.id) }));
+                const credential = await navigator.credentials.create({ publicKey });
+                if (!credential) throw new Error('Pendaftaran Passkey dibatalkan.');
+                const attestation = {
+                    id: credential.id, rawId: toBase64Url(credential.rawId), type: credential.type,
+                    response: {
+                        clientDataJSON: toBase64Url(credential.response.clientDataJSON),
+                        attestationObject: toBase64Url(credential.response.attestationObject),
+                        transports: credential.response.getTransports ? credential.response.getTransports() : []
+                    },
+                    clientExtensionResults: credential.getClientExtensionResults()
+                };
+                await request('/passkeys/register', 'POST', {
+                    credential: attestation,
+                    device_name: document.getElementById('student-passkey-device-name').value.trim() || navigator.userAgent
+                });
+                message.textContent = 'Perangkat berhasil didaftarkan.';
+                window.location.reload();
+            } catch (error) {
+                message.textContent = error.name === 'NotAllowedError' ? 'Pendaftaran dibatalkan atau tidak diselesaikan.' : (error.message || 'Pendaftaran Passkey gagal.');
+                registerButton.disabled = false;
+            }
+        });
+        document.querySelectorAll('[data-student-passkey-delete]').forEach(button => {
+            button.addEventListener('click', async () => {
+                if (!window.confirm('Hapus perangkat Passkey ini?')) return;
+                button.disabled = true;
+                try {
+                    await request('/passkeys/' + encodeURIComponent(button.dataset.studentPasskeyDelete), 'DELETE');
+                    window.location.reload();
+                } catch (error) {
+                    message.textContent = error.message || 'Perangkat gagal dihapus.';
+                    button.disabled = false;
+                }
+            });
+        });
+    })();
+
     window.niskalaCompressAvatar = async (event, wire) => {
         const input = event.target;
         const file = input.files && input.files[0];
