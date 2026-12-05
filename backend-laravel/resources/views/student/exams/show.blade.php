@@ -156,7 +156,7 @@
                     <p id="lock-status-feedback" class="mt-2 text-sm" aria-live="polite"></p>
                 </div>
             <div class="mt-6 flex flex-wrap items-center gap-3">
-                <button id="start-button" type="button" {{ (!$activeAttempt && !$canStart) ? 'disabled' : '' }} class="rounded-xl bg-blue-700 px-6 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300">{{ $activeAttempt ? 'Lanjutkan Ujian' : 'Mulai Ujian' }}</button>
+                <button id="start-button" type="button" {{ ($attemptStatus === 'LOCKED' || (!$activeAttempt && !$canStart)) ? 'disabled' : '' }} class="rounded-xl bg-blue-700 px-6 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300">{{ $attemptStatus === 'LOCKED' ? 'Ujian Terkunci' : ($activeAttempt ? 'Lanjutkan Ujian' : 'Mulai Ujian') }}</button>
                 <span id="start-status" class="text-sm text-slate-500" aria-live="polite">{{ $activeAttempt ? 'Attempt aktif ditemukan. Jawaban akan dipulihkan dari server.' : 'Ujian hanya dapat dimulai sesuai jadwal server.' }}</span>
             </div>
         </section>
@@ -462,6 +462,7 @@
 
     async function lockForViolation(reason) {
         if (!state.attemptId || state.attemptLocked) return;
+        reason = String(reason || 'Pelanggaran integritas sesi ujian terdeteksi.').slice(0, 300);
         state.attemptLocked = true;
         stopHeartbeat();
         setRunnerLocked(true);
@@ -809,6 +810,9 @@
             state.answers.set(answer.exam_question_snapshot_id, { payload: answer.answer_payload, state: answer.answer_state });
             state.revisions.set(answer.exam_question_snapshot_id, Number(answer.revision_number || 0));
         });
+        if (deliveryMode === 'SEMI_ONLINE') {
+            await Promise.all((answersResponse.data || []).map(answer => persistSemiOnlineAnswer(answer.exam_question_snapshot_id, answer.answer_payload)));
+        }
         await persistSemiOnlineBundle(data);
         await persistAttemptContext();
         const localPending = await readPersistedPending();
