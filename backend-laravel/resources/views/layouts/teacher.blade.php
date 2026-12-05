@@ -120,11 +120,15 @@
                 <a href="{{ route('teacher.questions.index') }}" class="portal-nav-link {{ request()->routeIs('teacher.questions.index') ? 'active' : '' }}"><span>▧</span> Bank Soal</a>
                 <a href="{{ route('teacher.exams.index') }}" class="portal-nav-link {{ request()->routeIs('teacher.exams.index') ? 'active' : '' }}"><span>▣</span> Asesmen & Ujian</a>
                 @if($hasTemporaryProctorDuty)
-                    <a href="{{ route('teacher.proctor') }}" class="portal-nav-link {{ request()->routeIs('teacher.proctor') ? 'active' : '' }}"><span>◉</span> Tugas Proktor</a>
+                    <a href="{{ route('teacher.proctor') }}" class="portal-nav-link {{ request()->routeIs('teacher.proctor') ? 'active' : '' }} {{ $hasTemporaryProctorDuty ? 'ring-2 ring-amber-300 bg-amber-500/15' : '' }}"><span>◉</span><span class="flex-1">Ruang Pengawas (Proktor)</span><span class="rounded-full bg-amber-300 px-2 py-0.5 text-[10px] font-extrabold text-amber-950">AKTIF</span></a>
                 @endif
                 <div class="my-3 border-t border-white/10"></div>
                 <p class="px-3 pb-2 text-[11px] font-bold uppercase tracking-widest text-emerald-100/50">Hasil dan Analitik</p>
-                <div class="portal-disabled" aria-disabled="true" title="Tautan monitoring tersedia dari ujian yang diizinkan"><span>Monitoring Ujian</span><span class="text-[10px] uppercase tracking-wide">Per ujian</span></div>
+                @if($hasTemporaryProctorDuty)
+                    <a href="{{ route('teacher.proctor') }}" class="portal-nav-link {{ request()->routeIs('teacher.proctor') ? 'active' : '' }}"><span>◉</span> Monitoring & Pengawasan</a>
+                @else
+                    <div class="portal-disabled" aria-disabled="true" title="Tautan monitoring tersedia dari ujian yang diizinkan"><span>Monitoring Ujian</span><span class="text-[10px] uppercase tracking-wide">Per ujian</span></div>
+                @endif
                 <a href="{{ route('teacher.exams.index') }}" class="portal-nav-link"><span>📊</span> Penilaian & Hasil <span class="ml-auto text-[10px] uppercase tracking-wide">Pilih ujian</span></a>
                 <a href="{{ route('teacher.exams.index') }}" class="portal-nav-link"><span>📈</span> Analytics & Ekspor <span class="ml-auto text-[10px] uppercase tracking-wide">Pilih ujian</span></a>
                 <p class="px-3 py-2 text-[11px] leading-relaxed text-emerald-100/60">Pengawasan asesmen mandiri mengikuti lingkup Guru pembuat. Pengawasan ujian tambahan tersedia melalui menu Tugas Proktor selama penugasan belum kedaluwarsa atau dicabut; akses monitoring hanya terbuka pada jam tugas. Tidak ada role atau portal Proktor permanen.</p>
@@ -168,14 +172,14 @@
                                 <a href="{{ route('teacher.questions.index') }}" class="block rounded-lg px-3 py-2 text-sm">Bank Soal</a>
                                 <a href="{{ route('teacher.exams.index') }}" class="block rounded-lg px-3 py-2 text-sm">Asesmen & Ujian</a>
                                 @if($hasTemporaryProctorDuty)
-                                    <a href="{{ route('teacher.proctor') }}" class="block rounded-lg px-3 py-2 text-sm">Tugas Proktor</a>
+                                    <a href="{{ route('teacher.proctor') }}" class="block rounded-lg px-3 py-2 text-sm font-bold text-amber-800 bg-amber-50">◉ Ruang Pengawas (Proktor) · AKTIF</a>
                                 @endif
                                 <div class="my-2 border-t portal-border"></div>
                                 <p class="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider portal-muted">Hasil dan Analitik</p>
-                                <span class="block rounded-lg px-3 py-2 text-sm portal-muted" aria-disabled="true">Monitoring Ujian · Per ujian</span>
+                                <a href="{{ route('teacher.proctor') }}" class="block rounded-lg px-3 py-2 text-sm font-semibold">Monitoring & Pengawasan</a>
                                 <a href="{{ route('teacher.exams.index') }}" class="block rounded-lg px-3 py-2 text-sm">Penilaian & Hasil · Pilih ujian</a>
                                 <a href="{{ route('teacher.exams.index') }}" class="block rounded-lg px-3 py-2 text-sm">Analytics & Ekspor · Pilih ujian</a>
-                                <p class="px-3 py-2 text-[11px] leading-relaxed portal-muted">Menu Tugas Proktor muncul selama penugasan belum kedaluwarsa atau dicabut; monitoring mengikuti jam tugas.</p>
+                                <p class="px-3 py-2 text-[11px] leading-relaxed portal-muted">Ruang Pengawas menampilkan daftar ujian yang ditugaskan. Layar monitoring terbuka sesuai jendela waktu penugasan.</p>
                                 <a href="{{ route('teacher.profile') }}" class="block rounded-lg px-3 py-2 text-sm">Profil Guru</a>
                                 <span class="block rounded-lg px-3 py-2 text-sm portal-muted" aria-disabled="true">Pengaturan · Tahap berikutnya</span>
                                 <div class="my-2 border-t portal-border"></div>
