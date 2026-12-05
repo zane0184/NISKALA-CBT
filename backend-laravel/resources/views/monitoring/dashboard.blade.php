@@ -44,9 +44,12 @@
                 <h1 class="text-2xl font-bold text-navy-900" id="exam-title">Memuat Informasi Ujian...</h1>
                 <p class="text-sm text-textSecondary" id="exam-status">Status: -</p>
             </div>
-            <div class="bg-navy-900 text-white px-5 py-3 rounded-xl shadow-md text-right">
-                <p class="text-xs font-medium text-gray-300 uppercase tracking-wider">Waktu Server</p>
-                <p class="text-xl font-bold text-emerald-400 font-mono" id="server-time">00:00:00</p>
+            <div class="flex flex-wrap items-center gap-3">
+                <a id="print-berita-acara" href="#" target="_blank" rel="noopener" class="inline-flex items-center rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 hover:bg-emerald-100">Cetak Berita Acara</a>
+                <div class="bg-navy-900 text-white px-5 py-3 rounded-xl shadow-md text-right">
+                    <p class="text-xs font-medium text-gray-300 uppercase tracking-wider">Waktu Server</p>
+                    <p class="text-xl font-bold text-emerald-400 font-mono" id="server-time">00:00:00</p>
+                </div>
             </div>
         </header>
 
@@ -63,7 +66,8 @@
                 <h2 class="text-lg font-bold text-navy-900">Daftar Peserta Ujian</h2>
                 <div class="flex items-center gap-3">
                     <input id="search-student" type="search" maxlength="100" placeholder="Cari nama siswa…" aria-label="Cari nama siswa" class="w-full md:w-64 border border-cardBorder rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none">
-                    <select id="filter-status" aria-label="Filter status peserta" class="border border-cardBorder rounded-xl px-4 py-2 text-sm font-medium focus:ring-2 focus:ring-emerald-600 focus:outline-none"><option value="">Semua</option><option value="ATTENTION">Perlu Perhatian</option><option value="IN_PROGRESS">Sedang Mengerjakan</option><option value="NOT_STARTED">Belum Mulai</option><option value="SUBMITTED">Selesai</option></select>
+                    <select id="filter-status" aria-label="Filter status ujian" class="border border-cardBorder rounded-xl px-4 py-2 text-sm font-medium focus:ring-2 focus:ring-emerald-600 focus:outline-none"><option value="">Semua status ujian</option><option value="ATTENTION">Perlu Perhatian</option><option value="IN_PROGRESS">Sedang Mengerjakan</option><option value="NOT_STARTED">Belum Mulai</option><option value="SUBMITTED">Selesai</option></select>
+                    <select id="filter-attendance" aria-label="Filter status kehadiran" class="border border-cardBorder rounded-xl px-4 py-2 text-sm font-medium focus:ring-2 focus:ring-emerald-600 focus:outline-none"><option value="">Semua kehadiran</option><option value="PRESENT">Hadir</option><option value="ABSENT">Tidak Hadir</option><option value="EXCUSED">Izin/Sakit</option><option value="UNMARKED">Belum Ditandai</option></select>
                 </div>
             </div>
 
@@ -134,6 +138,7 @@
     <script>
         const examId = "{{ $examId }}";
         const apiBase = "/api/v1/exams/" + encodeURIComponent(examId) + "/monitoring";
+        document.getElementById('print-berita-acara').href = apiBase + "/berita-acara/pdf";
         let currentPage = 1;
         let searchDebounce = null;
 
@@ -175,10 +180,12 @@
             currentPage = page;
             try {
                 const status = document.getElementById('filter-status').value;
+                const attendance = document.getElementById('filter-attendance').value;
                 const search = document.getElementById('search-student').value.trim();
                 const params = new URLSearchParams({ page: String(page) });
                 if (status === 'ATTENTION') params.set('requires_attention', '1');
                 else if (status) params.set('status', status);
+                if (attendance) params.set('attendance_status', attendance);
                 if (search) params.set('search', search);
                 const url = `${apiBase}/participants?${params.toString()}`;
                 const result = await fetchMonitoringJson(url);
@@ -190,6 +197,59 @@
                 showMonitoringError(`Daftar peserta tidak dapat dimuat: ${e.message}`);
             }
         }
+
+
+        async function postMonitoringJson(url, payload) {
+            const response = await fetch(url, {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' },
+                body: JSON.stringify(payload)
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok || result.success !== true) throw new Error(result.message || `Pembaruan monitoring gagal (HTTP ${response.status}).`);
+            return result;
+        }
+
+        function showControlFeedback(message, isError = false) {
+            const panel = document.getElementById('control-action-feedback');
+            panel.textContent = message;
+            panel.className = 'mx-auto mt-4 max-w-7xl rounded-xl border p-4 text-sm font-semibold ' + (isError ? 'border-red-200 bg-red-50 text-red-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800');
+            panel.classList.remove('hidden');
+        }
+
+        async function updateParticipantField(select, endpoint, payload, successMessage) {
+            const participantId = select.dataset.participantMode || select.dataset.participantAttendance;
+            const previousValue = select.dataset.previousValue ?? select.value;
+            select.disabled = true;
+
+            try {
+                await postMonitoringJson(`${apiBase}/participants/${encodeURIComponent(participantId)}/${endpoint}`, payload);
+            } catch (error) {
+                select.value = previousValue;
+                showControlFeedback(error.message, true);
+                select.disabled = false;
+                return;
+            }
+
+            select.dataset.previousValue = select.value;
+            showControlFeedback(successMessage);
+            try {
+                await Promise.all([fetchParticipants(currentPage), fetchSummary()]);
+            } catch (error) {
+                showControlFeedback(`${successMessage} Data tersimpan, tetapi penyegaran tampilan gagal: ${error.message}`, false);
+            } finally {
+                select.disabled = false;
+            }
+        }
+
+        document.getElementById('participant-table-body').addEventListener('change', event => {
+            const select = event.target;
+            if (select.matches('[data-participant-mode]')) {
+                updateParticipantField(select, 'delivery-mode', { delivery_mode_override: select.value || null }, 'Mode pengiriman peserta berhasil diperbarui.');
+            } else if (select.matches('[data-participant-attendance]')) {
+                updateParticipantField(select, 'attendance', { attendance_status: select.value }, 'Status kehadiran peserta berhasil diperbarui.');
+            }
+        });
 
         function updateSummaryUI(data) {
             document.getElementById('exam-title').textContent = data.title;
@@ -258,8 +318,8 @@
                     : '<span class="font-medium text-textSecondary">Belum ada Attempt</span>';
                 return `
                     <tr class="hover:bg-gray-50/80 transition">
-                        <td class="px-6 py-4 whitespace-nowrap text-sm font-bold text-navy-900">${escapeHtml(p.student_name)}</td>
-                        <td class="px-6 py-4 whitespace-nowrap"><span class="px-3 py-1 inline-flex text-xs font-bold rounded-full ${statusClass}">${attemptStatus === 'LOCKED' ? 'TERKUNCI (LOCKED)' : escapeHtml(attemptStatus)}</span>${lockedReason}${p.requires_attention ? '<span class="ml-2 text-red-500 font-bold" title="Memerlukan Perhatian">⚠️</span>' : ''}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-bold text-navy-900">${escapeHtml(p.student_name)}<div class="mt-2 flex flex-col items-start gap-1"><span class="text-[10px] font-semibold uppercase tracking-wide text-textSecondary">Mode efektif: ${escapeHtml(p.effective_delivery_mode || 'SEMI_ONLINE')}</span><select data-participant-mode="${escapeHtml(p.participant_id)}" data-previous-value="${escapeHtml(p.delivery_mode_override || '')}" aria-label="Mode pengiriman untuk ${escapeHtml(p.student_name)}" class="max-w-40 rounded-lg border border-cardBorder px-2 py-1 text-xs font-semibold"><option value="" ${!p.delivery_mode_override ? 'selected' : ''}>Ikuti ujian</option><option value="ONLINE" ${p.delivery_mode_override === 'ONLINE' ? 'selected' : ''}>ONLINE</option><option value="SEMI_ONLINE" ${p.delivery_mode_override === 'SEMI_ONLINE' ? 'selected' : ''}>SEMI_ONLINE</option></select></div></td>
+                        <td class="px-6 py-4 whitespace-nowrap"><span class="px-3 py-1 inline-flex text-xs font-bold rounded-full ${statusClass}">${attemptStatus === 'LOCKED' ? 'TERKUNCI (LOCKED)' : escapeHtml(attemptStatus)}</span>${lockedReason}${p.requires_attention ? '<span class="ml-2 text-red-500 font-bold" title="Memerlukan Perhatian">⚠️</span>' : ''}<div class="mt-2"><label class="block text-[10px] font-semibold uppercase tracking-wide text-textSecondary" for="attendance-${escapeHtml(p.participant_id)}">Kehadiran</label><select id="attendance-${escapeHtml(p.participant_id)}" data-participant-attendance="${escapeHtml(p.participant_id)}" data-previous-value="${escapeHtml(p.attendance_status || 'UNMARKED')}" aria-label="Kehadiran ${escapeHtml(p.student_name)}" class="mt-1 rounded-lg border border-cardBorder px-2 py-1 text-xs font-semibold"><option value="UNMARKED" ${(p.attendance_status || 'UNMARKED') === 'UNMARKED' ? 'selected' : ''}>Belum ditandai</option><option value="PRESENT" ${p.attendance_status === 'PRESENT' ? 'selected' : ''}>Hadir</option><option value="ABSENT" ${p.attendance_status === 'ABSENT' ? 'selected' : ''}>Tidak hadir</option><option value="EXCUSED" ${p.attendance_status === 'EXCUSED' ? 'selected' : ''}>Izin</option></select></div></td>
                         <td class="px-6 py-4 whitespace-nowrap"><span class="inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${syncHealthClass}" title="Status sinkronisasi: ${escapeHtml(syncHealth)}">${syncHealthLabel}</span></td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-mono text-textSecondary">${remaining}</td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm text-textSecondary">${lastActivity}</td>
@@ -456,6 +516,7 @@
             if (event.key === 'Escape') { document.getElementById('attempt-detail-modal').classList.add('hidden'); closeControlAction(); }
         });
         document.getElementById('filter-status').onchange = () => fetchParticipants(1);
+        document.getElementById('filter-attendance').onchange = () => fetchParticipants(1);
         document.getElementById('search-student').addEventListener('input', () => {
             window.clearTimeout(searchDebounce);
             searchDebounce = window.setTimeout(() => fetchParticipants(1), 300);

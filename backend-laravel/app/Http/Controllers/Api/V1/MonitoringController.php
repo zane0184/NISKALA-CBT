@@ -8,6 +8,13 @@ use App\Models\Exam;
 use App\Models\ExamAttempt;
 use App\Models\ExamAttemptAnswer;
 use App\Models\ExamParticipant;
+use App\Models\ExamProctorAssignment;
+use App\Models\SchoolProfile;
+use App\Models\User;
+use App\Services\AuditService;
+use App\Services\SchoolProfileResolver;
+use App\Services\Reporting\ReportHeaderService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use App\Services\ExamAttemptControlService;
 use DomainException;
 use Illuminate\Validation\ValidationException;
@@ -118,6 +125,7 @@ class MonitoringController extends Controller
         $filters = $request->validate([
             'status' => ['nullable', 'string', 'in:NOT_STARTED,IN_PROGRESS,SUBMITTED,EXPIRED,LOCKED'],
             'search' => ['nullable', 'string', 'max:100'],
+            'attendance_status' => ['nullable', 'string', 'in:UNMARKED,PRESENT,ABSENT,EXCUSED'],
             'requires_attention' => ['nullable', 'boolean'],
             'sort_by' => ['nullable', 'string', 'in:student_name,status,started_at,expires_at,submitted_at,last_activity_at'],
             'sort_order' => ['nullable', 'string', 'in:asc,desc'],
@@ -184,6 +192,17 @@ class MonitoringController extends Controller
                 ->where('exam_attempts.expires_at', '>=', $serverNow);
         } elseif (!empty($filters['status'])) {
             $query->where('exam_attempts.status', $filters['status']);
+        }
+
+        if (!empty($filters['attendance_status'])) {
+            if ($filters['attendance_status'] === ExamParticipant::ATTENDANCE_UNMARKED) {
+                $query->where(function ($attendanceQuery) {
+                    $attendanceQuery->whereNull('exam_participants.attendance_status')
+                        ->orWhere('exam_participants.attendance_status', ExamParticipant::ATTENDANCE_UNMARKED);
+                });
+            } else {
+                $query->where('exam_participants.attendance_status', $filters['attendance_status']);
+            }
         }
 
         if (!empty($filters['search'])) {
@@ -313,18 +332,49 @@ class MonitoringController extends Controller
             'delivery_mode_override' => ['nullable', 'in:ONLINE,SEMI_ONLINE'],
         ]);
 
-        $participant->delivery_mode_override = $validated['delivery_mode_override'] ?? null;
-        $participant->save();
-        $participant->refresh();
+        return DB::transaction(function () use ($validated, $exam, $participant) {
+            $lockedParticipant = ExamParticipant::query()
+                ->whereKey($participant->id)
+                ->where('exam_id', $exam->id)
+                ->where('tenant_id', $exam->tenant_id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        return response()->json([
-            'success' => true,
-            'data' => [
-                'participant_id' => $participant->id,
-                'delivery_mode_override' => $participant->delivery_mode_override,
-                'effective_delivery_mode' => $participant->resolveEffectiveDeliveryMode($exam),
-            ],
-        ]);
+            $activeAttemptExists = $lockedParticipant->attempts()
+                ->where('status', 'IN_PROGRESS')
+                ->lockForUpdate()
+                ->exists();
+
+            if ($activeAttemptExists) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Mode ujian tidak dapat diubah saat peserta sedang mengerjakan (IN_PROGRESS).',
+                ], 422);
+            }
+
+            $oldMode = $lockedParticipant->delivery_mode_override;
+            $newMode = $validated['delivery_mode_override'] ?? null;
+            if ($oldMode !== $newMode) {
+                $lockedParticipant->delivery_mode_override = $newMode;
+                $lockedParticipant->save();
+                app(AuditService::class)->log(
+                    'PARTICIPANT_DELIVERY_MODE_OVERRIDE_UPDATED', 'ExamParticipant',
+                    (string) $lockedParticipant->id,
+                    ['delivery_mode_override' => $oldMode],
+                    ['delivery_mode_override' => $newMode],
+                );
+            }
+
+            $lockedParticipant->refresh();
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'participant_id' => $lockedParticipant->id,
+                    'delivery_mode_override' => $lockedParticipant->delivery_mode_override,
+                    'effective_delivery_mode' => $lockedParticipant->resolveEffectiveDeliveryMode($exam),
+                ],
+            ]);
+        });
     }
 
     public function updateParticipantAttendance(Request $request, Exam $exam, ExamParticipant $participant)
@@ -337,22 +387,42 @@ class MonitoringController extends Controller
             'attendance_status' => ['required', 'in:UNMARKED,PRESENT,ABSENT,EXCUSED'],
         ]);
 
-        $participant->forceFill([
-            'attendance_status' => $validated['attendance_status'],
-            'attendance_marked_at' => now(),
-            'attendance_marked_by' => $request->user()->id,
-        ])->save();
-        $participant->refresh();
+        return DB::transaction(function () use ($validated, $exam, $participant, $request) {
+            $lockedParticipant = ExamParticipant::query()
+                ->whereKey($participant->id)
+                ->where('exam_id', $exam->id)
+                ->where('tenant_id', $exam->tenant_id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        return response()->json([
-            'success' => true,
-            'data' => [
-                'participant_id' => $participant->id,
-                'attendance_status' => $participant->attendance_status,
-                'attendance_marked_at' => $participant->attendance_marked_at?->toIso8601String(),
-                'attendance_marked_by' => $participant->attendance_marked_by,
-            ],
-        ]);
+            $oldAttendance = $lockedParticipant->attendance_status ?? ExamParticipant::ATTENDANCE_UNMARKED;
+            $newAttendance = $validated['attendance_status'];
+            $lockedParticipant->forceFill([
+                'attendance_status' => $newAttendance,
+                'attendance_marked_at' => now(),
+                'attendance_marked_by' => $request->user()->id,
+            ])->save();
+
+            if ($oldAttendance !== $newAttendance) {
+                app(AuditService::class)->log(
+                    'PARTICIPANT_ATTENDANCE_STATUS_UPDATED', 'ExamParticipant',
+                    (string) $lockedParticipant->id,
+                    ['attendance_status' => $oldAttendance],
+                    ['attendance_status' => $newAttendance],
+                );
+            }
+
+            $lockedParticipant->refresh();
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'participant_id' => $lockedParticipant->id,
+                    'attendance_status' => $lockedParticipant->attendance_status,
+                    'attendance_marked_at' => $lockedParticipant->attendance_marked_at?->toIso8601String(),
+                    'attendance_marked_by' => $lockedParticipant->attendance_marked_by,
+                ],
+            ]);
+        });
     }
 
     public function attempt(Exam $exam, ExamAttempt $attempt)
@@ -705,6 +775,86 @@ class MonitoringController extends Controller
                 'lease_expires_at' => $lockedAttempt->device_lease_expires_at?->toIso8601String(),
             ]);
         });
+    }
+
+
+    public function exportBeritaAcaraPdf(Request $request, Exam $exam)
+    {
+        $this->authorize('monitor', $exam);
+        $exam->loadMissing(['assessment.subject']);
+
+        $schoolProfile = SchoolProfile::query()->first();
+        $tenant = app(SchoolProfileResolver::class)->resolve();
+        $logoDataUri = app(ReportHeaderService::class)->getLocalLogoDataUri($tenant);
+        $creator = User::query()->whereKey($exam->created_by)->first();
+
+        $participants = ExamParticipant::query()
+            ->where('exam_id', $exam->id)
+            ->with(['user', 'attempts' => fn ($query) => $query->orderByDesc('created_at')->orderByDesc('id')])
+            ->orderBy('id')->get()
+            ->map(function (ExamParticipant $participant) use ($exam) {
+                $attempt = $participant->attempts->first();
+                $snapshot = $participant->roster_snapshot ?? [];
+                $attemptStatus = $attempt?->status ?? 'NOT_STARTED';
+                $attendance = $participant->attendance_status ?: ExamParticipant::ATTENDANCE_UNMARKED;
+                if ($attendance === ExamParticipant::ATTENDANCE_UNMARKED
+                    && in_array($attemptStatus, ['IN_PROGRESS', 'SUBMITTED', 'EXPIRED', 'LOCKED'], true)) {
+                    $attendance = ExamParticipant::ATTENDANCE_PRESENT;
+                }
+
+                return [
+                    'student_name' => $participant->user?->name ?? data_get($snapshot, 'student_name', 'Siswa tidak tersedia'),
+                    'rombel_name' => data_get($snapshot, 'rombel_name', '-'),
+                    'roster_number' => data_get($snapshot, 'number', data_get($snapshot, 'student_number', '')),
+                    'delivery_mode' => $participant->resolveEffectiveDeliveryMode($exam),
+                    'attendance_status' => $attendance,
+                    'attempt_status' => $attemptStatus,
+                    'notes' => data_get($snapshot, 'notes', ''),
+                ];
+            })
+            ->sort(function (array $a, array $b) {
+                $room = strnatcasecmp((string) $a['rombel_name'], (string) $b['rombel_name']);
+                if ($room !== 0) return $room;
+                $number = strnatcasecmp((string) $a['roster_number'], (string) $b['roster_number']);
+                return $number !== 0 ? $number : strnatcasecmp((string) $a['student_name'], (string) $b['student_name']);
+            })->values();
+
+        $attendanceStats = [
+            'registered' => $participants->count(),
+            'present' => $participants->where('attendance_status', 'PRESENT')->count(),
+            'absent' => $participants->where('attendance_status', 'ABSENT')->count(),
+            'excused' => $participants->where('attendance_status', 'EXCUSED')->count(),
+            'unmarked' => $participants->where('attendance_status', 'UNMARKED')->count(),
+        ];
+
+        $proctors = ExamProctorAssignment::query()
+            ->where('exam_id', $exam->id)->activeNow()->with('proctor')->get()
+            ->map(fn (ExamProctorAssignment $assignment) => $assignment->proctor?->name)
+            ->filter()->unique()->values();
+        if ($proctors->isEmpty()) {
+            $fallback = $creator?->name ?? $request->user()?->name;
+            if ($fallback) $proctors = collect([$fallback]);
+        }
+
+        $rombelNames = $participants->pluck('rombel_name')->filter(fn ($name) => $name !== '-')->unique()->sort()->values();
+        $roomName = mb_substr(trim(strip_tags((string) $request->query('room_name', ''))), 0, 120);
+        $notes = mb_substr(trim(strip_tags((string) $request->query('notes', ''))), 0, 2000);
+
+        return Pdf::loadView('reports.pdf.berita-acara', [
+            'exam' => $exam,
+            'tenant' => $tenant,
+            'logoDataUri' => $logoDataUri,
+            'schoolProfile' => $schoolProfile,
+            'subjectName' => $exam->assessment?->subject?->name ?? '-',
+            'participants' => $participants,
+            'attendanceStats' => $attendanceStats,
+            'proctorName' => $proctors->implode(', ') ?: '...........................',
+            'rombelNames' => $rombelNames,
+            'roomName' => $roomName,
+            'notes' => $notes,
+            'printedAt' => now('Asia/Jakarta'),
+        ])->setPaper('a4', 'portrait')
+            ->stream('berita-acara-' . \Illuminate\Support\Str::slug($exam->title) . '.pdf');
     }
 
 }
