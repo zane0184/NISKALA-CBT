@@ -148,15 +148,13 @@
                 </div>
                 <input id="exam-token" type="hidden" value="{{ $exam->token }}" autocomplete="off">
             @endif
-            @if ($attemptStatus === 'LOCKED')
-                <div id="server-locked-panel" class="mt-6 rounded-2xl border-2 border-red-300 bg-red-50 p-5 text-red-950" role="alert">
+            <div id="server-locked-panel" class="{{ $attemptStatus === 'LOCKED' ? 'mt-6 rounded-2xl border-2 border-red-300 bg-red-50 p-5 text-red-950' : 'hidden mt-6 rounded-2xl border-2 border-red-300 bg-red-50 p-5 text-red-950' }}" role="alert">
                     <div class="text-lg font-black">TERKUNCI (LOCKED)</div>
                     <p id="server-locked-reason" class="mt-2 font-semibold">{{ $lockedReason ?: 'Sesi ujian dikunci oleh sistem.' }}</p>
                     <p class="mt-2 text-sm">Hubungi Proktor/Pengawas Ruang untuk pemeriksaan dan pembukaan kunci. Jangan menutup halaman ujian.</p>
                     <button id="check-lock-status" type="button" class="mt-4 rounded-xl bg-red-800 px-4 py-3 font-bold text-white">Cek Status Kunci</button>
                     <p id="lock-status-feedback" class="mt-2 text-sm" aria-live="polite"></p>
                 </div>
-            @endif
             <div class="mt-6 flex flex-wrap items-center gap-3">
                 <button id="start-button" type="button" {{ (!$activeAttempt && !$canStart) ? 'disabled' : '' }} class="rounded-xl bg-blue-700 px-6 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300">{{ $activeAttempt ? 'Lanjutkan Ujian' : 'Mulai Ujian' }}</button>
                 <span id="start-status" class="text-sm text-slate-500" aria-live="polite">{{ $activeAttempt ? 'Attempt aktif ditemukan. Jawaban akan dipulihkan dari server.' : 'Ujian hanya dapat dimulai sesuai jadwal server.' }}</span>
@@ -468,6 +466,7 @@
         stopHeartbeat();
         setRunnerLocked(true);
         el('runner-panel').classList.add('hidden');
+        el('instruction-panel').classList.remove('hidden');
         const panel = el('server-locked-panel');
         panel?.classList.remove('hidden');
         if (el('server-locked-reason')) el('server-locked-reason').textContent = reason;
