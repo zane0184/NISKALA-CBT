@@ -65,7 +65,7 @@
     </section>
 
     <section class="portal-card max-w-2xl p-5" id="teacher-passkey-security">
-        <input type="hidden" id="teacher-passkey-csrf" value="{{ csrf_token() }}">
+        <input type="hidden" id="teacher-passkey-csrf" value="{{ method_exists(session(), 'token') ? session()->token() : '' }}">
         <h2 class="text-lg font-bold">Keamanan &amp; Login Cepat (Sidik Jari / Face ID / PIN Laptop)</h2>
         <p class="mt-1 text-sm portal-muted">Passkey adalah pilihan tambahan untuk masuk lebih cepat. Login Username dan Password tetap tersedia seperti biasa.</p>
         <div class="mt-4 space-y-3">
