@@ -102,6 +102,8 @@ class StudentExamController extends Controller
                     'attemptCount' => $countedAttempts->count(),
                     'attemptLimit' => $limit,
                     'eligible' => $eligible,
+                    'eligibleFrom' => $participant->eligible_from?->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i'),
+                    'eligibleUntil' => $participant->eligible_until?->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i'),
                     'statusLabel' => $statusLabel,
                     'resultAvailable' => $resultAvailable,
                     'canOpen' => (bool) $activeAttempt || ($isCurrentMember && $scheduleAllowsStart && $eligible && $limitAvailable),
@@ -131,17 +133,18 @@ class StudentExamController extends Controller
             ->firstOrFail();
 
         $now = now();
-        $activeAttempt = $participant->attempts()
-            ->where(function ($query) use ($now) {
-                $query->where('status', 'LOCKED')
-                    ->orWhere(function ($active) use ($now) {
-                        $active->where('status', 'IN_PROGRESS')->where('expires_at', '>', $now);
-                    });
-            })
-            ->latest('started_at')
-            ->first();
+        $eligible = (!$participant->eligible_from || $now->gte($participant->eligible_from))
+            && (!$participant->eligible_until || $now->lte($participant->eligible_until));
+        $activeAttempt = $eligible
+            ? $participant->attempts()
+                ->whereIn('status', ['LOCKED', 'IN_PROGRESS'])
+                ->where('expires_at', '>', $now)
+                ->latest('started_at')
+                ->first()
+            : null;
         $latestAttempt = $participant->attempts()->where('status', '!=', 'RESET')->latest('attempt_number')->first();
-        $attemptStatus = $activeAttempt?->status ?? $latestAttempt?->status ?? 'NOT_STARTED';
+        $attemptStatus = $activeAttempt?->status
+            ?? ($latestAttempt?->status === 'LOCKED' ? 'NOT_STARTED' : ($latestAttempt?->status ?? 'NOT_STARTED'));
 
         // Binding dibuat server-side dan disimpan pada session; refresh pada session yang sama
         // akan memakai identitas yang sama. Tidak pernah menerima binding dari input pengguna.
@@ -151,8 +154,8 @@ class StudentExamController extends Controller
             $request->session()->put('cbt.student.device_binding_id', $deviceBindingId);
         }
 
-        $eligible = (!$participant->eligible_from || $now->gte($participant->eligible_from))
-            && (!$participant->eligible_until || $now->lte($participant->eligible_until));
+        $eligibleFrom = $participant->eligible_from?->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i');
+        $eligibleUntil = $participant->eligible_until?->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i');
         $makeupWindow = $participant->eligible_until !== null
             && $exam->status === 'PUBLISHED'
             && $eligible
@@ -177,6 +180,8 @@ class StudentExamController extends Controller
             'attemptStatus' => $attemptStatus,
             'lockedReason' => ($activeAttempt?->status === 'LOCKED' ? $activeAttempt : $latestAttempt)?->locked_reason,
             'eligible' => $eligible,
+            'eligibleFrom' => $eligibleFrom,
+            'eligibleUntil' => $eligibleUntil,
             'attemptLimit' => $attemptLimit,
             'attemptCount' => $attemptCount,
             'canStart' => (bool) $activeAttempt || ($isCurrentMember && $scheduleAllowsStart && $eligible && $attemptCount < $attemptLimit),
