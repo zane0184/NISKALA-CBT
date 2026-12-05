@@ -322,7 +322,7 @@
                 message.textContent = 'Detail Attempt berhasil dimuat dari backend.';
 
                 if (['SUBMITTED', 'EXPIRED'].includes(attempt.status)) {
-                    resultLink.href = `/exams/${encodeURIComponent(examId)}/results/${encodeURIComponent(attempt.id)}`;
+                    resultLink.href = `/guru/exams/${encodeURIComponent(examId)}/results/${encodeURIComponent(attempt.id)}`;
                     resultLink.classList.remove('hidden');
                 }
             } catch (error) {
