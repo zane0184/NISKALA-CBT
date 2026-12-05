@@ -29,8 +29,23 @@ class MonitoringMakeupExamTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // This suite exercises exam operations, not Publisher license enforcement.
+        // Keep the real license middleware in the request pipeline but use its
+        // explicit test-only bypass, matching the focused monitoring route suite.
+        config([
+            'license.testing_bypass' => true,
+            'license.pre_activation_2026' => false,
+        ]);
+
         $tenantId = TenantContext::resolveDefaultTenantId();
         app(TenantContext::class)->setTenantId($tenantId);
+    }
+
+    protected function tearDown(): void
+    {
+        TenantContext::resetInstance();
+        parent::tearDown();
     }
 
     public function test_reset_attempts_do_not_consume_student_quota_on_index_or_show(): void
