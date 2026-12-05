@@ -149,7 +149,7 @@ class WebAuthnPasskeyController extends Controller
                     if ($roles->count() !== 1 || !in_array($roles->first(), self::ALLOWED_ROLES, true)) {
                         return ['status' => 'INVALID'];
                     }
-                    if ($roles->first() === 'SISWA' && $activeExamLoginGuard->hasActiveAttempt($user)) {
+                    if ($roles->first() === 'SISWA' && ($activeExamLoginGuard->hasActiveAttempt($user) || $this->hasLockedAttempt($user))) {
                         return ['status' => 'ACTIVE_EXAM'];
                     }
 
@@ -183,6 +183,14 @@ class WebAuthnPasskeyController extends Controller
         }
 
         return response()->json(['success' => true, 'redirect_url' => $this->redirectUrlForUser($user)]);
+    }
+
+    private function hasLockedAttempt(User $user): bool
+    {
+        return ExamAttempt::withoutGlobalScope('tenant')
+            ->where('status', ExamAttempt::STATUS_LOCKED)
+            ->whereHas('participant', fn ($query) => $query->withoutGlobalScope('tenant')->where('user_id', $user->id))
+            ->exists();
     }
 
     private function redirectUrlForUser(User $user): string
