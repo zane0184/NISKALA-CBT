@@ -1,14 +1,14 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Contexts\\TenantContext;
-use App\\Models\\Role;
-use App\\Models\\StudentProfile;
-use App\\Models\\TeacherProfile;
-use App\\Models\\User;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Tests\\TestCase;
+use App\Contexts\TenantContext;
+use App\Models\Role;
+use App\Models\StudentProfile;
+use App\Models\TeacherProfile;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
 
 class WebAuthnPasskeyUiMarkupTest extends TestCase
 {
