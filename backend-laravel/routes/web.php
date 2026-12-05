@@ -20,7 +20,7 @@ use App\Livewire\Admin\StudentAttemptRecovery;
 use App\Livewire\Admin\TenantProfileManagement;
 use App\Livewire\Admin\TenantBrandingAssetsManagement;
 use App\Livewire\Shared\PublicUserProfilePage;
-use App\Livewire\Student\StudentMyClassesPage;
+use App\Livewire\Student\StudentMyClassesPage;\nuse App\Livewire\Student\StudentGradeRecapPage;
 
 Route::get('/', [AuthWebController::class, 'showLoginForm'])->name('home');
 Route::view('/system-status', 'welcome')->name('system-status');
