@@ -52,6 +52,8 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $this->assertStringContainsString("->where('status', 'ACTIVE')", $component);
         $this->assertStringContainsString("->where('subject_id', $source->subject_id)", $component);
         $this->assertStringContainsString('(string) $target->rombel->grade_level_id !== (string) $sourceGradeLevelId', $component);
+        $this->assertStringContainsString('Penyalinan ditolak.', $component);
+        $this->assertStringContainsString('Pilih rombel paralel yang berbeda', $component);
         $this->assertStringContainsString("'status' => 'DRAFT'", $component);
         $this->assertStringContainsString("'score_weight' => $option->score_weight", $component);
         $this->assertStringContainsString("'role' => $asset->pivot->role", $component);
