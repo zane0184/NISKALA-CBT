@@ -22,7 +22,7 @@ class ExamParticipant extends Model
         'exam_id', 'user_id', 'status', 'eligible_from',
         'eligible_until', 'attempt_limit_override', 'delivery_mode_override',
         'attendance_status', 'attendance_marked_at', 'attendance_marked_by',
-        'roster_snapshot'
+        'roster_snapshot', 'room_name'
     ];
 
     protected $casts = [
