@@ -64,6 +64,33 @@
         </div>
     </section>
 
+    <section class="portal-card max-w-2xl p-5" id="teacher-passkey-security">
+        <h2 class="text-lg font-bold">Keamanan &amp; Login Cepat (Sidik Jari / Face ID / PIN Laptop)</h2>
+        <p class="mt-1 text-sm portal-muted">Passkey adalah pilihan tambahan untuk masuk lebih cepat. Login Username dan Password tetap tersedia seperti biasa.</p>
+        <div class="mt-4 space-y-3">
+            <label for="teacher-passkey-device-name" class="block text-sm font-semibold">Nama perangkat (opsional)</label>
+            <input id="teacher-passkey-device-name" type="text" maxlength="120" class="portal-input" placeholder="Otomatis mengikuti nama browser/perangkat">
+            <button type="button" id="teacher-register-passkey" class="portal-button">Daftarkan Perangkat Ini</button>
+            <p id="teacher-passkey-message" role="status" aria-live="polite" class="text-sm portal-muted"></p>
+        </div>
+        <div class="mt-5 border-t pt-4" style="border-color:var(--border)">
+            <h3 class="font-bold">Perangkat terdaftar</h3>
+            <ul class="mt-3 space-y-3">
+                @forelse ($user->passkeys as $passkey)
+                    <li class="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3" style="border-color:var(--border)">
+                        <div class="min-w-0">
+                            <p class="break-words text-sm font-semibold">{{ $passkey->device_name }}</p>
+                            <p class="text-xs portal-muted">Terakhir dipakai: {{ $passkey->last_used_at?->format('d/m/Y H:i') ?? 'Belum pernah' }}</p>
+                        </div>
+                        <button type="button" class="portal-button" data-passkey-delete="{{ $passkey->id }}">Hapus</button>
+                    </li>
+                @empty
+                    <li class="text-sm portal-muted">Belum ada perangkat Passkey yang terdaftar.</li>
+                @endforelse
+            </ul>
+        </div>
+    </section>
+
     <section class="portal-card max-w-2xl p-5">
         <h2 class="text-lg font-bold">Status Profil</h2>
         <p class="mt-1 text-sm portal-muted">Bagikan status singkat pada profilmu. Maksimal 160 karakter.</p>
@@ -92,6 +119,84 @@
 
 @script
 <script>
+    (() => {
+        const registerButton = document.getElementById('teacher-register-passkey');
+        if (!registerButton) return;
+        const message = document.getElementById('teacher-passkey-message');
+        const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
+        const toBuffer = value => {
+            const binary = atob(value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4));
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+            return bytes.buffer;
+        };
+        const toBase64Url = buffer => {
+            const bytes = new Uint8Array(buffer);
+            let binary = '';
+            bytes.forEach(byte => binary += String.fromCharCode(byte));
+            return btoa(binary).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');
+        };
+        const request = async (url, method = 'POST', body = undefined) => {
+            const response = await fetch(url, {
+                method, credentials: 'same-origin',
+                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+                ...(body ? { body: JSON.stringify(body) } : {})
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(data.message || 'Permintaan Passkey gagal.');
+            return data;
+        };
+        if (!window.isSecureContext || !('PublicKeyCredential' in window) || !navigator.credentials) {
+            registerButton.disabled = true;
+            message.textContent = 'Browser/perangkat ini belum mendukung Passkey atau koneksi belum aman (HTTPS).';
+            return;
+        }
+        registerButton.addEventListener('click', async () => {
+            registerButton.disabled = true;
+            message.textContent = 'Menyiapkan pendaftaran perangkat...';
+            try {
+                const options = await request('/passkeys/register/options');
+                const publicKey = options.publicKey;
+                publicKey.challenge = toBuffer(publicKey.challenge);
+                publicKey.user.id = toBuffer(publicKey.user.id);
+                if (publicKey.excludeCredentials) publicKey.excludeCredentials = publicKey.excludeCredentials.map(item => ({ ...item, id: toBuffer(item.id) }));
+                const credential = await navigator.credentials.create({ publicKey });
+                if (!credential) throw new Error('Pendaftaran Passkey dibatalkan.');
+                const attestation = {
+                    id: credential.id, rawId: toBase64Url(credential.rawId), type: credential.type,
+                    response: {
+                        clientDataJSON: toBase64Url(credential.response.clientDataJSON),
+                        attestationObject: toBase64Url(credential.response.attestationObject),
+                        transports: credential.response.getTransports ? credential.response.getTransports() : []
+                    },
+                    clientExtensionResults: credential.getClientExtensionResults()
+                };
+                await request('/passkeys/register', 'POST', {
+                    credential: attestation,
+                    device_name: document.getElementById('teacher-passkey-device-name').value.trim() || navigator.userAgent
+                });
+                message.textContent = 'Perangkat berhasil didaftarkan.';
+                window.location.reload();
+            } catch (error) {
+                message.textContent = error.name === 'NotAllowedError' ? 'Pendaftaran dibatalkan atau tidak diselesaikan.' : (error.message || 'Pendaftaran Passkey gagal.');
+                registerButton.disabled = false;
+            }
+        });
+        document.querySelectorAll('[data-passkey-delete]').forEach(button => {
+            button.addEventListener('click', async () => {
+                if (!window.confirm('Hapus perangkat Passkey ini?')) return;
+                button.disabled = true;
+                try {
+                    await request('/passkeys/' + encodeURIComponent(button.dataset.passkeyDelete), 'DELETE');
+                    window.location.reload();
+                } catch (error) {
+                    message.textContent = error.message || 'Perangkat gagal dihapus.';
+                    button.disabled = false;
+                }
+            });
+        });
+    })();
+
     window.niskalaCompressAvatar = async (event, wire) => {
         const input = event.target;
         const file = input.files && input.files[0];
