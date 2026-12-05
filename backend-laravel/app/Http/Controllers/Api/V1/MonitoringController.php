@@ -363,14 +363,14 @@ class MonitoringController extends Controller
                 ->firstOrFail();
 
             $activeAttempt = $lockedParticipant->attempts()
-                ->where('status', 'IN_PROGRESS')
+                ->whereIn('status', ['IN_PROGRESS', 'LOCKED'])
                 ->lockForUpdate()
                 ->first();
             if ($activeAttempt) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Jadwal susulan tidak dapat diubah saat peserta memiliki Attempt IN_PROGRESS.',
-                    'code' => 'PARTICIPANT_ATTEMPT_IN_PROGRESS',
+                    'message' => 'Peserta masih memiliki sesi ujian aktif atau terkunci (IN_PROGRESS/LOCKED). Selesaikan atau reset sesi tersebut terlebih dahulu sebelum menjadwalkan susulan.',
+                    'code' => 'PARTICIPANT_ATTEMPT_ACTIVE_OR_LOCKED',
                 ], 422);
             }
 
@@ -386,9 +386,8 @@ class MonitoringController extends Controller
                 'eligible_from' => $validated['eligible_from'] ?? null,
                 'eligible_until' => $validated['eligible_until'],
             ];
-            if (array_key_exists('attempt_limit_override', $validated)
-                && $validated['attempt_limit_override'] !== null) {
-                $updates['attempt_limit_override'] = (int) $validated['attempt_limit_override'];
+            if (array_key_exists('attempt_limit_override', $validated)) {
+                $updates['attempt_limit_override'] = $validated['attempt_limit_override'] ?? null;
             }
 
             if (in_array($lockedParticipant->attendance_status, [
@@ -396,6 +395,8 @@ class MonitoringController extends Controller
                 ExamParticipant::ATTENDANCE_EXCUSED,
             ], true)) {
                 $updates['attendance_status'] = ExamParticipant::ATTENDANCE_UNMARKED;
+            }
+            if ($lockedParticipant->status !== 'ELIGIBLE') {
                 $updates['status'] = 'ELIGIBLE';
             }
 
