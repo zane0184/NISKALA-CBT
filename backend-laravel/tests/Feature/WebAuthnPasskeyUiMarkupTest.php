@@ -8,6 +8,7 @@ use App\Models\StudentProfile;
 use App\Models\TeacherProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class WebAuthnPasskeyUiMarkupTest extends TestCase
@@ -34,9 +35,10 @@ class WebAuthnPasskeyUiMarkupTest extends TestCase
             ->assertSee('name="identifier"', false)
             ->assertSee('name="password"', false)
             ->assertSee('Masuk dengan Sidik Jari / PIN Perangkat')
-            ->assertSee('passkeys\\/login\\/options', false)
-            ->assertSee('/passkeys/login', false)
             ->assertSee('publicKey', false);
+
+        $this->assertContainsPasskeyEndpoint($response, '/passkeys/login/options');
+        $this->assertContainsPasskeyEndpoint($response, '/passkeys/login');
     }
 
     public function test_teacher_profile_renders_passkey_registration_and_device_management(): void
@@ -54,9 +56,10 @@ class WebAuthnPasskeyUiMarkupTest extends TestCase
         $response->assertOk()
             ->assertSee('Keamanan &amp; Login Cepat', false)
             ->assertSee('Daftarkan Perangkat Ini')
-            ->assertSee('passkeys\\/register\\/options', false)
-            ->assertSee('/passkeys/register', false)
             ->assertSee('data-passkey-delete', false);
+
+        $this->assertContainsPasskeyEndpoint($response, '/passkeys/register/options');
+        $this->assertContainsPasskeyEndpoint($response, '/passkeys/register');
     }
 
     public function test_student_profile_renders_passkey_registration_and_device_management(): void
@@ -73,9 +76,17 @@ class WebAuthnPasskeyUiMarkupTest extends TestCase
         $response->assertOk()
             ->assertSee('Login Cepat Perangkat')
             ->assertSee('Daftarkan Sidik Jari / PIN HP Ini')
-            ->assertSee('passkeys\\/register\\/options', false)
-            ->assertSee('/passkeys/register', false)
             ->assertSee('data-student-passkey-delete', false);
+
+        $this->assertContainsPasskeyEndpoint($response, '/passkeys/register/options');
+        $this->assertContainsPasskeyEndpoint($response, '/passkeys/register');
+    }
+
+    private function assertContainsPasskeyEndpoint(TestResponse $response, string $endpoint): void
+    {
+        $normalized = preg_replace('/\\\\+/', '/', html_entity_decode($response->getContent(), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+
+        $this->assertStringContainsString($endpoint, (string) $normalized);
     }
 
     private function createUserWithRole(string $roleName): User
