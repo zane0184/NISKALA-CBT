@@ -49,6 +49,8 @@
             </div>
         </header>
 
+        <section id="exam-token-panel" class="hidden rounded-2xl border border-amber-200 bg-amber-50 p-5 shadow-sm"><div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><p class="text-xs font-extrabold uppercase tracking-wider text-amber-900">Kode Token Ujian</p><p id="exam-token-value" class="mt-1 font-mono text-2xl font-extrabold tracking-widest text-navy-900">—</p><p class="mt-1 text-xs text-amber-900">Bagikan hanya kepada peserta ruang ujian sesuai prosedur madrasah.</p></div><button id="copy-exam-token" type="button" class="rounded-xl bg-amber-800 px-4 py-2.5 text-sm font-bold text-white hover:bg-amber-900">Salin Token</button></div></section>
+
         <!-- Summary Cards Grid -->
         <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4" id="summary-cards">
             <!-- Summary cards injected via JavaScript -->
@@ -59,12 +61,8 @@
             <div class="p-6 border-b border-cardBorder flex flex-col md:flex-row justify-between items-center gap-4 bg-gray-50/50">
                 <h2 class="text-lg font-bold text-navy-900">Daftar Peserta Ujian</h2>
                 <div class="flex items-center gap-3">
-                    <select id="filter-status" class="border border-cardBorder rounded-xl px-4 py-2 text-sm font-medium focus:ring-2 focus:ring-emerald-600 focus:outline-none">
-                        <option value="">Semua Status</option>
-                        <option value="IN_PROGRESS">Sedang Mengerjakan</option>
-                        <option value="SUBMITTED">Telah Selesai</option>
-                        <option value="EXPIRED">Waktu Habis</option>
-                    </select>
+                    <input id="search-student" type="search" maxlength="100" placeholder="Cari nama siswa…" aria-label="Cari nama siswa" class="w-full md:w-64 border border-cardBorder rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none">
+                    <select id="filter-status" aria-label="Filter status peserta" class="border border-cardBorder rounded-xl px-4 py-2 text-sm font-medium focus:ring-2 focus:ring-emerald-600 focus:outline-none"><option value="">Semua</option><option value="ATTENTION">Perlu Perhatian</option><option value="IN_PROGRESS">Sedang Mengerjakan</option><option value="NOT_STARTED">Belum Mulai</option><option value="SUBMITTED">Selesai</option></select>
                 </div>
             </div>
 
@@ -74,6 +72,7 @@
                         <tr>
                             <th class="px-6 py-3.5 text-left text-xs font-bold text-textSecondary uppercase tracking-wider">Nama Siswa</th>
                             <th class="px-6 py-3.5 text-left text-xs font-bold text-textSecondary uppercase tracking-wider">Status</th>
+                            <th class="px-6 py-3.5 text-left text-xs font-bold text-textSecondary uppercase tracking-wider">Koneksi</th>
                             <th class="px-6 py-3.5 text-left text-xs font-bold text-textSecondary uppercase tracking-wider">Sisa Waktu</th>
                             <th class="px-6 py-3.5 text-left text-xs font-bold text-textSecondary uppercase tracking-wider">Aktivitas Terakhir</th>
                             <th class="px-6 py-3.5 text-left text-xs font-bold text-textSecondary uppercase tracking-wider">Aksi</th>
@@ -89,6 +88,7 @@
                 <!-- Pagination injected via JS -->
             </div>
         </div>
+        <section class="overflow-hidden rounded-2xl border border-cardBorder bg-white shadow-sm"><div class="flex flex-wrap items-center justify-between gap-2 border-b border-cardBorder bg-gray-50/70 p-5"><div><h2 class="font-bold text-navy-900">Log Aktivitas Ruang Ujian</h2><p class="mt-1 text-xs text-textSecondary">Riwayat aktivitas yang aman ditampilkan untuk pemantauan proktor.</p></div><span id="event-log-updated" class="text-xs text-textSecondary">Memuat aktivitas…</span></div><ol id="room-event-list" class="max-h-96 space-y-3 overflow-y-auto p-5" aria-live="polite"><li class="text-sm text-textSecondary">Memuat log aktivitas…</li></ol></section>
     </div>
 
     <div id="monitoring-error" class="hidden mx-auto mt-4 max-w-7xl rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-800" role="alert" aria-live="polite"></div>
@@ -123,6 +123,8 @@
         const examId = "{{ $examId }}";
         const apiBase = "/api/v1/exams/" + encodeURIComponent(examId) + "/monitoring";
         let currentPage = 1;
+        let searchDebounce = null;
+        let latestExamToken = '';
 
         function showMonitoringError(message) {
             const panel = document.getElementById('monitoring-error');
@@ -162,7 +164,12 @@
             currentPage = page;
             try {
                 const status = document.getElementById('filter-status').value;
-                const url = `${apiBase}/participants?page=${page}&status=${encodeURIComponent(status)}`;
+                const search = document.getElementById('search-student').value.trim();
+                const params = new URLSearchParams({ page: String(page) });
+                if (status === 'ATTENTION') params.set('requires_attention', '1');
+                else if (status) params.set('status', status);
+                if (search) params.set('search', search);
+                const url = `${apiBase}/participants?${params.toString()}`;
                 const result = await fetchMonitoringJson(url);
                 updateParticipantsUI(result.data);
                 updatePaginationUI(result.meta);
@@ -177,6 +184,10 @@
             document.getElementById('exam-title').textContent = data.title;
             document.getElementById('exam-status').textContent = "Status Ujian: " + data.status;
             document.getElementById('server-time').textContent = new Date(data.server_now).toLocaleTimeString();
+
+            latestExamToken = data.token || data.exam_token || '';
+            document.getElementById('exam-token-panel').classList.toggle('hidden', !latestExamToken);
+            if (latestExamToken) document.getElementById('exam-token-value').textContent = latestExamToken;
 
             const cards = [
                 { label: 'Total', value: data.summary.total_participants, border: 'border-navy-900' },
@@ -213,6 +224,13 @@
                 const attemptStatus = attempt?.status || 'NOT_STARTED';
                 const statusClass = getStatusClass(attemptStatus);
                 const lastActivity = attempt?.last_activity_at ? new Date(attempt.last_activity_at).toLocaleTimeString() : '-';
+                const syncHealth = attempt?.sync_health || 'UNKNOWN';
+                const syncHealthClass = ['OFFLINE', 'SYNC_ERROR', 'UNHEALTHY'].includes(syncHealth)
+                    ? 'bg-red-100 text-red-800 border-red-200'
+                    : syncHealth === 'SYNC_WARNING' ? 'bg-amber-100 text-amber-900 border-amber-200'
+                    : syncHealth === 'HEALTHY' ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                    : 'bg-slate-100 text-slate-700 border-slate-200';
+                const syncHealthLabel = syncHealth === 'HEALTHY' ? 'Baik' : syncHealth === 'SYNC_WARNING' ? 'Perlu cek' : ['OFFLINE', 'SYNC_ERROR', 'UNHEALTHY'].includes(syncHealth) ? 'Terputus' : 'Belum ada data';
                 const remaining = attempt && Number.isFinite(Number(attempt.remaining_seconds))
                     ? formatSeconds(Math.max(0, Number(attempt.remaining_seconds)))
                     : '-';
@@ -229,6 +247,7 @@
                             </span>
                             ${p.requires_attention ? '<span class="ml-2 text-red-500 font-bold" title="Memerlukan Perhatian">⚠️</span>' : ''}
                         </td>
+                        <td class="px-6 py-4 whitespace-nowrap"><span class="inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${syncHealthClass}" title="Status sinkronisasi: ${escapeHtml(syncHealth)}">${syncHealthLabel}</span></td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-mono text-textSecondary">${remaining}</td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm text-textSecondary">${lastActivity}</td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-bold">${detailAction}</td>
@@ -320,11 +339,42 @@
             if (event.key === 'Escape') document.getElementById('attempt-detail-modal').classList.add('hidden');
         });
         document.getElementById('filter-status').onchange = () => fetchParticipants(1);
+        document.getElementById('search-student').addEventListener('input', () => {
+            window.clearTimeout(searchDebounce);
+            searchDebounce = window.setTimeout(() => fetchParticipants(1), 300);
+        });
+        document.getElementById('copy-exam-token').addEventListener('click', async () => {
+            if (!latestExamToken) return;
+            const button = document.getElementById('copy-exam-token');
+            try { await navigator.clipboard.writeText(latestExamToken); button.textContent = 'Token Tersalin'; }
+            catch (error) { button.textContent = 'Gagal Menyalin'; }
+            window.setTimeout(() => { button.textContent = 'Salin Token'; }, 1800);
+        });
+
+        async function fetchRoomEvents() {
+            try {
+                const result = await fetchMonitoringJson(`${apiBase}/events`);
+                const events = Array.isArray(result.data?.data) ? result.data.data : [];
+                const list = document.getElementById('room-event-list');
+                list.innerHTML = events.length ? events.map(event => {
+                    const actor = event.actor_name_snapshot || event.user?.name || 'Sistem';
+                    const role = event.actor_role_snapshot || event.actor_type || 'Aktivitas';
+                    const when = event.created_at ? new Date(event.created_at).toLocaleString() : '-';
+                    return `<li class="flex gap-3 border-b border-cardBorder pb-3 last:border-0"><span class="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-600"></span><div class="min-w-0 flex-1"><p class="text-sm font-bold text-navy-900">${escapeHtml(event.action || 'Aktivitas ruang')}</p><p class="mt-0.5 text-xs text-textSecondary">${escapeHtml(actor)} · ${escapeHtml(role)}</p></div><time class="shrink-0 text-right text-xs text-textSecondary">${escapeHtml(when)}</time></li>`;
+                }).join('') : '<li class="text-sm text-textSecondary">Belum ada aktivitas yang tercatat.</li>';
+                document.getElementById('event-log-updated').textContent = 'Diperbarui ' + new Date().toLocaleTimeString();
+            } catch (error) {
+                document.getElementById('room-event-list').innerHTML = '<li class="text-sm text-red-700">Log aktivitas tidak dapat dimuat. Periksa koneksi atau akses monitoring.</li>';
+                document.getElementById('event-log-updated').textContent = 'Gagal memuat';
+            }
+        }
 
         fetchSummary();
         fetchParticipants();
+        fetchRoomEvents();
         setInterval(fetchSummary, 5000);
         setInterval(() => fetchParticipants(currentPage), 10000);
+        setInterval(fetchRoomEvents, 15000);
     </script>
 </body>
 </html>
