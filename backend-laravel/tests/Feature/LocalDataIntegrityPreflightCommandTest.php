@@ -35,8 +35,8 @@ class LocalDataIntegrityPreflightCommandTest extends TestCase
         $report = json_decode($output, true, 512, JSON_THROW_ON_ERROR);
         $after = $this->tableCounts($tables);
 
-        $this->assertSame(89, $report['findings'][0]['details']['source_files']);
-        $this->assertSame(89, $report['findings'][0]['details']['applied_rows']);
+        $this->assertSame(90, $report['findings'][0]['details']['source_files']);
+        $this->assertSame(90, $report['findings'][0]['details']['applied_rows']);
         $this->assertSame(0, $report['summary']['blockers']);
         $this->assertSame(0, $report['summary']['not_verified']);
         $this->assertTrue($report['read_only']);
