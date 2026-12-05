@@ -135,7 +135,7 @@
             const bytes = new Uint8Array(buffer);
             let binary = '';
             bytes.forEach(byte => binary += String.fromCharCode(byte));
-            return btoa(binary).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');
+            return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
         };
         const request = async (url, method = 'POST', body = undefined) => {
             const response = await fetch(url, {
