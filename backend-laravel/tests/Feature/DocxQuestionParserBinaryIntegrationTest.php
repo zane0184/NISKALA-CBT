@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Services\Questions\DocxInlineContentRenderer;
 use App\Services\Questions\DocxQuestionParser;
+use DOMDocument;
+use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 use ZipArchive;
@@ -97,6 +100,89 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $this->assertSame('image/gif', $media[1][0]['mime_type']);
         $this->assertSame('gif', $media[1][0]['extension']);
         $this->assertNotEmpty($media[1][0]['bytes']);
+    }
+
+
+    public function test_real_docx_binary_preserves_arabic_bidi_run_language_and_alignment(): void
+    {
+        $path = $this->createRawDocx([
+            '<w:p><w:pPr><w:bidi/></w:pPr><w:r><w:t>السَّلَامُ؟</w:t></w:r></w:p>',
+            '<w:p><w:r><w:rPr><w:rtl/><w:lang w:val="ar-SA" w:bidi="ar-SA"/></w:rPr><w:t>مرحبا؟</w:t></w:r><w:r><w:rPr><w:rtl w:val="0"/><w:lang w:val="en-US"/></w:rPr><w:t>ABC 123</w:t></w:r></w:p>',
+            '<w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:t>نص بمحاذاة اليمين</w:t></w:r></w:p>',
+        ]);
+        $blocks = $this->renderDocxParagraphs($path);
+        $this->assertSame('rtl', $blocks[0]['dir']);
+        $this->assertSame('السَّلَامُ؟', $blocks[0]['runs'][0]['text']);
+        $this->assertSame('rtl', $blocks[1]['runs'][0]['dir']);
+        $this->assertSame('ar-SA', $blocks[1]['runs'][0]['lang']);
+        $this->assertSame('ltr', $blocks[1]['runs'][1]['dir']);
+        $this->assertSame('en-US', $blocks[1]['runs'][1]['lang']);
+        $this->assertSame('right', $blocks[2]['align']);
+    }
+
+    public function test_docx_renderer_rejects_xml_declarations_fail_closed(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        app(DocxInlineContentRenderer::class)->render([[
+            'type' => 'DOCX_PARAGRAPH',
+            'source_xml' => '<!DOCTYPE w:p [<!ENTITY x SYSTEM "file:///etc/passwd">]><w:p><w:r><w:t>&x;</w:t></w:r></w:p>',
+        ]]);
+    }
+
+    public function test_docx_renderer_sanitizes_untrusted_direction_and_language_values(): void
+    {
+        $path = $this->createRawDocx([
+            '<w:p><w:r><w:rPr><w:rtl w:val="maybe"/><w:lang w:val="ar-SA&quot; onmouseover=&quot;alert(1)"/></w:rPr><w:t>Plain text</w:t></w:r></w:p>',
+        ]);
+        $run = $this->renderDocxParagraphs($path)[0]['runs'][0];
+        $this->assertArrayNotHasKey('dir', $run);
+        $this->assertArrayNotHasKey('lang', $run);
+        $this->assertSame('Plain text', $run['text']);
+    }
+
+    private function renderDocxParagraphs(string $path): array
+    {
+        $zip = new ZipArchive();
+        $this->assertTrue($zip->open($path) === true);
+        $documentXml = $zip->getFromName('word/document.xml');
+        $zip->close();
+        $this->assertIsString($documentXml);
+        $document = new DOMDocument('1.0', 'UTF-8');
+        $this->assertTrue($document->loadXML($documentXml, LIBXML_NONET));
+        $xpath = new DOMXPath($document);
+        $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+        $paragraphs = [];
+        foreach ($xpath->query('//w:body/w:p') as $paragraph) {
+            $paragraphs[] = ['type' => 'DOCX_PARAGRAPH', 'source_xml' => $document->saveXML($paragraph), 'inline_media' => []];
+        }
+        return app(DocxInlineContentRenderer::class)->render($paragraphs);
+    }
+
+    private function createRawDocx(array $paragraphXml): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'cbt-docx-');
+        if ($path === false) $this->fail('Unable to allocate a temporary DOCX path.');
+        @unlink($path); $path .= '.docx'; $this->temporaryFiles[] = $path;
+        $documentXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+            . implode('', $paragraphXml) . '<w:sectPr/></w:body></w:document>';
+        $contentTypes = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            . '<Default Extension="xml" ContentType="application/xml"/>'
+            . '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+            . '</Types>';
+        $relationships = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+            . '</Relationships>';
+        $zip = new ZipArchive();
+        if ($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) $this->fail('Unable to create the temporary DOCX package.');
+        $zip->addFromString('[Content_Types].xml', $contentTypes);
+        $zip->addFromString('_rels/.rels', $relationships);
+        $zip->addFromString('word/document.xml', $documentXml);
+        $zip->close();
+        return $path;
     }
 
     private function createDocx(array $paragraphs, bool $withGif = false): string
