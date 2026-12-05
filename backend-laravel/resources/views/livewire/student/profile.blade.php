@@ -62,7 +62,7 @@
             <dl class="student-detail-list"><div><dt>Username</dt><dd>{{ $user->username ?: 'Belum tersedia' }}</dd></div><div><dt>Email</dt><dd>{{ $user->email ?: 'Belum tersedia' }}</dd></div><div><dt>Madrasah</dt><dd>{{ $schoolProfile?->name ?? 'Belum tersedia' }}</dd></div><div><dt>Terdaftar sejak</dt><dd>{{ $user->created_at?->format('d/m/Y') ?? 'Belum tercatat' }}</dd></div><div><dt>Terakhir masuk</dt><dd>{{ $user->last_login_at?->format('d/m/Y H:i') ?? 'Belum tercatat' }}</dd></div></dl>
         </section>
         <section class="student-info-card mt-5" id="student-passkey-security">
-            <input type="hidden" id="student-passkey-csrf" value="{{ csrf_token() }}">
+            <input type="hidden" id="student-passkey-csrf" value="{{ method_exists(session(), 'token') ? session()->token() : '' }}">
             <div class="student-card-heading"><span class="student-card-icon is-green">◇</span><div><h3>Login Cepat Perangkat (Sidik Jari / PIN HP)</h3><p>Passkey pilihan tambahan; password tetap bisa digunakan.</p></div></div>
             <div class="mt-4 grid gap-3">
                 <label for="student-passkey-device-name" class="text-sm font-semibold">Nama perangkat (opsional)</label>
