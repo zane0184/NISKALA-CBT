@@ -47,7 +47,14 @@ class WebAuthnPasskeyFlowTest extends TestCase
             $credential = $this->registrationCredential($options['publicKey']['challenge']);
             $created = $this->postJson($this->url('/passkeys/register'), [
                 'credential' => $credential, 'device_name' => '<b>HP Uji</b>',
-            ])->assertCreated()->assertJsonPath('passkey.device_name', 'HP Uji');
+            ]);
+
+            $this->assertSame(
+                201,
+                $created->status(),
+                sprintf('Registrasi passkey untuk role %s gagal: %s', $role, $created->getContent())
+            );
+            $created->assertJsonPath('passkey.device_name', 'HP Uji');
 
             $passkey = $user->passkeys()->firstOrFail();
             $this->assertSame($created->json('passkey.id'), $passkey->id);
