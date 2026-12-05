@@ -129,6 +129,8 @@ class ExamAttemptController extends Controller
                         ], 409);
                     }
 
+                    $this->markParticipantPresentIfUnmarked($participant, $user->id);
+
                     return response()->json([
                         'success' => true,
                         'data' => $this->attemptResponseData($existingAttempt->fresh()),
@@ -162,6 +164,8 @@ class ExamAttemptController extends Controller
                         'current_fence_generation' => (int) $existingAttempt->fence_generation,
                     ], 409);
                 }
+
+                $this->markParticipantPresentIfUnmarked($participant, $user->id);
 
                 return response()->json([
                     'success' => true,
@@ -307,6 +311,7 @@ class ExamAttemptController extends Controller
             }
 
             $participant->update(['status' => 'STARTED']);
+            $this->markParticipantPresentIfUnmarked($participant, $user->id);
 
             $this->auditService->log('START_ATTEMPT', 'ExamAttempt', $attempt->id, null, [
                 'tenant_id' => $lockedExam->tenant_id,
@@ -416,14 +421,14 @@ class ExamAttemptController extends Controller
             $lockedAttempt->last_activity_at = now();
             $lockedAttempt->save();
 
-            return [$lockedExam, $lockedAttempt];
+            return [$lockedExam, $lockedAttempt, $participant];
         });
 
         if ($lockedState instanceof \Illuminate\Http\JsonResponse) {
             return $lockedState;
         }
 
-        [$lockedExam, $attempt] = $lockedState;
+        [$lockedExam, $attempt, $participant] = $lockedState;
 
         // Map snapshots based on saved order
         $questionOrder = $attempt->question_order ?? [];
@@ -535,6 +540,8 @@ class ExamAttemptController extends Controller
                     'timezone' => $lockedExam->timezone,
                     'start_at' => $lockedExam->start_at,
                     'end_at' => $lockedExam->end_at,
+                    'delivery_mode' => $participant->resolveEffectiveDeliveryMode($lockedExam),
+                    'require_camera' => (bool) $lockedExam->require_camera,
                     'server_now' => now()->toIso8601String(),
                 ],
                 'attempt' => [
@@ -841,6 +848,19 @@ class ExamAttemptController extends Controller
         ];
     }
 
+    private function markParticipantPresentIfUnmarked(ExamParticipant $participant, string $userId): void
+    {
+        if ($participant->attendance_status !== ExamParticipant::ATTENDANCE_UNMARKED) {
+            return;
+        }
+
+        $participant->forceFill([
+            'attendance_status' => ExamParticipant::ATTENDANCE_PRESENT,
+            'attendance_marked_at' => now(),
+            'attendance_marked_by' => $userId,
+        ])->save();
+    }
+
     private function requireSingleStudent(Request $request): User
     {
         $user = $request->user();
@@ -861,8 +881,13 @@ class ExamAttemptController extends Controller
      */
     private function attemptResponseData(ExamAttempt $attempt): array
     {
+        $attempt->loadMissing(['participant', 'exam']);
+        $participant = $attempt->participant;
+        $exam = $attempt->exam;
+
         return [
             'id' => $attempt->id,
+            'delivery_mode' => $participant?->resolveEffectiveDeliveryMode($exam) ?? 'SEMI_ONLINE',
             'status' => $attempt->status,
             'attempt_number' => $attempt->attempt_number,
             'started_at' => $attempt->started_at?->toIso8601String(),
