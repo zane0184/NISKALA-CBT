@@ -125,10 +125,9 @@ class TeacherSubjectAssignmentManagement extends Component
 
     public function createAssignment(): void
     {
-        $this->authorizeAcademicManagement();
-        if ($this->isTeacherUser()) {
-            $this->selectedTeacherProfileId = (string) $this->authenticatedTeacherProfile()->id;
-        }
+        // This page is visible to admins for monitoring, but mutations are teacher-only.
+        $teacherProfile = $this->authenticatedTeacherProfile();
+        $this->selectedTeacherProfileId = (string) $teacherProfile->id;
 
         $this->validate([
             'selectedTeacherProfileId' => ['required', 'uuid', Rule::exists('teacher_profiles', 'id')],
@@ -263,7 +262,8 @@ class TeacherSubjectAssignmentManagement extends Component
 
     public function createBulkAssignments(): void
     {
-        $this->authorizeAcademicManagement();
+        // Enforce the same teacher-only boundary before entering the bulk save flow.
+        $this->authenticatedTeacherProfile();
         $this->bulkCreating = true;
 
         try {
@@ -278,7 +278,7 @@ class TeacherSubjectAssignmentManagement extends Component
 
     public function deleteAssignment(string $assignmentId): void
     {
-        $this->authorizeAcademicManagement();
+        // Admins may view assignments, but cannot mutate them.
         $profile = $this->authenticatedTeacherProfile();
         $tenantId = (string) auth()->user()->tenant_id;
 
