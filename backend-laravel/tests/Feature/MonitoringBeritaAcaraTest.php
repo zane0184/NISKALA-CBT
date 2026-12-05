@@ -29,6 +29,10 @@ class MonitoringBeritaAcaraTest extends TestCase
         $this->postJson('/api/v1/exams/'.$exam->id.'/monitoring/participants/'.$participant->id.'/attendance',['attendance_status'=>'PRESENT'])
             ->assertOk()->assertJsonPath('success',true)->assertJsonPath('data.attendance_status','PRESENT');
         $this->assertDatabaseHas('exam_participants',['id'=>$participant->id,'delivery_mode_override'=>'ONLINE','attendance_status'=>'PRESENT']);
+        $monitoring = $this->getJson('/api/v1/exams/'.$exam->id.'/monitoring/participants')->assertOk();
+        $monitoring->assertJsonPath('data.0.participant_id', $participant->id)
+            ->assertJsonPath('data.0.effective_delivery_mode', 'ONLINE')
+            ->assertJsonPath('data.0.attendance_status', 'PRESENT');
     }
 
     public function test_user_without_monitor_permission_is_forbidden(): void
