@@ -28,35 +28,98 @@
         <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{{ $message }}</div>
     @enderror
 
-    @if($isTeacher)
     <section class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm">
-        <h2 class="text-lg font-bold text-navy-900">Buat kelas / tambah mata pelajaran</h2>
-        <p class="mt-1 text-sm text-textSecondary">Pilih satu rombel untuk setiap pengiriman. Anda dapat memilih banyak mata pelajaran sekaligus agar tidak perlu mengulang formulir untuk setiap mapel.</p>
-        <form wire:submit.prevent="createBulkAssignments" class="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">
-                <p class="text-xs font-bold text-textSecondary">Kurikulum sementara ditangguhkan</p>
-                <p class="mt-1 text-xs text-textSecondary">Penugasan CBT menggunakan data lokal mapel, rombel, fase/kelas, tahun ajaran, dan semester. Registrasi serta pemetaan kurikulum dapat dilengkapi kembali pada tahap berikutnya.</p>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
+        <div>
+            <h2 class="text-lg font-bold text-navy-900">{{ $isTeacher ? 'Buat Kelas Saya' : 'Buat Penugasan Guru' }}</h2>
+            <p class="mt-1 text-sm text-textSecondary">Pilih tahun ajaran, rombel, semester, dan satu atau beberapa mata pelajaran. Tahun ajaran pada rombel harus sama dengan semester.</p>
+        </div>
+        <form wire:submit.prevent="createBulkAssignments" class="mt-5 space-y-5">
+            @unless($isTeacher)
                 <div>
-                    <label class="mb-1 block text-xs font-bold text-navy-900">Mulai</label>
-                    <input type="date" wire:model="startsAt" class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm">
+                    <label for="teacher-profile" class="mb-1 block text-sm font-semibold text-navy-900">Guru</label>
+                    <select id="teacher-profile" wire:model="selectedTeacherProfileId" class="w-full rounded-xl border border-cardBorder px-3 py-2.5 text-sm">
+                        <option value="">Pilih Guru</option>
+                        @foreach($teachers as $teacher)
+                            <option value="{{ $teacher->id }}">{{ $teacher->full_name }}</option>
+                        @endforeach
+                    </select>
+                    @error('selectedTeacherProfileId') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                </div>
+            @endunless
+
+            <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                <div>
+                    <label for="academic-year" class="mb-1 block text-sm font-semibold text-navy-900">Tahun Ajaran</label>
+                    <select id="academic-year" wire:model.live="selectedAcademicYearId" class="w-full rounded-xl border border-cardBorder px-3 py-2.5 text-sm">
+                        <option value="">Pilih Tahun Ajaran</option>
+                        @foreach($academicYears as $year)
+                            <option value="{{ $year->id }}">{{ $year->name }}{{ $year->is_active ? ' (Aktif)' : '' }}</option>
+                        @endforeach
+                    </select>
+                    @error('selectedAcademicYearId') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label for="rombel" class="mb-1 block text-sm font-semibold text-navy-900">Rombel</label>
+                    <select id="rombel" wire:model.live="selectedRombelId" class="w-full rounded-xl border border-cardBorder px-3 py-2.5 text-sm">
+                        <option value="">Pilih Rombel</option>
+                        @foreach($rombels as $rombel)
+                            <option value="{{ $rombel->id }}">{{ $rombel->name }} · {{ $rombel->gradeLevel?->name ?? 'Kelas belum tersedia' }} · {{ $rombel->academicYear?->name ?? 'Tahun ajaran belum tersedia' }}</option>
+                        @endforeach
+                    </select>
+                    @error('selectedRombelId') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                    @if($rombels->isEmpty())
+                        <p class="mt-1 text-xs text-amber-700">Belum ada rombel aktif pada tahun ajaran ini.</p>
+                    @endif
+                </div>
+                <div>
+                    <label for="semester" class="mb-1 block text-sm font-semibold text-navy-900">Semester</label>
+                    <select id="semester" wire:model="selectedSemesterId" class="w-full rounded-xl border border-cardBorder px-3 py-2.5 text-sm">
+                        <option value="">Pilih Semester</option>
+                        @foreach($semesters as $semester)
+                            <option value="{{ $semester->id }}">{{ $semester->term === 'GANJIL' ? 'Ganjil' : ($semester->term === 'GENAP' ? 'Genap' : $semester->term) }} · {{ $semester->academicYear?->name ?? '' }}</option>
+                        @endforeach
+                    </select>
+                    @error('selectedSemesterId') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                </div>
+            </div>
+
+            <fieldset>
+                <legend class="mb-2 text-sm font-semibold text-navy-900">Mata Pelajaran</legend>
+                <div class="grid gap-2 rounded-xl border border-cardBorder p-3 sm:grid-cols-2 lg:grid-cols-3">
+                    @forelse($subjects as $subject)
+                        <label class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm hover:bg-slate-50">
+                            <input type="checkbox" wire:model="selectedSubjectIds" value="{{ $subject->id }}" class="rounded border-cardBorder text-emerald-700 focus:ring-emerald-600">
+                            <span>{{ $subject->name }}</span>
+                        </label>
+                    @empty
+                        <p class="text-sm text-amber-700">Belum ada mata pelajaran aktif.</p>
+                    @endforelse
+                </div>
+                @error('selectedSubjectIds') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                @error('selectedSubjectIds.*') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+            </fieldset>
+
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div>
+                    <label for="starts-at" class="mb-1 block text-sm font-semibold text-navy-900">Tanggal Mulai <span class="font-normal text-textSecondary">(opsional)</span></label>
+                    <input id="starts-at" type="date" wire:model="startsAt" class="w-full rounded-xl border border-cardBorder px-3 py-2.5 text-sm">
                     @error('startsAt') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                 </div>
                 <div>
-                    <label class="mb-1 block text-xs font-bold text-navy-900">Selesai</label>
-                    <input type="date" wire:model="endsAt" class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm">
+                    <label for="ends-at" class="mb-1 block text-sm font-semibold text-navy-900">Tanggal Selesai <span class="font-normal text-textSecondary">(opsional)</span></label>
+                    <input id="ends-at" type="date" wire:model="endsAt" class="w-full rounded-xl border border-cardBorder px-3 py-2.5 text-sm">
                     @error('endsAt') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                 </div>
             </div>
-            <div class="flex items-end xl:col-span-3">
-                <button type="submit" wire:loading.attr="disabled"  class="rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-50">
-                    Buat {{ count($selectedSubjectIds) }} kelas/mapel
+
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-cardBorder pt-4">
+                <p class="text-xs text-textSecondary">{{ count($selectedSubjectIds) }} mata pelajaran dipilih</p>
+                <button type="submit" wire:loading.attr="disabled" class="rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-50">
+                    Simpan Penugasan
                 </button>
             </div>
         </form>
     </section>
-    @endif
 
     <section class="overflow-hidden rounded-2xl border border-cardBorder bg-white shadow-sm">
         <div class="border-b border-cardBorder p-5">
