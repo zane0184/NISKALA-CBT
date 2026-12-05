@@ -1,34 +1,64 @@
 <div class="space-y-6">
-    <div class="bg-white border border-cardBorder rounded-2xl p-6 shadow-sm">
-        <div class="inline-flex items-center gap-2 px-3 py-1 bg-amber-50 text-amber-800 rounded-full text-xs font-bold border border-amber-200 mb-3">Akses Pengawasan Sementara</div>
-        <h1 class="text-2xl font-bold text-navy-900">Tugas Pengawasan Guru</h1>
-        <p class="text-sm text-textSecondary mt-2">Guru hanya dapat memantau ujian yang ditugaskan Admin Madrasah selama jendela waktu penugasan yang sah. Akses pengawasan berakhir otomatis saat masa tugas berakhir atau dicabut.</p>
-    </div>
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div class="bg-white border border-cardBorder rounded-xl p-5"><p class="text-xs text-textSecondary">Ujian yang ditugaskan</p><p class="text-2xl font-bold text-navy-900 mt-1">{{ $allExams->count() }}</p></div>
-        <div class="bg-white border border-cardBorder rounded-xl p-5"><p class="text-xs text-textSecondary">Attempt sedang berlangsung</p><p class="text-2xl font-bold text-navy-900 mt-1">{{ $inProgressAttempts }}</p></div>
-        <div class="bg-white border border-cardBorder rounded-xl p-5"><p class="text-xs text-textSecondary">Attempt terkirim</p><p class="text-2xl font-bold text-navy-900 mt-1">{{ $submittedAttempts }}</p></div>
-    </div>
-    <div class="bg-white border border-cardBorder rounded-2xl p-6 shadow-sm">
-        <h2 class="text-lg font-bold text-navy-900 mb-4">Ujian yang ditugaskan</h2>
-        @forelse ($assignments as $assignment)
-            <div class="border border-cardBorder rounded-xl p-4 mb-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-                <div>
-                    <h3 class="font-bold text-navy-900">{{ $assignment->exam->title }}</h3>
-                    <p class="text-xs text-textSecondary mt-1">Jadwal ujian: {{ $assignment->exam->start_at?->format('d/m/Y H:i') ?? 'Belum ditentukan' }} – {{ $assignment->exam->end_at?->format('d/m/Y H:i') ?? 'Belum ditentukan' }}</p>
-                    <p class="text-xs text-textSecondary mt-1">Masa tugas: {{ $assignment->starts_at?->format('d/m/Y H:i') }} – {{ $assignment->expires_at?->format('d/m/Y H:i') }}</p>
-                </div>
-                @if ($assignment->starts_at?->lte(now()) && $assignment->expires_at?->gt(now()))
-                    <a href="/exams/{{ $assignment->exam_id }}/monitoring" class="inline-flex items-center justify-center rounded-lg bg-navy-900 text-white font-semibold px-4 py-2 hover:bg-navy-800">Buka monitoring</a>
-                @else
-                    <span class="inline-flex items-center justify-center rounded-lg border border-cardBorder px-4 py-2 text-sm font-semibold text-textSecondary">Menunggu waktu tugas</span>
-                @endif
-            </div>
-        @empty
-            <div class="rounded-xl border border-dashed border-cardBorder p-8 text-center">
-                <h3 class="font-bold text-navy-900">Belum ada penugasan yang berlaku atau terjadwal</h3>
-                <p class="text-sm text-textSecondary mt-2">Daftar ujian akan muncul setelah Admin Madrasah memberikan penugasan yang masih berlaku.</p>
-            </div>
-        @endforelse
-    </div>
+    <section class="rounded-2xl border border-emerald-200 bg-white p-6 shadow-sm">
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-extrabold text-amber-900">AKSES PENGAWAS SEMENTARA</span>
+            <span class="text-xs font-semibold text-textSecondary">Akun Guru · Penugasan per ujian</span>
+        </div>
+        <h1 class="mt-3 text-2xl font-extrabold text-navy-900">Ruang Kendali Pengawas Ujian</h1>
+        <p class="mt-2 max-w-3xl text-sm leading-6 text-textSecondary">Pusat tugas pengawasan ujian yang diberikan Admin Madrasah. Anda hanya dapat membuka monitoring untuk ujian yang ditugaskan dan selama jendela waktu penugasan berlaku.</p>
+        <div class="mt-5 grid gap-3 md:grid-cols-3">
+            <div class="rounded-xl border border-cardBorder bg-contentBg p-4"><span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 font-extrabold text-emerald-800">1</span><h2 class="mt-3 text-sm font-bold text-navy-900">Cek Jadwal & Token</h2><p class="mt-1 text-xs leading-5 text-textSecondary">Pastikan jadwal dan masa tugas sesuai. Token mengikuti hak akses ujian dan tidak ditampilkan pada ringkasan monitoring saat ini.</p></div>
+            <div class="rounded-xl border border-cardBorder bg-contentBg p-4"><span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 font-extrabold text-emerald-800">2</span><h2 class="mt-3 text-sm font-bold text-navy-900">Buka Layar Monitoring Peserta</h2><p class="mt-1 text-xs leading-5 text-textSecondary">Masuk ke layar pengawasan peserta ketika waktu tugas sudah dimulai.</p></div>
+            <div class="rounded-xl border border-cardBorder bg-contentBg p-4"><span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 font-extrabold text-emerald-800">3</span><h2 class="mt-3 text-sm font-bold text-navy-900">Pantau Status & Kendala</h2><p class="mt-1 text-xs leading-5 text-textSecondary">Periksa progres, kesehatan sinkronisasi, dan log aktivitas. Eskalasikan kendala kontrol ke Admin/Guru pemilik ujian.</p></div>
+        </div>
+    </section>
+
+    <section class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div class="rounded-xl border border-cardBorder bg-white p-5"><p class="text-xs font-semibold text-textSecondary">Ujian ditugaskan</p><p class="mt-1 text-2xl font-extrabold text-navy-900">{{ $allExams->count() }}</p></div>
+        <div class="rounded-xl border border-cardBorder bg-white p-5"><p class="text-xs font-semibold text-textSecondary">Peserta sedang mengerjakan</p><p class="mt-1 text-2xl font-extrabold text-emerald-700">{{ $inProgressAttempts }}</p></div>
+        <div class="rounded-xl border border-cardBorder bg-white p-5"><p class="text-xs font-semibold text-textSecondary">Attempt selesai</p><p class="mt-1 text-2xl font-extrabold text-navy-900">{{ $submittedAttempts }}</p></div>
+    </section>
+
+    <section class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-lg font-extrabold text-navy-900">Daftar Ruang Ujian</h2><p class="mt-1 text-sm text-textSecondary">Prioritas ditampilkan: sedang berlangsung, akan datang, lalu selesai.</p></div><span class="rounded-full bg-contentBg px-3 py-1 text-xs font-bold text-textSecondary">{{ $assignments->count() }} penugasan</span></div>
+        <div class="mt-5 space-y-4">
+            @forelse ($assignments as $assignment)
+                <article class="rounded-xl border border-cardBorder p-4 sm:p-5">
+                    <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h3 class="text-base font-extrabold text-navy-900">{{ $assignment->exam->title }}</h3>
+                                @if ($assignment->operational_state === 'ongoing')
+                                    <span class="rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-extrabold text-emerald-800">SEDANG BERLANGSUNG</span>
+                                @elseif ($assignment->operational_state === 'upcoming')
+                                    <span class="rounded-full bg-amber-100 px-3 py-1 text-[11px] font-extrabold text-amber-900">MENUNGGU MULAI</span>
+                                @else
+                                    <span class="rounded-full bg-slate-100 px-3 py-1 text-[11px] font-extrabold text-slate-700">SELESAI</span>
+                                @endif
+                            </div>
+                            <div class="mt-3 grid gap-2 text-xs text-textSecondary sm:grid-cols-2">
+                                <p><strong class="text-navy-900">Jadwal ujian:</strong> {{ $assignment->exam->start_at?->format('d/m/Y H:i') ?? 'Belum ditentukan' }} – {{ $assignment->exam->end_at?->format('d/m/Y H:i') ?? 'Belum ditentukan' }}</p>
+                                <p><strong class="text-navy-900">Masa tugas:</strong> {{ $assignment->starts_at?->format('d/m/Y H:i') ?? '-' }} – {{ $assignment->expires_at?->format('d/m/Y H:i') ?? '-' }}</p>
+                            </div>
+                            <div class="mt-4 grid grid-cols-3 gap-2">
+                                <div class="rounded-lg bg-contentBg p-3"><p class="text-[10px] font-semibold text-textSecondary">Peserta</p><p class="mt-1 text-lg font-extrabold text-navy-900">{{ $assignment->participant_total }}</p></div>
+                                <div class="rounded-lg bg-emerald-50 p-3"><p class="text-[10px] font-semibold text-emerald-800">Mengerjakan</p><p class="mt-1 text-lg font-extrabold text-emerald-800">{{ $assignment->participant_in_progress }}</p></div>
+                                <div class="rounded-lg bg-indigo-50 p-3"><p class="text-[10px] font-semibold text-indigo-800">Selesai</p><p class="mt-1 text-lg font-extrabold text-indigo-800">{{ $assignment->participant_submitted }}</p></div>
+                            </div>
+                            <p class="mt-3 text-xs text-textSecondary">Kode token tidak disediakan oleh ringkasan API monitoring. Untuk pembagian token, hubungi Guru pemilik ujian/Admin Madrasah.</p>
+                        </div>
+                        <div class="shrink-0">
+                            @if ($assignment->monitoring_available)
+                                <a href="/exams/{{ $assignment->exam_id }}/monitoring" class="inline-flex w-full items-center justify-center rounded-xl bg-navy-900 px-5 py-3 text-sm font-extrabold text-white hover:bg-navy-800 lg:w-auto">Buka Layar Pengawasan Peserta</a>
+                            @else
+                                <span class="inline-flex w-full items-center justify-center rounded-xl border border-cardBorder bg-contentBg px-5 py-3 text-sm font-bold text-textSecondary lg:w-auto">Belum dapat dibuka</span>
+                            @endif
+                        </div>
+                    </div>
+                </article>
+            @empty
+                <div class="rounded-xl border border-dashed border-cardBorder p-8 text-center"><h3 class="font-bold text-navy-900">Belum ada penugasan pengawasan</h3><p class="mt-2 text-sm text-textSecondary">Penugasan yang aktif, belum dicabut, atau telah selesai akan muncul di sini setelah Admin Madrasah menetapkannya.</p></div>
+            @endforelse
+        </div>
+    </section>
 </div>

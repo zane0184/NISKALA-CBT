@@ -3,6 +3,7 @@
 namespace App\Livewire\Proktor;
 
 use App\Models\ExamAttempt;
+use App\Models\ExamParticipant;
 use App\Models\ExamProctorAssignment;
 use Livewire\Component;
 
@@ -26,31 +27,67 @@ class ProktorDashboard extends Component
     {
         $user = auth()->user();
         $tenantId = (string) $user->tenant_id;
+        $now = now();
 
+        // Keep completed assignments visible as operational history; revoked duties stay hidden.
         $assignments = ExamProctorAssignment::query()
             ->where('tenant_id', $tenantId)
             ->where('proctor_user_id', $user->id)
             ->where('status', 'ACTIVE')
             ->whereNull('revoked_at')
-            ->where('expires_at', '>', now())
             ->with(['exam:id,title,status,start_at,end_at'])
-            ->orderBy('starts_at')
-            ->get();
+            ->get()
+            ->filter(fn ($assignment) => $assignment->exam)
+            ->map(function ($assignment) use ($tenantId, $now) {
+                $exam = $assignment->exam;
+                $examStarted = $exam->start_at && $exam->start_at->lte($now);
+                $examEnded = $exam->end_at && $exam->end_at->lte($now);
+                $dutyStarted = $assignment->starts_at && $assignment->starts_at->lte($now);
+                $dutyEnded = $assignment->expires_at && $assignment->expires_at->lte($now);
 
-        $examIds = $assignments->pluck('exam_id')->all();
-        $allExams = $assignments->pluck('exam')->filter()->unique('id')->values();
+                if ($examStarted && !$examEnded && $dutyStarted && !$dutyEnded) {
+                    $priority = 1;
+                    $state = 'ongoing';
+                } elseif (!$examEnded && !$dutyEnded) {
+                    $priority = 2;
+                    $state = 'upcoming';
+                } else {
+                    $priority = 3;
+                    $state = 'completed';
+                }
 
-        $inProgressAttempts = $examIds === [] ? 0 : ExamAttempt::query()
-            ->where('tenant_id', $tenantId)
-            ->whereIn('exam_id', $examIds)
-            ->where('status', 'IN_PROGRESS')
-            ->count();
+                $attemptStats = ExamAttempt::query()
+                    ->where('tenant_id', $tenantId)
+                    ->where('exam_id', $exam->id)
+                    ->selectRaw('status, COUNT(*) as aggregate')
+                    ->groupBy('status')
+                    ->pluck('aggregate', 'status');
 
-        $submittedAttempts = $examIds === [] ? 0 : ExamAttempt::query()
-            ->where('tenant_id', $tenantId)
-            ->whereIn('exam_id', $examIds)
-            ->where('status', 'SUBMITTED')
-            ->count();
+                $assignment->setAttribute('operational_priority', $priority);
+                $assignment->setAttribute('operational_state', $state);
+                $assignment->setAttribute('monitoring_available', $state === 'ongoing');
+                $assignment->setAttribute('participant_total', ExamParticipant::query()
+                    ->where('exam_id', $exam->id)
+                    ->count());
+                $assignment->setAttribute('participant_in_progress', (int) $attemptStats->get('IN_PROGRESS', 0));
+                $assignment->setAttribute('participant_submitted', (int) $attemptStats->get('SUBMITTED', 0));
+
+                return $assignment;
+            })
+            ->sort(function ($left, $right) {
+                $priority = $left->operational_priority <=> $right->operational_priority;
+                if ($priority !== 0) {
+                    return $priority;
+                }
+
+                return ($left->exam->start_at?->timestamp ?? PHP_INT_MAX)
+                    <=> ($right->exam->start_at?->timestamp ?? PHP_INT_MAX);
+            })
+            ->values();
+
+        $allExams = $assignments->pluck('exam')->unique('id')->values();
+        $inProgressAttempts = (int) $assignments->sum('participant_in_progress');
+        $submittedAttempts = (int) $assignments->sum('participant_submitted');
 
         return view('livewire.proktor.proktor-dashboard', compact(
             'assignments',
