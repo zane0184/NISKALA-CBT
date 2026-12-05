@@ -95,6 +95,17 @@ class MonitoringMakeupExamTest extends TestCase
             $this->assertSame(ExamParticipant::ATTENDANCE_UNMARKED, $participant->attendance_status);
             $this->assertSame(2, $participant->attempt_limit_override);
             $this->assertNotNull($participant->eligible_until);
+
+            $clearOverrideRequest = Request::create('/api/v1/exams/'.$exam->id.'/monitoring/participants/'.$participant->id.'/makeup-exam', 'POST', [
+                'eligible_until' => now()->addHours(3)->toDateTimeString(),
+                'attempt_limit_override' => null,
+                'reason' => 'Kembali ke batas global ujian',
+            ]);
+            $clearOverrideRequest->setUserResolver(fn () => $admin);
+            $clearResponse = app(MonitoringController::class)->scheduleMakeupExam($clearOverrideRequest, $exam, $participant);
+            $this->assertSame(200, $clearResponse->getStatusCode());
+            $this->assertNull($participant->fresh()->attempt_limit_override);
+
             $this->assertTrue(AuditLog::query()
                 ->where('action', 'PARTICIPANT_MAKEUP_EXAM_SCHEDULED')
                 ->where('entity_type', 'ExamParticipant')
@@ -128,6 +139,34 @@ class MonitoringMakeupExamTest extends TestCase
 
         $this->assertSame(422, $response->getStatusCode());
         $this->assertSame(ExamParticipant::ATTENDANCE_EXCUSED, $participant->fresh()->attendance_status);
+    }
+
+    public function test_makeup_schedule_is_rejected_when_participant_has_locked_attempt(): void
+    {
+        $admin = $this->makeUser('ADMIN_MADRASAH', ['exam.monitor']);
+        $student = $this->makeUser('SISWA');
+        $exam = $this->makeExpiredPublishedExam($admin);
+        $participant = $this->makeParticipant($exam, $student, ['status' => 'STARTED']);
+        ExamAttempt::factory()->create([
+            'exam_id' => $exam->id,
+            'participant_id' => $participant->id,
+            'status' => 'LOCKED',
+            'expires_at' => now()->addMinutes(30),
+            'locked_at' => now(),
+            'locked_reason' => 'Pelanggaran integritas',
+        ]);
+        $this->actingAs($admin);
+
+        $request = Request::create('/api/v1/exams/'.$exam->id.'/monitoring/participants/'.$participant->id.'/makeup-exam', 'POST', [
+            'eligible_until' => now()->addHours(2)->toDateTimeString(),
+            'reason' => 'Remedial terjadwal',
+        ]);
+        $request->setUserResolver(fn () => $admin);
+        $response = app(MonitoringController::class)->scheduleMakeupExam($request, $exam, $participant);
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertSame('Peserta masih memiliki sesi ujian aktif atau terkunci (IN_PROGRESS/LOCKED). Selesaikan atau reset sesi tersebut terlebih dahulu sebelum menjadwalkan susulan.', $response->getData(true)['message']);
+        $this->assertSame('STARTED', $participant->fresh()->status);
     }
 
     public function test_student_can_start_makeup_attempt_after_global_exam_end_without_changing_global_end(): void
@@ -165,13 +204,12 @@ class MonitoringMakeupExamTest extends TestCase
         $this->app->instance(AttemptDeviceLeaseService::class, $deviceLease);
 
         $this->actingAs($student);
-        $request = Request::create('/api/v1/exams/'.$exam->id.'/attempts', 'POST');
-        $request->setUserResolver(fn () => $student);
-        $request->headers->set('X-Device-Binding-ID', 'makeup-test-device');
-        $response = app(ExamAttemptController::class)->store($request, $exam);
+        $response = $this->postJson('/api/v1/exams/'.$exam->id.'/attempts', [], [
+            'X-Device-Binding-ID' => 'makeup-test-device',
+        ]);
 
-        $this->assertSame(201, $response->getStatusCode());
-        $data = $response->getData(true)['data'];
+        $response->assertCreated();
+        $data = $response->json('data');
         $this->assertSame('IN_PROGRESS', $data['status']);
         $this->assertGreaterThan(now()->subSecond()->timestamp, strtotime($data['expires_at']));
         $this->assertLessThanOrEqual($participant->eligible_until->timestamp, strtotime($data['expires_at']));
@@ -200,6 +238,8 @@ class MonitoringMakeupExamTest extends TestCase
             'end_at' => now()->subHour(),
             'duration_seconds' => 3600,
             'attempt_limit' => 1,
+            'require_token' => false,
+            'token' => null,
         ]);
     }
 
