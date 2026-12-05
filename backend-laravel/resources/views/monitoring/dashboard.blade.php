@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Monitoring Ujian Realtime - CBT Madrasah</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -49,7 +50,7 @@
             </div>
         </header>
 
-        <section id="exam-token-panel" class="hidden rounded-2xl border border-amber-200 bg-amber-50 p-5 shadow-sm"><div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><p class="text-xs font-extrabold uppercase tracking-wider text-amber-900">Kode Token Ujian</p><p id="exam-token-value" class="mt-1 font-mono text-2xl font-extrabold tracking-widest text-navy-900">—</p><p class="mt-1 text-xs text-amber-900">Bagikan hanya kepada peserta ruang ujian sesuai prosedur madrasah.</p></div><button id="copy-exam-token" type="button" class="rounded-xl bg-amber-800 px-4 py-2.5 text-sm font-bold text-white hover:bg-amber-900">Salin Token</button></div></section>
+        <section class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"><strong>Token ujian dikelola oleh Guru Pembuat Soal/Pengelola Ujian yang memiliki izin.</strong> Proktor dapat meminta token melalui pengelola ujian; token tidak ditampilkan pada ruang monitoring.</section>
 
         <!-- Summary Cards Grid -->
         <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4" id="summary-cards">
@@ -92,6 +93,17 @@
     </div>
 
     <div id="monitoring-error" class="hidden mx-auto mt-4 max-w-7xl rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-800" role="alert" aria-live="polite"></div>
+    <div id="control-action-feedback" class="hidden mx-auto mt-4 max-w-7xl rounded-xl border p-4 text-sm font-semibold" role="status" aria-live="polite"></div>
+    <div id="control-action-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="control-action-title">
+        <form id="control-action-form" class="w-full max-w-lg space-y-4 rounded-2xl border border-cardBorder bg-white p-6 shadow-2xl">
+            <div class="flex items-start justify-between gap-4"><div><h2 id="control-action-title" class="text-lg font-bold text-navy-900">Kendali Attempt</h2><p id="control-action-student" class="mt-1 text-sm text-textSecondary"></p></div><button id="close-control-action" type="button" class="rounded-lg border border-cardBorder px-3 py-2 text-sm font-bold">Tutup</button></div>
+            <p id="control-action-warning" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"></p>
+            <div id="target-device-field" class="space-y-1"><label for="target-device-id" class="text-sm font-bold text-navy-900">ID Perangkat Tujuan</label><input id="target-device-id" name="target_device_id" type="text" maxlength="128" autocomplete="off" class="w-full rounded-xl border border-cardBorder px-4 py-3 text-sm" placeholder="Masukkan ID perangkat tujuan"><p class="text-xs text-textSecondary">Gunakan ID perangkat yang akan mengambil alih ujian, bukan ID lease lama.</p></div>
+            <div class="space-y-1"><label for="control-action-reason" class="text-sm font-bold text-navy-900">Alasan Tindakan (10–500 karakter)</label><textarea id="control-action-reason" name="reason" required minlength="10" maxlength="500" rows="4" class="w-full rounded-xl border border-cardBorder px-4 py-3 text-sm" placeholder="Tuliskan alasan tindakan secara jelas"></textarea><p id="control-reason-count" class="text-right text-xs text-textSecondary">0/500 karakter</p></div>
+            <label id="force-submit-confirm-wrap" class="hidden flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900"><input id="force-submit-confirm" type="checkbox" class="mt-1"><span>Saya memahami bahwa tindakan ini akan mengakhiri attempt siswa dan tidak dapat dibatalkan.</span></label>
+            <div class="flex justify-end gap-2"><button id="cancel-control-action" type="button" class="rounded-xl border border-cardBorder px-4 py-2.5 text-sm font-bold">Batal</button><button id="submit-control-action" type="submit" class="rounded-xl bg-navy-900 px-4 py-2.5 text-sm font-bold text-white">Konfirmasi Tindakan</button></div>
+        </form>
+    </div>
 
     <div id="attempt-detail-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="attempt-detail-title">
         <section class="w-full max-w-xl space-y-4 rounded-2xl border border-cardBorder bg-white p-6 shadow-2xl">
@@ -124,7 +136,6 @@
         const apiBase = "/api/v1/exams/" + encodeURIComponent(examId) + "/monitoring";
         let currentPage = 1;
         let searchDebounce = null;
-        let latestExamToken = '';
 
         function showMonitoringError(message) {
             const panel = document.getElementById('monitoring-error');
@@ -185,9 +196,6 @@
             document.getElementById('exam-status').textContent = "Status Ujian: " + data.status;
             document.getElementById('server-time').textContent = new Date(data.server_now).toLocaleTimeString();
 
-            latestExamToken = data.token || data.exam_token || '';
-            document.getElementById('exam-token-panel').classList.toggle('hidden', !latestExamToken);
-            if (latestExamToken) document.getElementById('exam-token-value').textContent = latestExamToken;
 
             const cards = [
                 { label: 'Total', value: data.summary.total_participants, border: 'border-navy-900' },
@@ -231,28 +239,26 @@
                     : syncHealth === 'HEALTHY' ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
                     : 'bg-slate-100 text-slate-700 border-slate-200';
                 const syncHealthLabel = syncHealth === 'HEALTHY' ? 'Baik' : syncHealth === 'SYNC_WARNING' ? 'Perlu cek' : ['OFFLINE', 'SYNC_ERROR', 'UNHEALTHY'].includes(syncHealth) ? 'Terputus' : 'Belum ada data';
-                const remaining = attempt && Number.isFinite(Number(attempt.remaining_seconds))
-                    ? formatSeconds(Math.max(0, Number(attempt.remaining_seconds)))
-                    : '-';
+                const remaining = attempt && Number.isFinite(Number(attempt.remaining_seconds)) ? formatSeconds(Math.max(0, Number(attempt.remaining_seconds))) : '-';
+                const activeAttempt = attempt?.id && ['IN_PROGRESS', 'EXPIRED'].includes(attemptStatus);
+                const releaseAction = attempt?.id && attemptStatus === 'IN_PROGRESS'
+                    ? `<button type="button" data-control-action="release-device" data-attempt-id="${escapeHtml(attempt.id)}" data-student-name="${escapeHtml(p.student_name)}" class="rounded-lg border border-amber-300 px-2.5 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-50">Pindah Perangkat</button>`
+                    : '';
+                const forceSubmitAction = activeAttempt
+                    ? `<button type="button" data-control-action="force-submit" data-attempt-id="${escapeHtml(attempt.id)}" data-student-name="${escapeHtml(p.student_name)}" class="rounded-lg border border-red-300 px-2.5 py-1.5 text-xs font-bold text-red-800 hover:bg-red-50">Paksa Selesai</button>`
+                    : '';
                 const detailAction = attempt?.id
                     ? `<button type="button" data-attempt-id="${escapeHtml(attempt.id)}" data-student-name="${escapeHtml(p.student_name)}" class="text-emerald-700 hover:text-emerald-900 underline">Detail Siswa</button>`
                     : '<span class="font-medium text-textSecondary">Belum ada Attempt</span>';
-
                 return `
                     <tr class="hover:bg-gray-50/80 transition">
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-bold text-navy-900">${escapeHtml(p.student_name)}</td>
-                        <td class="px-6 py-4 whitespace-nowrap">
-                            <span class="px-3 py-1 inline-flex text-xs font-bold rounded-full ${statusClass}">
-                                ${escapeHtml(attemptStatus)}
-                            </span>
-                            ${p.requires_attention ? '<span class="ml-2 text-red-500 font-bold" title="Memerlukan Perhatian">⚠️</span>' : ''}
-                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap"><span class="px-3 py-1 inline-flex text-xs font-bold rounded-full ${statusClass}">${escapeHtml(attemptStatus)}</span>${p.requires_attention ? '<span class="ml-2 text-red-500 font-bold" title="Memerlukan Perhatian">⚠️</span>' : ''}</td>
                         <td class="px-6 py-4 whitespace-nowrap"><span class="inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${syncHealthClass}" title="Status sinkronisasi: ${escapeHtml(syncHealth)}">${syncHealthLabel}</span></td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-mono text-textSecondary">${remaining}</td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm text-textSecondary">${lastActivity}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm font-bold">${detailAction}</td>
-                    </tr>
-                `;
+                        <td class="px-6 py-4"><div class="flex min-w-44 flex-col items-start gap-2">${detailAction}${releaseAction}${forceSubmitAction}</div></td>
+                    </tr>`;
             }).join('');
         }
 
@@ -325,9 +331,108 @@
             }
         }
 
+        const controlModal = document.getElementById('control-action-modal');
+        const controlForm = document.getElementById('control-action-form');
+        let activeControlAction = null;
+
+        function openControlAction(action, attemptId, studentName) {
+            activeControlAction = { action, attemptId };
+            const release = action === 'release-device';
+            document.getElementById('control-action-title').textContent = release ? 'Pindah Perangkat Siswa' : 'Paksa Selesai Attempt';
+            document.getElementById('control-action-student').textContent = studentName + ' · Attempt ' + attemptId;
+            document.getElementById('control-action-warning').textContent = release
+                ? 'Lease perangkat lama akan dicabut. Pastikan ID perangkat tujuan benar agar siswa dapat melakukan claim.'
+                : 'PERINGATAN: Attempt siswa akan diakhiri dan status peserta diselesaikan. Tindakan ini tidak dapat dibatalkan.';
+            document.getElementById('target-device-field').classList.toggle('hidden', !release);
+            document.getElementById('target-device-id').required = release;
+            document.getElementById('force-submit-confirm-wrap').classList.toggle('hidden', release);
+            document.getElementById('force-submit-confirm').required = !release;
+            document.getElementById('force-submit-confirm').checked = false;
+            document.getElementById('target-device-id').value = '';
+            document.getElementById('control-action-reason').value = '';
+            document.getElementById('control-reason-count').textContent = '0/500 karakter';
+            controlModal.classList.remove('hidden');
+        }
+
+        function closeControlAction() {
+            controlModal.classList.add('hidden');
+            controlForm.reset();
+            activeControlAction = null;
+        }
+
+        function showControlFeedback(message, success) {
+            const panel = document.getElementById('control-action-feedback');
+            panel.textContent = message;
+            panel.className = 'mx-auto mt-4 max-w-7xl rounded-xl border p-4 text-sm font-semibold ' +
+                (success ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-red-200 bg-red-50 text-red-800');
+            panel.classList.remove('hidden');
+        }
+
         document.getElementById('participant-table-body').addEventListener('click', event => {
+            const controlButton = event.target.closest('[data-control-action]');
+            if (controlButton) {
+                openControlAction(controlButton.dataset.controlAction, controlButton.dataset.attemptId, controlButton.dataset.studentName || 'Siswa');
+                return;
+            }
             const button = event.target.closest('[data-attempt-id]');
             if (button) openAttemptDetail(button.dataset.attemptId, button.dataset.studentName || 'Siswa');
+        });
+
+        document.getElementById('control-action-reason').addEventListener('input', event => {
+            document.getElementById('control-reason-count').textContent = event.target.value.length + '/500 karakter';
+        });
+
+        controlForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (!activeControlAction) return;
+            const reason = document.getElementById('control-action-reason').value.trim();
+            const targetDeviceId = document.getElementById('target-device-id').value.trim();
+            const release = activeControlAction.action === 'release-device';
+            if (reason.length < 10 || reason.length > 500 || (release && (!targetDeviceId || targetDeviceId.length > 128))) {
+                showControlFeedback('Periksa kembali ID perangkat dan alasan tindakan (10–500 karakter).', false);
+                return;
+            }
+            if (!release && !document.getElementById('force-submit-confirm').checked) {
+                showControlFeedback('Centang konfirmasi sebelum memaksa attempt selesai.', false);
+                return;
+            }
+            const submitButton = document.getElementById('submit-control-action');
+            submitButton.disabled = true;
+            submitButton.textContent = 'Memproses…';
+            const endpoint = apiBase + '/attempts/' + encodeURIComponent(activeControlAction.attemptId) + '/' + activeControlAction.action;
+            const payload = release ? { target_device_id: targetDeviceId, reason } : { reason };
+            try {
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok || result.success !== true) {
+                    const validationMessage = result.errors ? Object.values(result.errors).flat().join(' ') : '';
+                    throw new Error(validationMessage || result.message || 'Aksi gagal diproses (HTTP ' + response.status + ').');
+                }
+                closeControlAction();
+                showControlFeedback(result.data?.message || (release ? 'Perangkat berhasil dilepas.' : 'Attempt berhasil dipaksa selesai.'), true);
+                await Promise.all([fetchSummary(), fetchParticipants(currentPage), fetchRoomEvents()]);
+            } catch (error) {
+                showControlFeedback(error.message || 'Aksi gagal diproses.', false);
+            } finally {
+                submitButton.disabled = false;
+                submitButton.textContent = 'Konfirmasi Tindakan';
+            }
+        });
+
+        document.getElementById('close-control-action').addEventListener('click', closeControlAction);
+        document.getElementById('cancel-control-action').addEventListener('click', closeControlAction);
+        controlModal.addEventListener('click', event => {
+            if (event.target === controlModal) closeControlAction();
         });
         document.getElementById('close-attempt-detail').addEventListener('click', () => {
             document.getElementById('attempt-detail-modal').classList.add('hidden');
@@ -336,21 +441,13 @@
             if (event.target.id === 'attempt-detail-modal') event.currentTarget.classList.add('hidden');
         });
         document.addEventListener('keydown', event => {
-            if (event.key === 'Escape') document.getElementById('attempt-detail-modal').classList.add('hidden');
+            if (event.key === 'Escape') { document.getElementById('attempt-detail-modal').classList.add('hidden'); closeControlAction(); }
         });
         document.getElementById('filter-status').onchange = () => fetchParticipants(1);
         document.getElementById('search-student').addEventListener('input', () => {
             window.clearTimeout(searchDebounce);
             searchDebounce = window.setTimeout(() => fetchParticipants(1), 300);
         });
-        document.getElementById('copy-exam-token').addEventListener('click', async () => {
-            if (!latestExamToken) return;
-            const button = document.getElementById('copy-exam-token');
-            try { await navigator.clipboard.writeText(latestExamToken); button.textContent = 'Token Tersalin'; }
-            catch (error) { button.textContent = 'Gagal Menyalin'; }
-            window.setTimeout(() => { button.textContent = 'Salin Token'; }, 1800);
-        });
-
         async function fetchRoomEvents() {
             try {
                 const result = await fetchMonitoringJson(`${apiBase}/events`);
