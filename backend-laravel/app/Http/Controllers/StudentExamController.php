@@ -6,7 +6,10 @@ use App\Models\Exam;
 use App\Models\ExamParticipant;
 use App\Models\ExamAttempt;
 use App\Services\ExamAttemptControlService;
+use App\Services\AttemptAuthSessionBinding;
+use App\Services\AttemptDeviceLeaseService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -218,6 +221,70 @@ class StudentExamController extends Controller
             'locked_reason' => $locked->locked_reason,
             'locked_at' => $locked->locked_at?->toIso8601String(),
         ]]);
+    }
+
+    /**
+     * Rebind the same authenticated student's browser session after a proctor unlock.
+     * A fresh lease is issued only for an IN_PROGRESS attempt whose lock cleared
+     * both session and device bindings; an already claimed attempt cannot be stolen.
+     */
+    public function resumeAfterProctorUnlock(Request $request, string $attempt)
+    {
+        $user = $request->user();
+        abort_unless($user && $user->hasExactRole('SISWA') && $user->tenant_id, 404);
+
+        $deviceId = trim((string) $request->header('X-Device-Binding-ID', ''));
+        abort_unless($deviceId !== '' && mb_strlen($deviceId) <= 128, 422, 'Identitas perangkat tidak valid.');
+
+        $attemptModel = ExamAttempt::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereKey($attempt)
+            ->with('exam')
+            ->firstOrFail();
+        abort_unless($attemptModel->exam && $attemptModel->exam->tenant_id === $user->tenant_id, 404);
+
+        return DB::transaction(function () use ($request, $user, $deviceId, $attemptModel) {
+            $exam = Exam::query()->where('tenant_id', $user->tenant_id)
+                ->whereKey($attemptModel->exam_id)->lockForUpdate()->firstOrFail();
+            $participant = ExamParticipant::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->where('exam_id', $exam->id)
+                ->whereKey($attemptModel->participant_id)
+                ->lockForUpdate()->firstOrFail();
+            abort_unless((string) $participant->user_id === (string) $user->id, 404);
+
+            $lockedAttempt = ExamAttempt::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->where('exam_id', $exam->id)
+                ->where('participant_id', $participant->id)
+                ->whereKey($attemptModel->id)
+                ->lockForUpdate()->firstOrFail();
+
+            if ($lockedAttempt->status === ExamAttempt::STATUS_LOCKED) {
+                return response()->json(['success' => true, 'data' => [
+                    'status' => ExamAttempt::STATUS_LOCKED,
+                    'locked_reason' => $lockedAttempt->locked_reason,
+                ]]);
+            }
+
+            abort_unless($lockedAttempt->status === 'IN_PROGRESS'
+                && $lockedAttempt->auth_session_hash === null
+                && $lockedAttempt->device_fingerprint === null, 409,
+                'Attempt sudah terikat ke sesi/perangkat lain atau belum dibuka oleh Proktor.');
+
+            $binding = app(AttemptAuthSessionBinding::class);
+            abort_unless($binding->bind($lockedAttempt, $request), 401, 'Sesi autentikasi tidak dapat diikat.');
+            $lockedAttempt->forceFill(['device_fingerprint' => $deviceId])->save();
+
+            abort_unless(app(AttemptDeviceLeaseService::class)->createForAttempt($lockedAttempt, $request), 409,
+                'Lease perangkat tidak dapat dibuat. Hubungi Proktor.');
+
+            return response()->json(['success' => true, 'data' => [
+                'status' => $lockedAttempt->status,
+                'fence_generation' => (int) $lockedAttempt->fence_generation,
+                'lease_expires_at' => $lockedAttempt->fresh()->device_lease_expires_at?->toIso8601String(),
+            ]]);
+        }, 3);
     }
 
     /**
