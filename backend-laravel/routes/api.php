@@ -68,6 +68,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/exams/{exam}/monitoring/events', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'events']);
         Route::post('/exams/{exam}/monitoring/attempts/{attempt}/release-device', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'releaseDevice'])->middleware('throttle:10,1');
         Route::post('/exams/{exam}/monitoring/attempts/{attempt}/unlock', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'unlockAttempt'])->middleware('throttle:10,1');
+        Route::post('/student/attempts/{attempt}/violation-lock', [\App\Http\Controllers\StudentExamController::class, 'reportViolationLock'])->middleware('throttle:10,1');
         Route::post('/exams/{exam}/monitoring/attempts/{attempt}/force-submit', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'forceSubmit'])->middleware('throttle:10,1');
         Route::get('/exams/{exam}/preview', [\App\Http\Controllers\Api\V1\ExamController::class, 'preview']);
 
