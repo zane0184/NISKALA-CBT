@@ -55,6 +55,8 @@ class ExamResultsExport extends DefaultValueBinder implements FromCollection, Wi
             'Maksimal Poin',
             'Nilai (Skala 100)',
             'Status',
+            'Kehadiran',
+            'Keterangan Susulan',
             'Submitted At',
             'Finalized At',
         ];
@@ -68,13 +70,16 @@ class ExamResultsExport extends DefaultValueBinder implements FromCollection, Wi
             ?: data_get($attempt->exam?->assessment_context_snapshot, 'assignment.rombel_name', '-');
         $subject = $attempt->exam->assessment->subject?->name ?? '-';
 
-        $rawScore = $attempt->score ? (float) $attempt->score->raw_score : 0.0;
-        $maxScore = $attempt->score ? (float) $attempt->score->max_score : 0.0;
+        $notAttempted = $attempt->status === 'NOT_ATTEMPTED';
+        $rawScore = $notAttempted ? '-' : ($attempt->score ? (float) $attempt->score->raw_score : 0.0);
+        $maxScore = $notAttempted ? '-' : ($attempt->score ? (float) $attempt->score->max_score : 0.0);
         // Recalculate the displayed 0-100 grade from the authoritative current
         // score totals so the spreadsheet cannot show a stale/mismatched percentage.
-        $gradeOnHundred = $maxScore > 0
-            ? round(($rawScore / $maxScore) * 100, 2)
-            : 0.0;
+        $gradeOnHundred = $notAttempted
+            ? '-'
+            : ($maxScore > 0 ? round(($rawScore / $maxScore) * 100, 2) : 0.0);
+        $attendanceLabels = ['PRESENT' => 'Hadir', 'ABSENT' => 'Tidak Hadir', 'EXCUSED' => 'Izin', 'UNMARKED' => 'Belum Ditandai'];
+        $attendanceStatus = $attempt->attendance_status ?: 'UNMARKED';
 
         return [
             $this->rowNumber,
@@ -85,7 +90,9 @@ class ExamResultsExport extends DefaultValueBinder implements FromCollection, Wi
             $rawScore,
             $maxScore,
             $gradeOnHundred,
-            $attempt->status,
+            $notAttempted ? 'Belum Mengerjakan' : $attempt->status,
+            $attendanceLabels[$attendanceStatus] ?? 'Belum Ditandai',
+            $attempt->is_makeup ? 'Susulan' : 'Reguler',
             $attempt->submitted_at?->toDateTimeString(),
             $attempt->score?->finalized_at?->toDateTimeString(),
         ];
