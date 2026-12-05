@@ -48,6 +48,18 @@ class MonitoringController extends Controller
 
         // Count participants with no attempt, not totalParticipants - attempts;
         // retries must never make the not-started count negative.
+        $lockedAttempts = ExamAttempt::query()
+            ->where('exam_id', $exam->id)
+            ->where('status', 'LOCKED')
+            ->orderByDesc('locked_at')
+            ->get(['id', 'locked_reason', 'locked_at'])
+            ->map(fn (ExamAttempt $attempt) => [
+                'attempt_id' => $attempt->id,
+                'locked_reason' => $attempt->locked_reason,
+                'locked_at' => $attempt->locked_at?->toIso8601String(),
+            ])
+            ->values();
+
         $notStarted = ExamParticipant::query()
             ->where('tenant_id', $tenantId)
             ->where('exam_id', $exam->id)
@@ -83,6 +95,9 @@ class MonitoringController extends Controller
                 'exam_id' => $exam->id,
                 'title' => $exam->title,
                 'status' => $exam->status,
+                'delivery_mode' => $exam->delivery_mode,
+                'require_camera' => (bool) $exam->require_camera,
+                'locked_attempts' => $lockedAttempts,
                 'server_now' => $serverNow->toIso8601String(),
                 'summary' => [
                     'total_participants' => $totalParticipants,
@@ -101,7 +116,7 @@ class MonitoringController extends Controller
         $this->authorize('monitor', $exam);
 
         $filters = $request->validate([
-            'status' => ['nullable', 'string', 'in:NOT_STARTED,IN_PROGRESS,SUBMITTED,EXPIRED'],
+            'status' => ['nullable', 'string', 'in:NOT_STARTED,IN_PROGRESS,SUBMITTED,EXPIRED,LOCKED'],
             'search' => ['nullable', 'string', 'max:100'],
             'requires_attention' => ['nullable', 'boolean'],
             'sort_by' => ['nullable', 'string', 'in:student_name,status,started_at,expires_at,submitted_at,last_activity_at'],
@@ -147,6 +162,8 @@ class MonitoringController extends Controller
                 'exam_attempts.expires_at',
                 'exam_attempts.submitted_at',
                 'exam_attempts.last_activity_at',
+                'exam_attempts.locked_reason',
+                'exam_attempts.locked_at',
             ]);
 
         if (($filters['status'] ?? null) === 'NOT_STARTED') {
@@ -255,6 +272,8 @@ class MonitoringController extends Controller
                     'expires_at' => $participant->expires_at,
                     'submitted_at' => $participant->submitted_at,
                     'last_activity_at' => $participant->last_activity_at,
+                    'locked_reason' => $participant->attempt_status === 'LOCKED' ? $participant->locked_reason : null,
+                    'locked_at' => $participant->attempt_status === 'LOCKED' ? ($participant->locked_at ? \\Illuminate\\Support\\Carbon::parse($participant->locked_at)->toIso8601String() : null) : null,
                     'remaining_seconds' => $remainingSeconds,
                     'answered_count' => $answeredCount,
                     'unanswered_count' => max(0, $totalQuestions - $answeredCount),
@@ -268,6 +287,8 @@ class MonitoringController extends Controller
             'success' => true,
             'data' => $data,
             'meta' => [
+                'delivery_mode' => $exam->delivery_mode,
+                'require_camera' => (bool) $exam->require_camera,
                 'current_page' => $participants->currentPage(),
                 'last_page' => $participants->lastPage(),
                 'total' => $participants->total(),
@@ -381,6 +402,43 @@ class MonitoringController extends Controller
         return response()->json([
             'success' => true,
             'data' => $events
+        ]);
+    }
+
+    public function unlockAttempt(Request $request, Exam $exam, string $attempt)
+    {
+        $this->authorize('controlAttempt', $exam);
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:10', 'max:500'],
+        ]);
+
+        $attemptModel = ExamAttempt::query()
+            ->where('exam_id', $exam->id)
+            ->whereKey($attempt)
+            ->firstOrFail();
+
+        try {
+            $unlockedAttempt = $this->controlService->unlockAttempt(
+                $request->user(),
+                $exam,
+                $attemptModel,
+                trim($validated['reason']),
+            );
+        } catch (DomainException $exception) {
+            return response()->json([
+                'success' => false,
+                'message' => $exception->getMessage(),
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'attempt_id' => $unlockedAttempt->id,
+                'status' => 'IN_PROGRESS',
+                'message' => 'Attempt berhasil dibuka kembali oleh Proktor.',
+            ],
         ]);
     }
 
