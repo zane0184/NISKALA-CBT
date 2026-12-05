@@ -8,6 +8,7 @@ use App\Models\ExamAttempt;
 use App\Services\ExamAttemptControlService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class StudentExamController extends Controller
 {
@@ -202,7 +203,15 @@ class StudentExamController extends Controller
 
         abort_unless($attemptModel->status === 'IN_PROGRESS', 409, 'Attempt tidak lagi aktif dan tidak dapat dikunci.');
 
-        $locked = app(ExamAttemptControlService::class)->lockAttempt($attemptModel->exam, $attemptModel, $reason, null);
+        try {
+            $locked = app(ExamAttemptControlService::class)->lockAttempt($attemptModel->exam, $attemptModel, $reason, null);
+        } catch (HttpException $exception) {
+            $attemptModel->refresh();
+            if ($attemptModel->status !== ExamAttempt::STATUS_LOCKED) {
+                throw $exception;
+            }
+            $locked = $attemptModel;
+        }
 
         return response()->json(['success' => true, 'data' => [
             'status' => $locked->status,
