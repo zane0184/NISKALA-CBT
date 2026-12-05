@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
-use App\Services\Questions\DocxInlineContentRenderer;\nuse App\Services\Questions\DocxQuestionParser;\nuse DOMDocument;\nuse DOMXPath;
+use App\Services\Questions\DocxInlineContentRenderer;
+use App\Services\Questions\DocxQuestionParser;
+use DOMDocument;
+use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 use ZipArchive;
@@ -119,7 +122,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
 
     public function test_docx_renderer_rejects_xml_declarations_fail_closed(): void
     {
-        $this->expectException(\\RuntimeException::class);
+        $this->expectException(\RuntimeException::class);
         app(DocxInlineContentRenderer::class)->render([[
             'type' => 'DOCX_PARAGRAPH',
             'source_xml' => '<!DOCTYPE w:p [<!ENTITY x SYSTEM "file:///etc/passwd">]><w:p><w:r><w:t>&x;</w:t></w:r></w:p>',
