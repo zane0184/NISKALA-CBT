@@ -126,6 +126,7 @@ class MonitoringController extends Controller
             'status' => ['nullable', 'string', 'in:NOT_STARTED,IN_PROGRESS,SUBMITTED,EXPIRED,LOCKED'],
             'search' => ['nullable', 'string', 'max:100'],
             'attendance_status' => ['nullable', 'string', 'in:UNMARKED,PRESENT,ABSENT,EXCUSED'],
+            'room_name' => ['nullable', 'string', 'max:64'],
             'requires_attention' => ['nullable', 'boolean'],
             'sort_by' => ['nullable', 'string', 'in:student_name,status,started_at,expires_at,submitted_at,last_activity_at'],
             'sort_order' => ['nullable', 'string', 'in:asc,desc'],
@@ -169,6 +170,7 @@ class MonitoringController extends Controller
                 'exam_participants.eligible_until',
                 'exam_participants.attempt_limit_override',
                 'exam_participants.attendance_status',
+                'exam_participants.room_name',
                 'exam_participants.attendance_marked_at',
                 'exam_attempts.id as attempt_id',
                 'exam_attempts.status as attempt_status',
@@ -205,6 +207,14 @@ class MonitoringController extends Controller
                 });
             } else {
                 $query->where('exam_participants.attendance_status', $filters['attendance_status']);
+            }
+        }
+
+        if (!empty($filters['room_name'])) {
+            if ($filters['room_name'] === '__UNASSIGNED__') {
+                $query->whereNull('exam_participants.room_name');
+            } else {
+                $query->where('exam_participants.room_name', $filters['room_name']);
             }
         }
 
@@ -296,6 +306,7 @@ class MonitoringController extends Controller
                 'eligible_until' => $participant->eligible_until?->toIso8601String(),
                 'attempt_limit_override' => $participant->attempt_limit_override,
                 'attendance_status' => $participant->attendance_status ?? ExamParticipant::ATTENDANCE_UNMARKED,
+                'room_name' => $participant->room_name,
                 'attendance_marked_at' => $participant->attendance_marked_at?->toIso8601String(),
                 'attempt' => $participant->attempt_id ? [
                     'id' => $participant->attempt_id,
@@ -324,8 +335,74 @@ class MonitoringController extends Controller
                 'current_page' => $participants->currentPage(),
                 'last_page' => $participants->lastPage(),
                 'total' => $participants->total(),
+                'room_names' => ExamParticipant::query()
+                    ->where('exam_id', $exam->id)
+                    ->whereNotNull('room_name')
+                    ->distinct()
+                    ->orderBy('room_name')
+                    ->pluck('room_name')
+                    ->values(),
             ],
         ]);
+    }
+
+    public function assignRoom(Request $request, Exam $exam)
+    {
+        $this->authorize('monitor', $exam);
+
+        $validated = $request->validate([
+            'participant_ids' => ['required', 'array', 'min:1'],
+            'participant_ids.*' => ['required', 'uuid', 'distinct', 'exists:exam_participants,id'],
+            'room_name' => ['nullable', 'string', 'max:64'],
+        ]);
+
+        $roomName = isset($validated['room_name']) ? trim($validated['room_name']) : '';
+        $roomName = $roomName !== '' ? $roomName : null;
+        $participantIds = array_values(array_unique($validated['participant_ids']));
+
+        return DB::transaction(function () use ($exam, $roomName, $participantIds) {
+            $participants = ExamParticipant::query()
+                ->where('exam_id', $exam->id)
+                ->whereIn('id', $participantIds)
+                ->lockForUpdate()
+                ->get();
+
+            if ($participants->count() !== count($participantIds)) {
+                throw ValidationException::withMessages([
+                    'participant_ids' => 'Satu atau lebih peserta tidak terdaftar pada ujian ini.',
+                ]);
+            }
+
+            $oldRooms = $participants->mapWithKeys(fn (ExamParticipant $participant) => [
+                $participant->id => $participant->room_name,
+            ])->all();
+
+            foreach ($participants as $participant) {
+                if ($participant->room_name !== $roomName) {
+                    $participant->forceFill(['room_name' => $roomName])->save();
+                }
+            }
+
+            app(AuditService::class)->log(
+                'EXAM_PARTICIPANT_ROOMS_ASSIGNED',
+                'Exam',
+                (string) $exam->id,
+                ['participant_rooms' => $oldRooms],
+                [
+                    'room_name' => $roomName,
+                    'participant_ids' => $participantIds,
+                    'updated_count' => $participants->count(),
+                ],
+            );
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'room_name' => $roomName,
+                    'updated_count' => $participants->count(),
+                ],
+            ]);
+        }, 3);
     }
 
     public function scheduleMakeupExam(Request $request, Exam $exam, ExamParticipant $participant)
