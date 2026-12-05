@@ -524,6 +524,7 @@
                 state.fenceGeneration = Number(result.data.fence_generation);
                 state.leaseExpiresAt = result.data.lease_expires_at || null;
                 state.attemptLocked = false;
+                setRunnerLocked(false);
                 feedback.textContent = 'Proktor telah membuka kunci. Sesi dan lease perangkat dipulihkan…';
                 await loadExecution();
                 return;
