@@ -68,14 +68,23 @@
                     <input id="search-student" type="search" maxlength="100" placeholder="Cari nama siswa…" aria-label="Cari nama siswa" class="w-full md:w-64 border border-cardBorder rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none">
                     <select id="filter-status" aria-label="Filter status ujian" class="border border-cardBorder rounded-xl px-4 py-2 text-sm font-medium focus:ring-2 focus:ring-emerald-600 focus:outline-none"><option value="">Semua status ujian</option><option value="ATTENTION">Perlu Perhatian</option><option value="IN_PROGRESS">Sedang Mengerjakan</option><option value="NOT_STARTED">Belum Mulai</option><option value="SUBMITTED">Selesai</option></select>
                     <select id="filter-attendance" aria-label="Filter status kehadiran" class="border border-cardBorder rounded-xl px-4 py-2 text-sm font-medium focus:ring-2 focus:ring-emerald-600 focus:outline-none"><option value="">Semua kehadiran</option><option value="PRESENT">Hadir</option><option value="ABSENT">Tidak Hadir</option><option value="EXCUSED">Izin/Sakit</option><option value="UNMARKED">Belum Ditandai</option></select>
+                    <select id="filter-room" aria-label="Filter ruang ujian" class="border border-cardBorder rounded-xl px-4 py-2 text-sm font-medium focus:ring-2 focus:ring-emerald-600 focus:outline-none"><option value="">Semua ruang</option><option value="__UNASSIGNED__">Belum ditentukan</option></select>
                 </div>
             </div>
 
+            <div class="flex flex-wrap items-center gap-3 border-b border-cardBorder bg-white px-6 py-3">
+                <label class="flex items-center gap-2 text-xs font-semibold text-textSecondary"><input id="select-all-participants" type="checkbox" class="rounded border-cardBorder"> Pilih semua di halaman</label>
+                <select id="assign-room-name" aria-label="Pilih ruang untuk peserta terpilih" class="rounded-lg border border-cardBorder px-3 py-2 text-sm"><option value="Ruang 01">Ruang 01</option><option value="Ruang 02">Ruang 02</option><option value="Ruang 03">Ruang 03</option><option value="Ruang 04">Ruang 04</option><option value="Ruang 05">Ruang 05</option><option value="">Hapus penempatan ruang</option></select>
+                <button id="assign-room-button" type="button" class="rounded-lg bg-indigo-700 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-800">Atur Ruang Ujian</button>
+                <span id="selected-participant-count" class="text-xs text-textSecondary">0 peserta dipilih</span>
+            </div>
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-cardBorder">
                     <thead class="bg-gray-50">
                         <tr>
+                            <th class="px-3 py-3.5 text-left text-xs font-bold text-textSecondary uppercase tracking-wider">Pilih</th>
                             <th class="px-6 py-3.5 text-left text-xs font-bold text-textSecondary uppercase tracking-wider">Nama Siswa</th>
+                            <th class="px-6 py-3.5 text-left text-xs font-bold text-textSecondary uppercase tracking-wider">Ruang Ujian</th>
                             <th class="px-6 py-3.5 text-left text-xs font-bold text-textSecondary uppercase tracking-wider">Status</th>
                             <th class="px-6 py-3.5 text-left text-xs font-bold text-textSecondary uppercase tracking-wider">Koneksi</th>
                             <th class="px-6 py-3.5 text-left text-xs font-bold text-textSecondary uppercase tracking-wider">Sisa Waktu</th>
@@ -200,10 +209,13 @@
                 if (status === 'ATTENTION') params.set('requires_attention', '1');
                 else if (status) params.set('status', status);
                 if (attendance) params.set('attendance_status', attendance);
+                const room = document.getElementById('filter-room').value;
+                if (room) params.set('room_name', room);
                 if (search) params.set('search', search);
                 const url = `${apiBase}/participants?${params.toString()}`;
                 const result = await fetchMonitoringJson(url);
                 updateParticipantsUI(result.data);
+                updateRoomFilter(result.meta.room_names || []);
                 updatePaginationUI(result.meta);
                 clearMonitoringError();
             } catch (e) {
@@ -257,6 +269,10 @@
         }
 
         document.getElementById('participant-table-body').addEventListener('change', event => {
+            if (event.target.matches('[data-participant-select]')) {
+                updateSelectedParticipantCount();
+                return;
+            }
             const select = event.target;
             if (select.matches('[data-participant-mode]')) {
                 updateParticipantField(select, 'delivery-mode', { delivery_mode_override: select.value || null }, 'Mode pengiriman peserta berhasil diperbarui.');
@@ -330,13 +346,18 @@
                 const detailAction = attempt?.id
                     ? `<button type="button" data-attempt-id="${escapeHtml(attempt.id)}" data-student-name="${escapeHtml(p.student_name)}" class="text-emerald-700 hover:text-emerald-900 underline">Detail Siswa</button>`
                     : '<span class="font-medium text-textSecondary">Belum ada Attempt</span>';
+                const roomBadge = p.room_name
+                    ? '<span class="inline-flex rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[10px] font-bold text-indigo-800">' + escapeHtml(p.room_name) + '</span>'
+                    : '<span class="text-[10px] text-textSecondary">Belum ditentukan</span>';
                 const makeupBadge = p.eligible_until
                     ? `<span class="mt-1 inline-flex rounded-full border border-violet-200 bg-violet-50 px-2 py-1 text-[10px] font-bold text-violet-800">Susulan aktif s.d. ${escapeHtml(new Date(p.eligible_until).toLocaleString())}</span>`
                     : '';
                 const makeupAction = `<button type="button" data-makeup-exam="1" data-participant-id="${escapeHtml(p.participant_id)}" data-student-name="${escapeHtml(p.student_name)}" data-eligible-from="${escapeHtml(p.eligible_from || '')}" data-eligible-until="${escapeHtml(p.eligible_until || '')}" data-attempt-limit="${escapeHtml(p.attempt_limit_override ?? '')}" class="rounded-lg border border-violet-300 px-2.5 py-1.5 text-xs font-bold text-violet-900 hover:bg-violet-50">Susulan / Remedial</button>`;
                 return `
                     <tr class="hover:bg-gray-50/80 transition">
+                        <td class="px-3 py-4"><input type="checkbox" data-participant-select="${escapeHtml(p.participant_id)}" aria-label="Pilih ${escapeHtml(p.student_name)}" class="rounded border-cardBorder"></td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-bold text-navy-900">${escapeHtml(p.student_name)}<div class="mt-2 flex flex-col items-start gap-1">${makeupBadge}<span class="text-[10px] font-semibold uppercase tracking-wide text-textSecondary">Mode efektif: ${escapeHtml(p.effective_delivery_mode || 'SEMI_ONLINE')}</span><select data-participant-mode="${escapeHtml(p.participant_id)}" data-previous-value="${escapeHtml(p.delivery_mode_override || '')}" aria-label="Mode pengiriman untuk ${escapeHtml(p.student_name)}" class="max-w-40 rounded-lg border border-cardBorder px-2 py-1 text-xs font-semibold"><option value="" ${!p.delivery_mode_override ? 'selected' : ''}>Ikuti ujian</option><option value="ONLINE" ${p.delivery_mode_override === 'ONLINE' ? 'selected' : ''}>ONLINE</option><option value="SEMI_ONLINE" ${p.delivery_mode_override === 'SEMI_ONLINE' ? 'selected' : ''}>SEMI_ONLINE</option></select></div></td>
+                        <td class="px-6 py-4 whitespace-nowrap">${roomBadge}</td>
                         <td class="px-6 py-4 whitespace-nowrap"><span class="px-3 py-1 inline-flex text-xs font-bold rounded-full ${statusClass}">${attemptStatus === 'LOCKED' ? 'TERKUNCI (LOCKED)' : escapeHtml(attemptStatus)}</span>${lockedReason}${p.requires_attention ? '<span class="ml-2 text-red-500 font-bold" title="Memerlukan Perhatian">⚠️</span>' : ''}<div class="mt-2"><label class="block text-[10px] font-semibold uppercase tracking-wide text-textSecondary" for="attendance-${escapeHtml(p.participant_id)}">Kehadiran</label><select id="attendance-${escapeHtml(p.participant_id)}" data-participant-attendance="${escapeHtml(p.participant_id)}" data-previous-value="${escapeHtml(p.attendance_status || 'UNMARKED')}" aria-label="Kehadiran ${escapeHtml(p.student_name)}" class="mt-1 rounded-lg border border-cardBorder px-2 py-1 text-xs font-semibold"><option value="UNMARKED" ${(p.attendance_status || 'UNMARKED') === 'UNMARKED' ? 'selected' : ''}>Belum ditandai</option><option value="PRESENT" ${p.attendance_status === 'PRESENT' ? 'selected' : ''}>Hadir</option><option value="ABSENT" ${p.attendance_status === 'ABSENT' ? 'selected' : ''}>Tidak hadir</option><option value="EXCUSED" ${p.attendance_status === 'EXCUSED' ? 'selected' : ''}>Izin</option></select></div></td>
                         <td class="px-6 py-4 whitespace-nowrap"><span class="inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${syncHealthClass}" title="Status sinkronisasi: ${escapeHtml(syncHealth)}">${syncHealthLabel}</span></td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-mono text-textSecondary">${remaining}</td>
@@ -345,6 +366,52 @@
                     </tr>`;
             }).join('');
         }
+
+        function updateRoomFilter(roomNames) {
+            const select = document.getElementById('filter-room');
+            const selected = select.value;
+            const options = ['<option value="">Semua ruang</option>', '<option value="__UNASSIGNED__">Belum ditentukan</option>'];
+            roomNames.forEach(name => options.push('<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + '</option>'));
+            select.innerHTML = options.join('');
+            if ([...select.options].some(option => option.value === selected)) select.value = selected;
+        }
+
+        function updateSelectedParticipantCount() {
+            const selected = document.querySelectorAll('[data-participant-select]:checked').length;
+            document.getElementById('selected-participant-count').textContent = selected + ' peserta dipilih';
+        }
+
+        document.getElementById('select-all-participants').addEventListener('change', event => {
+            document.querySelectorAll('[data-participant-select]').forEach(input => { input.checked = event.target.checked; });
+            updateSelectedParticipantCount();
+        });
+
+        document.getElementById('assign-room-button').addEventListener('click', async () => {
+            const participantIds = [...document.querySelectorAll('[data-participant-select]:checked')]
+                .map(input => input.dataset.participantSelect);
+            if (!participantIds.length) {
+                showControlFeedback('Pilih minimal satu peserta sebelum mengatur ruang.', true);
+                return;
+            }
+
+            const button = document.getElementById('assign-room-button');
+            button.disabled = true;
+            button.textContent = 'Menyimpan…';
+            try {
+                const result = await postMonitoringJson(apiBase + '/rooms/assign', {
+                    participant_ids: participantIds,
+                    room_name: document.getElementById('assign-room-name').value || null
+                });
+                showControlFeedback(result.data.updated_count + ' peserta berhasil diperbarui ke ' + (result.data.room_name || 'tanpa ruang') + '.');
+                document.getElementById('select-all-participants').checked = false;
+                await fetchParticipants(currentPage);
+            } catch (error) {
+                showControlFeedback(error.message || 'Penempatan ruang gagal disimpan.', true);
+            } finally {
+                button.disabled = false;
+                button.textContent = 'Atur Ruang Ujian';
+            }
+        });
 
         function getStatusClass(status) {
             switch(status) {
@@ -645,6 +712,7 @@
         });
         document.getElementById('filter-status').onchange = () => fetchParticipants(1);
         document.getElementById('filter-attendance').onchange = () => fetchParticipants(1);
+        document.getElementById('filter-room').onchange = () => fetchParticipants(1);
         document.getElementById('search-student').addEventListener('input', () => {
             window.clearTimeout(searchDebounce);
             searchDebounce = window.setTimeout(() => fetchParticipants(1), 300);
