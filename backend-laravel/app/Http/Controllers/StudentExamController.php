@@ -159,7 +159,7 @@ class StudentExamController extends Controller
             'exam' => $exam,
             'participant' => $participant,
             'activeAttempt' => $activeAttempt,
-            'deliveryMode' => in_array($exam->delivery_mode, ['SEMI_ONLINE', 'ONLINE'], true) ? $exam->delivery_mode : 'SEMI_ONLINE',
+            'deliveryMode' => $participant->resolveEffectiveDeliveryMode($exam),
             'requireCamera' => (bool) $exam->require_camera,
             'attemptStatus' => $attemptStatus,
             'lockedReason' => ($activeAttempt?->status === 'LOCKED' ? $activeAttempt : $latestAttempt)?->locked_reason,
