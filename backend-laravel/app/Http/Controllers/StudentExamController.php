@@ -129,7 +129,8 @@ class StudentExamController extends Controller
             })
             ->latest('started_at')
             ->first();
-        $attemptStatus = $activeAttempt?->status ?? 'NOT_STARTED';
+        $latestAttempt = $participant->attempts()->latest('attempt_number')->first();
+        $attemptStatus = $activeAttempt?->status ?? $latestAttempt?->status ?? 'NOT_STARTED';
 
         // Binding dibuat server-side dan disimpan pada session; refresh pada session yang sama
         // akan memakai identitas yang sama. Tidak pernah menerima binding dari input pengguna.
@@ -157,7 +158,7 @@ class StudentExamController extends Controller
             'deliveryMode' => in_array($exam->delivery_mode, ['SEMI_ONLINE', 'ONLINE'], true) ? $exam->delivery_mode : 'SEMI_ONLINE',
             'requireCamera' => (bool) $exam->require_camera,
             'attemptStatus' => $attemptStatus,
-            'lockedReason' => $activeAttempt?->locked_reason,
+            'lockedReason' => ($activeAttempt?->status === 'LOCKED' ? $activeAttempt : $latestAttempt)?->locked_reason,
             'eligible' => $eligible,
             'attemptLimit' => $attemptLimit,
             'attemptCount' => $attemptCount,
