@@ -71,8 +71,8 @@ final class DocxInlineContentRenderer
             $this->walk($paragraph, $xpath, $mediaMap, $runs, []);
             $properties = $xpath->query('./w:pPr', $paragraph)->item(0);
             $bidi = $properties instanceof DOMElement ? $xpath->query('./w:bidi', $properties)->item(0) : null;
-            $hasWordRtl = $bidi instanceof DOMElement
-                && !in_array(strtolower((string) $bidi->getAttributeNS(self::W, 'val')), ['0', 'false', 'off', 'no'], true);
+            $bidiValue = $bidi instanceof DOMElement ? strtolower((string) $bidi->getAttributeNS(self::W, 'val')) : null;
+            $hasWordRtl = $bidi instanceof DOMElement && in_array($bidiValue, ['', '1', 'true', 'on', 'yes'], true);
             // Word files often omit w:bidi even when the paragraph contains Arabic.
             // Mirror the parser's Unicode fallback so imported Arabic renders RTL.
             $hasRtlScript = preg_match('/[\\x{0590}-\\x{08FF}]/u', $paragraph->textContent) === 1;
@@ -133,7 +133,11 @@ final class DocxInlineContentRenderer
                     $rtl = $xpath->query('./w:rtl', $rPr)->item(0);
                     if ($rtl instanceof DOMElement) {
                         $rtlValue = strtolower((string) $rtl->getAttributeNS(self::W, 'val'));
-                        $nextFormat['dir'] = in_array($rtlValue, ['0', 'false', 'off', 'no'], true) ? 'ltr' : 'rtl';
+                        if (in_array($rtlValue, ['0', 'false', 'off', 'no'], true)) {
+                            $nextFormat['dir'] = 'ltr';
+                        } elseif (in_array($rtlValue, ['', '1', 'true', 'on', 'yes'], true)) {
+                            $nextFormat['dir'] = 'rtl';
+                        }
                     }
                     $language = $xpath->query('./w:lang', $rPr)->item(0);
                     if ($language instanceof DOMElement) {
