@@ -64,7 +64,7 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $service = file_get_contents(app_path('Services/TeacherPortal/TeacherPortalDataService.php'));
         $this->assertIsString($service);
         $start = strpos($service, 'private function assignments(');
-        $end = strpos('private function assignmentRows(', $service, $start);
+        $end = strpos($service, 'private function assignmentRows(', $start);
         $lookup = substr($service, $start, $end - $start);
 
         $this->assertStringContainsString('where(\'teacher_profile_id\', $profile->id)', $lookup);
