@@ -176,7 +176,7 @@ class ExamAttemptController extends Controller
 
             $eligibilityNow = now();
             if (($participant->eligible_from && $eligibilityNow->lt($participant->eligible_from))
-                || ($participant->eligible_until && $eligibilityNow->gte($participant->eligible_until))) {
+                || ($participant->eligible_until && $eligibilityNow->gt($participant->eligible_until))) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Peserta belum atau sudah tidak berada dalam rentang waktu yang diizinkan.',
@@ -255,7 +255,10 @@ class ExamAttemptController extends Controller
             // A participant-specific makeup deadline takes precedence over the
             // global exam end. The global exam schedule remains unchanged.
             $effectiveEndAt = $participant->eligible_until ?? $lockedExam->end_at;
-            if ($effectiveEndAt && $expiresAt->gt($effectiveEndAt)) {
+            // eligible_until is an inclusive start-access boundary. If the student
+            // starts exactly at that instant, preserve the full attempt duration
+            // rather than clipping expires_at to started_at (a zero-length attempt).
+            if ($effectiveEndAt && $expiresAt->gt($effectiveEndAt) && $effectiveEndAt->gt($startedAt)) {
                 $expiresAt = $effectiveEndAt;
             }
             if ($expiresAt->lte($startedAt)) {
