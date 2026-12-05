@@ -85,6 +85,7 @@ class WebAuthnPasskeyUiMarkupTest extends TestCase
     private function assertContainsPasskeyEndpoint(TestResponse $response, string $endpoint): void
     {
         $normalized = preg_replace('/\\\\+/', '/', html_entity_decode($response->getContent(), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $normalized = preg_replace('#/+#', '/', (string) $normalized);
 
         $this->assertStringContainsString($endpoint, (string) $normalized);
     }
