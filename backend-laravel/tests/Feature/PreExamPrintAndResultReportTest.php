@@ -152,14 +152,14 @@ class PreExamPrintAndResultReportTest extends TestCase
         $admin = $this->userWithRole('ADMIN_MADRASAH');
         $exam = Exam::factory()->make();
         $student = User::factory()->make(['name' => 'Siswa Susulan']);
-        $participant = new ExamParticipant([
+        $participant = (new ExamParticipant())->forceFill([
             'attendance_status' => 'EXCUSED',
             'is_makeup' => true,
             'room_name' => 'Ruang 03',
             'roster_snapshot' => ['rombel_name' => 'Kelas 6A'],
         ]);
         $participant->setRelation('user', $student);
-        $attempt = new ExamAttempt([
+        $attempt = (new ExamAttempt())->forceFill([
             'status' => 'NOT_ATTEMPTED',
             'attempt_number' => 0,
         ]);
