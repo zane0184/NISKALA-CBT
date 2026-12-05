@@ -12,28 +12,40 @@ class ExamSummaryReportService
 
     public function getSummary(Exam $exam): array
     {
-        $participantCount = $exam->participants()->where('exam_participants.tenant_id', $exam->tenant_id)->count();
-        $attemptCount = $exam->attempts()->where('exam_attempts.tenant_id', $exam->tenant_id)->count();
+        $participantQuery = $exam->participants();
+        $participantCount = (clone $participantQuery)->count();
+        $attemptCount = $exam->attempts()->where('status', '!=', 'RESET')->count();
+        $notAttemptedCount = (clone $participantQuery)
+            ->whereDoesntHave('attempts', fn ($query) => $query->where('status', '!=', 'RESET'))
+            ->count();
         $stats = $this->summaryStats($exam);
 
         return [
             'exam_title' => $exam->title,
             'participant_count' => $participantCount,
             'attempt_count' => $attemptCount,
+            'not_attempted_count' => $notAttemptedCount,
             ...$stats,
         ];
     }
 
     public function getRombelSummary(Exam $exam, string $rombelId): array
     {
-        $rombel = \App\Models\Rombel::withTrashed()->where('tenant_id', $exam->tenant_id)->findOrFail($rombelId);
+        $rombel = \App\Models\Rombel::withTrashed()->findOrFail($rombelId);
 
         // Historical reports use the immutable roster snapshot captured when participants were assigned.
         $participantQuery = $exam->participants()
-            ->where('exam_participants.tenant_id', $exam->tenant_id)
             ->where('exam_participants.roster_snapshot->rombel_id', (string) $rombel->id);
 
         $participantIds = (clone $participantQuery)->pluck('exam_participants.id');
+        $attemptCount = $exam->attempts()
+            ->whereIn('participant_id', $participantIds)
+            ->where('status', '!=', 'RESET')
+            ->count();
+        $notAttemptedCount = (clone $participantQuery)
+            ->whereDoesntHave('attempts', fn ($query) => $query->where('status', '!=', 'RESET'))
+            ->count();
+
         $stats = $this->currentScores->forExam($exam)
             ->whereIn('current_attempt.participant_id', $participantIds)
             ->select([
@@ -52,8 +64,9 @@ class ExamSummaryReportService
             'exam_title' => $exam->title,
             'rombel_name' => $rombel->name,
             'participant_count' => $participantQuery->count(),
+            'attempt_count' => $attemptCount,
+            'not_attempted_count' => $notAttemptedCount,
             'legacy_participants_without_roster_snapshot' => $exam->participants()
-                ->where('exam_participants.tenant_id', $exam->tenant_id)
                 ->whereNull('exam_participants.roster_snapshot->rombel_id')
                 ->count(),
             ...$this->formatStats($stats),
@@ -64,9 +77,8 @@ class ExamSummaryReportService
     {
         $subject = \App\Models\Subject::query()->findOrFail($subjectId);
         $exams = Exam::query()
-            ->where('tenant_id', $subject->tenant_id)
             ->whereHas('assessment', function ($q) use ($subject) {
-                $q->where('tenant_id', $subject->tenant_id)->where('subject_id', $subject->id);
+                $q->where('subject_id', $subject->id);
             })
             ->when($filters['academic_year_id'] ?? null, fn ($q, $id) => $q->whereHas('assessment', fn ($sq) => $sq->where('academic_year_id', $id)))
             ->when($filters['semester_id'] ?? null, fn ($q, $id) => $q->whereHas('assessment', fn ($sq) => $sq->where('semester_id', $id)))
