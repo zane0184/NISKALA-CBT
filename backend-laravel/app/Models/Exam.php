@@ -13,6 +13,9 @@ use Illuminate\Support\Carbon;
 
 class Exam extends Model
 {
+    public const DELIVERY_MODE_ONLINE = 'ONLINE';
+    public const DELIVERY_MODE_SEMI_ONLINE = 'SEMI_ONLINE';
+
     use HasUuids, HasFactory, SoftDeletes, TenantScoped;
 
     protected $hidden = ['token'];
@@ -23,7 +26,8 @@ class Exam extends Model
         'attempt_limit', 'shuffle_questions', 'shuffle_options',
         'show_result', 'show_correct_answer', 'allow_resume',
         'auto_submit', 'require_token', 'token', 'token_mode',
-        'revision_number', 'created_by', 'published_at', 'locked_at', 'assessment_context_snapshot'
+        'revision_number', 'created_by', 'published_at', 'locked_at', 'assessment_context_snapshot',
+        'delivery_mode', 'require_camera', 'is_school_wide'
     ];
 
     protected $casts = [
@@ -38,6 +42,8 @@ class Exam extends Model
         'auto_submit' => 'boolean',
         'show_result' => 'boolean',
         'show_correct_answer' => 'boolean',
+        'require_camera' => 'boolean',
+        'is_school_wide' => 'boolean',
         'assessment_context_snapshot' => 'array',
     ];
 
@@ -105,6 +111,16 @@ class Exam extends Model
     public function attempts(): HasMany
     {
         return $this->hasMany(ExamAttempt::class);
+    }
+
+    public function isSemiOnline(): bool
+    {
+        return $this->delivery_mode === self::DELIVERY_MODE_SEMI_ONLINE;
+    }
+
+    public function isOnline(): bool
+    {
+        return $this->delivery_mode === self::DELIVERY_MODE_ONLINE;
     }
 
     public function isLocked(): bool

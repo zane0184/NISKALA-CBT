@@ -22,6 +22,172 @@ class ExamAttemptControlService
         private readonly ScoringService $scoringService,
     ) {}
 
+    /**
+     * Lock an in-progress attempt after a proctor action or trusted server-side
+     * integrity signal. System-triggered calls must originate from trusted code.
+     */
+    public function lockAttempt(
+        Exam $exam,
+        ExamAttempt $attempt,
+        string $reason,
+        ?User $actor = null,
+    ): ExamAttempt {
+        $reason = trim($reason);
+        if (mb_strlen($reason) < 10 || mb_strlen($reason) > 500) {
+            throw ValidationException::withMessages([
+                'reason' => 'Alasan penguncian wajib berisi 10 sampai 500 karakter.',
+            ]);
+        }
+
+        $attemptId = DB::transaction(function () use ($exam, $attempt, $reason, $actor) {
+            $lockedExam = Exam::query()
+                ->whereKey($exam->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($actor !== null) {
+                Gate::forUser($actor)->authorize('controlAttempt', $lockedExam);
+            }
+
+            $participant = ExamParticipant::query()
+                ->where('exam_id', $lockedExam->id)
+                ->whereKey($attempt->participant_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $lockedAttempt = ExamAttempt::query()
+                ->where('exam_id', $lockedExam->id)
+                ->where('participant_id', $participant->id)
+                ->whereKey($attempt->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedAttempt->status !== 'IN_PROGRESS') {
+                abort(409, 'Hanya attempt IN_PROGRESS yang dapat dikunci.');
+            }
+
+            $old = [
+                'status' => $lockedAttempt->status,
+                'fence_generation' => (int) $lockedAttempt->fence_generation,
+                'auth_session_type' => $lockedAttempt->auth_session_type,
+            ];
+
+            // Release active leases and advance the fence so requests from the
+            // previously bound browser session cannot continue after this lock.
+            $this->deviceLeaseService->release($lockedAttempt, 'ATTEMPT_LOCKED');
+            $lockedAttempt->forceFill([
+                'status' => ExamAttempt::STATUS_LOCKED,
+                'locked_reason' => $reason,
+                'locked_at' => now(),
+                'locked_by' => $actor?->id,
+                'auth_session_hash' => null,
+                'auth_session_type' => null,
+                'auth_session_bound_at' => null,
+                'device_fingerprint' => null,
+                'device_lease_expires_at' => null,
+                'last_lease_heartbeat_at' => now(),
+                'fence_generation' => ((int) $lockedAttempt->fence_generation) + 1,
+            ])->save();
+
+            $auditActor = $actor
+                ? AuditActor::user($actor)
+                : AuditActor::system('Trusted CBT attempt lock');
+
+            $this->auditService->log(
+                'ATTEMPT_LOCKED',
+                ExamAttempt::class,
+                (string) $lockedAttempt->id,
+                $old,
+                [
+                    'status' => ExamAttempt::STATUS_LOCKED,
+                    'locked_reason' => $reason,
+                    'locked_at' => $lockedAttempt->locked_at?->toISOString(),
+                    'locked_by' => $lockedAttempt->locked_by,
+                    'fence_generation' => (int) $lockedAttempt->fence_generation,
+                ],
+                $auditActor,
+            );
+
+            return (string) $lockedAttempt->id;
+        }, 3);
+
+        return ExamAttempt::query()->whereKey($attemptId)->firstOrFail();
+    }
+
+    public function unlockAttempt(
+        User $actor,
+        Exam $exam,
+        ExamAttempt $attempt,
+        string $reason,
+    ): ExamAttempt {
+        $reason = trim($reason);
+        if (mb_strlen($reason) < 10 || mb_strlen($reason) > 500) {
+            throw ValidationException::withMessages([
+                'reason' => 'Alasan pembukaan kunci wajib berisi 10 sampai 500 karakter.',
+            ]);
+        }
+
+        $attemptId = DB::transaction(function () use ($actor, $exam, $attempt, $reason) {
+            $lockedExam = Exam::query()
+                ->whereKey($exam->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            Gate::forUser($actor)->authorize('controlAttempt', $lockedExam);
+
+            $participant = ExamParticipant::query()
+                ->where('exam_id', $lockedExam->id)
+                ->whereKey($attempt->participant_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $lockedAttempt = ExamAttempt::query()
+                ->where('exam_id', $lockedExam->id)
+                ->where('participant_id', $participant->id)
+                ->whereKey($attempt->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedAttempt->status !== ExamAttempt::STATUS_LOCKED) {
+                abort(409, 'Hanya attempt LOCKED yang dapat dibuka kembali.');
+            }
+
+            $old = [
+                'status' => $lockedAttempt->status,
+                'locked_reason' => $lockedAttempt->locked_reason,
+                'locked_at' => $lockedAttempt->locked_at?->toISOString(),
+                'locked_by' => $lockedAttempt->locked_by,
+                'fence_generation' => (int) $lockedAttempt->fence_generation,
+            ];
+
+            $lockedAttempt->forceFill([
+                'status' => 'IN_PROGRESS',
+                'locked_reason' => null,
+                'locked_at' => null,
+                'locked_by' => null,
+                'last_activity_at' => now(),
+            ])->save();
+
+            $this->auditService->log(
+                'ATTEMPT_UNLOCKED',
+                ExamAttempt::class,
+                (string) $lockedAttempt->id,
+                $old,
+                [
+                    'status' => 'IN_PROGRESS',
+                    'last_activity_at' => $lockedAttempt->last_activity_at?->toISOString(),
+                    'fence_generation' => (int) $lockedAttempt->fence_generation,
+                    'reason' => $reason,
+                ],
+                AuditActor::user($actor),
+            );
+
+            return (string) $lockedAttempt->id;
+        }, 3);
+
+        return ExamAttempt::query()->whereKey($attemptId)->firstOrFail();
+    }
+
     public function releaseDeviceForTakeover(
         User $actor,
         Exam $exam,
