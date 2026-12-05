@@ -1875,7 +1875,7 @@ class DocxQuestionParser
 
     private function extractStimulusQuestionRange(string $text): ?array
     {
-        if (preg_match('/untuk\\s+menjawab\\s+soal\\s+nomor\\s+(.+?)(?:[!?.,]|$)/iu', $text, $match) !== 1) {
+        if (preg_match('/untuk\\s+menjawab\\s+soal\\s+nomor\\s+(.+?)(?:[!?]|$)/iu', $text, $match) !== 1) {
             return null;
         }
         preg_match_all('/\\d{1,3}/u', $match[1], $numberMatches);
