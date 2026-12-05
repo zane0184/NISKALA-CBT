@@ -853,11 +853,19 @@
             if (!block || block.type !== 'paragraph' || !Array.isArray(block.runs)) continue;
             const paragraph = document.createElement('p');
             paragraph.dir = ['rtl', 'ltr', 'auto'].includes(block.dir) ? block.dir : 'auto';
+            if (['left', 'right', 'center', 'justify'].includes(block.align)) paragraph.style.textAlign = block.align;
             paragraph.className = 'my-1 whitespace-pre-wrap leading-7';
             for (const run of block.runs) {
                 if (run?.type === 'break') { paragraph.appendChild(document.createElement('br')); continue; }
                 if (run?.type === 'text') {
                     let node = document.createTextNode(String(run.text || ''));
+                    const validLanguage = typeof run.lang === 'string' && /^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$/.test(run.lang);
+                    if (['rtl', 'ltr'].includes(run.dir) || validLanguage) {
+                        const isolated = document.createElement('span');
+                        if (['rtl', 'ltr'].includes(run.dir)) { isolated.dir = run.dir; isolated.style.unicodeBidi = 'isolate'; }
+                        if (validLanguage) isolated.lang = run.lang;
+                        isolated.appendChild(node); node = isolated;
+                    }
                     for (const tag of ['underline', 'italic', 'bold']) {
                         if (!run[tag]) continue;
                         const wrapper = document.createElement(tag === 'underline' ? 'u' : (tag === 'italic' ? 'em' : 'strong'));
