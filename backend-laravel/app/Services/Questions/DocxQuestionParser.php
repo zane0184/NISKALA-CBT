@@ -1030,7 +1030,7 @@ class DocxQuestionParser
             }
             $optionLabelMatch = [];
             $isOptionParagraph = !$isTableRow && $active !== null
-                && preg_match('/^([A-D])\\s*[.)=:]\\s*(.*)$/iu', $primaryText, $optionLabelMatch) === 1;
+                && preg_match('/^([A-E])\\s*[.)=:]\\s*(.*)$/iu', $primaryText, $optionLabelMatch) === 1;
             $blockSourceFragments = array_values($block['source_fragments'] ?? []);
             $blockImageFragments = array_values(array_filter(
                 $blockSourceFragments,
@@ -1221,7 +1221,7 @@ class DocxQuestionParser
                 unset($active['pending_option_media_key']);
             }
 
-            if (preg_match('/^(?:KUNCI(?:\s+JAWABAN)?|JAWABAN)\s*[:=]\s*([A-D])\s*[.)]?\s*$/iu', $text, $inlineAnswerMatch)) {
+            if (preg_match('/^(?:KUNCI(?:\s+JAWABAN)?|JAWABAN)\s*[:=]\s*([A-E])\s*[.)]?\s*$/iu', $text, $inlineAnswerMatch)) {
                 $answerNumber = (int) ($active['number'] ?? 0);
                 if ($answerNumber > 0) {
                     $answerValue = strtoupper($inlineAnswerMatch[1]);
@@ -1253,7 +1253,7 @@ class DocxQuestionParser
                     $active['hint'] = 'PGK';
                     $active['inferred_type'] = true;
                 }
-                $content = trim(preg_replace('/^[A-D]\s*[.)=:]\s*/iu', '', $checkboxMatch[1]));
+                $content = trim(preg_replace('/^[A-E]\s*[.)=:]\s*/iu', '', $checkboxMatch[1]));
                 if ($content !== '') {
                     $active['options'][] = ['option_key' => chr(65 + count($active['options'])), 'content' => $content];
                 }
@@ -1268,7 +1268,7 @@ class DocxQuestionParser
                 continue;
             }
 
-            if (preg_match('/^(?:[A-Z0-9][.)]\s*)?(?:KUNCI(?:\s+JAWABAN)?|DAFTAR\s+JAWABAN|JAWABAN\s+SOAL|ANSWER\s+KEY)\b.*$/iu', $primaryText)) {
+            if (preg_match('/^(?:[A-Z0-9][.)]\s*)?(?:KUNCI\s+JAWABAN\s+DAN\s+PEDOMAN\s+PENSKORAN|PEDOMAN\s+PENSKORAN|KUNCI(?:\s+JAWABAN)?|DAFTAR\s+JAWABAN|JAWABAN\s+SOAL|ANSWER\s+KEY)\b.*$/iu', $primaryText)) {
                 if ($active !== null) {
                     $rawQuestions[] = $active;
                     $active = null;
@@ -1453,7 +1453,7 @@ class DocxQuestionParser
                 && in_array(($automaticOption['format'] ?? null), ['lowerLetter', 'upperLetter'], true)
                 && in_array((int) ($automaticOption['number'] ?? 0), [1, 2, 3, 4], true)
                 && $primaryText !== ''
-                && !preg_match('/^[A-D]\s*[.)=:]\s*/iu', $primaryText)) {
+                && !preg_match('/^[A-E]\s*[.)=:]\s*/iu', $primaryText)) {
                 $optionKey = chr(64 + (int) $automaticOption['number']);
                 $existingKeys = array_column($active['options'], 'option_key');
                 if (!in_array($optionKey, $existingKeys, true)) {
@@ -1549,7 +1549,7 @@ class DocxQuestionParser
                 // containing just "A." plus an embedded drawing. Add them
                 // even when other cells in the same row contain text options.
                 foreach ($cells as $cellIndex => $cellText) {
-                    if (preg_match('/^([A-D])\\s*[.)=:]?$/iu', trim((string) $cellText), $labelOnlyMatch) !== 1) {
+                    if (preg_match('/^([A-E])\\s*[.)=:]?$/iu', trim((string) $cellText), $labelOnlyMatch) !== 1) {
                         continue;
                     }
                     $imageOptionKey = strtoupper($labelOnlyMatch[1]);
@@ -1598,7 +1598,7 @@ class DocxQuestionParser
             // Preserve the key as source evidence for teacher confirmation;
             // do not silently mark an option correct during import.
 
-            if (preg_match('/^([A-D])\\s*[.)=:]\\s*(.*)$/iu', $text, $optionMatch)) {
+            if (preg_match('/^([A-E])\\s*[.)=:]\\s*(.*)$/iu', $text, $optionMatch)) {
                 // Preserve the complete ordered paragraph OOXML for the option.
                 // The media extractor still consumes only IMAGE_REFERENCE fragments,
                 // while the importer can later resolve relationship IDs back to
@@ -1635,6 +1635,39 @@ class DocxQuestionParser
             $type = $this->resolveType($raw);
             $stem = trim(implode("\n", $raw['stem_parts']));
             $errors = [];
+            $mappedOptions = array_values($raw['options'] ?? []);
+            if ($type === 'TRUE_FALSE' && $mappedOptions === []) {
+                $mappedOptions = [
+                    ['option_key' => 'A', 'content' => 'BENAR', 'is_correct' => false],
+                    ['option_key' => 'B', 'content' => 'SALAH', 'is_correct' => false],
+                ];
+            }
+            $mappedStatements = array_values($raw['statements'] ?? []);
+            $sourceAnswerKey = isset($answerKeys[(int) $number])
+                ? ['text' => (string) $answerKeys[(int) $number], 'status' => 'DETECTED_NEEDS_TEACHER_CONFIRMATION']
+                : (isset($answerKeyWarnings[(int) $number])
+                    ? ['text' => null, 'status' => 'AMBIGUOUS', 'warning' => $answerKeyWarnings[(int) $number]]
+                    : ['text' => null, 'status' => 'NOT_FOUND']);
+
+            if ($sourceAnswerKey['status'] === 'DETECTED_NEEDS_TEACHER_CONFIRMATION') {
+                $mapping = $this->mapSourceAnswerKey(
+                    $type,
+                    (string) $sourceAnswerKey['text'],
+                    $mappedOptions,
+                    $mappedStatements,
+                    isset($raw['expected_selections']) ? (int) $raw['expected_selections'] : null
+                );
+                $mappedOptions = $mapping['options'];
+                $mappedStatements = $mapping['statements'];
+                if (!$mapping['valid']) {
+                    $sourceAnswerKey['status'] = 'INVALID';
+                    $sourceAnswerKey['warning'] = $mapping['warning'];
+                    $errors[] = $mapping['warning'];
+                }
+            } elseif ($sourceAnswerKey['status'] === 'AMBIGUOUS') {
+                $errors[] = $sourceAnswerKey['warning'];
+            }
+
             $warningsForQuestion = array_values(array_unique(array_merge(
                 $raw['source_warnings'] ?? [],
                 $raw['stimulus']['source_warnings'] ?? []
@@ -1672,8 +1705,8 @@ class DocxQuestionParser
                 ];
             }
             if ($type === 'MULTIPLE_CHOICE' || $type === 'MULTIPLE_RESPONSE') {
-                if (count($raw['options']) < 2 || count($raw['options']) > 4) {
-                    $errors[] = 'Pilihan ganda harus memiliki 2 sampai 4 opsi A-D.';
+                if (count($raw['options']) < 2 || count($raw['options']) > 5) {
+                    $errors[] = 'Pilihan ganda harus memiliki 2 sampai 5 opsi A-E.';
                 }
                 $keys = array_column($raw['options'], 'option_key');
                 if (count($keys) !== count(array_unique($keys))) {
@@ -1771,20 +1804,15 @@ class DocxQuestionParser
                 'options' => array_map(fn (array $option): array => [
                     'option_key' => $option['option_key'],
                     'content' => $option['content'],
-                    'is_correct' => false,
+                    'is_correct' => (bool) ($option['is_correct'] ?? false),
                     'source_fragments' => array_values($option['source_fragments'] ?? []),
-                ], $raw['options']),
-                'statements' => $raw['statements'],
+                ], $mappedOptions),
+                'statements' => $mappedStatements,
                 'difficulty' => 'MEDIUM',
                 'stimulus' => $raw['stimulus'],
                 'source_locator' => $raw['locator'],
-                // A detected source key is evidence for teacher review only.
-                // It is deliberately not converted into is_correct here.
-                'source_answer_key' => isset($answerKeys[(int) $number])
-                    ? ['text' => $answerKeys[(int) $number], 'status' => 'DETECTED_NEEDS_TEACHER_CONFIRMATION']
-                    : (isset($answerKeyWarnings[(int) $number])
-                        ? ['text' => null, 'status' => 'AMBIGUOUS', 'warning' => $answerKeyWarnings[(int) $number]]
-                        : ['text' => null, 'status' => 'NOT_FOUND']),
+                // Preserve the detected source key as review evidence alongside mapped answer flags.
+                'source_answer_key' => $sourceAnswerKey,
                 'errors' => array_values(array_unique($errors)),
                 'warnings' => $warningsForQuestion,
                 'status' => $errors === [] ? 'READY' : 'NEEDS_REVIEW',
@@ -1941,7 +1969,7 @@ class DocxQuestionParser
             if ($hasCheckbox) {
                 $value = trim($checkboxMatch[1]);
             }
-            if (preg_match('/^([A-D])\s*[.)=:]\s*(.+)$/iu', $value, $optionMatch) === 1) {
+            if (preg_match('/^([A-E])\s*[.)=:]\s*(.+)$/iu', $value, $optionMatch) === 1) {
                 $key = strtoupper($optionMatch[1]);
                 $content = trim($optionMatch[2]);
             } elseif ($hasCheckbox && $this->isMultipleResponseHint($hint)) {
@@ -1959,7 +1987,7 @@ class DocxQuestionParser
 
     private function extractInlineOptions(string $text): ?array
     {
-        $count = preg_match_all('/(?<![A-Za-z0-9])([A-D])\s*[.)=:]\s*/iu', $text, $matches, PREG_OFFSET_CAPTURE);
+        $count = preg_match_all('/(?<![A-Za-z0-9])([A-E])\s*[.)=:]\s*/iu', $text, $matches, PREG_OFFSET_CAPTURE);
         if ($count < 2) {
             return null;
         }
@@ -2013,18 +2041,150 @@ class DocxQuestionParser
         return 'MULTIPLE_CHOICE';
     }
 
+    /**
+     * Map an explicitly numbered source answer key without guessing.
+     * Invalid or incomplete keys leave every answer flag unset.
+     */
+    private function mapSourceAnswerKey(
+        string $type,
+        string $answer,
+        array $options,
+        array $statements,
+        ?int $expectedSelections
+    ): array {
+        foreach ($options as &$option) {
+            $option['is_correct'] = false;
+        }
+        unset($option);
+
+        if ($type === 'TRUE_FALSE_GROUP') {
+            foreach ($statements as &$statement) {
+                $statement['is_true'] = null;
+            }
+            unset($statement);
+
+            $tokens = $this->answerTokens($answer);
+            $values = array_map(fn (string $token): ?bool => $this->booleanToken($token), $tokens);
+            if (count($tokens) !== count($statements)
+                || $tokens === []
+                || in_array(null, $values, true)) {
+                return [
+                    'options' => $options,
+                    'statements' => $statements,
+                    'valid' => false,
+                    'warning' => 'Jumlah atau format token kunci Benar/Salah tidak cocok dengan jumlah pernyataan; seluruh kunci dibiarkan kosong untuk pemeriksaan Guru.',
+                ];
+            }
+
+            foreach ($statements as $index => &$statement) {
+                $statement['is_true'] = $values[$index];
+            }
+            unset($statement);
+
+            return ['options' => $options, 'statements' => $statements, 'valid' => true, 'warning' => null];
+        }
+
+        if (!in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE'], true)) {
+            return [
+                'options' => $options,
+                'statements' => $statements,
+                'valid' => false,
+                'warning' => 'Jenis soal tidak mendukung pemetaan kunci otomatis.',
+            ];
+        }
+
+        $tokens = preg_split('/[\s,;|]+/u', strtoupper(trim($answer)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        if ($tokens === [] || count($tokens) !== count(array_unique($tokens))) {
+            return [
+                'options' => $options,
+                'statements' => $statements,
+                'valid' => false,
+                'warning' => 'Token kunci pilihan ganda kosong atau duplikat; kunci tidak diterapkan.',
+            ];
+        }
+
+        $optionKeys = array_map(
+            fn (array $option): string => strtoupper((string) ($option['option_key'] ?? '')),
+            $options
+        );
+        if ($options === [] || count($optionKeys) !== count(array_unique($optionKeys))
+            || in_array('', $optionKeys, true)) {
+            return [
+                'options' => $options,
+                'statements' => $statements,
+                'valid' => false,
+                'warning' => 'Daftar opsi kosong atau memiliki label duplikat; kunci tidak diterapkan.',
+            ];
+        }
+
+        $resolvedKeys = [];
+        foreach ($tokens as $token) {
+            $resolvedKey = null;
+            if (preg_match('/^[A-E]$/', $token) === 1) {
+                foreach ($options as $option) {
+                    if (strtoupper((string) ($option['option_key'] ?? '')) === $token) {
+                        $resolvedKey = $token;
+                        break;
+                    }
+                }
+            } elseif (preg_match('/^[1-5]$/', $token) === 1) {
+                $option = $options[(int) $token - 1] ?? null;
+                if (is_array($option)) {
+                    $resolvedKey = strtoupper((string) ($option['option_key'] ?? ''));
+                }
+            }
+
+            if ($resolvedKey === null || $resolvedKey === ''
+                || in_array($resolvedKey, $resolvedKeys, true)) {
+                return [
+                    'options' => $options,
+                    'statements' => $statements,
+                    'valid' => false,
+                    'warning' => 'Token kunci tidak cocok dengan opsi yang tersedia atau menunjuk opsi yang sama lebih dari sekali; kunci tidak diterapkan.',
+                ];
+            }
+            $resolvedKeys[] = $resolvedKey;
+        }
+
+        if (($type !== 'MULTIPLE_RESPONSE' && count($resolvedKeys) !== 1)
+            || ($type === 'MULTIPLE_RESPONSE' && $expectedSelections !== null
+                && count($resolvedKeys) !== $expectedSelections)) {
+            return [
+                'options' => $options,
+                'statements' => $statements,
+                'valid' => false,
+                'warning' => $type === 'MULTIPLE_RESPONSE'
+                    ? 'Jumlah kunci PGK tidak sama dengan expected_selections; seluruh opsi dibiarkan tidak benar untuk pemeriksaan Guru.'
+                    : 'Soal pilihan tunggal harus memiliki tepat satu kunci; seluruh opsi dibiarkan tidak benar untuk pemeriksaan Guru.',
+            ];
+        }
+
+        foreach ($options as &$option) {
+            $option['is_correct'] = in_array(
+                strtoupper((string) ($option['option_key'] ?? '')),
+                $resolvedKeys,
+                true
+            );
+        }
+        unset($option);
+
+        return ['options' => $options, 'statements' => $statements, 'valid' => true, 'warning' => null];
+    }
+
     private function answerTokens(string $answer): array
     {
-        $answer = trim($answer);
+        $answer = strtoupper(trim($answer));
         if ($answer === '') {
             return [];
         }
 
-        preg_match_all('/\b(?:BENAR|SALAH|TRUE|FALSE|[A-D]|B|S)\b/iu', $answer, $matches);
-        return array_map(
-            fn (string $token): string => strtoupper($token),
-            $matches[0] ?? []
-        );
+        // Keep unknown tokens so booleanToken() can reject the whole key
+        // instead of silently dropping an unrecognized statement answer.
+        $tokens = preg_split('/[\s,;|]+/u', $answer, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        return array_values(array_filter(array_map(
+            fn (string $token): string => trim($token, ".:()[]{}"),
+            $tokens
+        ), fn (string $token): bool => $token !== ''));
     }
 
     private function booleanToken(string $token): ?bool

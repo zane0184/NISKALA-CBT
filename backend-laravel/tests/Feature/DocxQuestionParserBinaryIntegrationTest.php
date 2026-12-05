@@ -46,8 +46,8 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $parsed = app(DocxQuestionParser::class)->parse($path);
 
         $this->assertSame(3, $parsed['total']);
-        $this->assertSame(2, $parsed['valid']);
-        $this->assertSame(1, $parsed['invalid']);
+        $this->assertSame(1, $parsed['valid']);
+        $this->assertSame(2, $parsed['invalid']);
         $this->assertCount(3, $parsed['questions']);
 
         $valid = $parsed['questions'][0];
@@ -57,7 +57,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $this->assertSame('DETECTED_NEEDS_TEACHER_CONFIRMATION', $valid['source_answer_key']['status']);
         $this->assertSame('A', $valid['source_answer_key']['text']);
         $this->assertNotEmpty($valid['options']);
-        $this->assertSame([false, false], array_column($valid['options'], 'is_correct'));
+        $this->assertSame([true, false], array_column($valid['options'], 'is_correct'));
 
         $missing = $parsed['questions'][1];
         $this->assertSame(2, $missing['source_number']);
@@ -70,6 +70,122 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $this->assertSame('AMBIGUOUS', $ambiguous['source_answer_key']['status']);
         $this->assertNull($ambiguous['source_answer_key']['text']);
         $this->assertSame([false, false], array_column($ambiguous['options'], 'is_correct'));
+        $this->assertSame('NEEDS_REVIEW', $ambiguous['status']);
+    }
+
+    public function test_real_docx_binary_auto_maps_answer_key_section_for_pg_pgk_and_true_false_groups(): void
+    {
+        $p = static fn (string $text): string => '<w:p><w:r><w:t xml:space="preserve">'
+            . htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8')
+            . '</w:t></w:r></w:p>';
+
+        $path = $this->createRawDocx([
+            $p('1. [PG] Pilih jawaban tunggal.'),
+            $p('A. Opsi A'),
+            $p('B. Opsi B'),
+            $p('2. [PGK] Pilih dua jawaban.'),
+            $p('A. Opsi A'),
+            $p('B. Opsi B'),
+            $p('C. Opsi C'),
+            $p('3. [PGK] Pilih dua jawaban dengan indeks.'),
+            $p('A. Opsi A'),
+            $p('B. Opsi B'),
+            $p('C. Opsi C'),
+            $p('4. (B/S- 3 Pernyataan) Tentukan benar atau salah.'),
+            $p('A. Pernyataan pertama'),
+            $p('B. Pernyataan kedua'),
+            $p('C. Pernyataan ketiga'),
+            $p('5. (B/S - 3 Pernyataan) Tentukan benar atau salah.'),
+            $p('A. Pernyataan pertama'),
+            $p('B. Pernyataan kedua'),
+            $p('C. Pernyataan ketiga'),
+            $p('6. (B/S - 3 Pernyataan) Kunci tidak lengkap.'),
+            $p('A. Pernyataan pertama'),
+            $p('B. Pernyataan kedua'),
+            $p('C. Pernyataan ketiga'),
+            $p('7. (PGK. Pilih Dua Jawaban Benar) Jumlah kunci tidak cocok.'),
+            $p('A. Opsi A'),
+            $p('B. Opsi B'),
+            $p('C. Opsi C'),
+            $p('8. [PG] Lima opsi.'),
+            $p('A. Opsi A'),
+            $p('B. Opsi B'),
+            $p('C. Opsi C'),
+            $p('D. Opsi D'),
+            $p('E. Opsi E'),
+            $p('9. (B/S - 3 Pernyataan) Kunci mengandung token tidak dikenal.'),
+            $p('A. Pernyataan pertama'),
+            $p('B. Pernyataan kedua'),
+            $p('C. Pernyataan ketiga'),
+            $p('PEDOMAN PENSKORAN'),
+            $p('1. B'),
+            $p('2. A, C'),
+            $p('3. 1, 3'),
+            $p('4. B, S, B'),
+            $p('5. Benar, Salah, Benar'),
+            $p('6. B, S'),
+            $p('7. A'),
+            $p('8. 5'),
+            $p('9. B, X, B'),
+        ]);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+        $this->assertSame(9, $parsed['total']);
+
+        $single = $parsed['questions'][0];
+        $this->assertSame('DETECTED_NEEDS_TEACHER_CONFIRMATION', $single['source_answer_key']['status']);
+        $this->assertSame([false, true], array_column($single['options'], 'is_correct'));
+
+        $pgkLetters = $parsed['questions'][1];
+        $this->assertSame('MULTIPLE_RESPONSE', $pgkLetters['question_type']);
+        $this->assertSame([true, false, true], array_column($pgkLetters['options'], 'is_correct'));
+
+        $pgkIndices = $parsed['questions'][2];
+        $this->assertSame([true, false, true], array_column($pgkIndices['options'], 'is_correct'));
+
+        $trueFalseAbbreviated = $parsed['questions'][3];
+        $this->assertSame([true, false, true], array_column($trueFalseAbbreviated['statements'], 'is_true'));
+        $this->assertSame('DETECTED_NEEDS_TEACHER_CONFIRMATION', $trueFalseAbbreviated['source_answer_key']['status']);
+
+        $trueFalseWords = $parsed['questions'][4];
+        $this->assertSame([true, false, true], array_column($trueFalseWords['statements'], 'is_true'));
+
+        $invalidTrueFalse = $parsed['questions'][5];
+        $this->assertSame([null, null, null], array_column($invalidTrueFalse['statements'], 'is_true'));
+        $this->assertSame('INVALID', $invalidTrueFalse['source_answer_key']['status']);
+        $this->assertNotEmpty($invalidTrueFalse['source_answer_key']['warning']);
+        $this->assertSame('NEEDS_REVIEW', $invalidTrueFalse['status']);
+
+        $invalidPgk = $parsed['questions'][6];
+        $this->assertSame([false, false, false], array_column($invalidPgk['options'], 'is_correct'));
+        $this->assertSame('INVALID', $invalidPgk['source_answer_key']['status']);
+        $this->assertSame('NEEDS_REVIEW', $invalidPgk['status']);
+
+        $fiveOptions = $parsed['questions'][7];
+        $this->assertSame(5, count($fiveOptions['options']));
+        $this->assertSame([false, false, false, false, true], array_column($fiveOptions['options'], 'is_correct'));
+
+        $unknownToken = $parsed['questions'][8];
+        $this->assertSame([null, null, null], array_column($unknownToken['statements'], 'is_true'));
+        $this->assertSame('INVALID', $unknownToken['source_answer_key']['status']);
+    }
+
+    public function test_real_docx_binary_recognizes_combined_answer_key_and_scoring_heading(): void
+    {
+        $p = static fn (string $text): string => '<w:p><w:r><w:t xml:space="preserve">'
+            . htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8')
+            . '</w:t></w:r></w:p>';
+        $path = $this->createRawDocx([
+            $p('1. [PG] Pilih jawaban.'),
+            $p('A. Opsi A'),
+            $p('B. Opsi B'),
+            $p('KUNCI JAWABAN DAN PEDOMAN PENSKORAN'),
+            $p('1. A'),
+        ]);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+        $this->assertSame(1, $parsed['total']);
+        $this->assertSame([true, false], array_column($parsed['questions'][0]['options'], 'is_correct'));
     }
 
     public function test_real_docx_binary_recovers_valid_gif_media(): void
