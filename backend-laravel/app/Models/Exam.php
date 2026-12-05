@@ -15,6 +15,8 @@ class Exam extends Model
 {
     use HasUuids, HasFactory, SoftDeletes, TenantScoped;
 
+    protected $hidden = ['token'];
+
     protected $fillable = [
         'assessment_id', 'title', 'instructions', 'status',
         'duration_seconds', 'start_at', 'end_at', 'timezone',

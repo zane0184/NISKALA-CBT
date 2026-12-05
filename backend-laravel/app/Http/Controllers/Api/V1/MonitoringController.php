@@ -8,11 +8,18 @@ use App\Models\Exam;
 use App\Models\ExamAttempt;
 use App\Models\ExamAttemptAnswer;
 use App\Models\ExamParticipant;
+use App\Services\ExamAttemptControlService;
+use DomainException;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class MonitoringController extends Controller
 {
+    public function __construct(private readonly ExamAttemptControlService $controlService)
+    {
+    }
+
     public function summary(Exam $exam)
     {
         $this->authorize('monitor', $exam);
@@ -374,6 +381,107 @@ class MonitoringController extends Controller
         return response()->json([
             'success' => true,
             'data' => $events
+        ]);
+    }
+
+    public function releaseDevice(Request $request, Exam $exam, string $attempt)
+    {
+        $this->authorize('controlAttempt', $exam);
+
+        $validated = $request->validate([
+            'target_device_id' => ['required', 'string', 'max:128'],
+            'reason' => ['required', 'string', 'min:10', 'max:500'],
+        ]);
+
+        $targetDeviceId = trim($validated['target_device_id']);
+        $reason = trim($validated['reason']);
+
+        if ($targetDeviceId === '') {
+            throw ValidationException::withMessages([
+                'target_device_id' => 'ID perangkat tujuan wajib diisi.',
+            ]);
+        }
+
+        if (mb_strlen($reason) < 10 || mb_strlen($reason) > 500) {
+            throw ValidationException::withMessages([
+                'reason' => 'Alasan tindakan wajib berisi 10 sampai 500 karakter.',
+            ]);
+        }
+
+        $attemptModel = ExamAttempt::query()
+            ->where('exam_id', $exam->id)
+            ->whereKey($attempt)
+            ->firstOrFail();
+
+        try {
+            $releasedAttempt = $this->controlService->releaseDeviceForTakeover(
+                $request->user(),
+                $exam,
+                $attemptModel,
+                $targetDeviceId,
+                $reason,
+            );
+        } catch (DomainException $exception) {
+            return response()->json([
+                'success' => false,
+                'message' => $exception->getMessage(),
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'attempt_id' => $releasedAttempt->id,
+                'status' => $releasedAttempt->status,
+                'message' => 'Perangkat lama berhasil dilepas. Perangkat tujuan dapat melanjutkan proses claim.',
+            ],
+        ]);
+    }
+
+    public function forceSubmit(Request $request, Exam $exam, string $attempt)
+    {
+        $this->authorize('controlAttempt', $exam);
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:10', 'max:500'],
+        ]);
+        $reason = trim($validated['reason']);
+
+        if (mb_strlen($reason) < 10 || mb_strlen($reason) > 500) {
+            throw ValidationException::withMessages([
+                'reason' => 'Alasan tindakan wajib berisi 10 sampai 500 karakter.',
+            ]);
+        }
+
+        $attemptModel = ExamAttempt::query()
+            ->where('exam_id', $exam->id)
+            ->whereKey($attempt)
+            ->firstOrFail();
+
+        try {
+            $result = $this->controlService->forceSubmit(
+                $request->user(),
+                $exam,
+                $attemptModel,
+                $reason,
+            );
+        } catch (DomainException $exception) {
+            return response()->json([
+                'success' => false,
+                'message' => $exception->getMessage(),
+            ], 422);
+        }
+
+        $freshAttempt = $result['attempt'];
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'attempt_id' => $freshAttempt->id,
+                'status' => $freshAttempt->status,
+                'score' => $result['score'],
+                'scoring_blocked' => $result['scoring_blocked'],
+            ],
         ]);
     }
 
