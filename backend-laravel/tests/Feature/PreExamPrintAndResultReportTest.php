@@ -152,13 +152,12 @@ class PreExamPrintAndResultReportTest extends TestCase
         $attempt->setRelation('score', null);
 
         $paginator = new LengthAwarePaginator([$attempt], 1, 15, 1);
-        $this->mock(ExamResultReportService::class)
-            ->shouldReceive('getResults')
-            ->once()
-            ->andReturn($paginator);
-        $this->mock(AuditService::class)
-            ->shouldReceive('log')
-            ->once();
+        $reportService = $this->mock(ExamResultReportService::class);
+        $reportService->shouldReceive('getResults')->once()->andReturn($paginator);
+        $reportService->shouldReceive('getAllResultsForExport')->once()->andReturn(collect([$attempt]));
+        $this->mock(AuditService::class)->shouldReceive('log')->twice();
+        $this->mock(SchoolProfileResolver::class)->shouldReceive('resolve')->once()->andReturn(null);
+        $this->mock(ReportHeaderService::class)->shouldReceive('getLocalLogoDataUri')->once()->with(null)->andReturn(null);
 
         $request = Request::create('/api/v1/reports/exams/'.$exam->id.'/results', 'GET');
         $request->setUserResolver(fn () => $admin);
@@ -170,5 +169,18 @@ class PreExamPrintAndResultReportTest extends TestCase
         $this->assertSame('EXCUSED', $payload['attendance_status']);
         $this->assertTrue($payload['is_makeup']);
         $this->assertSame('Ruang 03', $payload['room_name']);
+
+        $pdfViewData = [];
+        $pdf = Mockery::mock();
+        $pdf->shouldReceive('download')->once()->andReturn(response('%PDF-test', 200, ['Content-Type' => 'application/pdf']));
+        Pdf::shouldReceive('loadView')
+            ->once()
+            ->with('reports.pdf.exam-results', Mockery::capture($pdfViewData))
+            ->andReturn($pdf);
+        $pdfResponse = app(ReportController::class)->exportPdf($request, $exam);
+
+        $this->assertSame('application/pdf', $pdfResponse->headers->get('content-type'));
+        $this->assertSame('NOT_ATTEMPTED', $pdfViewData['results']->first()->status);
+        $this->assertTrue($pdfViewData['results']->first()->participant->is_makeup);
     }
 }
