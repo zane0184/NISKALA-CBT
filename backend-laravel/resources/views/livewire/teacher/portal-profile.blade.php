@@ -32,16 +32,11 @@
                     class="portal-input" x-on:change="window.niskalaCompressAvatar($event, $wire)">
                 <p class="text-xs portal-muted">Pilih foto dari galeri atau kamera. Foto akan dikecilkan maksimal 512 × 512 piksel dan dikompresi sebelum diunggah. Format JPG, PNG, atau WebP; ukuran hasil maksimal 2 MB.</p>
                 @error('photo') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
-                <div class="flex flex-wrap gap-2">
-                    <button type="button" class="portal-button" wire:click="updateAvatar" wire:loading.attr="disabled" wire:target="photo,updateAvatar">
-                        Simpan foto
+                @if ($user->avatar_url)
+                    <button type="button" class="portal-button" wire:click="removeAvatar" wire:confirm="Hapus foto profil saat ini?" wire:loading.attr="disabled" wire:target="removeAvatar">
+                        Hapus foto
                     </button>
-                    @if ($user->avatar_url)
-                        <button type="button" class="portal-button" wire:click="removeAvatar" wire:confirm="Hapus foto profil saat ini?" wire:loading.attr="disabled" wire:target="removeAvatar">
-                            Hapus foto
-                        </button>
-                    @endif
-                </div>
+                @endif
             </div>
 
             <div class="portal-warning mt-5 text-xs">
