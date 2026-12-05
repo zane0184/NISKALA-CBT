@@ -273,7 +273,7 @@ class MonitoringController extends Controller
                     'submitted_at' => $participant->submitted_at,
                     'last_activity_at' => $participant->last_activity_at,
                     'locked_reason' => $participant->attempt_status === 'LOCKED' ? $participant->locked_reason : null,
-                    'locked_at' => $participant->attempt_status === 'LOCKED' ? ($participant->locked_at ? \\Illuminate\\Support\\Carbon::parse($participant->locked_at)->toIso8601String() : null) : null,
+                    'locked_at' => $participant->attempt_status === 'LOCKED' ? ($participant->locked_at ? \Illuminate\Support\Carbon::parse($participant->locked_at)->toIso8601String() : null) : null,
                     'remaining_seconds' => $remainingSeconds,
                     'answered_count' => $answeredCount,
                     'unanswered_count' => max(0, $totalQuestions - $answeredCount),
