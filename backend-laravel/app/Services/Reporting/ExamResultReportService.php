@@ -90,6 +90,8 @@ class ExamResultReportService
 
             if (!$attempt) {
                 $attempt = new ExamAttempt([
+                    // Stable row key for existing list consumers; status distinguishes this from a real attempt.
+                    'id' => $participant->id,
                     'exam_id' => $exam->id,
                     'participant_id' => $participant->id,
                     'attempt_number' => null,
