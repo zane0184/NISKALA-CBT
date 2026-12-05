@@ -99,6 +99,8 @@
 <script>
     (() => {
         const registerButton = document.getElementById('student-register-passkey');
+        const passkeyRegisterOptionsUrl = @json(route('passkeys.register.options', [], false));
+        const passkeyRegisterUrl = @json(route('passkeys.register', [], false));
         if (!registerButton) return;
         const message = document.getElementById('student-passkey-message');
         const csrf = document.getElementById('student-passkey-csrf')?.value;
@@ -133,7 +135,7 @@
             registerButton.disabled = true;
             message.textContent = 'Menyiapkan pendaftaran perangkat...';
             try {
-                const options = await request('/passkeys/register/options');
+                const options = await request(passkeyRegisterOptionsUrl);
                 const publicKey = options.publicKey;
                 publicKey.challenge = toBuffer(publicKey.challenge);
                 publicKey.user.id = toBuffer(publicKey.user.id);
@@ -149,7 +151,7 @@
                     },
                     clientExtensionResults: credential.getClientExtensionResults()
                 };
-                await request('/passkeys/register', 'POST', {
+                await request(passkeyRegisterUrl, 'POST', {
                     credential: attestation,
                     device_name: document.getElementById('student-passkey-device-name').value.trim() || navigator.userAgent
                 });
