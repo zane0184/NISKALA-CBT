@@ -20,6 +20,7 @@ use App\Livewire\Admin\StudentAttemptRecovery;
 use App\Livewire\Admin\TenantProfileManagement;
 use App\Livewire\Admin\TenantBrandingAssetsManagement;
 use App\Livewire\Shared\PublicUserProfilePage;
+use App\Livewire\Student\StudentMyClassesPage;
 
 Route::get('/', [AuthWebController::class, 'showLoginForm'])->name('home');
 Route::view('/system-status', 'welcome')->name('system-status');
@@ -59,6 +60,8 @@ Route::get('/exams/{exam}/monitoring', function (\App\Models\Exam $exam) {
 Route::middleware(['auth', 'active.user', 'license'])->prefix('student')->name('student.')->group(function () {
     Route::get('/exams', [StudentExamController::class, 'index'])->name('exams.index');
     Route::get('/profile', \App\Livewire\Student\StudentProfilePage::class)->name('profile');
+    Route::get('/kelas-saya', StudentMyClassesPage::class)->name('classes.index');
+    Route::get('/kelas-saya/{subject}', StudentMyClassesPage::class)->name('classes.show');
     Route::get('/pengguna/{user}/profil', PublicUserProfilePage::class)->name('users.public-profile');
     Route::get('/exams/{exam}', [StudentExamController::class, 'show'])->name('exams.show');
     Route::get('/results/{attempt}', [StudentExamController::class, 'result'])->name('results.show');
