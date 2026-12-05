@@ -109,6 +109,10 @@
         data-student-id="{{ $student->id }}"
         data-device-binding="{{ $deviceBindingId }}"
         data-require-token="{{ $exam->require_token ? '1' : '0' }}"
+        data-delivery-mode="{{ $deliveryMode }}"
+        data-require-camera="{{ $requireCamera ? '1' : '0' }}"
+        data-attempt-status="{{ $attemptStatus }}"
+        data-attempt-id="{{ $activeAttempt?->id }}"
         data-has-active-attempt="{{ $activeAttempt ? '1' : '0' }}"
         data-can-start="{{ $canStart ? '1' : '0' }}">
         <section id="instruction-panel" class="rounded-2xl bg-white p-4 shadow-sm sm:p-6">
@@ -143,6 +147,15 @@
                     @endif
                 </div>
                 <input id="exam-token" type="hidden" value="{{ $exam->token }}" autocomplete="off">
+            @endif
+            @if ($attemptStatus === 'LOCKED')
+                <div id="server-locked-panel" class="mt-6 rounded-2xl border-2 border-red-300 bg-red-50 p-5 text-red-950" role="alert">
+                    <div class="text-lg font-black">TERKUNCI (LOCKED)</div>
+                    <p id="server-locked-reason" class="mt-2 font-semibold">{{ $lockedReason ?: 'Sesi ujian dikunci oleh sistem.' }}</p>
+                    <p class="mt-2 text-sm">Hubungi Proktor/Pengawas Ruang untuk pemeriksaan dan pembukaan kunci. Jangan menutup halaman ujian.</p>
+                    <button id="check-lock-status" type="button" class="mt-4 rounded-xl bg-red-800 px-4 py-3 font-bold text-white">Cek Status Kunci</button>
+                    <p id="lock-status-feedback" class="mt-2 text-sm" aria-live="polite"></p>
+                </div>
             @endif
             <div class="mt-6 flex flex-wrap items-center gap-3">
                 <button id="start-button" type="button" {{ (!$activeAttempt && !$canStart) ? 'disabled' : '' }} class="rounded-xl bg-blue-700 px-6 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300">{{ $activeAttempt ? 'Lanjutkan Ujian' : 'Mulai Ujian' }}</button>
@@ -183,6 +196,21 @@
             <div class="text-4xl">✓</div><h2 id="completion-title" class="mt-3 text-2xl font-bold">Ujian berhasil dikirim</h2><p id="completion-message" class="mt-2 text-slate-600">Jawaban Anda telah diterima server. Silakan kembali ke daftar ujian.</p><a href="{{ route('student.exams.index') }}" class="mt-6 inline-flex rounded-xl bg-blue-700 px-6 py-3 font-semibold text-white">Kembali ke Daftar Ujian</a>
         </section>
         <div id="fatal-error" class="mt-4 hidden rounded-xl bg-red-50 p-4 text-red-800" role="alert"></div>
+        <div id="airplane-gate" class="hidden fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/80 p-5" role="alertdialog" aria-modal="true" aria-labelledby="airplane-gate-title">
+            <div class="w-full max-w-lg rounded-2xl bg-white p-6 text-center shadow-2xl">
+                <h2 id="airplane-gate-title" class="text-xl font-black text-amber-900">⚠️ Aktifkan Mode Pesawat (Airplane Mode) Sekarang Sebelum Mengerjakan Soal</h2>
+                <p class="mt-3 text-sm text-slate-700">Paket soal sudah tersimpan secara lokal. Aktifkan Mode Pesawat pada perangkat; layar ini akan terbuka otomatis saat koneksi internet terputus.</p>
+                <p id="airplane-gate-status" class="mt-3 font-bold text-amber-800">Menunggu perangkat offline…</p>
+            </div>
+        </div>
+        <div id="reconnect-gate" class="hidden fixed inset-0 z-[121] flex items-center justify-center bg-slate-950/80 p-5" role="alertdialog" aria-modal="true" aria-labelledby="reconnect-gate-title">
+            <div class="w-full max-w-lg rounded-2xl bg-white p-6 text-center shadow-2xl">
+                <h2 id="reconnect-gate-title" class="text-xl font-black text-blue-900">📶 Matikan Mode Pesawat &amp; Nyalakan Data Internet / Wi-Fi Sekarang untuk Mengirim Jawaban</h2>
+                <p class="mt-3 text-sm text-slate-700">Jawaban tetap tersimpan di perangkat. Sistem akan menyinkronkan jawaban dan melanjutkan pengumpulan otomatis saat koneksi kembali.</p>
+                <p id="reconnect-gate-status" class="mt-3 font-bold text-blue-800">Menunggu koneksi internet…</p>
+            </div>
+        </div>
+        <div id="camera-active-indicator" class="hidden fixed right-3 top-3 z-[90] rounded-full border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-black text-emerald-900 shadow-lg">● KAMERA AKTIF</div>
         <button id="check-submit-status" type="button" class="mt-3 hidden rounded-xl border border-amber-500 px-4 py-2 text-sm font-semibold text-amber-900" aria-live="polite">Periksa status pengiriman</button>
     </main>
     <div id="exam-image-lightbox" class="exam-lightbox" role="dialog" aria-modal="true" aria-label="Perbesar gambar soal" aria-hidden="true"><button type="button" class="exam-lightbox-close" aria-label="Tutup gambar">&times;</button><img alt="Gambar soal diperbesar"></div>
@@ -193,9 +221,13 @@
     const examId = app.dataset.examId;
     const deviceBinding = app.dataset.deviceBinding;
     const requireToken = app.dataset.requireToken === '1';
+    const deliveryMode = app.dataset.deliveryMode === 'ONLINE' ? 'ONLINE' : 'SEMI_ONLINE';
+    const requireCamera = app.dataset.requireCamera === '1';
+    const initialAttemptStatus = app.dataset.attemptStatus || 'NOT_STARTED';
+    const initialAttemptId = app.dataset.attemptId || null;
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
     const apiBase = `/api/v1/exams/${encodeURIComponent(examId)}`;
-    const state = { attemptId: null, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, unsupportedQuestionIds: new Set(), submitting: false, submitOutcomeUnknown: false, expired: false };
+    const state = { attemptLocked: initialAttemptStatus === 'LOCKED', airplaneGateActive: false, waitingForReconnect: false, hiddenSince: null, visibilityTimer: null, cameraStream: null, offlineDb: null, attemptId: initialAttemptId, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, unsupportedQuestionIds: new Set(), submitting: false, submitOutcomeUnknown: false, expired: false };
     const el = id => document.getElementById(id);
 
     async function api(path, options = {}) {
@@ -318,7 +350,7 @@
     function setRunnerLocked(locked) {
         const panel = el('runner-panel');
         if (!panel) return;
-        const shouldLock = Boolean(locked) || state.fenceBlocked;
+        const shouldLock = Boolean(locked) || state.fenceBlocked || state.attemptLocked || state.airplaneGateActive;
         panel.inert = shouldLock;
         panel.setAttribute('aria-busy', shouldLock ? 'true' : 'false');
     }
