@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Admin;
 
+use App\Models\AcademicYear;
+use App\Models\Semester;
 use App\Models\Material;
 use App\Models\MaterialTopic;
 use App\Models\QuestionVersionCurriculumMapping;
@@ -104,7 +106,7 @@ class QuestionBank extends Component
     public ?string $copyingQuestionCode = null;
     public ?string $copySourceAssignmentId = null;
     public ?string $copySourceGradeLevelId = null;
-    public ?string $copyTargetAssignmentId = null;
+    public ?string $copyTargetAssignmentId = null;\n    public ?string $copyTargetAcademicYearId = null;\n    public ?string $copyTargetSemesterId = null;
 
     // Delete Confirmation State
     public $showDeleteModal = false;
@@ -1115,9 +1117,81 @@ class QuestionBank extends Component
         $this->copyingQuestionCode = (string) $question->question_code;
         $this->copySourceAssignmentId = (string) $sourceAssignment->id;
         $this->copySourceGradeLevelId = (string) $gradeLevelId;
-        $this->copyTargetAssignmentId = '';
+        $this->copyTargetAssignmentId = null;
+        $this->copyTargetAcademicYearId = null;
+        $this->copyTargetSemesterId = null;
         $this->resetValidation();
         $this->showCopyModal = true;
+
+        $eligible = $this->copyTargetAssignmentsForSource();
+        $preferredYear = $eligible->first(fn (TeacherSubjectAssignment $assignment): bool =>
+            (bool) $assignment->academicYear?->is_active
+        )?->academic_year_id ?? $eligible->first()?->academic_year_id;
+        $this->copyTargetAcademicYearId = $preferredYear ? (string) $preferredYear : null;
+        $this->updatedCopyTargetAcademicYearId($this->copyTargetAcademicYearId ?? '');
+    }
+
+    public function updatedCopyTargetAcademicYearId($value): void
+    {
+        $this->copyTargetSemesterId = $this->copyTargetSemestersForYear((string) $value)
+            ->first(fn (Semester $semester): bool => (bool) $semester->is_active)?->id
+            ?? $this->copyTargetSemestersForYear((string) $value)->first()?->id;
+        $this->copyTargetAssignmentId = null;
+    }
+
+    private function copyTargetAssignmentsForSource(): \Illuminate\Support\Collection
+    {
+        if (!$this->copySourceAssignmentId || !$this->copySourceGradeLevelId || !$this->copyingQuestionId) {
+            return collect();
+        }
+
+        $question = Question::query()->whereKey($this->copyingQuestionId)->first();
+        if (!$question) {
+            return collect();
+        }
+
+        $profile = app(TeacherPortalAccess::class)->profile(auth()->user());
+
+        return TeacherSubjectAssignment::withoutGlobalScopes()
+            ->where('teacher_profile_id', $profile->id)
+            ->where('subject_id', $question->subject_id)
+            ->where('status', 'ACTIVE')
+            ->where(fn ($query) => $query->whereNull('starts_at')->orWhereDate('starts_at', '<=', now()->toDateString()))
+            ->where(fn ($query) => $query->whereNull('ends_at')->orWhereDate('ends_at', '>=', now()->toDateString()))
+            ->with([
+                'subject' => fn ($query) => $query->withoutGlobalScopes(),
+                'rombel' => fn ($query) => $query->withoutGlobalScopes()->with([
+                    'gradeLevel' => fn ($gradeQuery) => $gradeQuery->withoutGlobalScopes(),
+                ]),
+                'academicYear' => fn ($query) => $query->withoutGlobalScopes(),
+                'semester' => fn ($query) => $query->withoutGlobalScopes(),
+            ])
+            ->get()
+            ->filter(fn (TeacherSubjectAssignment $assignment): bool =>
+                (string) $assignment->id !== (string) $this->copySourceAssignmentId
+                && (string) $assignment->rombel?->grade_level_id === (string) $this->copySourceGradeLevelId
+                && $assignment->academicYear
+                && $assignment->semester
+                && (string) $assignment->semester->academic_year_id === (string) $assignment->academic_year_id
+            )
+            ->values();
+    }
+
+    private function copyTargetSemestersForYear(string $academicYearId): \Illuminate\Support\Collection
+    {
+        if ($academicYearId === '') {
+            return collect();
+        }
+
+        $availableIds = $this->copyTargetAssignmentsForSource()
+            ->filter(fn (TeacherSubjectAssignment $assignment): bool => (string) $assignment->academic_year_id === $academicYearId)
+            ->pluck('semester_id')->unique()->values();
+
+        return Semester::withoutGlobalScopes()
+            ->where('academic_year_id', $academicYearId)
+            ->whereIn('id', $availableIds)
+            ->orderBy('term')
+            ->get();
     }
 
     public function confirmCopyQuestion(): void
@@ -1125,6 +1199,8 @@ class QuestionBank extends Component
         $this->validate([
             'copyingQuestionId' => ['required', 'uuid'],
             'copyTargetAssignmentId' => ['required', 'uuid'],
+            'copyTargetAcademicYearId' => ['required', 'uuid'],
+            'copyTargetSemesterId' => ['required', 'uuid'],
         ]);
 
         $user = auth()->user();
@@ -1153,12 +1229,17 @@ class QuestionBank extends Component
                 ->whereKey($this->copyTargetAssignmentId)
                 ->where('status', 'ACTIVE')
                 ->where('subject_id', $source->subject_id)
+                ->where('academic_year_id', $this->copyTargetAcademicYearId)
+                ->where('semester_id', $this->copyTargetSemesterId)
                 ->where(fn ($query) => $query->whereNull('starts_at')->orWhereDate('starts_at', '<=', now()->toDateString()))
                 ->where(fn ($query) => $query->whereNull('ends_at')->orWhereDate('ends_at', '>=', now()->toDateString()))
                 ->lockForUpdate()->first();
 
             if (!$sourceAssignment || !$sourceGradeLevelId || !$target || !$target->rombel?->grade_level_id
-                || (string) $target->rombel->grade_level_id !== (string) $sourceGradeLevelId) {
+                || (string) $target->rombel->grade_level_id !== (string) $sourceGradeLevelId
+                || (string) $target->academic_year_id !== (string) $this->copyTargetAcademicYearId
+                || (string) $target->semester_id !== (string) $this->copyTargetSemesterId
+                || (string) $target->semester?->academic_year_id !== (string) $target->academic_year_id) {
                 throw ValidationException::withMessages([
                     'copyTargetAssignmentId' => 'Penyalinan ditolak. Tujuan wajib merupakan penugasan aktif milik Anda dengan mata pelajaran dan tingkat kelas yang persis sama dengan soal sumber.',
                 ]);
@@ -1168,11 +1249,19 @@ class QuestionBank extends Component
             }
 
             $metadata = (array) ($sourceVersion->metadata ?? []);
-            if (isset($metadata['curriculum_mapping']) && is_array($metadata['curriculum_mapping'])) {
-                $metadata['curriculum_mapping']['teacher_subject_assignment_id'] = $target->id;
-                $metadata['curriculum_mapping']['academic_year_id'] = $target->academic_year_id;
-                $metadata['curriculum_mapping']['semester_id'] = $target->semester_id;
-            }
+            $metadata['curriculum_mapping'] = array_merge(
+                (array) ($metadata['curriculum_mapping'] ?? []),
+                [
+                    'teacher_subject_assignment_id' => $target->id,
+                    'academic_year_id' => $target->academic_year_id,
+                    'semester_id' => $target->semester_id,
+                ]
+            );
+            $metadata['copy_context'] = [
+                'teacher_subject_assignment_id' => $target->id,
+                'academic_year_id' => $target->academic_year_id,
+                'semester_id' => $target->semester_id,
+            ];
             foreach (['docx_import', 'source_file_sha256', 'source_batch_sha256', 'import_batch_id', 'import_batch_sha256', 'batch_sha256'] as $key) {
                 unset($metadata[$key]);
             }
@@ -1229,6 +1318,9 @@ class QuestionBank extends Component
                 unset($attributes['id'], $attributes['question_version_id'], $attributes['created_at'], $attributes['updated_at']);
                 $attributes['tenant_id'] = $tenantId;
                 $attributes['teacher_subject_assignment_id'] = $target->id;
+                $attributes['tenant_curriculum_registration_id'] = $target->tenant_curriculum_registration_id;
+                $attributes['multi_curriculum_version_id'] = $target->multi_curriculum_version_id;
+                $attributes['curriculum_owner_id'] = $target->curriculum_owner_id;
                 $attributes['academic_year_id'] = $target->academic_year_id;
                 $attributes['semester_id'] = $target->semester_id;
                 $attributes['material_id'] = null;
@@ -1241,6 +1333,9 @@ class QuestionBank extends Component
                 unset($attributes['id'], $attributes['question_version_id'], $attributes['created_at'], $attributes['updated_at']);
                 $attributes['tenant_id'] = $tenantId;
                 $attributes['teacher_subject_assignment_id'] = $target->id;
+                $attributes['tenant_curriculum_registration_id'] = $target->tenant_curriculum_registration_id;
+                $attributes['multi_curriculum_version_id'] = $target->multi_curriculum_version_id;
+                $attributes['curriculum_owner_id'] = $target->curriculum_owner_id;
                 $attributes['academic_year_id'] = $target->academic_year_id;
                 $attributes['semester_id'] = $target->semester_id;
                 $attributes['material_id'] = null;
@@ -1253,6 +1348,9 @@ class QuestionBank extends Component
                 unset($attributes['id'], $attributes['question_version_id'], $attributes['created_at'], $attributes['updated_at']);
                 $attributes['tenant_id'] = $tenantId;
                 $attributes['teacher_subject_assignment_id'] = $target->id;
+                $attributes['tenant_curriculum_registration_id'] = $target->tenant_curriculum_registration_id;
+                $attributes['multi_curriculum_version_id'] = $target->multi_curriculum_version_id;
+                $attributes['curriculum_owner_id'] = $target->curriculum_owner_id;
                 $attributes['academic_year_id'] = $target->academic_year_id;
                 $attributes['semester_id'] = $target->semester_id;
                 $attributes['created_by'] = $user->id;
@@ -1360,16 +1458,18 @@ class QuestionBank extends Component
         $selectedAssignmentRow = collect($assignmentRows)->first(
             fn (array $row) => (string) $row['assignment']->id === (string) $this->selectedAssignmentId
         );
-        $copySourceSubjectId = $this->showCopyModal && $this->copyingQuestionId
-            ? Question::query()->whereKey($this->copyingQuestionId)->value('subject_id')
-            : null;
-        $copyTargetAssignments = collect($assignmentRows)
-            ->map(fn (array $row) => $row['assignment'])
+        $copyCandidateAssignments = $this->showCopyModal
+            ? $this->copyTargetAssignmentsForSource()
+            : collect();
+        $copyTargetAcademicYears = $copyCandidateAssignments
+            ->pluck('academicYear')->filter()->unique('id')->sortByDesc(fn (AcademicYear $year) => (bool) $year->is_active)->values();
+        $copyTargetSemesters = $copyTargetAcademicYears->firstWhere('id', $this->copyTargetAcademicYearId)
+            ? $this->copyTargetSemestersForYear((string) $this->copyTargetAcademicYearId)
+            : collect();
+        $copyTargetAssignments = $copyCandidateAssignments
             ->filter(fn (TeacherSubjectAssignment $assignment): bool =>
-                $this->showCopyModal
-                && (string) $assignment->id !== (string) $this->copySourceAssignmentId
-                && (string) $assignment->subject_id === (string) $copySourceSubjectId
-                && (string) $assignment->rombel?->grade_level_id === (string) $this->copySourceGradeLevelId
+                (string) $assignment->academic_year_id === (string) $this->copyTargetAcademicYearId
+                && (string) $assignment->semester_id === (string) $this->copyTargetSemesterId
             )->values();
 
         $selectedAssignment = $selectedAssignmentRow['assignment'] ?? null;
@@ -1504,6 +1604,8 @@ class QuestionBank extends Component
             'questions' => $questions,
             'assignmentRows' => $assignmentRows,
             'copyTargetAssignments' => $copyTargetAssignments,
+            'copyTargetAcademicYears' => $copyTargetAcademicYears,
+            'copyTargetSemesters' => $copyTargetSemesters,
             'selectedAssignment' => $selectedAssignment,
             'curriculumContext' => $curriculumContext,
             'cpOptions' => $cpOptions,
