@@ -247,17 +247,23 @@
                 const forceSubmitAction = activeAttempt
                     ? `<button type="button" data-control-action="force-submit" data-attempt-id="${escapeHtml(attempt.id)}" data-student-name="${escapeHtml(p.student_name)}" class="rounded-lg border border-red-300 px-2.5 py-1.5 text-xs font-bold text-red-800 hover:bg-red-50">Paksa Selesai</button>`
                     : '';
+                const unlockAction = attempt?.id && attemptStatus === 'LOCKED'
+                    ? `<button type="button" data-control-action="unlock-attempt" data-attempt-id="${escapeHtml(attempt.id)}" data-student-name="${escapeHtml(p.student_name)}" class="rounded-lg border border-emerald-400 bg-emerald-50 px-2.5 py-1.5 text-xs font-black text-emerald-900 hover:bg-emerald-100">Buka Kunci</button>`
+                    : '';
+                const lockedReason = attemptStatus === 'LOCKED' && attempt?.locked_reason
+                    ? `<p class="mt-2 max-w-xs whitespace-normal text-xs font-semibold text-red-800">Alasan: ${escapeHtml(attempt.locked_reason)}</p>`
+                    : '';
                 const detailAction = attempt?.id
                     ? `<button type="button" data-attempt-id="${escapeHtml(attempt.id)}" data-student-name="${escapeHtml(p.student_name)}" class="text-emerald-700 hover:text-emerald-900 underline">Detail Siswa</button>`
                     : '<span class="font-medium text-textSecondary">Belum ada Attempt</span>';
                 return `
                     <tr class="hover:bg-gray-50/80 transition">
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-bold text-navy-900">${escapeHtml(p.student_name)}</td>
-                        <td class="px-6 py-4 whitespace-nowrap"><span class="px-3 py-1 inline-flex text-xs font-bold rounded-full ${statusClass}">${escapeHtml(attemptStatus)}</span>${p.requires_attention ? '<span class="ml-2 text-red-500 font-bold" title="Memerlukan Perhatian">⚠️</span>' : ''}</td>
+                        <td class="px-6 py-4 whitespace-nowrap"><span class="px-3 py-1 inline-flex text-xs font-bold rounded-full ${statusClass}">${attemptStatus === 'LOCKED' ? 'TERKUNCI (LOCKED)' : escapeHtml(attemptStatus)}</span>${lockedReason}${p.requires_attention ? '<span class="ml-2 text-red-500 font-bold" title="Memerlukan Perhatian">⚠️</span>' : ''}</td>
                         <td class="px-6 py-4 whitespace-nowrap"><span class="inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${syncHealthClass}" title="Status sinkronisasi: ${escapeHtml(syncHealth)}">${syncHealthLabel}</span></td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-mono text-textSecondary">${remaining}</td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm text-textSecondary">${lastActivity}</td>
-                        <td class="px-6 py-4"><div class="flex min-w-44 flex-col items-start gap-2">${detailAction}${releaseAction}${forceSubmitAction}</div></td>
+                        <td class="px-6 py-4"><div class="flex min-w-44 flex-col items-start gap-2">${detailAction}${unlockAction}${releaseAction}${forceSubmitAction}</div></td>
                     </tr>`;
             }).join('');
         }
@@ -267,6 +273,7 @@
                 case 'IN_PROGRESS': return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
                 case 'SUBMITTED': return 'bg-indigo-50 text-indigo-700 border border-indigo-200';
                 case 'EXPIRED': return 'bg-red-50 text-red-700 border border-red-200';
+                case 'LOCKED': return 'bg-red-700 text-white border border-red-900';
                 default: return 'bg-gray-100 text-gray-700 border border-gray-200';
             }
         }
@@ -338,15 +345,18 @@
         function openControlAction(action, attemptId, studentName) {
             activeControlAction = { action, attemptId };
             const release = action === 'release-device';
-            document.getElementById('control-action-title').textContent = release ? 'Pindah Perangkat Siswa' : 'Paksa Selesai Attempt';
+            const unlock = action === 'unlock-attempt';
+            document.getElementById('control-action-title').textContent = unlock ? 'Buka Kunci Attempt Siswa' : release ? 'Pindah Perangkat Siswa' : 'Paksa Selesai Attempt';
             document.getElementById('control-action-student').textContent = studentName + ' · Attempt ' + attemptId;
-            document.getElementById('control-action-warning').textContent = release
-                ? 'Lease perangkat lama akan dicabut. Pastikan ID perangkat tujuan benar agar siswa dapat melakukan claim.'
-                : 'PERINGATAN: Attempt siswa akan diakhiri dan status peserta diselesaikan. Tindakan ini tidak dapat dibatalkan.';
+            document.getElementById('control-action-warning').textContent = unlock
+                ? 'Attempt akan kembali ke status IN_PROGRESS. Pastikan siswa siap melanjutkan ujian.'
+                : release
+                    ? 'Lease perangkat lama akan dicabut. Pastikan ID perangkat tujuan benar agar siswa dapat melakukan claim.'
+                    : 'PERINGATAN: Attempt siswa akan diakhiri dan status peserta diselesaikan. Tindakan ini tidak dapat dibatalkan.';
             document.getElementById('target-device-field').classList.toggle('hidden', !release);
             document.getElementById('target-device-id').required = release;
-            document.getElementById('force-submit-confirm-wrap').classList.toggle('hidden', release);
-            document.getElementById('force-submit-confirm').required = !release;
+            document.getElementById('force-submit-confirm-wrap').classList.toggle('hidden', release || unlock);
+            document.getElementById('force-submit-confirm').required = !release && !unlock;
             document.getElementById('force-submit-confirm').checked = false;
             document.getElementById('target-device-id').value = '';
             document.getElementById('control-action-reason').value = '';
@@ -392,14 +402,16 @@
                 showControlFeedback('Periksa kembali ID perangkat dan alasan tindakan (10–500 karakter).', false);
                 return;
             }
-            if (!release && !document.getElementById('force-submit-confirm').checked) {
+            const unlock = activeControlAction.action === 'unlock-attempt';
+            if (!release && !unlock && !document.getElementById('force-submit-confirm').checked) {
                 showControlFeedback('Centang konfirmasi sebelum memaksa attempt selesai.', false);
                 return;
             }
             const submitButton = document.getElementById('submit-control-action');
             submitButton.disabled = true;
             submitButton.textContent = 'Memproses…';
-            const endpoint = apiBase + '/attempts/' + encodeURIComponent(activeControlAction.attemptId) + '/' + activeControlAction.action;
+            const actionPath = unlock ? 'unlock' : activeControlAction.action;
+            const endpoint = apiBase + '/attempts/' + encodeURIComponent(activeControlAction.attemptId) + '/' + actionPath;
             const payload = release ? { target_device_id: targetDeviceId, reason } : { reason };
             try {
                 const response = await fetch(endpoint, {
@@ -419,7 +431,7 @@
                     throw new Error(validationMessage || result.message || 'Aksi gagal diproses (HTTP ' + response.status + ').');
                 }
                 closeControlAction();
-                showControlFeedback(result.data?.message || (release ? 'Perangkat berhasil dilepas.' : 'Attempt berhasil dipaksa selesai.'), true);
+                showControlFeedback(result.data?.message || (unlock ? 'Attempt berhasil dibuka kembali.' : release ? 'Perangkat berhasil dilepas.' : 'Attempt berhasil dipaksa selesai.'), true);
                 await Promise.all([fetchSummary(), fetchParticipants(currentPage), fetchRoomEvents()]);
             } catch (error) {
                 showControlFeedback(error.message || 'Aksi gagal diproses.', false);
