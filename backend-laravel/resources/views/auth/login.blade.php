@@ -123,6 +123,14 @@
             </button>
         </form>
 
+        <div class="space-y-3 text-center">
+            <div class="flex items-center gap-3 text-xs font-semibold text-textSecondary"><span class="h-px flex-1 bg-cardBorder"></span><span>atau</span><span class="h-px flex-1 bg-cardBorder"></span></div>
+            <button type="button" id="passkeyLoginButton" class="w-full rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100">
+                Masuk dengan Sidik Jari / PIN Perangkat
+            </button>
+            <p id="passkeyLoginMessage" role="status" aria-live="polite" class="text-xs text-textSecondary"></p>
+        </div>
+
         <!-- Footer Links -->
         <div class="pt-4 border-t border-cardBorder text-center space-y-2">
             <a href="/system-status" class="text-xs font-semibold text-emerald-700 hover:text-emerald-800 transition inline-flex items-center gap-1">
@@ -151,6 +159,74 @@
                 eyeOffIcon.classList.add('hidden');
             }
         }
+
+        const passkeyLoginButton = document.getElementById('passkeyLoginButton');
+        const passkeyLoginMessage = document.getElementById('passkeyLoginMessage');
+        const encodeBase64Url = buffer => {
+            const bytes = new Uint8Array(buffer);
+            let binary = '';
+            bytes.forEach(byte => binary += String.fromCharCode(byte));
+            return btoa(binary).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');
+        };
+        const decodeBase64Url = value => {
+            const base64 = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4);
+            const binary = atob(base64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+            return bytes.buffer;
+        };
+        const passkeySupported = window.isSecureContext && 'PublicKeyCredential' in window && navigator.credentials;
+        if (!passkeySupported) {
+            passkeyLoginButton.disabled = true;
+            passkeyLoginMessage.textContent = 'Perangkat atau browser ini belum mendukung Passkey. Gunakan login Username dan Password.';
+        }
+        passkeyLoginButton.addEventListener('click', async () => {
+            if (!passkeySupported) return;
+            passkeyLoginButton.disabled = true;
+            passkeyLoginMessage.textContent = 'Menyiapkan login Passkey...';
+            try {
+                const token = document.querySelector('#loginForm input[name="_token"]')?.value;
+                const request = async (url, body = {}) => {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': token },
+                        body: JSON.stringify(body)
+                    });
+                    const data = await response.json().catch(() => ({}));
+                    if (!response.ok) throw new Error(data.message || 'Permintaan Passkey gagal.');
+                    return data;
+                };
+                const optionsResponse = await request('/passkeys/login/options');
+                const publicKey = optionsResponse.publicKey;
+                publicKey.challenge = decodeBase64Url(publicKey.challenge);
+                if (publicKey.allowCredentials) {
+                    publicKey.allowCredentials = publicKey.allowCredentials.map(item => ({ ...item, id: decodeBase64Url(item.id) }));
+                }
+                const credential = await navigator.credentials.get({ publicKey });
+                if (!credential) throw new Error('Login Passkey dibatalkan.');
+                const assertion = {
+                    id: credential.id,
+                    rawId: encodeBase64Url(credential.rawId),
+                    type: credential.type,
+                    response: {
+                        clientDataJSON: encodeBase64Url(credential.response.clientDataJSON),
+                        authenticatorData: encodeBase64Url(credential.response.authenticatorData),
+                        signature: encodeBase64Url(credential.response.signature),
+                        userHandle: credential.response.userHandle ? encodeBase64Url(credential.response.userHandle) : null
+                    },
+                    clientExtensionResults: credential.getClientExtensionResults()
+                };
+                const result = await request('/passkeys/login', { credential: assertion });
+                if (!result.redirect_url) throw new Error('Server tidak memberikan alamat tujuan setelah login.');
+                window.location.assign(result.redirect_url);
+            } catch (error) {
+                passkeyLoginMessage.textContent = error.name === 'NotAllowedError'
+                    ? 'Permintaan Passkey dibatalkan atau tidak diselesaikan. Silakan coba lagi atau gunakan password.'
+                    : (error.message || 'Login Passkey gagal. Silakan gunakan Username dan Password.');
+                passkeyLoginButton.disabled = false;
+            }
+        });
 
         document.getElementById('loginForm').addEventListener('submit', function() {
             const btn = document.getElementById('submitBtn');
