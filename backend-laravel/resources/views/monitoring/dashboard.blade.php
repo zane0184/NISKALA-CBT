@@ -241,7 +241,7 @@
                 const syncHealthLabel = syncHealth === 'HEALTHY' ? 'Baik' : syncHealth === 'SYNC_WARNING' ? 'Perlu cek' : ['OFFLINE', 'SYNC_ERROR', 'UNHEALTHY'].includes(syncHealth) ? 'Terputus' : 'Belum ada data';
                 const remaining = attempt && Number.isFinite(Number(attempt.remaining_seconds)) ? formatSeconds(Math.max(0, Number(attempt.remaining_seconds))) : '-';
                 const activeAttempt = attempt?.id && ['IN_PROGRESS', 'EXPIRED'].includes(attemptStatus);
-                const releaseAction = attempt?.id && attemptStatus === 'IN_PROGRESS'
+                const releaseAction = activeAttempt
                     ? `<button type="button" data-control-action="release-device" data-attempt-id="${escapeHtml(attempt.id)}" data-student-name="${escapeHtml(p.student_name)}" class="rounded-lg border border-amber-300 px-2.5 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-50">Pindah Perangkat</button>`
                     : '';
                 const forceSubmitAction = activeAttempt
