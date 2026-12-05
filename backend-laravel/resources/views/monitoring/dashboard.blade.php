@@ -98,6 +98,20 @@
 
     <div id="monitoring-error" class="hidden mx-auto mt-4 max-w-7xl rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-800" role="alert" aria-live="polite"></div>
     <div id="control-action-feedback" class="hidden mx-auto mt-4 max-w-7xl rounded-xl border p-4 text-sm font-semibold" role="status" aria-live="polite"></div>
+    <div id="makeup-exam-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="makeup-exam-title">
+        <form id="makeup-exam-form" class="w-full max-w-xl space-y-4 rounded-2xl border border-cardBorder bg-white p-6 shadow-2xl">
+            <div class="flex items-start justify-between gap-4"><div><h2 id="makeup-exam-title" class="text-lg font-bold text-navy-900">Jadwalkan Susulan / Remedial</h2><p id="makeup-exam-student" class="mt-1 text-sm text-textSecondary"></p></div><button id="close-makeup-exam" type="button" class="rounded-lg border border-cardBorder px-3 py-2 text-sm font-bold">Tutup</button></div>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div class="space-y-1"><label for="makeup-eligible-from" class="text-sm font-bold text-navy-900">Mulai akses (opsional)</label><input id="makeup-eligible-from" name="eligible_from" type="datetime-local" class="w-full rounded-xl border border-cardBorder px-3 py-2.5 text-sm"></div>
+                <div class="space-y-1"><label for="makeup-eligible-until" class="text-sm font-bold text-navy-900">Batas akhir akses (wajib)</label><input id="makeup-eligible-until" name="eligible_until" type="datetime-local" required class="w-full rounded-xl border border-cardBorder px-3 py-2.5 text-sm"></div>
+                <div class="space-y-1 sm:col-span-2"><label for="makeup-attempt-limit" class="text-sm font-bold text-navy-900">Batas attempt khusus (opsional, 1–10)</label><input id="makeup-attempt-limit" name="attempt_limit_override" type="number" min="1" max="10" step="1" class="w-full rounded-xl border border-cardBorder px-3 py-2.5 text-sm"></div>
+            </div>
+            <div class="space-y-1"><label for="makeup-reason" class="text-sm font-bold text-navy-900">Alasan penjadwalan (wajib, 5–255 karakter)</label><textarea id="makeup-reason" name="reason" required minlength="5" maxlength="255" rows="3" class="w-full rounded-xl border border-cardBorder px-4 py-3 text-sm" placeholder="Tuliskan alasan susulan atau remedial"></textarea></div>
+            <p id="makeup-exam-feedback" class="hidden rounded-xl border p-3 text-sm font-semibold" role="status" aria-live="polite"></p>
+            <div class="flex justify-end gap-2"><button id="cancel-makeup-exam" type="button" class="rounded-xl border border-cardBorder px-4 py-2.5 text-sm font-bold">Batal</button><button id="submit-makeup-exam" type="submit" class="rounded-xl bg-violet-800 px-4 py-2.5 text-sm font-bold text-white">Simpan Jadwal</button></div>
+        </form>
+    </div>
+
     <div id="control-action-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="control-action-title">
         <form id="control-action-form" class="w-full max-w-lg space-y-4 rounded-2xl border border-cardBorder bg-white p-6 shadow-2xl">
             <div class="flex items-start justify-between gap-4"><div><h2 id="control-action-title" class="text-lg font-bold text-navy-900">Kendali Attempt</h2><p id="control-action-student" class="mt-1 text-sm text-textSecondary"></p></div><button id="close-control-action" type="button" class="rounded-lg border border-cardBorder px-3 py-2 text-sm font-bold">Tutup</button></div>
@@ -316,14 +330,18 @@
                 const detailAction = attempt?.id
                     ? `<button type="button" data-attempt-id="${escapeHtml(attempt.id)}" data-student-name="${escapeHtml(p.student_name)}" class="text-emerald-700 hover:text-emerald-900 underline">Detail Siswa</button>`
                     : '<span class="font-medium text-textSecondary">Belum ada Attempt</span>';
+                const makeupBadge = p.eligible_until
+                    ? `<span class="mt-1 inline-flex rounded-full border border-violet-200 bg-violet-50 px-2 py-1 text-[10px] font-bold text-violet-800">Susulan aktif s.d. ${escapeHtml(new Date(p.eligible_until).toLocaleString())}</span>`
+                    : '';
+                const makeupAction = `<button type="button" data-makeup-exam="1" data-participant-id="${escapeHtml(p.participant_id)}" data-student-name="${escapeHtml(p.student_name)}" data-eligible-from="${escapeHtml(p.eligible_from || '')}" data-eligible-until="${escapeHtml(p.eligible_until || '')}" data-attempt-limit="${escapeHtml(p.attempt_limit_override ?? '')}" class="rounded-lg border border-violet-300 px-2.5 py-1.5 text-xs font-bold text-violet-900 hover:bg-violet-50">Susulan / Remedial</button>`;
                 return `
                     <tr class="hover:bg-gray-50/80 transition">
-                        <td class="px-6 py-4 whitespace-nowrap text-sm font-bold text-navy-900">${escapeHtml(p.student_name)}<div class="mt-2 flex flex-col items-start gap-1"><span class="text-[10px] font-semibold uppercase tracking-wide text-textSecondary">Mode efektif: ${escapeHtml(p.effective_delivery_mode || 'SEMI_ONLINE')}</span><select data-participant-mode="${escapeHtml(p.participant_id)}" data-previous-value="${escapeHtml(p.delivery_mode_override || '')}" aria-label="Mode pengiriman untuk ${escapeHtml(p.student_name)}" class="max-w-40 rounded-lg border border-cardBorder px-2 py-1 text-xs font-semibold"><option value="" ${!p.delivery_mode_override ? 'selected' : ''}>Ikuti ujian</option><option value="ONLINE" ${p.delivery_mode_override === 'ONLINE' ? 'selected' : ''}>ONLINE</option><option value="SEMI_ONLINE" ${p.delivery_mode_override === 'SEMI_ONLINE' ? 'selected' : ''}>SEMI_ONLINE</option></select></div></td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-bold text-navy-900">${escapeHtml(p.student_name)}<div class="mt-2 flex flex-col items-start gap-1">${makeupBadge}<span class="text-[10px] font-semibold uppercase tracking-wide text-textSecondary">Mode efektif: ${escapeHtml(p.effective_delivery_mode || 'SEMI_ONLINE')}</span><select data-participant-mode="${escapeHtml(p.participant_id)}" data-previous-value="${escapeHtml(p.delivery_mode_override || '')}" aria-label="Mode pengiriman untuk ${escapeHtml(p.student_name)}" class="max-w-40 rounded-lg border border-cardBorder px-2 py-1 text-xs font-semibold"><option value="" ${!p.delivery_mode_override ? 'selected' : ''}>Ikuti ujian</option><option value="ONLINE" ${p.delivery_mode_override === 'ONLINE' ? 'selected' : ''}>ONLINE</option><option value="SEMI_ONLINE" ${p.delivery_mode_override === 'SEMI_ONLINE' ? 'selected' : ''}>SEMI_ONLINE</option></select></div></td>
                         <td class="px-6 py-4 whitespace-nowrap"><span class="px-3 py-1 inline-flex text-xs font-bold rounded-full ${statusClass}">${attemptStatus === 'LOCKED' ? 'TERKUNCI (LOCKED)' : escapeHtml(attemptStatus)}</span>${lockedReason}${p.requires_attention ? '<span class="ml-2 text-red-500 font-bold" title="Memerlukan Perhatian">⚠️</span>' : ''}<div class="mt-2"><label class="block text-[10px] font-semibold uppercase tracking-wide text-textSecondary" for="attendance-${escapeHtml(p.participant_id)}">Kehadiran</label><select id="attendance-${escapeHtml(p.participant_id)}" data-participant-attendance="${escapeHtml(p.participant_id)}" data-previous-value="${escapeHtml(p.attendance_status || 'UNMARKED')}" aria-label="Kehadiran ${escapeHtml(p.student_name)}" class="mt-1 rounded-lg border border-cardBorder px-2 py-1 text-xs font-semibold"><option value="UNMARKED" ${(p.attendance_status || 'UNMARKED') === 'UNMARKED' ? 'selected' : ''}>Belum ditandai</option><option value="PRESENT" ${p.attendance_status === 'PRESENT' ? 'selected' : ''}>Hadir</option><option value="ABSENT" ${p.attendance_status === 'ABSENT' ? 'selected' : ''}>Tidak hadir</option><option value="EXCUSED" ${p.attendance_status === 'EXCUSED' ? 'selected' : ''}>Izin</option></select></div></td>
                         <td class="px-6 py-4 whitespace-nowrap"><span class="inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${syncHealthClass}" title="Status sinkronisasi: ${escapeHtml(syncHealth)}">${syncHealthLabel}</span></td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-mono text-textSecondary">${remaining}</td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm text-textSecondary">${lastActivity}</td>
-                        <td class="px-6 py-4"><div class="flex min-w-44 flex-col items-start gap-2">${detailAction}${unlockAction}${releaseAction}${forceSubmitAction}</div></td>
+                        <td class="px-6 py-4"><div class="flex min-w-44 flex-col items-start gap-2">${detailAction}${makeupAction}${unlockAction}${releaseAction}${forceSubmitAction}</div></td>
                     </tr>`;
             }).join('');
         }
@@ -398,6 +416,105 @@
             }
         }
 
+        const makeupModal = document.getElementById('makeup-exam-modal');
+        const makeupForm = document.getElementById('makeup-exam-form');
+        let activeMakeupParticipantId = null;
+
+        function toDateTimeLocal(value) {
+            if (!value) return '';
+            const date = new Date(value);
+            if (Number.isNaN(date.getTime())) return '';
+            const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+            return local.toISOString().slice(0, 16);
+        }
+
+        function openMakeupExam(participantId, studentName, eligibleFrom, eligibleUntil, attemptLimit) {
+            activeMakeupParticipantId = participantId;
+            document.getElementById('makeup-exam-student').textContent = studentName;
+            document.getElementById('makeup-eligible-from').value = toDateTimeLocal(eligibleFrom);
+            document.getElementById('makeup-eligible-until').value = toDateTimeLocal(eligibleUntil);
+            document.getElementById('makeup-attempt-limit').value = attemptLimit;
+            document.getElementById('makeup-reason').value = '';
+            const feedback = document.getElementById('makeup-exam-feedback');
+            feedback.textContent = '';
+            feedback.classList.add('hidden');
+            makeupModal.classList.remove('hidden');
+        }
+
+        function closeMakeupExam() {
+            makeupModal.classList.add('hidden');
+            makeupForm.reset();
+            activeMakeupParticipantId = null;
+        }
+
+        function showMakeupFeedback(message, isError = false) {
+            const feedback = document.getElementById('makeup-exam-feedback');
+            feedback.textContent = message;
+            feedback.className = 'rounded-xl border p-3 text-sm font-semibold ' +
+                (isError ? 'border-red-200 bg-red-50 text-red-800' : 'border-emerald-200 bg-emerald-50 text-emerald-900');
+            feedback.classList.remove('hidden');
+        }
+
+        makeupForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (!activeMakeupParticipantId) return;
+
+            const eligibleFrom = document.getElementById('makeup-eligible-from').value;
+            const eligibleUntil = document.getElementById('makeup-eligible-until').value;
+            const attemptLimitRaw = document.getElementById('makeup-attempt-limit').value;
+            const reason = document.getElementById('makeup-reason').value.trim();
+            if (!eligibleUntil || reason.length < 5 || reason.length > 255
+                || (attemptLimitRaw && (!Number.isInteger(Number(attemptLimitRaw)) || Number(attemptLimitRaw) < 1 || Number(attemptLimitRaw) > 10))) {
+                showMakeupFeedback('Periksa batas akhir, batas attempt (1–10), dan alasan penjadwalan.', true);
+                return;
+            }
+
+            const submitButton = document.getElementById('submit-makeup-exam');
+            submitButton.disabled = true;
+            submitButton.textContent = 'Menyimpan…';
+            const payload = {
+                eligible_from: eligibleFrom || null,
+                eligible_until: eligibleUntil,
+                attempt_limit_override: attemptLimitRaw ? Number(attemptLimitRaw) : null,
+                reason
+            };
+
+            try {
+                const response = await fetch(apiBase + '/participants/' + encodeURIComponent(activeMakeupParticipantId) + '/makeup-exam', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok || result.success !== true) {
+                    const validationMessage = result.errors ? Object.values(result.errors).flat().join(' ') : '';
+                    throw new Error(validationMessage || result.message || 'Jadwal susulan gagal disimpan (HTTP ' + response.status + ').');
+                }
+
+                closeMakeupExam();
+                showControlFeedback('Jadwal susulan/remedial berhasil disimpan.', false);
+                // fetchParticipants/fetchSummary surface refresh failures in the monitoring error panel.
+                await Promise.all([fetchParticipants(currentPage), fetchSummary()]);
+            } catch (error) {
+                showMakeupFeedback(error.message || 'Jadwal susulan gagal disimpan.', true);
+            } finally {
+                submitButton.disabled = false;
+                submitButton.textContent = 'Simpan Jadwal';
+            }
+        });
+
+        document.getElementById('close-makeup-exam').addEventListener('click', closeMakeupExam);
+        document.getElementById('cancel-makeup-exam').addEventListener('click', closeMakeupExam);
+        makeupModal.addEventListener('click', event => {
+            if (event.target === makeupModal) closeMakeupExam();
+        });
+
         const controlModal = document.getElementById('control-action-modal');
         const controlForm = document.getElementById('control-action-form');
         let activeControlAction = null;
@@ -439,6 +556,17 @@
         }
 
         document.getElementById('participant-table-body').addEventListener('click', event => {
+            const makeupButton = event.target.closest('[data-makeup-exam]');
+            if (makeupButton) {
+                openMakeupExam(
+                    makeupButton.dataset.participantId,
+                    makeupButton.dataset.studentName || 'Siswa',
+                    makeupButton.dataset.eligibleFrom || '',
+                    makeupButton.dataset.eligibleUntil || '',
+                    makeupButton.dataset.attemptLimit || ''
+                );
+                return;
+            }
             const controlButton = event.target.closest('[data-control-action]');
             if (controlButton) {
                 openControlAction(controlButton.dataset.controlAction, controlButton.dataset.attemptId, controlButton.dataset.studentName || 'Siswa');
@@ -513,7 +641,7 @@
             if (event.target.id === 'attempt-detail-modal') event.currentTarget.classList.add('hidden');
         });
         document.addEventListener('keydown', event => {
-            if (event.key === 'Escape') { document.getElementById('attempt-detail-modal').classList.add('hidden'); closeControlAction(); }
+            if (event.key === 'Escape') { document.getElementById('attempt-detail-modal').classList.add('hidden'); closeControlAction(); closeMakeupExam(); }
         });
         document.getElementById('filter-status').onchange = () => fetchParticipants(1);
         document.getElementById('filter-attendance').onchange = () => fetchParticipants(1);
