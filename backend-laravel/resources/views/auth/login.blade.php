@@ -166,7 +166,7 @@
             const bytes = new Uint8Array(buffer);
             let binary = '';
             bytes.forEach(byte => binary += String.fromCharCode(byte));
-            return btoa(binary).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');
+            return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
         };
         const decodeBase64Url = value => {
             const base64 = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4);
