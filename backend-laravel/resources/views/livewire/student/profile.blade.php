@@ -4,8 +4,8 @@
 
     <section class="student-profile-hero">
         <div class="student-profile-avatar overflow-hidden">
-            @if ($user->avatar_url)
-                <img src="{{ $user->avatar_url }}" alt="Foto profil {{ $profile->full_name ?: $user->name }}" class="h-full w-full rounded-full object-cover">
+            @if (($user->avatar_url ?? null))
+                <img src="{{ ($user->avatar_url ?? null) }}" alt="Foto profil {{ $profile->full_name ?: $user->name }}" class="h-full w-full rounded-full object-cover">
             @else
                 {{ strtoupper(substr($profile->full_name ?: $user->name, 0, 1)) }}
             @endif
@@ -24,7 +24,7 @@
                 x-on:change="window.niskalaCompressAvatar($event, $wire)">
             <p class="text-xs portal-muted">Foto dikecilkan maksimal 512 × 512 piksel dan dikompresi di perangkat sebelum diunggah. Format JPG, PNG, atau WebP; ukuran hasil maksimal 2 MB.</p>
             @error('photo')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
-            @if ($user->avatar_url)
+            @if (($user->avatar_url ?? null))
                 <div><button type="button" class="student-profile-badge" wire:click="removeAvatar" wire:confirm="Hapus foto profil saat ini?" wire:loading.attr="disabled" wire:target="removeAvatar">Hapus foto profil</button></div>
             @endif
         </div>
@@ -72,7 +72,7 @@
             </div>
             <div class="student-subsection-heading mt-5"><h4>Perangkat terdaftar</h4><span>PASSKEY</span></div>
             <ul class="mt-3 grid gap-3">
-                @forelse ($user->passkeys as $passkey)
+                @forelse (($user->passkeys ?? collect()) as $passkey)
                     <li class="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
                         <div class="min-w-0"><p class="break-words text-sm font-semibold">{{ $passkey->device_name }}</p><p class="text-xs portal-muted">Terakhir dipakai: {{ $passkey->last_used_at?->format('d/m/Y H:i') ?? 'Belum pernah' }}</p></div>
                         <button type="button" class="student-profile-badge" data-student-passkey-delete="{{ $passkey->id }}">Hapus</button>
