@@ -185,7 +185,13 @@ class PreExamPrintAndResultReportTest extends TestCase
     {
         $admin = $this->userWithRole('ADMIN_MADRASAH');
         $student = $this->userWithRole('SISWA');
-        $exam = Exam::factory()->create();
+        $exam = Exam::factory()->create([
+            'created_by' => $admin->id,
+            'status' => 'PUBLISHED',
+            'locked_at' => now()->subMinute(),
+            'start_at' => now()->subHour(),
+            'end_at' => now()->addHour(),
+        ]);
         $participant = $this->participant($exam, $student);
         $capturedView = [];
 
