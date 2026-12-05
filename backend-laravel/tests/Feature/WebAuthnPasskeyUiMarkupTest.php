@@ -44,6 +44,7 @@ class WebAuthnPasskeyUiMarkupTest extends TestCase
         $user = $this->createUserWithRole('GURU');
         TeacherProfile::query()->create([
             'user_id' => $user->id,
+            'employee_identifier' => '198801012010011201',
             'full_name' => $user->name,
         ]);
 
@@ -62,6 +63,7 @@ class WebAuthnPasskeyUiMarkupTest extends TestCase
         $user = $this->createUserWithRole('SISWA');
         StudentProfile::query()->create([
             'user_id' => $user->id,
+            'nisn' => '0012345678',
             'full_name' => $user->name,
         ]);
 
