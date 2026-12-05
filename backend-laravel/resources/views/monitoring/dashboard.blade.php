@@ -45,7 +45,7 @@
                 <p class="text-sm text-textSecondary" id="exam-status">Status: -</p>
             </div>
             <div class="flex flex-wrap items-center gap-3">
-                <a id="print-berita-acara" href="#" target="_blank" rel="noopener" class="inline-flex items-center rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 hover:bg-emerald-100">Cetak Berita Acara</a>
+                <div class="flex flex-wrap items-center gap-2"><label for="print-room-filter" class="sr-only">Filter ruang Berita Acara</label><select id="print-room-filter" aria-label="Filter ruang Berita Acara" class="rounded-xl border border-cardBorder bg-white px-3 py-3 text-sm font-semibold"><option value="">Semua Ruang</option><option value="__UNASSIGNED__">Belum Diatur Ruang</option></select><a id="print-berita-acara" href="#" target="_blank" rel="noopener" class="inline-flex items-center rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 hover:bg-emerald-100">Cetak Berita Acara</a><button id="open-login-cards" type="button" class="inline-flex items-center rounded-xl bg-navy-900 px-4 py-3 text-sm font-bold text-white hover:bg-slate-800">Cetak Kartu Login</button></div>
                 <div class="bg-navy-900 text-white px-5 py-3 rounded-xl shadow-md text-right">
                     <p class="text-xs font-medium text-gray-300 uppercase tracking-wider">Waktu Server</p>
                     <p class="text-xl font-bold text-emerald-400 font-mono" id="server-time">00:00:00</p>
@@ -158,10 +158,30 @@
         </section>
     </div>
 
+    <div id="login-cards-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="login-cards-title">
+        <form id="login-cards-form" class="w-full max-w-xl space-y-4 rounded-2xl border border-cardBorder bg-white p-6 shadow-2xl">
+            <div class="flex items-start justify-between gap-4"><div><h2 id="login-cards-title" class="text-lg font-bold text-navy-900">Cetak Kartu Login Peserta</h2><p class="mt-1 text-sm text-textSecondary">Pilih cakupan peserta yang akan diterbitkan kartu login-nya.</p></div><button id="close-login-cards" type="button" class="rounded-lg border border-cardBorder px-3 py-2 text-sm font-bold">Tutup</button></div>
+            <label class="block space-y-1"><span class="text-sm font-bold text-navy-900">Target penerbitan</span><select id="login-cards-target" class="w-full rounded-xl border border-cardBorder px-3 py-2.5 text-sm"><option value="all">Semua Peserta</option><option value="room">Per Ruang</option><option value="selected">Peserta Tercentang</option></select></label>
+            <label id="login-cards-room-wrap" class="hidden space-y-1"><span class="text-sm font-bold text-navy-900">Ruang ujian</span><select id="login-cards-room" class="w-full rounded-xl border border-cardBorder px-3 py-2.5 text-sm"><option value="">Pilih ruang</option><option value="__UNASSIGNED__">Belum Diatur Ruang</option></select></label>
+            <p id="login-cards-selected-count" class="hidden text-sm text-textSecondary"></p>
+            <p class="rounded-xl border border-red-300 bg-red-50 p-3 text-sm font-semibold text-red-900">PERINGATAN: Password lama setiap peserta yang masuk dalam target akan direset. Password baru hanya ditampilkan pada kartu cetak ini. Pastikan dokumen dicetak dan dibagikan secara aman.</p>
+            <p id="login-cards-feedback" class="hidden rounded-xl border p-3 text-sm font-semibold" role="status" aria-live="polite"></p>
+            <div class="flex justify-end gap-2"><button id="cancel-login-cards" type="button" class="rounded-xl border border-cardBorder px-4 py-2.5 text-sm font-bold">Batal</button><button id="submit-login-cards" type="submit" class="rounded-xl bg-navy-900 px-4 py-2.5 text-sm font-bold text-white">Reset Password &amp; Cetak PDF</button></div>
+        </form>
+    </div>
+
     <script>
         const examId = "{{ $examId }}";
         const apiBase = "/api/v1/exams/" + encodeURIComponent(examId) + "/monitoring";
-        document.getElementById('print-berita-acara').href = apiBase + "/berita-acara/pdf";
+        const beritaAcaraLink = document.getElementById('print-berita-acara');
+        function updateBeritaAcaraUrl() {
+            const room = document.getElementById('print-room-filter').value;
+            const params = new URLSearchParams();
+            if (room) params.set('room_name', room);
+            beritaAcaraLink.href = apiBase + "/berita-acara/pdf" + (params.toString() ? "?" + params.toString() : "");
+        }
+        updateBeritaAcaraUrl();
+        document.getElementById('print-room-filter').addEventListener('change', updateBeritaAcaraUrl);
         let currentPage = 1;
         let searchDebounce = null;
 
@@ -370,10 +390,26 @@
         function updateRoomFilter(roomNames) {
             const select = document.getElementById('filter-room');
             const selected = select.value;
+            const printSelect = document.getElementById('print-room-filter');
+            const printSelected = printSelect.value;
+            const cardSelect = document.getElementById('login-cards-room');
+            const cardSelected = cardSelect.value;
             const options = ['<option value="">Semua ruang</option>', '<option value="__UNASSIGNED__">Belum ditentukan</option>'];
-            roomNames.forEach(name => options.push('<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + '</option>'));
+            const printOptions = ['<option value="">Semua Ruang</option>', '<option value="__UNASSIGNED__">Belum Diatur Ruang</option>'];
+            const cardOptions = ['<option value="">Pilih ruang</option>', '<option value="__UNASSIGNED__">Belum Diatur Ruang</option>'];
+            roomNames.forEach(name => {
+                const option = '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + '</option>';
+                options.push(option);
+                printOptions.push(option);
+                cardOptions.push(option);
+            });
             select.innerHTML = options.join('');
+            printSelect.innerHTML = printOptions.join('');
+            cardSelect.innerHTML = cardOptions.join('');
             if ([...select.options].some(option => option.value === selected)) select.value = selected;
+            if ([...printSelect.options].some(option => option.value === printSelected)) printSelect.value = printSelected;
+            if ([...cardSelect.options].some(option => option.value === cardSelected)) cardSelect.value = cardSelected;
+            updateBeritaAcaraUrl();
         }
 
         function updateSelectedParticipantCount() {
@@ -701,6 +737,99 @@
         controlModal.addEventListener('click', event => {
             if (event.target === controlModal) closeControlAction();
         });
+        const loginCardsModal = document.getElementById('login-cards-modal');
+        const loginCardsForm = document.getElementById('login-cards-form');
+        const loginCardsTarget = document.getElementById('login-cards-target');
+        const loginCardsRoomWrap = document.getElementById('login-cards-room-wrap');
+        const loginCardsSelectedCount = document.getElementById('login-cards-selected-count');
+        const loginCardsFeedback = document.getElementById('login-cards-feedback');
+        function selectedParticipantIds() {
+            return [...document.querySelectorAll('[data-participant-select]:checked')].map(input => input.dataset.participantSelect);
+        }
+        function refreshLoginCardsTarget() {
+            const target = loginCardsTarget.value;
+            loginCardsRoomWrap.classList.toggle('hidden', target !== 'room');
+            loginCardsSelectedCount.classList.toggle('hidden', target !== 'selected');
+            loginCardsSelectedCount.textContent = selectedParticipantIds().length + ' peserta tercentang pada halaman aktif.';
+        }
+        function closeLoginCardsModal() {
+            loginCardsModal.classList.add('hidden');
+            loginCardsForm.reset();
+            loginCardsFeedback.classList.add('hidden');
+            refreshLoginCardsTarget();
+        }
+        document.getElementById('open-login-cards').addEventListener('click', () => {
+            refreshLoginCardsTarget();
+            loginCardsModal.classList.remove('hidden');
+        });
+        loginCardsTarget.addEventListener('change', refreshLoginCardsTarget);
+        document.getElementById('close-login-cards').addEventListener('click', closeLoginCardsModal);
+        document.getElementById('cancel-login-cards').addEventListener('click', closeLoginCardsModal);
+        loginCardsModal.addEventListener('click', event => { if (event.target === loginCardsModal) closeLoginCardsModal(); });
+        loginCardsForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            const target = loginCardsTarget.value;
+            const payload = {};
+            if (target === 'room') {
+                const roomName = document.getElementById('login-cards-room').value;
+                if (!roomName) {
+                    loginCardsFeedback.textContent = 'Pilih ruang ujian terlebih dahulu.';
+                    loginCardsFeedback.className = 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-800';
+                    loginCardsFeedback.classList.remove('hidden');
+                    return;
+                }
+                payload.room_name = roomName;
+            } else if (target === 'selected') {
+                payload.participant_ids = selectedParticipantIds();
+                if (!payload.participant_ids.length) {
+                    loginCardsFeedback.textContent = 'Centang minimal satu peserta pada halaman aktif.';
+                    loginCardsFeedback.className = 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-800';
+                    loginCardsFeedback.classList.remove('hidden');
+                    return;
+                }
+            }
+            const button = document.getElementById('submit-login-cards');
+            const preview = window.open('', '_blank');
+            button.disabled = true;
+            button.textContent = 'Memproses…';
+            loginCardsFeedback.classList.add('hidden');
+            try {
+                const response = await fetch(apiBase + '/login-cards/pdf', {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'Accept': 'application/pdf, application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' },
+                    body: JSON.stringify(payload)
+                });
+                if (!response.ok) {
+                    const result = await response.json().catch(() => ({}));
+                    const validationMessage = result.errors ? Object.values(result.errors).flat().join(' ') : '';
+                    throw new Error(validationMessage || result.message || 'Penerbitan kartu login gagal (HTTP ' + response.status + ').');
+                }
+                const blob = await response.blob();
+                if (!blob.type.includes('pdf')) throw new Error('Server tidak mengembalikan dokumen PDF.');
+                const pdfUrl = URL.createObjectURL(blob);
+                if (preview) preview.location.href = pdfUrl;
+                else {
+                    const link = document.createElement('a');
+                    link.href = pdfUrl;
+                    link.download = 'kartu-login-peserta.pdf';
+                    document.body.appendChild(link);
+                    link.click();
+                    link.remove();
+                }
+                closeLoginCardsModal();
+                showControlFeedback('Kartu login berhasil diterbitkan. Password peserta pada target telah direset; bagikan kartu secara aman.', false);
+                window.setTimeout(() => URL.revokeObjectURL(pdfUrl), 60000);
+            } catch (error) {
+                if (preview) preview.close();
+                loginCardsFeedback.textContent = error.message || 'Penerbitan kartu login gagal.';
+                loginCardsFeedback.className = 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-800';
+                loginCardsFeedback.classList.remove('hidden');
+            } finally {
+                button.disabled = false;
+                button.textContent = 'Reset Password & Cetak PDF';
+            }
+        });
+
         document.getElementById('close-attempt-detail').addEventListener('click', () => {
             document.getElementById('attempt-detail-modal').classList.add('hidden');
         });
@@ -708,7 +837,7 @@
             if (event.target.id === 'attempt-detail-modal') event.currentTarget.classList.add('hidden');
         });
         document.addEventListener('keydown', event => {
-            if (event.key === 'Escape') { document.getElementById('attempt-detail-modal').classList.add('hidden'); closeControlAction(); closeMakeupExam(); }
+            if (event.key === 'Escape') { document.getElementById('attempt-detail-modal').classList.add('hidden'); closeControlAction(); closeMakeupExam(); closeLoginCardsModal(); }
         });
         document.getElementById('filter-status').onchange = () => fetchParticipants(1);
         document.getElementById('filter-attendance').onchange = () => fetchParticipants(1);

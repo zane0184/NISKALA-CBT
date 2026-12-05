@@ -64,6 +64,7 @@ Route::prefix('v1')->group(function () {
         Route::apiResource('exams', \App\Http\Controllers\Api\V1\ExamController::class);
         Route::get('/exams/{exam}/monitoring', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'summary']);
         Route::get('/exams/{exam}/monitoring/berita-acara/pdf', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'exportBeritaAcaraPdf']);
+        Route::post('/exams/{exam}/monitoring/login-cards/pdf', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'exportLoginCardsPdf'])->middleware('throttle:5,1');
         Route::get('/exams/{exam}/monitoring/participants', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'participants']);
         Route::post('/exams/{exam}/monitoring/rooms/assign', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'assignRoom'])->middleware('throttle:20,1');
         Route::post('/exams/{exam}/monitoring/participants/{participant}/delivery-mode', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'updateParticipantMode'])->middleware('throttle:20,1');
