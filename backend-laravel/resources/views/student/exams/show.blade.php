@@ -225,7 +225,7 @@
     const initialAttemptId = app.dataset.attemptId || null;
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
     const apiBase = `/api/v1/exams/${encodeURIComponent(examId)}`;
-    const state = { attemptLocked: initialAttemptStatus === 'LOCKED', airplaneGateActive: false, waitingForReconnect: false, hiddenSince: null, visibilityTimer: null, cameraStream: null, offlineDb: null, attemptId: initialAttemptId, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, unsupportedQuestionIds: new Set(), submitting: false, submitOutcomeUnknown: false, expired: false };
+    const state = { attemptLocked: initialAttemptStatus === 'LOCKED', pendingViolationReason: null, airplaneGateActive: false, waitingForReconnect: false, hiddenSince: null, visibilityTimer: null, cameraStream: null, offlineDb: null, attemptId: initialAttemptId, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, unsupportedQuestionIds: new Set(), submitting: false, submitOutcomeUnknown: false, expired: false };
     const el = id => document.getElementById(id);
 
     async function api(path, options = {}) {
@@ -461,9 +461,19 @@
     }
 
     async function lockForViolation(reason) {
-        if (!state.attemptId || state.attemptLocked) return;
+        if (!state.attemptId) return;
+        if (state.attemptLocked && !state.pendingViolationReason) return;
         reason = String(reason || 'Pelanggaran integritas sesi ujian terdeteksi.').slice(0, 300);
         state.attemptLocked = true;
+        state.pendingViolationReason = reason;
+        if (state.localDb) {
+            await localTransaction(['local_meta'], 'readwrite', tx => tx.objectStore('local_meta').put({
+                key: 'violation:' + String(state.attemptId), attemptId: String(state.attemptId),
+                reason, status: 'PENDING_REPORT', updatedAt: Date.now()
+            })).catch(() => {});
+        }
+        if (state.cameraStream) state.cameraStream.getTracks().forEach(track => track.stop());
+        el('camera-active-indicator').classList.add('hidden');
         stopHeartbeat();
         setRunnerLocked(true);
         el('runner-panel').classList.add('hidden');
@@ -479,6 +489,10 @@
             });
             const result = await response.json().catch(() => ({}));
             if (!response.ok || result.success !== true) throw new Error(result.message || 'Status kunci belum dapat dikonfirmasi server.');
+            state.pendingViolationReason = null;
+            if (state.localDb) {
+                await localTransaction(['local_meta'], 'readwrite', tx => tx.objectStore('local_meta').delete('violation:' + String(state.attemptId))).catch(() => {});
+            }
             if (el('lock-status-feedback')) el('lock-status-feedback').textContent = 'Status LOCKED telah dicatat server. Hubungi Proktor/Pengawas Ruang.';
         } catch (error) {
             if (el('lock-status-feedback')) el('lock-status-feedback').textContent = 'Kunci lokal aktif; pelaporan server gagal: ' + error.message;
@@ -1525,6 +1539,9 @@
         }
     });
     window.addEventListener('online', async () => {
+        if (state.pendingViolationReason) {
+            await lockForViolation(state.pendingViolationReason);
+        }
         if (deliveryMode === 'SEMI_ONLINE') {
             el('airplane-gate').classList.add('hidden');
             if (state.attemptId && state.localDb && !state.attemptLocked) {
