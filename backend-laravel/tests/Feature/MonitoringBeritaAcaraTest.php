@@ -54,7 +54,7 @@ class MonitoringBeritaAcaraTest extends TestCase
         $tenant = $this->createTenant();
         $admin = $this->createUserWithRole($tenant, 'ADMIN_MADRASAH', ['exam.monitor']);
         $student = User::factory()->create();
-        $exam = Exam::factory()->create(['created_by' => $admin->id]);
+        $exam = Exam::factory()->create(['created_by' => $admin->id, 'status' => 'PUBLISHED', 'locked_at' => now()->subMinute(), 'start_at' => now()->subHour(), 'end_at' => now()->addHour()]);
         $participant = ExamParticipant::factory()->create(['exam_id' => $exam->id, 'user_id' => $student->id]);
         ExamAttempt::factory()->create(['exam_id' => $exam->id, 'participant_id' => $participant->id, 'status' => 'IN_PROGRESS']);
 
