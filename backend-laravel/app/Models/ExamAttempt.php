@@ -11,13 +11,16 @@ use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 
 class ExamAttempt extends Model
 {
+    public const STATUS_LOCKED = 'LOCKED';
+
     use HasUuids, HasFactory, TenantScoped;
 
     protected $fillable = [
         'exam_id', 'participant_id', 'attempt_number', 'status', 'device_fingerprint',
         'auth_session_hash', 'auth_session_type', 'auth_session_bound_at',
         'started_at', 'expires_at', 'submitted_at', 'server_start_reference',
-        'question_order', 'options_order', 'last_activity_at'
+        'question_order', 'options_order', 'last_activity_at',
+        'locked_reason', 'locked_at', 'locked_by'
     ];
 
     protected $casts = [
@@ -27,11 +30,17 @@ class ExamAttempt extends Model
         'expires_at' => 'datetime',
         'submitted_at' => 'datetime',
         'last_activity_at' => 'datetime',
+        'locked_at' => 'datetime',
         'auth_session_bound_at' => 'datetime',
         'fence_generation' => 'integer',
         'device_lease_expires_at' => 'datetime',
         'last_lease_heartbeat_at' => 'datetime',
     ];
+
+    public function isLocked(): bool
+    {
+        return $this->status === self::STATUS_LOCKED;
+    }
 
     public function exam(): BelongsTo
     {
