@@ -140,6 +140,75 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $this->assertSame('Plain text', $run['text']);
     }
 
+
+    public function test_real_docx_binary_parses_akm_tka_pgk_true_false_quote_and_stimulus_ranges(): void
+    {
+        $table = static function (array $rows): string {
+            $xml = '<w:tbl>';
+            foreach ($rows as $row) {
+                $xml .= '<w:tr>';
+                foreach ($row as $cell) {
+                    $xml .= '<w:tc><w:p><w:r><w:t xml:space="preserve">'
+                        . htmlspecialchars((string) $cell, ENT_XML1 | ENT_QUOTES, 'UTF-8')
+                        . '</w:t></w:r></w:p></w:tc>';
+                }
+                $xml .= '</w:tr>';
+            }
+            return $xml . '</w:tbl>';
+        };
+        $p = static fn (string $text): string => '<w:p><w:r><w:t xml:space="preserve">'
+            . htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8')
+            . '</w:t></w:r></w:p>';
+
+        $path = $this->createRawDocx([
+            $p('1. (PGK. Pilih Dua Jawaban Benar) Pilih semua pernyataan yang tepat.'),
+            $p('☐ A. Pilihan pertama'),
+            $p('☐ B. Pilihan kedua'),
+            $p('☐ C. Pilihan ketiga'),
+            $p('2. (B/S- 3 Pernyataan) Tentukan benar atau salah.'),
+            $table([
+                ['Pernyataan', 'Benar', 'Salah'],
+                ['Air mengalir dari tempat tinggi.', '', ''],
+                ['Matahari terbit dari timur.', '', ''],
+                ['Ikan hidup di darat.', '', ''],
+            ]),
+            $p('Bacalah teks berikut untuk menjawab soal nomor 3 dan 4!'),
+            $p('3. [PG] Berdasarkan bacaan, pilih jawaban.'),
+            $table([['KUTIPAN: Air merupakan sumber kehidupan bagi makhluk hidup.']]),
+            $p('A. Benar'),
+            $p('B. Salah'),
+            $p('4. [PG] Apa kesimpulan bacaan?'),
+            $p('A. Air penting'),
+            $p('B. Air tidak penting'),
+            $p('5. [PG] Soal di luar rentang stimulus.'),
+            $p('A. Ya'),
+            $p('B. Tidak'),
+        ]);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+        $this->assertSame(5, $parsed['total']);
+
+        $pgk = $parsed['questions'][0];
+        $this->assertSame('MULTIPLE_RESPONSE', $pgk['question_type']);
+        $this->assertSame(2, $pgk['metadata']['expected_selections']);
+        $this->assertSame('EXACT', $pgk['metadata']['selection_constraint']);
+        $this->assertCount(3, $pgk['options']);
+
+        $trueFalse = $parsed['questions'][1];
+        $this->assertSame('TRUE_FALSE_GROUP', $trueFalse['question_type']);
+        $this->assertCount(3, $trueFalse['statements']);
+        $this->assertSame(['Air mengalir dari tempat tinggi.', 'Matahari terbit dari timur.', 'Ikan hidup di darat.'], array_column($trueFalse['statements'], 'text'));
+        $this->assertSame('READY', $trueFalse['status']);
+
+        $quoteQuestion = $parsed['questions'][2];
+        $this->assertStringContainsString('KUTIPAN: Air merupakan sumber kehidupan', $quoteQuestion['stem']);
+        $this->assertNotEmpty($quoteQuestion['rich_content']['quote_boxes']);
+
+        $this->assertSame([3, 4], $quoteQuestion['stimulus']['question_numbers']);
+        $this->assertSame([3, 4], $parsed['questions'][3]['stimulus']['question_numbers']);
+        $this->assertNull($parsed['questions'][4]['stimulus']);
+    }
+
     private function renderDocxParagraphs(string $path): array
     {
         $zip = new ZipArchive();

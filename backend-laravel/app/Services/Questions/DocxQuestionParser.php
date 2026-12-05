@@ -613,6 +613,7 @@ class DocxQuestionParser
                                 'table' => $tableIndex,
                                 'row' => $rowIndex + 1,
                                 'cell_count' => count($cells),
+                                'table_row_count' => $xpath->query('./w:tr', $node)->length,
                             ],
                         ];
                     }
@@ -1297,6 +1298,8 @@ class DocxQuestionParser
                     'source_fragments' => $blockSourceFragments,
                     'source_warnings' => $blockWarnings,
                     'table_rows' => [],
+                    'question_numbers' => $this->extractStimulusQuestionRange($primaryText),
+                    'quote_boxes' => [],
                 ];
                 continue;
             }
@@ -1356,6 +1359,8 @@ class DocxQuestionParser
                     'source_fragments' => $blockSourceFragments,
                     'source_warnings' => $blockWarnings,
                     'table_rows' => [],
+                    'question_numbers' => $this->extractStimulusQuestionRange($primaryText),
+                    'quote_boxes' => [],
                 ];
                 continue;
             }
@@ -1365,13 +1370,15 @@ class DocxQuestionParser
                     $rawQuestions[] = $active;
                 }
                 $number = (int) (($questionMatch[1] ?? '') !== '' ? $questionMatch[1] : ($questionMatch[2] ?? 0));
-                $header = trim($questionMatch[3] ?? '');
-                $hint = null;
-                if (preg_match('/\[([A-Z0-9_ \/-]{2,40})\]|\((PGK|PG|B\s*\/\s*S|BENAR\s*\/\s*SALAH|ESSAY|URAIAN)\)/iu', $header, $typeMatch)) {
-                    $marker = $typeMatch[1] !== '' ? $typeMatch[1] : ($typeMatch[2] ?? '');
-                    $hint = strtoupper(preg_replace('/\s+/', ' ', trim($marker)));
-                    $header = trim(str_replace($typeMatch[0], '', $header));
+                if ($stimulus !== null && is_array($stimulus['question_numbers'] ?? null)
+                    && !in_array($number, $stimulus['question_numbers'], true)) {
+                    $stimulus = null;
                 }
+                $header = trim($questionMatch[3] ?? '');
+                $marker = $this->extractQuestionTypeHint($header);
+                $hint = $marker['hint'];
+                $header = $marker['header'];
+                $expectedSelections = $this->extractExpectedSelections($hint);
                 $inline = $this->extractInlineOptions($header);
                 $initialOptions = [];
                 if ($inline !== null) {
@@ -1388,7 +1395,9 @@ class DocxQuestionParser
                     'options' => $initialOptions,
                     'statements' => [],
                     'hint' => $hint,
+                    'expected_selections' => $expectedSelections,
                     'locator' => $locator,
+                    'quote_boxes' => [],
                     'stimulus' => $stimulus,
                     'source_section' => $currentSection,
                     'table_rows' => [],
@@ -1458,9 +1467,31 @@ class DocxQuestionParser
                     if ($stimulus !== null) {
                         $stimulus['has_table_content'] = true;
                         $stimulus['table_rows'][] = $cells;
+                        if ($this->isQuoteBoxRow($block, $cells, $text)) {
+                            $tableIndex = (int) ($locator['table'] ?? 0);
+                            $stimulus['quote_boxes'][$tableIndex] ??= ['table_index' => $tableIndex, 'rows' => []];
+                            $stimulus['quote_boxes'][$tableIndex]['rows'][] = ['cells' => $cells, 'text' => $text, 'source_fragments' => $blockSourceFragments];
+                        }
                         if (empty($block['has_nested_table'])) {
                             $stimulus['content'] = trim(($stimulus['content'] ?? '') . "\n" . $text);
                         }
+                    } elseif ($this->isQuoteBoxRow($block, $cells, $text)
+                        && preg_match('/^(?:KUTIPAN|TEKS|BACAAN|WACANA)\b/iu', $text) === 1) {
+                        $tableIndex = (int) ($locator['table'] ?? 0);
+                        $stimulus = [
+                            'id' => 'STIMULUS-' . ($locator['sequence'] ?? (count($rawQuestions) + 1)),
+                            'content' => $text,
+                            'source' => $locator,
+                            'scope' => 'SHARED',
+                            'unsupported_blocks' => [],
+                            'unsupported_features' => [],
+                            'source_fragments' => $blockSourceFragments,
+                            'source_warnings' => [],
+                            'table_rows' => [$cells],
+                            'question_numbers' => null,
+                            'quote_boxes' => [$tableIndex => ['table_index' => $tableIndex, 'rows' => [['cells' => $cells, 'text' => $text, 'source_fragments' => $blockSourceFragments]]]],
+                            'has_table_content' => true,
+                        ];
                     } else {
                         $excluded[] = [
                             'text' => mb_substr($text, 0, 500),
@@ -1482,6 +1513,17 @@ class DocxQuestionParser
 
             if ($isTableRow) {
                 $active['table_rows'][] = $cells;
+                if ($this->isQuoteBoxRow($block, $cells, $text)) {
+                    $tableIndex = (int) ($locator['table'] ?? 0);
+                    $active['quote_boxes'][$tableIndex] ??= ['table_index' => $tableIndex, 'rows' => []];
+                    $active['quote_boxes'][$tableIndex]['rows'][] = [
+                        'cells' => $cells,
+                        'text' => $text,
+                        'source_fragments' => $blockSourceFragments,
+                    ];
+                    $active['stem_parts'][] = $text;
+                    continue;
+                }
                 if ($this->isTrueFalseHeaderRow($cells)) {
                     if (empty($active['hint'])) {
                         $active['hint'] = 'B/S';
@@ -1693,6 +1735,16 @@ class DocxQuestionParser
                     array_merge($raw['source_fragments'] ?? [], $raw['stimulus']['source_fragments'] ?? []),
                     fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'WORD_MATH_OMML'
                 )),
+                'rich_content' => [
+                    'quote_boxes' => array_values(array_merge(
+                        array_values($raw['stimulus']['quote_boxes'] ?? []),
+                        array_values($raw['quote_boxes'] ?? [])
+                    )),
+                ],
+                'metadata' => array_filter([
+                    'expected_selections' => $raw['expected_selections'] ?? null,
+                    'selection_constraint' => isset($raw['expected_selections']) ? 'EXACT' : null,
+                ], fn ($value) => $value !== null),
                 'table_structure' => (
                     !empty($raw['table_unclassified'])
                     || !empty($raw['stimulus']['has_table_content'])
@@ -1802,6 +1854,57 @@ class DocxQuestionParser
         return null;
     }
 
+    private function extractQuestionTypeHint(string $header): array
+    {
+        $hint = null;
+        if (preg_match('/\\[([A-Z0-9_ \/.:-]{2,80})\\]|\\(((?:PGK|PG|B\\s*\\/\\s*S|BENAR\\s*\\/\\s*SALAH|ESSAY|URAIAN)\\b[^)]*)\\)/iu', $header, $match) === 1) {
+            $marker = $match[1] !== '' ? $match[1] : ($match[2] ?? '');
+            $hint = strtoupper(preg_replace('/\\s+/', ' ', trim($marker)));
+            $header = trim(str_replace($match[0], '', $header));
+        }
+        return ['hint' => $hint, 'header' => $header];
+    }
+
+    private function extractExpectedSelections(?string $hint): ?int
+    {
+        if ($hint === null || preg_match('/\\bPILIH\\s+(DUA|2)\\b/iu', $hint, $match) !== 1) {
+            return null;
+        }
+        return in_array(strtoupper($match[1]), ['DUA', '2'], true) ? 2 : null;
+    }
+
+    private function extractStimulusQuestionRange(string $text): ?array
+    {
+        if (preg_match('/untuk\\s+menjawab\\s+soal\\s+nomor\\s+(.+?)(?:[!?.,]|$)/iu', $text, $match) !== 1) {
+            return null;
+        }
+        preg_match_all('/\\d{1,3}/u', $match[1], $numberMatches);
+        $numbers = array_map('intval', $numberMatches[0] ?? []);
+        if ($numbers === [] || min($numbers) < 1 || max($numbers) > self::MAX_QUESTIONS) {
+            return null;
+        }
+        if (preg_match('/(\\d{1,3})\\s*(?:-|–|s\\.?d\\.?)\\s*(\\d{1,3})/iu', $match[1], $range) === 1) {
+            $start = (int) $range[1];
+            $end = (int) $range[2];
+            if ($end < $start || ($end - $start) > 49) {
+                return null;
+            }
+            return range($start, $end);
+        }
+        return array_values(array_unique($numbers));
+    }
+
+    private function isQuoteBoxRow(array $block, array $cells, string $text): bool
+    {
+        return count($cells) === 1
+            && (int) ($block['locator']['table_row_count'] ?? 0) >= 1
+            && (int) ($block['locator']['table_row_count'] ?? 0) <= 2
+            && trim($text) !== ''
+            && mb_strlen(trim($text)) <= 1500
+            && !$this->isTrueFalseHeaderRow($cells)
+            && $this->extractTableOptions($cells, null) === [];
+    }
+
     private function isTrueFalseHeaderRow(array $cells): bool
     {
         return count($cells) >= 3
@@ -1877,10 +1980,10 @@ class DocxQuestionParser
             if (str_contains($hint, 'B/S TUNGGAL') || str_contains($hint, 'BENAR/SALAH TUNGGAL')) {
                 return 'TRUE_FALSE';
             }
-            if (str_contains($hint, 'B/S') || str_contains($hint, 'BENAR/SALAH') || $hint === 'BS') {
+            if (preg_match('/B\\s*\\/\\s*S/u', $hint) === 1 || str_contains($hint, 'BENAR/SALAH') || $hint === 'BS') {
                 return 'TRUE_FALSE_GROUP';
             }
-            if (str_contains($hint, 'PGK') || str_contains($hint, 'KOMPLEKS')) {
+            if (preg_match('/\\bPGK\\b/u', $hint) === 1 || str_contains($hint, 'KOMPLEKS')) {
                 return 'MULTIPLE_RESPONSE';
             }
             if ($hint === 'PG' || str_contains($hint, 'PILIHAN GANDA')) {
