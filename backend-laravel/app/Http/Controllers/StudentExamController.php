@@ -42,14 +42,21 @@ class StudentExamController extends Controller
             ->map(function (ExamParticipant $participant) use ($now, $user) {
                 $exam = $participant->exam;
                 $attempts = $participant->attempts;
+                $countedAttempts = $attempts->where('status', '!=', 'RESET');
                 $eligible = (!$participant->eligible_from || $now->gte($participant->eligible_from))
-                    && (!$participant->eligible_until || $now->lt($participant->eligible_until));
+                    && (!$participant->eligible_until || $now->lte($participant->eligible_until));
+                $makeupWindow = $participant->eligible_until !== null
+                    && $exam->status === 'PUBLISHED'
+                    && $eligible
+                    && $now->lte($participant->eligible_until);
+                $scheduleAllowsStart = $exam->status === 'PUBLISHED'
+                    && ($makeupWindow || $exam->canStartAttempt());
                 $activeAttempt = $eligible ? $attempts->first(function ($attempt) use ($now) {
                     return $attempt->status === 'IN_PROGRESS'
                         && $attempt->expires_at
                         && $attempt->expires_at->gt($now);
                 }) : null;
-                $latestAttempt = $attempts->sortByDesc('attempt_number')->first();
+                $latestAttempt = $countedAttempts->sortByDesc('attempt_number')->first();
                 if ($latestAttempt) {
                     $latestAttempt->loadMissing('scoreCurrentPointer.currentScore');
                 }
@@ -60,7 +67,7 @@ class StudentExamController extends Controller
                     && $currentScore
                     && in_array($currentScore->grading_status, ['AUTO_SCORED', 'FINALIZED'], true));
                 $limit = $participant->attempt_limit_override ?? $exam->attempt_limit;
-                $limitAvailable = $attempts->count() < $limit;
+                $limitAvailable = $countedAttempts->count() < $limit;
 
                 if ($activeAttempt) {
                     $statusLabel = 'Sedang dikerjakan';
@@ -72,11 +79,11 @@ class StudentExamController extends Controller
                     $statusLabel = 'Belum diterbitkan';
                 } elseif (!$eligible) {
                     $statusLabel = 'Di luar waktu akses';
-                } elseif (!$exam->start_at || !$exam->end_at) {
+                } elseif ((!$exam->start_at || !$exam->end_at) && !$makeupWindow) {
                     $statusLabel = 'Jadwal belum lengkap';
-                } elseif ($now->lt($exam->start_at)) {
+                } elseif (!$makeupWindow && $now->lt($exam->start_at)) {
                     $statusLabel = 'Terjadwal';
-                } elseif ($now->gte($exam->end_at)) {
+                } elseif (!$makeupWindow && $now->gte($exam->end_at)) {
                     $statusLabel = 'Ditutup';
                 } elseif (!$limitAvailable) {
                     $statusLabel = 'Batas percobaan habis';
@@ -92,12 +99,14 @@ class StudentExamController extends Controller
                     'exam' => $exam,
                     'activeAttempt' => $activeAttempt,
                     'latestAttempt' => $latestAttempt,
-                    'attemptCount' => $attempts->count(),
+                    'attemptCount' => $countedAttempts->count(),
                     'attemptLimit' => $limit,
                     'eligible' => $eligible,
+                    'eligibleFrom' => $participant->eligible_from?->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i'),
+                    'eligibleUntil' => $participant->eligible_until?->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i'),
                     'statusLabel' => $statusLabel,
                     'resultAvailable' => $resultAvailable,
-                    'canOpen' => (bool) $activeAttempt || ($isCurrentMember && $exam->canStartAttempt() && $eligible && $limitAvailable),
+                    'canOpen' => (bool) $activeAttempt || ($isCurrentMember && $scheduleAllowsStart && $eligible && $limitAvailable),
                 ];
             })
             ->sortBy(fn ($row) => $row['exam']->start_at)
@@ -124,17 +133,18 @@ class StudentExamController extends Controller
             ->firstOrFail();
 
         $now = now();
-        $activeAttempt = $participant->attempts()
-            ->where(function ($query) use ($now) {
-                $query->where('status', 'LOCKED')
-                    ->orWhere(function ($active) use ($now) {
-                        $active->where('status', 'IN_PROGRESS')->where('expires_at', '>', $now);
-                    });
-            })
-            ->latest('started_at')
-            ->first();
-        $latestAttempt = $participant->attempts()->latest('attempt_number')->first();
-        $attemptStatus = $activeAttempt?->status ?? $latestAttempt?->status ?? 'NOT_STARTED';
+        $eligible = (!$participant->eligible_from || $now->gte($participant->eligible_from))
+            && (!$participant->eligible_until || $now->lte($participant->eligible_until));
+        $activeAttempt = $eligible
+            ? $participant->attempts()
+                ->whereIn('status', ['LOCKED', 'IN_PROGRESS'])
+                ->where('expires_at', '>', $now)
+                ->latest('started_at')
+                ->first()
+            : null;
+        $latestAttempt = $participant->attempts()->where('status', '!=', 'RESET')->latest('attempt_number')->first();
+        $attemptStatus = $activeAttempt?->status
+            ?? ($latestAttempt?->status === 'LOCKED' ? 'NOT_STARTED' : ($latestAttempt?->status ?? 'NOT_STARTED'));
 
         // Binding dibuat server-side dan disimpan pada session; refresh pada session yang sama
         // akan memakai identitas yang sama. Tidak pernah menerima binding dari input pengguna.
@@ -144,13 +154,19 @@ class StudentExamController extends Controller
             $request->session()->put('cbt.student.device_binding_id', $deviceBindingId);
         }
 
-        $eligible = (!$participant->eligible_from || $now->gte($participant->eligible_from))
-            && (!$participant->eligible_until || $now->lt($participant->eligible_until));
+        $eligibleFrom = $participant->eligible_from?->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i');
+        $eligibleUntil = $participant->eligible_until?->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i');
+        $makeupWindow = $participant->eligible_until !== null
+            && $exam->status === 'PUBLISHED'
+            && $eligible
+            && $now->lte($participant->eligible_until);
+        $scheduleAllowsStart = $exam->status === 'PUBLISHED'
+            && ($makeupWindow || $exam->canStartAttempt());
         if (!$eligible) {
             $activeAttempt = null;
         }
         $attemptLimit = $participant->attempt_limit_override ?? $exam->attempt_limit;
-        $attemptCount = $participant->attempts()->count();
+        $attemptCount = $participant->attempts()->where('status', '!=', 'RESET')->count();
         $isCurrentMember = app(\App\Services\TeacherPortal\ExamRosterService::class)
             ->isCurrentMember($exam, $user);
 
@@ -164,9 +180,11 @@ class StudentExamController extends Controller
             'attemptStatus' => $attemptStatus,
             'lockedReason' => ($activeAttempt?->status === 'LOCKED' ? $activeAttempt : $latestAttempt)?->locked_reason,
             'eligible' => $eligible,
+            'eligibleFrom' => $eligibleFrom,
+            'eligibleUntil' => $eligibleUntil,
             'attemptLimit' => $attemptLimit,
             'attemptCount' => $attemptCount,
-            'canStart' => (bool) $activeAttempt || ($isCurrentMember && $exam->canStartAttempt() && $eligible && $attemptCount < $attemptLimit),
+            'canStart' => (bool) $activeAttempt || ($isCurrentMember && $scheduleAllowsStart && $eligible && $attemptCount < $attemptLimit),
             'deviceBindingId' => $deviceBindingId,
         ]);
     }

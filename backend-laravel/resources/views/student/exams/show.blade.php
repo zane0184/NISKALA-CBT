@@ -125,11 +125,25 @@
             </div>
             <div dir="auto" class="prose mt-6 max-w-none whitespace-pre-line text-slate-700">{{ $exam->instructions ?: 'Bacalah setiap soal dengan teliti dan periksa kembali jawaban sebelum mengirim ujian.' }}</div>
             <dl class="mt-6 grid gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-2">
-                <div><dt class="text-slate-500">Jadwal mulai (WIB)</dt><dd class="font-semibold">{{ optional($exam->start_at)->format('d/m/Y H:i') }}</dd></div>
-                <div><dt class="text-slate-500">Jadwal selesai (WIB)</dt><dd class="font-semibold">{{ optional($exam->end_at)->format('d/m/Y H:i') }}</dd></div>
+                <div><dt class="text-slate-500">Jadwal mulai reguler (WIB)</dt><dd class="font-semibold">{{ optional($exam->start_at)->timezone('Asia/Jakarta')->format('d/m/Y H:i') }}</dd></div>
+                <div><dt class="text-slate-500">Jadwal selesai reguler (WIB)</dt><dd class="font-semibold">{{ optional($exam->end_at)->timezone('Asia/Jakarta')->format('d/m/Y H:i') }}</dd></div>
                 <div><dt class="text-slate-500">Percobaan</dt><dd class="font-semibold">{{ $attemptCount }} / {{ $attemptLimit }}</dd></div>
                 <div><dt class="text-slate-500">Token</dt><dd class="font-semibold">{{ $exam->require_token ? 'Diperlukan' : 'Tidak diperlukan' }}</dd></div>
             </dl>
+            @if ($eligibleFrom || $eligibleUntil)
+                <section class="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950" aria-label="Jadwal akses susulan peserta">
+                    <h3 class="font-bold">Jadwal akses susulan Anda (WIB)</h3>
+                    <dl class="mt-2 grid gap-2 sm:grid-cols-2">
+                        <div><dt class="text-blue-800">Mulai akses</dt><dd class="font-semibold">{{ $eligibleFrom ?: 'Tidak ditentukan' }}</dd></div>
+                        <div><dt class="text-blue-800">Batas akhir akses</dt><dd class="font-semibold">{{ $eligibleUntil ?: 'Tidak ditentukan' }}</dd></div>
+                    </dl>
+                    @if (!$eligible && $participant->eligible_from && now()->lt($participant->eligible_from))
+                        <p class="mt-2 font-semibold">Jadwal susulan belum dimulai. Tombol mulai ujian akan tersedia saat waktu akses dibuka.</p>
+                    @elseif ($eligibleUntil && $exam->end_at && now()->gt($exam->end_at))
+                        <p class="mt-2">Jendela susulan ini menggantikan jadwal reguler yang telah berakhir.</p>
+                    @endif
+                </section>
+            @endif
             @if (!$eligible)
                 <p class="mt-5 rounded-xl bg-amber-50 p-4 text-amber-800">Waktu akses peserta belum dimulai atau sudah berakhir. Hubungi Guru jika ada ketidaksesuaian.</p>
             @elseif (!$activeAttempt && !$canStart)

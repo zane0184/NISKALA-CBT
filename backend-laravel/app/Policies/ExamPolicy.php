@@ -159,7 +159,7 @@ class ExamPolicy
                 $query->whereNull('eligible_from')->orWhere('eligible_from', '<=', $now);
             })
             ->where(function ($query) use ($now) {
-                $query->whereNull('eligible_until')->orWhere('eligible_until', '>', $now);
+                $query->whereNull('eligible_until')->orWhere('eligible_until', '>=', $now);
             })
             ->first();
 
@@ -181,9 +181,19 @@ class ExamPolicy
             return true;
         }
 
-        // New Attempts are allowed only while the exam is still PUBLISHED and
-        // the server clock is inside the scheduled window.
-        return $exam->status === 'PUBLISHED' && $exam->canStartAttempt();
+        // A participant-specific makeup window is authoritative for this
+        // participant only; it never mutates or extends the global exam schedule.
+        $makeupWindow = $exam->status === 'PUBLISHED'
+            && $participant->eligible_until !== null
+            && $now->lte($participant->eligible_until);
+        $attemptLimit = $participant->attempt_limit_override ?? $exam->attempt_limit;
+        $attemptsUsed = $participant->attempts()
+            ->where('status', '!=', 'RESET')
+            ->count();
+
+        return $exam->status === 'PUBLISHED'
+            && $attemptsUsed < $attemptLimit
+            && ($makeupWindow || $exam->canStartAttempt());
     }
 
     public function assignProctor(User $user, Exam $exam): bool
