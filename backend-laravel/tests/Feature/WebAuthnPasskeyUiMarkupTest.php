@@ -34,7 +34,7 @@ class WebAuthnPasskeyUiMarkupTest extends TestCase
             ->assertSee('name="identifier"', false)
             ->assertSee('name="password"', false)
             ->assertSee('Masuk dengan Sidik Jari / PIN Perangkat')
-            ->assertSee('/passkeys/login/options', false)
+            ->assertSee('passkeys\\/login\\/options', false)
             ->assertSee('/passkeys/login', false)
             ->assertSee('publicKey', false);
     }
@@ -54,7 +54,7 @@ class WebAuthnPasskeyUiMarkupTest extends TestCase
         $response->assertOk()
             ->assertSee('Keamanan &amp; Login Cepat', false)
             ->assertSee('Daftarkan Perangkat Ini')
-            ->assertSee('/passkeys/register/options', false)
+            ->assertSee('passkeys\\/register\\/options', false)
             ->assertSee('/passkeys/register', false)
             ->assertSee('data-passkey-delete', false);
     }
@@ -73,7 +73,7 @@ class WebAuthnPasskeyUiMarkupTest extends TestCase
         $response->assertOk()
             ->assertSee('Login Cepat Perangkat')
             ->assertSee('Daftarkan Sidik Jari / PIN HP Ini')
-            ->assertSee('/passkeys/register/options', false)
+            ->assertSee('passkeys\\/register\\/options', false)
             ->assertSee('/passkeys/register', false)
             ->assertSee('data-student-passkey-delete', false);
     }
