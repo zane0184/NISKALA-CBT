@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthWebController;
+use App\Http\Controllers\WebAuthnPasskeyController;
 use App\Http\Controllers\StudentExamController;
 use App\Livewire\Teacher\ResultList;
 use App\Livewire\Teacher\ResultDetail;
@@ -30,6 +31,17 @@ Route::get('/login', [AuthWebController::class, 'showLoginForm'])->name('login')
 Route::post('/login', [AuthWebController::class, 'login']);
 Route::post('/logout', [AuthWebController::class, 'logout'])->name('logout');
 Route::post('/auth/logout', [AuthWebController::class, 'logout']);
+
+Route::middleware(['guest', 'throttle:20,1'])->group(function (): void {
+    Route::post('/passkeys/login/options', [WebAuthnPasskeyController::class, 'authenticationOptions'])->name('passkeys.login.options');
+    Route::post('/passkeys/login', [WebAuthnPasskeyController::class, 'authenticate'])->name('passkeys.login');
+});
+
+Route::middleware(['auth', 'active.user'])->group(function (): void {
+    Route::post('/passkeys/register/options', [WebAuthnPasskeyController::class, 'registrationOptions'])->name('passkeys.register.options');
+    Route::post('/passkeys/register', [WebAuthnPasskeyController::class, 'register'])->name('passkeys.register');
+    Route::delete('/passkeys/{passkey}', [WebAuthnPasskeyController::class, 'destroy'])->name('passkeys.destroy');
+});
 Route::get('/license/status', \App\Http\Controllers\LicenseStatusController::class)->middleware(['auth', 'active.user', 'tenant'])->name('license.status');
 Route::post('/license/refresh', [\App\Http\Controllers\LicenseStatusController::class, 'refresh'])->middleware(['auth', 'active.user', 'tenant', 'throttle:5,1'])->name('license.refresh');
 
