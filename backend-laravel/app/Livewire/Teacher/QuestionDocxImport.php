@@ -388,21 +388,42 @@ class QuestionDocxImport extends Component
 
             $questionType = $question['question_type'] ?? null;
             $sourceAnswerKeys = [];
-            if (in_array($questionType, ['MULTIPLE_CHOICE', 'TRUE_FALSE'], true)
-                && preg_match('/^[A-D]$/', $sourceAnswerKey) === 1) {
-                $sourceAnswerKeys = [$sourceAnswerKey];
-            } elseif ($questionType === 'MULTIPLE_RESPONSE'
-                && preg_match('/^[A-D](?:\\s*[,;]\\s*[A-D])+$/', $sourceAnswerKey) === 1) {
-                $sourceAnswerKeys = array_values(array_unique(preg_split('/\\s*[,;]\\s*/', $sourceAnswerKey) ?: []));
+            $availableOptions = array_values($question['options'] ?? []);
+            $availableKeys = array_map(
+                fn (array $option): string => strtoupper(trim((string) ($option['option_key'] ?? ''))),
+                $availableOptions
+            );
+            if (in_array($questionType, ['MULTIPLE_CHOICE', 'TRUE_FALSE', 'MULTIPLE_RESPONSE'], true)) {
+                $tokens = preg_split('/[\s,;|]+/u', $sourceAnswerKey, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                foreach ($tokens as $token) {
+                    $resolvedKey = null;
+                    if (preg_match('/^[A-E]$/', $token) === 1 && in_array($token, $availableKeys, true)) {
+                        $resolvedKey = $token;
+                    } elseif (preg_match('/^[1-5]$/', $token) === 1) {
+                        $resolvedKey = $availableKeys[(int) $token - 1] ?? null;
+                    }
+                    if ($resolvedKey === null || in_array($resolvedKey, $sourceAnswerKeys, true)) {
+                        $sourceAnswerKeys = [];
+                        break;
+                    }
+                    $sourceAnswerKeys[] = $resolvedKey;
+                }
             }
-            $availableKeys = collect($question['options'] ?? [])
-                ->pluck('option_key')->map(fn ($key): string => strtoupper(trim((string) $key)))
-                ->filter()->values()->all();
+            $expectedSelections = $question['metadata']['expected_selections'] ?? null;
             $canApplySourceKey = $sourceAnswerKeyStatus === 'DETECTED_NEEDS_TEACHER_CONFIRMATION'
                 && $sourceAnswerKeys !== []
                 && count(array_diff($sourceAnswerKeys, $availableKeys)) === 0
                 && count($sourceAnswerKeys) === count(array_unique($sourceAnswerKeys))
-                && ($questionType !== 'MULTIPLE_CHOICE' || count($sourceAnswerKeys) === 1);
+                && (in_array($questionType, ['MULTIPLE_CHOICE', 'TRUE_FALSE'], true)
+                    ? count($sourceAnswerKeys) === 1
+                    : ($expectedSelections === null || count($sourceAnswerKeys) === (int) $expectedSelections));
+
+            if ($questionType === 'TRUE_FALSE_GROUP') {
+                $statements = $question['statements'] ?? [];
+                $canApplySourceKey = $sourceAnswerKeyStatus === 'DETECTED_NEEDS_TEACHER_CONFIRMATION'
+                    && count($statements) === 3
+                    && collect($statements)->every(fn (array $statement): bool => is_bool($statement['is_true'] ?? null));
+            }
 
             $question['options'] = array_map(function (array $option) use ($sourceAnswerKeys, $canApplySourceKey): array {
                 // Apply only explicit, unambiguous option labels from the source.
