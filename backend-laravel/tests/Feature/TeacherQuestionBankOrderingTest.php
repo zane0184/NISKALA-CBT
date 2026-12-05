@@ -2,10 +2,46 @@
 
 namespace Tests\Feature;
 
+use App\Contexts\TenantContext;
+use App\Livewire\Admin\QuestionBank;
+use App\Models\AcademicYear;
+use App\Models\Curriculum;
+use App\Models\GradeLevel;
+use App\Models\MediaAsset;
+use App\Models\MultiCurriculum;
+use App\Models\MultiCurriculumStructure;
+use App\Models\MultiCurriculumVersion;
+use App\Models\MultiLearningOutcome;
+use App\Models\Permission;
+use App\Models\Phase;
+use App\Models\Question;
+use App\Models\QuestionOption;
+use App\Models\QuestionVersion;
+use App\Models\QuestionVersionCurriculumMapping;
+use App\Models\Role;
+use App\Models\Rombel;
+use App\Models\Semester;
+use App\Models\Subject;
+use App\Models\TeacherProfile;
+use App\Models\TeacherSubjectAssignment;
+use App\Models\Tenant;
+use App\Models\TenantCurriculumRegistration;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class TeacherQuestionBankOrderingTest extends TestCase
 {
+    use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        TenantContext::resetInstance();
+        parent::tearDown();
+    }
+
     public function test_bank_questions_are_numbered_and_docx_source_order_is_preserved(): void
     {
         $component = file_get_contents(app_path('Livewire/Admin/QuestionBank.php'));
@@ -36,6 +72,199 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $this->assertStringContainsString("metadata['rich_content']['blocked_features']", $view);
         $this->assertStringContainsString('tidak dapat diterbitkan maupun dibuka blokirnya', $view);
         $this->assertStringContainsString('Saya sudah memeriksa konten DOCX', $view);
+    }
+
+
+    public function test_teacher_copies_question_to_parallel_class_with_target_year_semester_and_rejects_wrong_grade_or_subject(): void
+    {
+        Tenant::create([
+            'id' => Tenant::SYSTEM_TENANT_ID,
+            'name' => 'System Global',
+            'code' => Tenant::SYSTEM_TENANT_CODE,
+        ]);
+        $tenant = Tenant::query()->whereKey(TenantContext::resolveDefaultTenantId())->firstOrFail();
+        $tenantContext = new TenantContext();
+        $tenantContext->setTenantId($tenant->id);
+        $this->app->instance(TenantContext::class, $tenantContext);
+
+        $user = User::factory()->create(['is_active' => true]);
+        $role = Role::create(['name' => 'GURU', 'label' => 'Guru']);
+        $viewPermission = Permission::create(['name' => 'question.view', 'label' => 'Lihat Bank Soal']);
+        $managePermission = Permission::create(['name' => 'question.manage', 'label' => 'Kelola Bank Soal']);
+        $role->permissions()->attach([$viewPermission->id, $managePermission->id]);
+        $user->roles()->attach($role->id);
+        $profile = TeacherProfile::create([
+            'user_id' => $user->id,
+            'employment_status' => 'HONORER',
+            'nik' => '3174010101900091',
+            'employee_identifier' => '3174010101900091',
+            'full_name' => 'Guru Integrasi Salin Soal',
+        ]);
+
+        $curriculum = Curriculum::factory()->create();
+        $phase = Phase::factory()->create(['curriculum_id' => $curriculum->id]);
+        $grade4 = GradeLevel::factory()->create(['phase_id' => $phase->id, 'name' => 'Kelas 4', 'level' => 4]);
+        $grade5 = GradeLevel::factory()->create(['phase_id' => $phase->id, 'name' => 'Kelas 5', 'level' => 5]);
+        $grade3 = GradeLevel::factory()->create(['phase_id' => $phase->id, 'name' => 'Kelas 3', 'level' => 3]);
+
+        $sourceYear = AcademicYear::factory()->create(['name' => '2025/2026', 'is_active' => false]);
+        $targetYear = AcademicYear::factory()->create(['name' => '2026/2027', 'is_active' => true]);
+        $sourceSemester = Semester::create(['academic_year_id' => $sourceYear->id, 'term' => 'GANJIL', 'is_active' => false]);
+        $targetSemester = Semester::create(['academic_year_id' => $targetYear->id, 'term' => 'GENAP', 'is_active' => true]);
+
+        $math = Subject::factory()->create(['name' => 'Matematika', 'code' => 'MAT-SALIN-01']);
+        $science = Subject::factory()->create(['name' => 'IPAS', 'code' => 'IPAS-SALIN-01']);
+
+        $multiCurriculum = MultiCurriculum::create([
+            'tenant_id' => $tenant->id, 'code' => 'TEST-SALIN', 'name' => 'Kurikulum Test Salin', 'status' => 'ACTIVE',
+        ]);
+        $multiVersion = MultiCurriculumVersion::create([
+            'tenant_id' => $tenant->id, 'multi_curriculum_id' => $multiCurriculum->id,
+            'version_code' => 'TEST-1', 'title' => 'Kurikulum Test Salin V1', 'status' => 'ACTIVE',
+        ]);
+        $structure = MultiCurriculumStructure::create([
+            'tenant_id' => $tenant->id, 'multi_curriculum_version_id' => $multiVersion->id,
+            'node_type' => 'SUBJECT', 'code' => 'MAT-TEST', 'title' => 'Matematika', 'status' => 'ACTIVE',
+        ]);
+        $outcome = MultiLearningOutcome::create([
+            'tenant_id' => $tenant->id, 'multi_curriculum_structure_id' => $structure->id,
+            'multi_curriculum_version_id' => $multiVersion->id, 'code' => 'CP-MAT-TEST',
+            'outcome_type' => 'CP', 'description' => 'Capaian pembelajaran test', 'status' => 'ACTIVE',
+        ]);
+        $registration = TenantCurriculumRegistration::create([
+            'tenant_id' => $tenant->id, 'multi_curriculum_version_id' => $multiVersion->id,
+            'curriculum_owner_id' => $tenant->id, 'status' => 'ACTIVE', 'registered_at' => now(),
+        ]);
+
+        $makeAssignment = function (string $name, GradeLevel $grade, Subject $subject, AcademicYear $year, Semester $semester) use ($profile, $user, $registration, $multiVersion, $tenant) {
+            $rombel = Rombel::factory()->create([
+                'academic_year_id' => $year->id, 'grade_level_id' => $grade->id, 'name' => $name,
+            ]);
+
+            return TeacherSubjectAssignment::create([
+                'teacher_profile_id' => $profile->id,
+                'subject_id' => $subject->id,
+                'rombel_id' => $rombel->id,
+                'academic_year_id' => $year->id,
+                'semester_id' => $semester->id,
+                'status' => 'ACTIVE',
+                'starts_at' => now()->subDay()->toDateString(),
+                'ends_at' => now()->addMonth()->toDateString(),
+                'created_by' => $user->id,
+                'tenant_curriculum_registration_id' => $registration->id,
+                'multi_curriculum_version_id' => $multiVersion->id,
+                'curriculum_owner_id' => $tenant->id,
+            ]);
+        };
+
+        $sourceAssignment = $makeAssignment('IV-A', $grade4, $math, $sourceYear, $sourceSemester);
+        $parallelAssignment = $makeAssignment('IV-B', $grade4, $math, $targetYear, $targetSemester);
+        $grade5Assignment = $makeAssignment('V-A', $grade5, $math, $targetYear, $targetSemester);
+        $grade3Assignment = $makeAssignment('III-A', $grade3, $math, $targetYear, $targetSemester);
+        $otherSubjectAssignment = $makeAssignment('IV-C', $grade4, $science, $targetYear, $targetSemester);
+
+        $source = Question::create([
+            'owner_type' => 'SUBJECT',
+            'question_code' => 'SALIN-SOURCE-' . Str::upper(Str::random(8)),
+            'status' => 'DRAFT',
+            'visibility' => 'PRIVATE',
+            'curriculum_id' => $curriculum->id,
+            'subject_id' => $math->id,
+            'phase_id' => $phase->id,
+            'grade_level_id' => $grade4->id,
+            'created_by' => $user->id,
+            'updated_by' => $user->id,
+        ]);
+        $sourceVersion = QuestionVersion::create([
+            'question_id' => $source->id,
+            'major_version' => 1,
+            'minor_version' => 0,
+            'question_type' => 'MULTIPLE_CHOICE',
+            'stem' => 'Berapakah 2 + 2?',
+            'explanation' => 'Penjelasan jawaban.',
+            'default_points' => 4,
+            'metadata' => ['curriculum_mapping' => ['teacher_subject_assignment_id' => $sourceAssignment->id]],
+            'status' => 'PUBLISHED',
+            'is_current' => true,
+            'created_by' => $user->id,
+        ]);
+        QuestionOption::create([
+            'question_version_id' => $sourceVersion->id, 'option_key' => 'A', 'content' => 'Empat',
+            'is_correct' => true, 'sequence' => 1, 'score_weight' => 1.75, 'metadata' => ['source' => 'integration'],
+        ]);
+        QuestionOption::create([
+            'question_version_id' => $sourceVersion->id, 'option_key' => 'B', 'content' => 'Lima',
+            'is_correct' => false, 'sequence' => 2, 'score_weight' => 0.25, 'metadata' => ['source' => 'integration'],
+        ]);
+        $media = MediaAsset::create([
+            'owner_type' => 'QUESTION', 'owner_id' => $source->id,
+            'file_name' => 'question-copy.png', 'original_name' => 'question-copy.png',
+            'storage_path' => 'questions/question-copy.png', 'mime_type' => 'image/png',
+            'extension' => 'png', 'file_size' => 128, 'disk' => 'local', 'uploaded_by' => $user->id,
+        ]);
+        $sourceVersion->media()->attach($media->id, [
+            'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'role' => 'STEM', 'sequence' => 2,
+        ]);
+        QuestionVersionCurriculumMapping::create([
+            'tenant_id' => $tenant->id,
+            'question_version_id' => $sourceVersion->id,
+            'teacher_subject_assignment_id' => $sourceAssignment->id,
+            'tenant_curriculum_registration_id' => $registration->id,
+            'multi_curriculum_version_id' => $multiVersion->id,
+            'curriculum_owner_id' => $tenant->id,
+            'multi_learning_outcome_id' => $outcome->id,
+            'academic_year_id' => $sourceYear->id,
+            'semester_id' => $sourceSemester->id,
+            'mapping_role' => 'CP',
+            'weight' => 1,
+            'is_primary' => true,
+            'created_by' => $user->id,
+        ]);
+
+        $this->actingAs($user);
+        $component = Livewire::test(QuestionBank::class)
+            ->call('copyQuestion', $source->id)
+            ->assertSet('copyTargetAcademicYearId', $targetYear->id)
+            ->assertSet('copyTargetSemesterId', $targetSemester->id)
+            ->assertSee('Tahun Ajaran Tujuan')
+            ->assertSee('Semester Tujuan')
+            ->set('copyTargetAcademicYearId', $targetYear->id)
+            ->set('copyTargetSemesterId', $targetSemester->id)
+            ->set('copyTargetAssignmentId', $parallelAssignment->id)
+            ->call('confirmCopyQuestion')
+            ->assertHasNoErrors()
+            ->assertSet('showCopyModal', false);
+
+        $copied = Question::query()->where('question_code', 'like', 'SALIN-%')
+            ->where('id', '!=', $source->id)->latest()->firstOrFail();
+        $copiedVersion = $copied->currentVersion()->with(['options', 'media', 'curriculumMappings'])->firstOrFail();
+
+        $this->assertSame('DRAFT', $copied->status);
+        $this->assertSame('DRAFT', $copiedVersion->status);
+        $this->assertSame($grade4->id, $copied->grade_level_id);
+        $this->assertSame('Berapakah 2 + 2?', $copiedVersion->stem);
+        $this->assertSame(4.0, (float) $copiedVersion->default_points);
+        $this->assertSame(['A', 'B'], $copiedVersion->options->pluck('option_key')->all());
+        $this->assertSame(1.75, (float) $copiedVersion->options->firstWhere('option_key', 'A')->score_weight);
+        $this->assertSame('STEM', $copiedVersion->media->first()->pivot->role);
+        $this->assertSame(2, (int) $copiedVersion->media->first()->pivot->sequence);
+        $this->assertSame($parallelAssignment->id, $copiedVersion->curriculumMappings->first()->teacher_subject_assignment_id);
+        $this->assertSame($targetYear->id, $copiedVersion->curriculumMappings->first()->academic_year_id);
+        $this->assertSame($targetSemester->id, $copiedVersion->curriculumMappings->first()->semester_id);
+        $this->assertSame($targetYear->id, data_get($copiedVersion->metadata, 'copy_context.academic_year_id'));
+        $this->assertSame($targetSemester->id, data_get($copiedVersion->metadata, 'copy_context.semester_id'));
+
+        foreach ([$grade5Assignment, $grade3Assignment, $otherSubjectAssignment] as $invalidAssignment) {
+            Livewire::test(QuestionBank::class)
+                ->call('copyQuestion', $source->id)
+                ->set('copyTargetAcademicYearId', $targetYear->id)
+                ->set('copyTargetSemesterId', $targetSemester->id)
+                ->set('copyTargetAssignmentId', $invalidAssignment->id)
+                ->call('confirmCopyQuestion')
+                ->assertHasErrors(['copyTargetAssignmentId']);
+        }
+
+        $this->assertSame(1, Question::query()->where('subject_id', $math->id)->where('grade_level_id', $grade4->id)->where('id', '!=', $source->id)->count());
     }
 
 }

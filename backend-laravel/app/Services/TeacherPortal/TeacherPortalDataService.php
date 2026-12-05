@@ -90,20 +90,17 @@ class TeacherPortalDataService
 
     private function assignments(TeacherProfile $profile, string $tenantId): Collection
     {
-        return TeacherSubjectAssignment::query()
-            ->where('tenant_id', $tenantId)
+        // Operational records are local to this standalone madrasah database.
+        return TeacherSubjectAssignment::withoutGlobalScopes()
             ->where('teacher_profile_id', $profile->id)
-            ->whereHas('teacher', fn ($query) => $query->where('tenant_id', $tenantId)->where('user_id', $profile->user_id))
-            ->whereHas('subject', fn ($query) => $query->where('tenant_id', $tenantId))
-            ->whereHas('rombel', fn ($query) => $query->where('tenant_id', $tenantId))
-            ->whereHas('rombel.gradeLevel.phase', fn ($query) => $query->where('tenant_id', $tenantId))
-            ->whereHas('academicYear', fn ($query) => $query->where('tenant_id', $tenantId))
-            ->whereHas('semester', fn ($query) => $query->where('tenant_id', $tenantId))
+            ->whereHas('teacher', fn ($query) => $query->withoutGlobalScopes()->where('user_id', $profile->user_id))
             ->with([
-                'subject',
-                'rombel.gradeLevel',
-                'academicYear',
-                'semester',
+                'subject' => fn ($query) => $query->withoutGlobalScopes(),
+                'rombel' => fn ($query) => $query->withoutGlobalScopes()->with([
+                    'gradeLevel' => fn ($gradeQuery) => $gradeQuery->withoutGlobalScopes(),
+                ]),
+                'academicYear' => fn ($query) => $query->withoutGlobalScopes(),
+                'semester' => fn ($query) => $query->withoutGlobalScopes(),
             ])
             ->orderByDesc('starts_at')
             ->orderByDesc('created_at')
@@ -111,16 +108,11 @@ class TeacherPortalDataService
             ->filter(fn (TeacherSubjectAssignment $assignment): bool =>
                 $assignment->subject
                 && $assignment->rombel
+                && $assignment->rombel->gradeLevel
                 && $assignment->academicYear
                 && $assignment->semester
-                && (string) $assignment->subject->tenant_id === $tenantId
-                && (string) $assignment->rombel->tenant_id === $tenantId
-                && (string) $assignment->rombel->gradeLevel?->tenant_id === $tenantId
-                && (string) $assignment->rombel->gradeLevel?->phase?->tenant_id === $tenantId
                 && (string) $assignment->rombel->academic_year_id === (string) $assignment->academic_year_id
                 && (string) $assignment->semester->academic_year_id === (string) $assignment->academic_year_id
-                && (string) $assignment->academicYear->tenant_id === $tenantId
-                && (string) $assignment->semester->tenant_id === $tenantId
             )
             ->values();
     }

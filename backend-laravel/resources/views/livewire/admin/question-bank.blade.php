@@ -101,6 +101,9 @@
                                     </button>
                                 @endcan
                             @endif
+                            <button wire:click="copyQuestion('{{ $q->id }}')" class="bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold py-1 px-2.5 rounded-lg shadow-sm flex items-center gap-1">
+                                Salin Soal
+                            </button>
                             <button wire:click="openEditModal('{{ $q->id }}')" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-1 px-2.5 rounded-lg shadow-sm flex items-center gap-1">
                                 ✎ Edit
                             </button>
@@ -635,6 +638,62 @@
                         @endif
                     </section>
                 @endif
+                </div>
+            </div>
+        </div>
+    @endif
+
+    <!-- Copy Question Modal -->
+    @if($showCopyModal)
+        <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+            <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 border border-cardBorder">
+                <h3 class="text-lg font-bold text-navy-900">Salin Soal Antar-Rombel Setingkat</h3>
+                <p class="text-sm text-textSecondary">Soal <strong class="font-mono text-navy-900">{{ $copyingQuestionCode }}</strong> hanya dapat disalin ke rombel aktif dengan mata pelajaran dan tingkat kelas yang sama.</p>
+                @if($copyTargetAcademicYears->isNotEmpty())
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <label class="block space-y-1">
+                            <span class="text-xs font-bold text-navy-900">Tahun Ajaran Tujuan</span>
+                            <select wire:model.live="copyTargetAcademicYearId" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-sm">
+                                <option value="">Pilih tahun ajaran</option>
+                                @foreach($copyTargetAcademicYears as $year)
+                                    <option value="{{ $year->id }}">{{ $year->name }}{{ $year->is_active ? ' (Aktif)' : '' }}</option>
+                                @endforeach
+                            </select>
+                            @error('copyTargetAcademicYearId') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
+                        </label>
+                        <label class="block space-y-1">
+                            <span class="text-xs font-bold text-navy-900">Semester Tujuan</span>
+                            <select wire:model.live="copyTargetSemesterId" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-sm" @disabled($copyTargetSemesters->isEmpty())>
+                                <option value="">Pilih semester</option>
+                                @foreach($copyTargetSemesters as $semester)
+                                    <option value="{{ $semester->id }}">{{ $semester->term === 'GANJIL' ? 'Ganjil' : ($semester->term === 'GENAP' ? 'Genap' : $semester->term) }}{{ $semester->is_active ? ' (Aktif)' : '' }}</option>
+                                @endforeach
+                            </select>
+                            @error('copyTargetSemesterId') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
+                        </label>
+                    </div>
+                    @if($copyTargetAssignments->isNotEmpty())
+                        <label class="block space-y-1">
+                            <span class="text-xs font-bold text-navy-900">Rombel Tujuan</span>
+                            <select wire:model="copyTargetAssignmentId" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-sm">
+                                <option value="">Pilih rombel paralel</option>
+                                @foreach($copyTargetAssignments as $assignment)
+                                    <option value="{{ $assignment->id }}">{{ $assignment->rombel?->name ?? $assignment->rombel?->code ?? 'Rombel' }} · {{ $assignment->subject?->name ?? 'Mapel' }}</option>
+                                @endforeach
+                            </select>
+                            @error('copyTargetAssignmentId') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
+                        </label>
+                    @else
+                        <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Tidak ada penugasan aktif untuk kombinasi tahun ajaran, semester, mata pelajaran, dan tingkat kelas yang dipilih.</div>
+                    @endif
+                @else
+                    <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Belum ada penugasan tujuan aktif pada tingkat kelas dan mata pelajaran yang sama.</div>
+                @endif
+                <div class="flex justify-end gap-2 border-t border-cardBorder pt-3">
+                    <button type="button" wire:click="$set('showCopyModal', false)" class="rounded-lg bg-gray-100 px-4 py-2 text-xs font-bold text-textSecondary">Batal</button>
+                    @if($copyTargetAssignments->isNotEmpty())
+                        <button type="button" wire:click="confirmCopyQuestion" wire:loading.attr="disabled" class="rounded-lg bg-violet-600 px-4 py-2 text-xs font-bold text-white hover:bg-violet-700 disabled:opacity-50">Salin sebagai Draf</button>
+                    @endif
                 </div>
             </div>
         </div>
