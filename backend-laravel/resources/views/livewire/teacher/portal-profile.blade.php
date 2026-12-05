@@ -13,8 +13,8 @@
         <div class="portal-card p-5">
             <div class="flex items-center gap-4">
                 <div class="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl text-2xl font-extrabold" style="background:var(--surface-soft);color:var(--accent)">
-                    @if ($user->avatar_url)
-                        <img src="{{ $user->avatar_url }}" alt="Foto profil {{ $profile->full_name ?: $user->name }}" class="h-full w-full object-cover">
+                    @if (($user->avatar_url ?? null))
+                        <img src="{{ ($user->avatar_url ?? null) }}" alt="Foto profil {{ $profile->full_name ?: $user->name }}" class="h-full w-full object-cover">
                     @else
                         {{ strtoupper(substr($profile->full_name ?: $user->name, 0, 1)) }}
                     @endif
@@ -32,7 +32,7 @@
                     class="portal-input" x-on:change="window.niskalaCompressAvatar($event, $wire)">
                 <p class="text-xs portal-muted">Pilih foto dari galeri atau kamera. Foto akan dikecilkan maksimal 512 × 512 piksel dan dikompresi sebelum diunggah. Format JPG, PNG, atau WebP; ukuran hasil maksimal 2 MB.</p>
                 @error('photo') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
-                @if ($user->avatar_url)
+                @if (($user->avatar_url ?? null))
                     <button type="button" class="portal-button" wire:click="removeAvatar" wire:confirm="Hapus foto profil saat ini?" wire:loading.attr="disabled" wire:target="removeAvatar">
                         Hapus foto
                     </button>
@@ -77,7 +77,7 @@
         <div class="mt-5 border-t pt-4" style="border-color:var(--border)">
             <h3 class="font-bold">Perangkat terdaftar</h3>
             <ul class="mt-3 space-y-3">
-                @forelse ($user->passkeys as $passkey)
+                @forelse (($user->passkeys ?? collect()) as $passkey)
                     <li class="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3" style="border-color:var(--border)">
                         <div class="min-w-0">
                             <p class="break-words text-sm font-semibold">{{ $passkey->device_name }}</p>
