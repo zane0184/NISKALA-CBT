@@ -67,7 +67,6 @@ class ProktorDashboard extends Component
                 $assignment->setAttribute('operational_state', $state);
                 $assignment->setAttribute('monitoring_available', $state === 'ongoing');
                 $assignment->setAttribute('participant_total', ExamParticipant::query()
-                    ->where('tenant_id', $tenantId)
                     ->where('exam_id', $exam->id)
                     ->count());
                 $assignment->setAttribute('participant_in_progress', (int) $attemptStats->get('IN_PROGRESS', 0));
