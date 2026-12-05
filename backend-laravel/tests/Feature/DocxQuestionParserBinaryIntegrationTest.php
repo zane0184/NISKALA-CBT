@@ -112,6 +112,10 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             $p('C. Opsi C'),
             $p('D. Opsi D'),
             $p('E. Opsi E'),
+            $p('9. (B/S - 3 Pernyataan) Kunci mengandung token tidak dikenal.'),
+            $p('A. Pernyataan pertama'),
+            $p('B. Pernyataan kedua'),
+            $p('C. Pernyataan ketiga'),
             $p('PEDOMAN PENSKORAN'),
             $p('1. B'),
             $p('2. A, C'),
@@ -121,10 +125,11 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             $p('6. B, S'),
             $p('7. A'),
             $p('8. 5'),
+            $p('9. B, X, B'),
         ]);
 
         $parsed = app(DocxQuestionParser::class)->parse($path);
-        $this->assertSame(8, $parsed['total']);
+        $this->assertSame(9, $parsed['total']);
 
         $single = $parsed['questions'][0];
         $this->assertSame('DETECTED_NEEDS_TEACHER_CONFIRMATION', $single['source_answer_key']['status']);
@@ -158,6 +163,10 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $fiveOptions = $parsed['questions'][7];
         $this->assertSame(5, count($fiveOptions['options']));
         $this->assertSame([false, false, false, false, true], array_column($fiveOptions['options'], 'is_correct'));
+
+        $unknownToken = $parsed['questions'][8];
+        $this->assertSame([null, null, null], array_column($unknownToken['statements'], 'is_true'));
+        $this->assertSame('INVALID', $unknownToken['source_answer_key']['status']);
     }
 
     public function test_real_docx_binary_recognizes_combined_answer_key_and_scoring_heading(): void

@@ -1636,6 +1636,12 @@ class DocxQuestionParser
             $stem = trim(implode("\n", $raw['stem_parts']));
             $errors = [];
             $mappedOptions = array_values($raw['options'] ?? []);
+            if ($type === 'TRUE_FALSE' && $mappedOptions === []) {
+                $mappedOptions = [
+                    ['option_key' => 'A', 'content' => 'BENAR', 'is_correct' => false],
+                    ['option_key' => 'B', 'content' => 'SALAH', 'is_correct' => false],
+                ];
+            }
             $mappedStatements = array_values($raw['statements'] ?? []);
             $sourceAnswerKey = isset($answerKeys[(int) $number])
                 ? ['text' => (string) $answerKeys[(int) $number], 'status' => 'DETECTED_NEEDS_TEACHER_CONFIRMATION']
@@ -2093,6 +2099,20 @@ class DocxQuestionParser
                 'statements' => $statements,
                 'valid' => false,
                 'warning' => 'Token kunci pilihan ganda kosong atau duplikat; kunci tidak diterapkan.',
+            ];
+        }
+
+        $optionKeys = array_map(
+            fn (array $option): string => strtoupper((string) ($option['option_key'] ?? '')),
+            $options
+        );
+        if ($options === [] || count($optionKeys) !== count(array_unique($optionKeys))
+            || in_array('', $optionKeys, true)) {
+            return [
+                'options' => $options,
+                'statements' => $statements,
+                'valid' => false,
+                'warning' => 'Daftar opsi kosong atau memiliki label duplikat; kunci tidak diterapkan.',
             ];
         }
 
