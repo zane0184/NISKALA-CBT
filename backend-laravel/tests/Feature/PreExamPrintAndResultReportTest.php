@@ -1,38 +1,38 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Contexts\\TenantContext;
-use App\\Http\\Controllers\\Api\\V1\\ReportController;
-use App\\Models\\AcademicYear;
-use App\\Models\\Assessment;
-use App\\Models\\Exam;
-use App\\Models\\ExamAttempt;
-use App\\Models\\ExamParticipant;
-use App\\Models\\Permission;
-use App\\Models\\Rombel;
-use App\\Models\\Role;
-use App\\Models\\Semester;
-use App\\Models\\StudentProfile;
-use App\\Models\\Subject;
-use App\\Models\\TeacherProfile;
-use App\\Models\\TeacherSubjectAssignment;
-use App\\Models\\User;
-use App\\Services\\AuditService;
-use App\\Services\\ReportHeaderService;
-use App\\Services\\SchoolProfileResolver;
-use App\\Services\\Reporting\\ExamResultReportService;
-use Barryvdh\\DomPDF\\Facade\\Pdf;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Http\\Request;
-use Illuminate\\Pagination\\LengthAwarePaginator;
-use Illuminate\\Support\\Facades\\Auth;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Gate;
-use Illuminate\\Support\\Facades\\Hash;
-use Illuminate\\Support\\Str;
+use App\Contexts\TenantContext;
+use App\Http\Controllers\Api\V1\ReportController;
+use App\Models\AcademicYear;
+use App\Models\Assessment;
+use App\Models\Exam;
+use App\Models\ExamAttempt;
+use App\Models\ExamParticipant;
+use App\Models\Permission;
+use App\Models\Rombel;
+use App\Models\Role;
+use App\Models\Semester;
+use App\Models\StudentProfile;
+use App\Models\Subject;
+use App\Models\TeacherProfile;
+use App\Models\TeacherSubjectAssignment;
+use App\Models\User;
+use App\Services\AuditService;
+use App\Services\ReportHeaderService;
+use App\Services\SchoolProfileResolver;
+use App\Services\Reporting\ExamResultReportService;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Mockery;
-use Tests\\TestCase;
+use Tests\TestCase;
 
 class PreExamPrintAndResultReportTest extends TestCase
 {
