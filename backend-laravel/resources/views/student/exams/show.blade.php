@@ -488,21 +488,34 @@
     async function checkServerLockStatus() {
         const feedback = el('lock-status-feedback');
         if (!state.attemptId) { feedback.textContent = 'ID Attempt belum tersedia.'; return; }
-        feedback.textContent = 'Memeriksa status pada server…';
+        feedback.textContent = 'Memeriksa status kunci dan sesi pada server…';
         try {
-            const response = await fetch(apiBase + '/attempts/' + encodeURIComponent(state.attemptId), { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' });
+            const response = await fetch('/api/v1/student/attempts/' + encodeURIComponent(state.attemptId) + '/resume', {
+                method: 'POST', credentials: 'same-origin',
+                headers: {
+                    'Accept': 'application/json', 'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf,
+                    'X-Device-Binding-ID': deviceBinding
+                },
+                body: JSON.stringify({})
+            });
             const result = await response.json().catch(() => ({}));
             if (!response.ok || result.success !== true) throw new Error(result.message || 'Pemeriksaan status gagal.');
-            const status = result.data?.status || result.data?.attempt?.status;
-            if (status === 'LOCKED') {
-                const reason = result.data?.locked_reason || result.data?.attempt?.locked_reason;
-                if (reason && el('server-locked-reason')) el('server-locked-reason').textContent = reason;
+            if (result.data?.status === 'LOCKED') {
+                if (result.data.locked_reason && el('server-locked-reason')) el('server-locked-reason').textContent = result.data.locked_reason;
                 feedback.textContent = 'Masih terkunci. Hubungi Proktor/Pengawas Ruang.';
-            } else if (status === 'IN_PROGRESS') {
-                feedback.textContent = 'Proktor telah membuka kunci. Memuat ulang sesi…';
-                window.location.reload();
-            } else feedback.textContent = 'Status server: ' + String(status || 'tidak diketahui') + '. Hubungi Proktor.';
-        } catch (error) { feedback.textContent = 'Pemeriksaan gagal: ' + error.message; }
+                return;
+            }
+            if (result.data?.status === 'IN_PROGRESS' && Number.isSafeInteger(Number(result.data.fence_generation))) {
+                state.fenceGeneration = Number(result.data.fence_generation);
+                state.leaseExpiresAt = result.data.lease_expires_at || null;
+                state.attemptLocked = false;
+                feedback.textContent = 'Proktor telah membuka kunci. Sesi dan lease perangkat dipulihkan…';
+                await loadExecution();
+                return;
+            }
+            feedback.textContent = 'Status server tidak dapat dilanjutkan. Hubungi Proktor/Pengawas Ruang.';
+        } catch (error) { feedback.textContent = 'Pemeriksaan/pemulihan gagal: ' + error.message; }
     }
 
     async function startOnlineCameraGuard() {
