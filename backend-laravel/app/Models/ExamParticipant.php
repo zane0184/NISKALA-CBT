@@ -13,17 +13,38 @@ class ExamParticipant extends Model
 {
     use HasUuids, HasFactory, TenantScoped;
 
+    public const ATTENDANCE_UNMARKED = 'UNMARKED';
+    public const ATTENDANCE_PRESENT = 'PRESENT';
+    public const ATTENDANCE_ABSENT = 'ABSENT';
+    public const ATTENDANCE_EXCUSED = 'EXCUSED';
+
     protected $fillable = [
         'exam_id', 'user_id', 'status', 'eligible_from',
-        'eligible_until', 'attempt_limit_override', 'roster_snapshot'
+        'eligible_until', 'attempt_limit_override', 'delivery_mode_override',
+        'attendance_status', 'attendance_marked_at', 'attendance_marked_by',
+        'roster_snapshot'
     ];
 
     protected $casts = [
         'eligible_from' => 'datetime',
         'eligible_until' => 'datetime',
         'attempt_limit_override' => 'integer',
+        'attendance_marked_at' => 'datetime',
         'roster_snapshot' => 'array',
     ];
+
+    public function resolveEffectiveDeliveryMode(?Exam $exam = null): string
+    {
+        $exam ??= $this->exam;
+
+        if (in_array($this->delivery_mode_override, ['ONLINE', 'SEMI_ONLINE'], true)) {
+            return $this->delivery_mode_override;
+        }
+
+        return in_array($exam?->delivery_mode, ['ONLINE', 'SEMI_ONLINE'], true)
+            ? $exam->delivery_mode
+            : 'SEMI_ONLINE';
+    }
 
     public function exam(): BelongsTo
     {
