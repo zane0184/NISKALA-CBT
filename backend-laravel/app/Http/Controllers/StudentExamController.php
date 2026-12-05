@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Exam;
 use App\Models\ExamParticipant;
+use App\Models\ExamAttempt;
+use App\Services\ExamAttemptControlService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -119,10 +121,15 @@ class StudentExamController extends Controller
 
         $now = now();
         $activeAttempt = $participant->attempts()
-            ->where('status', 'IN_PROGRESS')
-            ->where('expires_at', '>', $now)
+            ->where(function ($query) use ($now) {
+                $query->where('status', 'LOCKED')
+                    ->orWhere(function ($active) use ($now) {
+                        $active->where('status', 'IN_PROGRESS')->where('expires_at', '>', $now);
+                    });
+            })
             ->latest('started_at')
             ->first();
+        $attemptStatus = $activeAttempt?->status ?? 'NOT_STARTED';
 
         // Binding dibuat server-side dan disimpan pada session; refresh pada session yang sama
         // akan memakai identitas yang sama. Tidak pernah menerima binding dari input pengguna.
@@ -147,12 +154,60 @@ class StudentExamController extends Controller
             'exam' => $exam,
             'participant' => $participant,
             'activeAttempt' => $activeAttempt,
+            'deliveryMode' => in_array($exam->delivery_mode, ['SEMI_ONLINE', 'ONLINE'], true) ? $exam->delivery_mode : 'SEMI_ONLINE',
+            'requireCamera' => (bool) $exam->require_camera,
+            'attemptStatus' => $attemptStatus,
+            'lockedReason' => $activeAttempt?->locked_reason,
             'eligible' => $eligible,
             'attemptLimit' => $attemptLimit,
             'attemptCount' => $attemptCount,
             'canStart' => (bool) $activeAttempt || ($isCurrentMember && $exam->canStartAttempt() && $eligible && $attemptCount < $attemptLimit),
             'deviceBindingId' => $deviceBindingId,
         ]);
+    }
+
+    /**
+     * Lock only the authenticated student's own in-progress attempt after a trusted
+     * client integrity signal. Repeated reports are idempotent for an already locked attempt.
+     */
+    public function reportViolationLock(Request $request, string $attempt)
+    {
+        $user = $request->user();
+        abort_unless($user && $user->hasExactRole('SISWA') && $user->tenant_id, 404);
+
+        $validated = $request->validate(['reason' => ['required', 'string', 'max:300']]);
+        $reason = trim($validated['reason']);
+        abort_unless(mb_strlen($reason) >= 10, 422);
+
+        $attemptModel = ExamAttempt::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereKey($attempt)
+            ->with(['exam', 'participant'])
+            ->firstOrFail();
+
+        abort_unless($attemptModel->exam
+            && $attemptModel->exam->tenant_id === $user->tenant_id
+            && $attemptModel->participant
+            && $attemptModel->participant->tenant_id === $user->tenant_id
+            && (string) $attemptModel->participant->user_id === (string) $user->id, 404);
+
+        if ($attemptModel->status === ExamAttempt::STATUS_LOCKED) {
+            return response()->json(['success' => true, 'data' => [
+                'status' => ExamAttempt::STATUS_LOCKED,
+                'locked_reason' => $attemptModel->locked_reason,
+                'locked_at' => $attemptModel->locked_at?->toIso8601String(),
+            ]]);
+        }
+
+        abort_unless($attemptModel->status === 'IN_PROGRESS', 409, 'Attempt tidak lagi aktif dan tidak dapat dikunci.');
+
+        $locked = app(ExamAttemptControlService::class)->lockAttempt($attemptModel->exam, $attemptModel, $reason, null);
+
+        return response()->json(['success' => true, 'data' => [
+            'status' => $locked->status,
+            'locked_reason' => $locked->locked_reason,
+            'locked_at' => $locked->locked_at?->toIso8601String(),
+        ]]);
     }
 
     /**
