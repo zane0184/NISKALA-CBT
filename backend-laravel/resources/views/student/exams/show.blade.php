@@ -11,6 +11,19 @@
         * { box-sizing: border-box; }
         html, body { width: 100%; max-width: 100%; overflow-x: clip; }
         body { min-width: 320px; padding-bottom: env(safe-area-inset-bottom); }
+        #exam-font-controls { display:flex; align-items:center; gap:.25rem; }
+        #exam-font-controls button { min-width:40px; min-height:40px; border:1px solid #cbd5e1; border-radius:.6rem; padding:.35rem .55rem; font-weight:800; background:#fff; color:#0f172a; }
+        #exam-font-controls button[aria-pressed="true"] { background:#dbeafe; border-color:#2563eb; color:#1d4ed8; }
+        #exam-app { --exam-font-scale:1; }
+        #question-stem, #question-stimulus, #question-math, #question-tables, #question-input { font-size:calc(1em * var(--exam-font-scale)); }
+        #question-stem *, #question-stimulus *, #question-math *, #question-tables *, #question-input * { font-size:inherit !important; }
+        #question-input input, #question-input select, #question-input textarea, #question-input button { font-size:16px !important; }
+        .exam-mobile-actionbar { display:none; }
+        .exam-lightbox { position:fixed; inset:0; z-index:100; display:none; align-items:center; justify-content:center; padding:1rem; background:rgb(2 6 23 / 94%); }
+        .exam-lightbox.is-open { display:flex; }
+        .exam-lightbox img { max-width:95vw; max-height:85vh; width:auto; height:auto; object-fit:contain; }
+        .exam-lightbox-close { position:absolute; top:max(1rem,env(safe-area-inset-top)); right:1rem; min-width:52px; min-height:52px; border:0; border-radius:999px; background:#fff; color:#0f172a; font-size:2rem; font-weight:800; }
+        #question-stem img, #question-input img { cursor:zoom-in; }
         button, input, select, textarea { font: inherit; }
         button { min-height: 44px; touch-action: manipulation; }
         #exam-app { width: 100%; min-width: 0; }
@@ -58,6 +71,16 @@
             .question-nav-toggle { display: none; }
             .question-nav-content { position: static; width: auto; max-height: none; overflow: visible; border: 0; padding: 1rem; box-shadow: none; }
         }
+        @media (max-width: 767px) {
+            .question-card { padding-bottom: calc(8rem + env(safe-area-inset-bottom)); }
+            .exam-mobile-actionbar { position:fixed; display:grid; grid-template-columns:1fr .9fr 1fr; gap:.5rem; left:0; right:0; bottom:0; z-index:30; padding:.65rem .75rem calc(.65rem + env(safe-area-inset-bottom)); background:#fff; border-top:1px solid #cbd5e1; box-shadow:0 -8px 24px rgb(15 23 42 / 12%); }
+            .exam-mobile-actionbar button { min-height:48px; border-radius:.75rem; padding:.55rem .35rem; font-weight:700; }
+            #previous-button { background:#fff; border:1px solid #cbd5e1; }
+            #doubt-button { background:#fef3c7; color:#92400e; border:1px solid #f59e0b; }
+            #doubt-button[aria-pressed="true"] { background:#f59e0b; color:#422006; }
+            #next-button { background:#1d4ed8; color:#fff; }
+        }
+        @media (min-width: 768px) { .exam-mobile-actionbar { display:flex; justify-content:flex-end; gap:.75rem; padding:1rem 0; } .exam-mobile-actionbar button { min-width:9rem; } }
         @media (max-width: 639px) {
             header > div { gap: .75rem; padding: .75rem; }
             header h1 { max-width: 58vw; overflow-wrap: anywhere; font-size: .95rem; line-height: 1.25rem; }
@@ -131,7 +154,7 @@
             <div id="question-announcement" class="sr-only" aria-live="polite" aria-atomic="true"></div>
             <div class="sticky top-0 z-10 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white p-3 shadow sm:mb-4 sm:gap-3 sm:p-4">
                 <div><div class="text-xs text-slate-500">Sisa waktu</div><div id="exam-timer" class="text-2xl font-black tabular-nums">--:--</div></div>
-                <div class="text-right"><div id="save-status" class="text-sm font-semibold" aria-live="polite">Memuat jawaban…</div><div id="question-progress" class="text-xs text-slate-500"></div></div>
+                <div class="flex items-center gap-2"><div id="exam-font-controls" role="group" aria-label="Ukuran huruf soal"><button type="button" data-font-scale="normal" aria-pressed="true">A-</button><button type="button" data-font-scale="large" aria-pressed="false">A</button><button type="button" data-font-scale="xlarge" aria-pressed="false">A+</button></div><div class="text-right"><div id="save-status" class="text-sm font-semibold" aria-live="polite">Memuat jawaban…</div><div id="question-progress" class="text-xs text-slate-500"></div></div></div>
             </div>
             <div class="runner-layout">
                 <div class="question-card rounded-2xl bg-white p-4 shadow-sm sm:p-5">
@@ -142,7 +165,7 @@
                     <div id="question-math" class="question-copy-protected mb-4 flex flex-wrap items-center gap-4 overflow-x-auto text-xl"></div>
                     <div id="question-tables" class="question-copy-protected mb-6 space-y-3 overflow-x-auto"></div>
                     <div id="question-input" class="question-copy-protected space-y-3"></div>
-                    <div class="mt-8 flex justify-between gap-3"><button id="previous-button" type="button" class="flex-1 rounded-xl border border-slate-300 px-3 py-3 font-semibold disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-4">Sebelumnya</button><button id="next-button" type="button" class="flex-1 rounded-xl bg-blue-700 px-3 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-5">Berikutnya</button></div>
+                    
                 </div>
                 <details id="question-nav-panel" class="question-nav-panel">
                     <summary class="question-nav-toggle">Nomor soal &amp; kirim ujian</summary>
@@ -153,6 +176,7 @@
                     </div>
                 </details>
             </div>
+            <div class="exam-mobile-actionbar" aria-label="Navigasi ujian"><button id="previous-button" type="button" disabled>Sebelumnya</button><button id="doubt-button" type="button" aria-pressed="false">Ragu-Ragu</button><button id="next-button" type="button">Berikutnya</button></div>
         </section>
 
         <section id="completion-panel" class="hidden rounded-2xl bg-white p-10 text-center shadow-sm">
@@ -161,6 +185,7 @@
         <div id="fatal-error" class="mt-4 hidden rounded-xl bg-red-50 p-4 text-red-800" role="alert"></div>
         <button id="check-submit-status" type="button" class="mt-3 hidden rounded-xl border border-amber-500 px-4 py-2 text-sm font-semibold text-amber-900" aria-live="polite">Periksa status pengiriman</button>
     </main>
+    <div id="exam-image-lightbox" class="exam-lightbox" role="dialog" aria-modal="true" aria-label="Perbesar gambar soal" aria-hidden="true"><button type="button" class="exam-lightbox-close" aria-label="Tutup gambar">&times;</button><img alt="Gambar soal diperbesar"></div>
 
 <script>
 (() => {
@@ -170,7 +195,7 @@
     const requireToken = app.dataset.requireToken === '1';
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
     const apiBase = `/api/v1/exams/${encodeURIComponent(examId)}`;
-    const state = { attemptId: null, questions: [], answers: new Map(), revisions: new Map(), current: 0, serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, unsupportedQuestionIds: new Set(), submitting: false, submitOutcomeUnknown: false, expired: false };
+    const state = { attemptId: null, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, unsupportedQuestionIds: new Set(), submitting: false, submitOutcomeUnknown: false, expired: false };
     const el = id => document.getElementById(id);
 
     async function api(path, options = {}) {
@@ -1066,8 +1091,11 @@
         }
         el('previous-button').disabled = state.current === 0;
         const isLastQuestion = state.current >= state.questions.length - 1;
-        el('next-button').disabled = isLastQuestion;
-        el('next-button').textContent = isLastQuestion ? 'Soal Terakhir' : 'Berikutnya';
+        el('next-button').disabled = false;
+        el('next-button').textContent = isLastQuestion ? 'Kumpulkan' : 'Berikutnya';
+        const flagged = state.flaggedQuestions.has(question.id);
+        el('doubt-button').setAttribute('aria-pressed', flagged ? 'true' : 'false');
+        el('doubt-button').textContent = flagged ? 'Ditandai' : 'Ragu-Ragu';
         renderNavigation();
     }
 
@@ -1357,9 +1385,35 @@
     }
     installQuestionCopyDeterrents();
 
+
+    const fontScaleKey = 'niskala_exam_font_scale';
+    const fontScaleValues = { normal: '1', large: '1.15', xlarge: '1.3' };
+    function applyExamFontScale(scale) {
+        const selected = Object.prototype.hasOwnProperty.call(fontScaleValues, scale) ? scale : 'normal';
+        app.style.setProperty('--exam-font-scale', fontScaleValues[selected]);
+        app.dataset.fontScale = selected;
+        document.querySelectorAll('#exam-font-controls [data-font-scale]').forEach(button => button.setAttribute('aria-pressed', button.dataset.fontScale === selected ? 'true' : 'false'));
+        try { window.localStorage.setItem(fontScaleKey, selected); } catch (_) { /* Storage may be disabled. */ }
+    }
+    let savedFontScale = 'normal';
+    try { savedFontScale = window.localStorage.getItem(fontScaleKey) || 'normal'; } catch (_) { /* Use normal scale. */ }
+    applyExamFontScale(savedFontScale);
+    document.querySelectorAll('#exam-font-controls [data-font-scale]').forEach(button => button.addEventListener('click', () => applyExamFontScale(button.dataset.fontScale)));
+
+    const lightbox = document.getElementById('exam-image-lightbox');
+    const lightboxImage = lightbox.querySelector('img');
+    function closeExamLightbox() { lightbox.classList.remove('is-open'); lightbox.setAttribute('aria-hidden', 'true'); lightboxImage.removeAttribute('src'); }
+    document.addEventListener('click', event => {
+        const image = event.target.closest && event.target.closest('#question-stem img, #question-input img');
+        if (image) { lightboxImage.src = image.currentSrc || image.src; lightboxImage.alt = image.alt || 'Gambar soal diperbesar'; lightbox.classList.add('is-open'); lightbox.setAttribute('aria-hidden', 'false'); return; }
+        if (event.target === lightbox || (event.target.closest && event.target.closest('.exam-lightbox-close'))) closeExamLightbox();
+    });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape' && lightbox.classList.contains('is-open')) closeExamLightbox(); });
+
     el('start-button').addEventListener('click', startOrResume);
     el('previous-button').addEventListener('click', () => { if (state.current > 0) { state.current--; renderQuestion(); } });
-    el('next-button').addEventListener('click', () => { if (state.current < state.questions.length - 1) { state.current++; renderQuestion(); } });
+    el('next-button').addEventListener('click', () => { if (state.current < state.questions.length - 1) { state.current++; renderQuestion(); } else { submitExam(false); } });
+    el('doubt-button').addEventListener('click', () => { const question = state.questions[state.current]; if (!question) return; if (state.flaggedQuestions.has(question.id)) state.flaggedQuestions.delete(question.id); else state.flaggedQuestions.add(question.id); renderQuestion(); });
     el('submit-button').addEventListener('click', () => submitExam(false));
     el('check-submit-status').addEventListener('click', recoverSubmitStatus);
 
