@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Mockery;
-use Spatie\Permission\Models\Role;
+use App\Models\Role;
 use Tests\TestCase;
 
 class PreExamPrintAndResultReportTest extends TestCase
@@ -38,7 +38,8 @@ class PreExamPrintAndResultReportTest extends TestCase
     private function userWithRole(string $role): User
     {
         $user = User::factory()->create();
-        $user->assignRole(Role::findOrCreate($role, 'web'));
+        $roleModel = Role::query()->firstOrCreate(['name' => $role], ['label' => $role]);
+        $user->roles()->sync([$roleModel->id]);
 
         return $user;
     }
