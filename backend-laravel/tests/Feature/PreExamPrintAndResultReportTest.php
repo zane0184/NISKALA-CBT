@@ -28,7 +28,6 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Mockery;
@@ -37,6 +36,10 @@ use Tests\TestCase;
 class PreExamPrintAndResultReportTest extends TestCase
 {
     use RefreshDatabase;
+
+    private mixed $baselineErrorHandler = null;
+
+    private mixed $baselineExceptionHandler = null;
 
     protected function setUp(): void
     {
@@ -50,13 +53,55 @@ class PreExamPrintAndResultReportTest extends TestCase
         $tenantId = TenantContext::resolveDefaultTenantId();
         app(TenantContext::class)->setTenantId($tenantId);
 
-        Gate::define('monitor', fn () => true);
+        $this->baselineErrorHandler = set_error_handler(static fn () => false);
+        restore_error_handler();
+
+        $this->baselineExceptionHandler = set_exception_handler(static function (\Throwable $exception): void {});
+        restore_exception_handler();
     }
 
     protected function tearDown(): void
     {
         TenantContext::resetInstance();
-        parent::tearDown();
+
+        try {
+            parent::tearDown();
+        } finally {
+            $this->restoreErrorHandlers();
+            $this->restoreExceptionHandlers();
+        }
+    }
+
+    private function restoreErrorHandlers(): void
+    {
+        $probe = static fn () => false;
+
+        while (true) {
+            $current = set_error_handler($probe);
+            restore_error_handler();
+
+            if ($current === $this->baselineErrorHandler) {
+                break;
+            }
+
+            restore_error_handler();
+        }
+    }
+
+    private function restoreExceptionHandlers(): void
+    {
+        $probe = static function (\Throwable $exception): void {};
+
+        while (true) {
+            $current = set_exception_handler($probe);
+            restore_exception_handler();
+
+            if ($current === $this->baselineExceptionHandler) {
+                break;
+            }
+
+            restore_exception_handler();
+        }
     }
 
     private function userWithRole(string $role): User
@@ -64,6 +109,20 @@ class PreExamPrintAndResultReportTest extends TestCase
         $user = User::factory()->create();
         $roleModel = Role::query()->firstOrCreate(['name' => $role], ['label' => $role]);
         $user->roles()->sync([$roleModel->id]);
+
+        if ($role === 'ADMIN_MADRASAH') {
+            $permissionIds = [];
+
+            foreach (['exam.monitor', 'user.manage'] as $permissionName) {
+                $permission = Permission::query()->firstOrCreate(
+                    ['name' => $permissionName],
+                    ['label' => $permissionName]
+                );
+                $permissionIds[] = $permission->id;
+            }
+
+            $roleModel->permissions()->syncWithoutDetaching($permissionIds);
+        }
 
         return $user;
     }
@@ -81,7 +140,13 @@ class PreExamPrintAndResultReportTest extends TestCase
     public function test_berita_acara_pdf_filters_participants_by_room_and_unassigned_room(): void
     {
         $admin = $this->userWithRole('ADMIN_MADRASAH');
-        $exam = Exam::factory()->create();
+        $exam = Exam::factory()->create([
+            'created_by' => $admin->id,
+            'status' => 'PUBLISHED',
+            'locked_at' => now()->subMinute(),
+            'start_at' => now()->subHour(),
+            'end_at' => now()->addHour(),
+        ]);
         $one = $this->userWithRole('SISWA');
         $two = $this->userWithRole('SISWA');
         $three = $this->userWithRole('SISWA');
@@ -98,12 +163,14 @@ class PreExamPrintAndResultReportTest extends TestCase
             return $pdf;
         });
 
-        $this->actingAs($admin)
+        $this->withHeaders(['Accept' => 'application/json'])
+            ->actingAs($admin, 'sanctum')
             ->get('/api/v1/exams/'.$exam->id.'/monitoring/berita-acara/pdf?room_name=Ruang%2001')
             ->assertOk()
             ->assertHeader('content-type', 'application/pdf');
 
-        $this->actingAs($admin)
+        $this->withHeaders(['Accept' => 'application/json'])
+            ->actingAs($admin, 'sanctum')
             ->get('/api/v1/exams/'.$exam->id.'/monitoring/berita-acara/pdf?room_name=__UNASSIGNED__')
             ->assertOk()
             ->assertHeader('content-type', 'application/pdf');
@@ -130,7 +197,8 @@ class PreExamPrintAndResultReportTest extends TestCase
             ->with('reports.pdf.login-cards', Mockery::capture($capturedView))
             ->andReturn($pdf);
 
-        $this->actingAs($admin)
+        $this->withHeaders(['Accept' => 'application/json'])
+            ->actingAs($admin, 'sanctum')
             ->postJson('/api/v1/exams/'.$exam->id.'/monitoring/login-cards/pdf', [
                 'participant_ids' => [$participant->id],
             ])
@@ -153,7 +221,13 @@ class PreExamPrintAndResultReportTest extends TestCase
     public function test_login_cards_reject_in_progress_and_locked_attempts_with_http_422(): void
     {
         $admin = $this->userWithRole('ADMIN_MADRASAH');
-        $exam = Exam::factory()->create();
+        $exam = Exam::factory()->create([
+            'created_by' => $admin->id,
+            'status' => 'PUBLISHED',
+            'locked_at' => now()->subMinute(),
+            'start_at' => now()->subHour(),
+            'end_at' => now()->addHour(),
+        ]);
 
         foreach (['IN_PROGRESS', 'LOCKED'] as $status) {
             $student = $this->userWithRole('SISWA');
@@ -164,7 +238,8 @@ class PreExamPrintAndResultReportTest extends TestCase
                 'status' => $status,
             ]);
 
-            $this->actingAs($admin)
+            $this->withHeaders(['Accept' => 'application/json'])
+                ->actingAs($admin, 'sanctum')
                 ->postJson('/api/v1/exams/'.$exam->id.'/monitoring/login-cards/pdf', [
                     'participant_ids' => [$participant->id],
                 ])
@@ -193,7 +268,7 @@ class PreExamPrintAndResultReportTest extends TestCase
 
         $teacherProfile = TeacherProfile::query()->create([
             'user_id' => $teacher->id,
-            'employee_identifier' => 'GURU-'.$teacher->id,
+            'employee_identifier' => '198501012010011001',
             'employment_status' => 'ACTIVE',
             'full_name' => $teacher->name,
         ]);
