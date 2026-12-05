@@ -252,11 +252,11 @@ class ExamAttemptController extends Controller
 
             $startedAt = now();
             $expiresAt = $startedAt->copy()->addSeconds($lockedExam->duration_seconds);
-            if ($lockedExam->end_at && $expiresAt->gt($lockedExam->end_at)) {
-                $expiresAt = $lockedExam->end_at;
-            }
-            if ($participant->eligible_until && $expiresAt->gt($participant->eligible_until)) {
-                $expiresAt = $participant->eligible_until;
+            // A participant-specific makeup deadline takes precedence over the
+            // global exam end. The global exam schedule remains unchanged.
+            $effectiveEndAt = $participant->eligible_until ?? $lockedExam->end_at;
+            if ($effectiveEndAt && $expiresAt->gt($effectiveEndAt)) {
+                $expiresAt = $effectiveEndAt;
             }
             if ($expiresAt->lte($startedAt)) {
                 return response()->json([
