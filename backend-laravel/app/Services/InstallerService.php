@@ -76,7 +76,8 @@ class InstallerService
 
             $keyValue = '';
             if (preg_match('/^APP_KEY[ \\t]*=[ \\t]*(.*)$/m', $contents, $keyMatch) === 1) {
-                $keyValue = trim(trim($keyMatch[1]), " \\t\\r\\n\\\"'");
+                $keyValue = trim($keyMatch[1]);
+                $keyValue = trim($keyValue, chr(32) . chr(9) . chr(13) . chr(10) . chr(34) . chr(39));
             }
             if ($keyValue === '') {
                 $keyValue = 'base64:' . base64_encode(random_bytes(32));
