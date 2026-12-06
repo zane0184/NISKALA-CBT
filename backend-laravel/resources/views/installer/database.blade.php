@@ -4,7 +4,8 @@
 <div class="space-y-6">
     <div>
         <h2 class="text-xl font-extrabold text-navy-900">Langkah 2: Konfigurasi Database MySQL</h2>
-        <p class="text-sm text-textSecondary mt-1">Masukkan kredensial database MySQL server yang telah Anda buat di hosting/aaPanel/cPanel Anda.</p>
+        <p class="text-sm text-textSecondary mt-1">Masukkan kredensial MySQL. Installer akan mencoba membuat database secara otomatis, misalnya <code>niskala_cbt</code>, jika akun MySQL memiliki izin CREATE DATABASE.</p>
+        <div class="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900">Jika hosting membatasi pembuatan database otomatis, buat database kosong melalui <strong>cPanel → MySQL Databases</strong>, tambahkan user dengan seluruh hak akses, lalu gunakan nama database tersebut di sini.</div>
     </div>
 
     <form action="{{ route('installer.database.save') }}" method="POST" id="dbForm" class="space-y-4">

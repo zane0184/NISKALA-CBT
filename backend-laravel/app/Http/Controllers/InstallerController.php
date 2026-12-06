@@ -71,7 +71,9 @@ class InstallerController extends Controller
             'username' => config('database.connections.mysql.username', ''),
         ];
 
-        return view('installer.database', compact('defaultConfig'));
+        $databaseAutoCreateEnabled = true;
+
+        return view('installer.database', compact('defaultConfig', 'databaseAutoCreateEnabled'));
     }
 
     public function testDatabase(Request $request)
