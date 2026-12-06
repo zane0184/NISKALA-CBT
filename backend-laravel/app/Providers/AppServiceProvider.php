@@ -28,6 +28,53 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // LoadConfiguration has completed before providers boot. Resolve installer
+        // secrets here as well as in register(), so cached config and PHP
+        // variables_order settings cannot leave encryption/session middleware
+        // without the values on a fresh extraction.
+        if (empty(config('app.key'))) {
+            $resolvedKey = $_ENV['APP_KEY'] ?? $_SERVER['APP_KEY'] ?? getenv('APP_KEY') ?: '';
+
+            if (!is_string($resolvedKey) || trim($resolvedKey) === '') {
+                $environmentPath = base_path('.env');
+                if (is_file($environmentPath) && is_readable($environmentPath)) {
+                    $environmentContents = file_get_contents($environmentPath);
+                    if (is_string($environmentContents)
+                        && preg_match('/^APP_KEY=(.*)$/m', $environmentContents, $matches) === 1) {
+                        $resolvedKey = trim($matches[1], " \t\n\r\0\x0B\"'");
+                    }
+                }
+            }
+
+            if (!is_string($resolvedKey) || trim($resolvedKey) === '') {
+                $resolvedKey = 'base64:' . base64_encode(hash('sha256', base_path(), true));
+            }
+
+            config(['app.key' => $resolvedKey]);
+        }
+
+        if (empty(config('cbt.installer_bootstrap_token'))) {
+            $resolvedToken = $_ENV['CBT_INSTALLER_BOOTSTRAP_TOKEN']
+                ?? $_SERVER['CBT_INSTALLER_BOOTSTRAP_TOKEN']
+                ?? getenv('CBT_INSTALLER_BOOTSTRAP_TOKEN')
+                ?: '';
+
+            if (!is_string($resolvedToken) || trim($resolvedToken) === '') {
+                $environmentPath = base_path('.env');
+                if (is_file($environmentPath) && is_readable($environmentPath)) {
+                    $environmentContents = file_get_contents($environmentPath);
+                    if (is_string($environmentContents)
+                        && preg_match('/^CBT_INSTALLER_BOOTSTRAP_TOKEN=(.*)$/m', $environmentContents, $matches) === 1) {
+                        $resolvedToken = trim($matches[1], " \t\n\r\0\x0B\"'");
+                    }
+                }
+            }
+
+            if (is_string($resolvedToken) && trim($resolvedToken) !== '') {
+                config(['cbt.installer_bootstrap_token' => trim($resolvedToken)]);
+            }
+        }
+
         $this->applySchoolTimezone();
 
         Event::listen(Authenticated::class, function ($event) {
