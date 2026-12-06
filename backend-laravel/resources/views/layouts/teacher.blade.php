@@ -199,7 +199,7 @@
                     </div>
                 </div>
             </header>
-            <div class="border-b portal-border px-4 py-2.5 text-sm md:px-8" style="background:var(--surface-soft);color:var(--text)" role="status" aria-label="Pengumuman madrasah"><div class="flex items-center gap-3"><span class="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider" style="background:var(--accent);color:var(--accent-text)">Informasi</span><div class="min-w-0 flex-1 overflow-hidden"><div class="whitespace-nowrap" style="animation:ticker 28s linear infinite">@foreach(\\App\\Models\\Announcement::activeTickerMessages() as $tickerMessage)<span class="mr-12">{{ $tickerMessage }}</span>@endforeach</div></div></div></div>
+            <div class="border-b portal-border px-4 py-2.5 text-sm md:px-8" style="background:var(--surface-soft);color:var(--text)" role="status" aria-label="Pengumuman madrasah"><div class="flex items-center gap-3"><span class="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider" style="background:var(--accent);color:var(--accent-text)">Informasi</span><div class="min-w-0 flex-1 overflow-hidden"><div class="whitespace-nowrap" style="animation:ticker 28s linear infinite">@foreach(\App\\Models\\Announcement::activeTickerMessages() as $tickerMessage)<span class="mr-12">{{ $tickerMessage }}</span>@endforeach</div></div></div></div>
             <style>@keyframes ticker { from { transform: translateX(100%); } to { transform: translateX(-100%); } }</style>
             <main class="mx-auto w-full max-w-7xl px-4 py-6 md:px-8 md:py-8">
                 {{ $slot }}
