@@ -16,7 +16,7 @@ use Illuminate\Support\Str;
 
 class AuthWebController extends Controller
 {
-    private const PORTAL_ROLES = ['ADMIN_MADRASAH', 'GURU', 'SISWA', 'KAMAD'];
+    private const PORTAL_ROLES = ['ADMIN_MADRASAH', 'GURU', 'SISWA', 'KAMAD', 'PENGAWAS_MADRASAH'];
 
     public function showLoginForm(Request $request)
     {
@@ -152,7 +152,7 @@ class AuthWebController extends Controller
         if ($user->hasExactRole('SISWA')) {
             return redirect('/student/exams');
         }
-        if ($user->hasExactRole('KAMAD')) {
+        if ($user->hasExactRole('KAMAD') || $user->hasExactRole('PENGAWAS_MADRASAH')) {
             return redirect()->route('kamad.dashboard');
         }
 
