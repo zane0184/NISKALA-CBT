@@ -90,19 +90,21 @@ class InstallerStateStore
             'updated_at' => date(DATE_ATOM),
         ]);
         $contents = json_encode($state, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . PHP_EOL;
-        $temporary = tempnam($directory, '.installer-state-');
-        if ($temporary === false) {
-            throw new RuntimeException('Temporary installer state file cannot be created.');
-        }
+        $temporary = $directory . '/.tmp-' . bin2hex(random_bytes(8));
 
         try {
             if (file_put_contents($temporary, $contents, LOCK_EX) === false) {
                 throw new RuntimeException('Installer state cannot be written.');
             }
             @chmod($temporary, 0600);
-            if (!rename($temporary, $this->statePath())) {
-                throw new RuntimeException('Installer state cannot be committed atomically.');
+
+            if (!@rename($temporary, $this->statePath())) {
+                if (!@copy($temporary, $this->statePath())) {
+                    throw new RuntimeException('Installer state cannot be committed.');
+                }
+                @unlink($temporary);
             }
+
             @chmod($this->statePath(), 0600);
         } finally {
             if (is_file($temporary)) {
