@@ -16,7 +16,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
 use Illuminate\Support\Str;
-use Illuminate\Support\Str;
 use Mockery;
 use Tests\TestCase;
 
