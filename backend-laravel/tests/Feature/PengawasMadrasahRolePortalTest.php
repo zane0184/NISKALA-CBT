@@ -17,7 +17,6 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Mockery;
-use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 class PengawasMadrasahRolePortalTest extends TestCase
@@ -27,18 +26,12 @@ class PengawasMadrasahRolePortalTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 
     protected function tearDown(): void
     {
-        try {
-            app(PermissionRegistrar::class)->forgetCachedPermissions();
-        } finally {
-            TenantContext::resetInstance();
-            parent::tearDown();
-        }
+        TenantContext::resetInstance();
+        parent::tearDown();
     }
 
     public function test_admin_can_create_pengawas_account_and_pengawas_can_use_executive_portal_only(): void
@@ -82,7 +75,6 @@ class PengawasMadrasahRolePortalTest extends TestCase
 
         // Apply the canonical role grants after every required role exists.
         app(RolePermissionBootstrapper::class)->bootstrap();
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         $adminRole = Role::query()->where('name', 'ADMIN_MADRASAH')->firstOrFail();
         $pengawasRole = Role::query()->where('name', 'PENGAWAS_MADRASAH')->firstOrFail();
