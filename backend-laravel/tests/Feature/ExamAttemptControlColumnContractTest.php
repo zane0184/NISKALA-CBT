@@ -128,6 +128,7 @@ class ExamAttemptControlColumnContractTest extends TestCase
         Role::create(['name' => 'ADMIN_MADRASAH', 'label' => 'Admin Madrasah']);
         Role::create(['name' => 'GURU', 'label' => 'Guru']);
         Role::create(['name' => 'SISWA', 'label' => 'Siswa']);
+        Role::query()->firstOrCreate(['name' => 'KAMAD'], ['label' => 'Kepala Madrasah']);
 
         app(\App\Services\RolePermissionBootstrapper::class)->bootstrap();
 
