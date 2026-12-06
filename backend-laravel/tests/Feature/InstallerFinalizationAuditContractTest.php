@@ -150,6 +150,34 @@ class InstallerFinalizationAuditContractTest extends TestCase
         ]);
     }
 
+    public function test_failed_postcondition_writes_private_diagnostic_without_secrets(): void
+    {
+        [$tenant, $admin] = $this->createLocalAdmin();
+        config(['license.pre_activation_2026' => true, 'app.installed' => false]);
+        $stateStore = app(InstallerStateStore::class);
+        $stateStore->write($this->preActivationReadyState($tenant, $admin, (string) Str::uuid()));
+
+        $installer = Mockery::mock(InstallerService::class, [
+            $stateStore,
+            app(RolePermissionBootstrapper::class),
+            app(TenantAcademicBootstrapper::class),
+        ])->makePartial();
+        $installer->shouldReceive('verifyInstallationPostconditions')
+            ->once()
+            ->andReturn(['success' => false, 'failure_code' => 'INSTALL_MIGRATION_LEDGER_INCOMPLETE']);
+
+        $this->assertFalse($installer->lockInstaller());
+        $this->assertSame('INSTALL_MIGRATION_LEDGER_INCOMPLETE', $installer->lastFinalizationFailureCode());
+        $diagnosticPath = storage_path('app/private/installer-diagnostics.log');
+        $this->assertFileExists($diagnosticPath);
+        $diagnostic = File::get($diagnosticPath);
+        $this->assertStringContainsString('INSTALL_MIGRATION_LEDGER_INCOMPLETE', $diagnostic);
+        $this->assertStringNotContainsString('bootstrap-before-finalization', $diagnostic);
+        $this->assertStringNotContainsString((string) $admin->id, $diagnostic);
+        $this->assertSame('PRE_ACTIVATION_READY', $stateStore->read()['state']);
+        $this->assertFileDoesNotExist(storage_path('installed.lock'));
+    }
+
     private function createLocalAdmin(): array
     {
         $tenant = Tenant::factory()->create();

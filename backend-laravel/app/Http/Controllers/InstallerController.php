@@ -371,7 +371,7 @@ class InstallerController extends Controller
     public function finalize()
     {
         if (!$this->installerService->lockInstaller()) {
-            return back()->with('error', 'Verifikasi akhir gagal. Installer belum dikunci; periksa kembali status database, tenant, Admin Madrasah, permission, dan migration ledger.');
+            return back()->with('error', 'Verifikasi akhir gagal. Kode diagnostik: ' . $this->installerService->lastFinalizationFailureCode() . '. Installer belum dikunci.');
         }
 
         return redirect('/login')->with('success', 'Instalasi CBT Madrasah berhasil diverifikasi dan dikunci. Silakan masuk menggunakan akun Admin Madrasah.');
