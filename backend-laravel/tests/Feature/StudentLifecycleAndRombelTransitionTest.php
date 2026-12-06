@@ -33,7 +33,9 @@ class StudentLifecycleAndRombelTransitionTest extends TestCase {
  }
  public function test_active_exam_attempt_blocks_lifecycle_transition():void {
   [$ids]=$this->fixture(1,false);$uid=DB::table('student_profiles')->where('id',$ids[0])->value('user_id');$exam=(string)Str::uuid();$participant=(string)Str::uuid();
-  DB::table('exams')->insert(['id'=>$exam,'tenant_id'=>$this->tenantId,'title'=>'Ujian PR37','status'=>'PUBLISHED','created_at'=>now(),'updated_at'=>now()]);
+  $rombelId=DB::table('rombel_student')->where('student_id',$ids[0])->value('rombel_id');$academicYearId=DB::table('rombels')->where('id',$rombelId)->value('academic_year_id');$assessment=(string)Str::uuid();
+   DB::table('assessments')->insert(['id'=>$assessment,'tenant_id'=>$this->tenantId,'academic_year_id'=>$academicYearId,'title'=>'Asesmen PR37','assessment_type'=>'SUMMATIVE','created_by'=>$this->admin->id,'created_at'=>now(),'updated_at'=>now()]);
+   DB::table('exams')->insert(['id'=>$exam,'tenant_id'=>$this->tenantId,'assessment_id'=>$assessment,'title'=>'Ujian PR37','status'=>'PUBLISHED','duration_seconds'=>3600,'created_by'=>$this->admin->id,'created_at'=>now(),'updated_at'=>now()]);
   DB::table('exam_participants')->insert(['id'=>$participant,'tenant_id'=>$this->tenantId,'exam_id'=>$exam,'user_id'=>$uid,'created_at'=>now(),'updated_at'=>now()]);
   DB::table('exam_attempts')->insert(['id'=>(string)Str::uuid(),'tenant_id'=>$this->tenantId,'exam_id'=>$exam,'participant_id'=>$participant,'attempt_number'=>1,'status'=>'IN_PROGRESS','created_at'=>now(),'updated_at'=>now()]);
   $this->expectException(ValidationException::class);$this->service->updateStudentLifecycleStatus($ids,'GRADUATED',null,$this->admin);
@@ -47,6 +49,6 @@ class StudentLifecycleAndRombelTransitionTest extends TestCase {
   for($i=0;$i<$n;$i++){$suffix=Str::lower(Str::random(8));$uid=(string)Str::uuid();DB::table('users')->insert(['id'=>$uid,'tenant_id'=>$this->tenantId,'name'=>'Siswa '.$i,'username'=>'siswa-'.$suffix,'email'=>'siswa-'.$suffix.'@example.test','password'=>bcrypt('secret'),'is_active'=>true,'created_at'=>now(),'updated_at'=>now()]);$sid=(string)Str::uuid();DB::table('student_profiles')->insert(['id'=>$sid,'tenant_id'=>$this->tenantId,'user_id'=>$uid,'nisn'=>str_pad((string)random_int(1000000000,9999999999),10,'0',STR_PAD_LEFT),'full_name'=>'Siswa '.$i,'status'=>'ACTIVE','created_at'=>now(),'updated_at'=>now()]);DB::table('rombel_student')->insert(['id'=>(string)Str::uuid(),'tenant_id'=>$this->tenantId,'rombel_id'=>$old,'student_id'=>$sid,'membership_status'=>'ACTIVE','created_at'=>now(),'updated_at'=>now()]);$ids[]=$sid;}
   return [$ids,$old,$target];
  }
- private function year(string $name):string{$id=(string)Str::uuid();DB::table('academic_years')->insert(['id'=>$id,'tenant_id'=>$this->tenantId,'name'=>$name,'is_active'=>true,'created_at'=>now(),'updated_at'=>now()]);return $id;}
+ private function year(string $name):string{$id=(string)Str::uuid();DB::table('academic_years')->insert(['id'=>$id,'tenant_id'=>$this->tenantId,'name'=>$name.'-'.Str::lower(Str::random(8)),'is_active'=>true,'created_at'=>now(),'updated_at'=>now()]);return $id;}
  private function rombel(string $year,string $grade,string $name):string{$id=(string)Str::uuid();DB::table('rombels')->insert(['id'=>$id,'tenant_id'=>$this->tenantId,'academic_year_id'=>$year,'grade_level_id'=>$grade,'name'=>$name,'status'=>'ACTIVE','created_at'=>now(),'updated_at'=>now()]);return $id;}
 }
