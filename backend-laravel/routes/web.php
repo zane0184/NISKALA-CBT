@@ -122,13 +122,14 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
 
 $announcementManager = static function (): void {
     $user = auth()->user();
-    abort_unless($user && ($user->hasExactRole('ADMIN_MADRASAH') || $user->hasExactRole('KAMAD')), 403);
+    abort_unless($user && ($user->hasExactRole('ADMIN_MADRASAH') || $user->hasExactRole('KAMAD') || $user->hasExactRole('PENGAWAS_MADRASAH')), 403);
 };
 $announcementIndex = static function () use ($announcementManager) {
     $announcementManager();
     return view('announcements.manage', [
         'announcements' => \App\Models\Announcement::query()->latest()->get(),
         'isKamad' => auth()->user()->hasExactRole('KAMAD'),
+        'portalTitle' => auth()->user()->hasExactRole('PENGAWAS_MADRASAH') ? 'Pengawas Madrasah' : 'Kepala Madrasah',
     ]);
 };
 $announcementStore = static function (\Illuminate\Http\Request $request) use ($announcementManager) {
