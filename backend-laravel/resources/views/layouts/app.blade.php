@@ -119,6 +119,11 @@
                             <span aria-hidden="true">▧</span><span>Registry Kurikulum</span>
                         </a>
                     @endif
+                    @if($u->hasPermission('exam.attempt.recover'))
+                        <a href="/admin/student-attempt-recovery" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/student-attempt-recovery*') ? 'border-l-4 border-amber-500 bg-navy-800 font-bold text-white' : '' }}">
+                            <span aria-hidden="true">↻</span><span>Pemulihan Attempt</span>
+                        </a>
+                    @endif
                     @if($u->hasPermission('exam.proctor.assign'))
                         <a href="/admin/proctor-assignments" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/proctor-assignments*') ? 'border-l-4 border-amber-500 bg-navy-800 font-bold text-white' : '' }}">
                             <span aria-hidden="true">◷</span><span>Penugasan Guru Pengawas</span>
@@ -201,6 +206,9 @@
                     @endif
                     @if($u->hasPermission('curriculum.registry.manage'))
                         <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/curriculum/registry">Registry Kurikulum</a>
+                    @endif
+                    @if($u->hasPermission('exam.attempt.recover'))
+                        <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/student-attempt-recovery">Pemulihan Attempt</a>
                     @endif
                     @if($u->hasPermission('exam.proctor.assign'))
                         <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/proctor-assignments">Penugasan Guru Pengawas</a>
