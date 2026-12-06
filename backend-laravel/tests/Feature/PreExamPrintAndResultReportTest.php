@@ -51,11 +51,49 @@ class PreExamPrintAndResultReportTest extends TestCase
         $tenantId = TenantContext::resolveDefaultTenantId();
         app(TenantContext::class)->setTenantId($tenantId);
 
+        // Capture PHPUnit/Laravel's baseline handlers so PDF libraries cannot
+        // leak temporary handlers into the next test.
+        $this->baselineErrorHandler = set_error_handler(static fn () => false);
+        restore_error_handler();
 
+        $this->baselineExceptionHandler = set_exception_handler(
+            static function (\\Throwable $exception): void {}
+        );
+        restore_exception_handler();
     }
+
+    private mixed $baselineErrorHandler = null;
+
+    private mixed $baselineExceptionHandler = null;
 
     protected function tearDown(): void
     {
+        // Bound cleanup: remove only handlers added after setUp, without an
+        // unbounded restore loop that could stall the PHPUnit worker.
+        for ($attempt = 0; $attempt < 32; $attempt++) {
+            $current = set_error_handler(static fn () => false);
+            restore_error_handler();
+
+            if ($current === $this->baselineErrorHandler) {
+                break;
+            }
+
+            restore_error_handler();
+        }
+
+        for ($attempt = 0; $attempt < 32; $attempt++) {
+            $current = set_exception_handler(
+                static function (\\Throwable $exception): void {}
+            );
+            restore_exception_handler();
+
+            if ($current === $this->baselineExceptionHandler) {
+                break;
+            }
+
+            restore_exception_handler();
+        }
+
         TenantContext::resetInstance();
         parent::tearDown();
     }
@@ -230,8 +268,11 @@ class PreExamPrintAndResultReportTest extends TestCase
 
         $teacherProfile = TeacherProfile::query()->create([
             'user_id' => $teacher->id,
-            'employee_identifier' => '198501012010011001',
-            'employment_status' => 'ACTIVE',
+            'employee_identifier' => '3276010101900001',
+            'employment_status' => 'HONORER',
+            'nip' => null,
+            'nik' => '3276010101900001',
+            'nuptk' => null,
             'full_name' => $teacher->name,
         ]);
         $assignment = TeacherSubjectAssignment::query()->create([

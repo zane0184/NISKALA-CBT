@@ -1085,7 +1085,7 @@ class MonitoringController extends Controller
 
         $query = ExamParticipant::query()
             ->where('exam_id', $exam->id)
-            ->with(['user.studentProfile.rombels', 'activeAttempt']);
+            ->with(['user.studentProfile.rombels']);
         if ($participantIds !== []) {
             $query->whereIn('id', $participantIds);
         }
@@ -1112,11 +1112,11 @@ class MonitoringController extends Controller
                 throw ValidationException::withMessages(['participants' => 'Daftar peserta berubah. Muat ulang monitoring lalu coba kembali.']);
             }
 
-            $activeAttempt = ExamAttempt::query()
-                ->whereIn('participant_id', $participantIds)
-                ->whereIn('status', ['IN_PROGRESS', 'LOCKED'])
-                ->lockForUpdate()
-                ->exists();
+            $activeAttempt = $lockedParticipants->contains(
+                fn (ExamParticipant $participant) => $participant->attempts()
+                    ->whereIn('status', ['IN_PROGRESS', 'LOCKED'])
+                    ->exists()
+            );
             if ($activeAttempt) {
                 throw ValidationException::withMessages(['participants' => 'Kartu login tidak dapat diterbitkan selama peserta memiliki attempt IN_PROGRESS atau LOCKED.']);
             }
