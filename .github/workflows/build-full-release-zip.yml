@@ -135,5 +135,6 @@ jobs:
         with:
           name: NISKALA-CBT-RELEASE-FULL
           path: release-package/
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
