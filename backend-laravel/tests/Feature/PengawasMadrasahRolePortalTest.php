@@ -1,32 +1,44 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\\Feature;
 
-use App\Contexts\TenantContext;
-use App\Livewire\Admin\UserManagement;
-use App\Models\Announcement;
-use App\Models\LocalInstallationIdentity;
-use App\Models\Permission;
-use App\Models\Role;
-use App\Models\SchoolProfile;
-use App\Models\Tenant;
-use App\Models\User;
-use App\Services\LoginIdentityResolver;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Hash;
-use Livewire\Livewire;
-use Illuminate\Support\Str;
+use App\\Contexts\\TenantContext;
+use App\\Livewire\\Admin\\UserManagement;
+use App\\Models\\Announcement;
+use App\\Models\\LocalInstallationIdentity;
+use App\\Models\\Role;
+use App\\Models\\SchoolProfile;
+use App\\Models\\Tenant;
+use App\\Models\\User;
+use App\\Services\\LoginIdentityResolver;
+use App\\Services\\RolePermissionBootstrapper;
+use Illuminate\\Foundation\\Testing\\RefreshDatabase;
+use Illuminate\\Support\\Facades\\Hash;
+use Illuminate\\Support\\Str;
+use Livewire\\Livewire;
 use Mockery;
-use Tests\TestCase;
+use Spatie\\Permission\\PermissionRegistrar;
+use Tests\\TestCase;
 
 class PengawasMadrasahRolePortalTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+
     protected function tearDown(): void
     {
-        TenantContext::resetInstance();
-        parent::tearDown();
+        try {
+            app(PermissionRegistrar::class)->forgetCachedPermissions();
+        } finally {
+            TenantContext::resetInstance();
+            parent::tearDown();
+        }
     }
 
     public function test_admin_can_create_pengawas_account_and_pengawas_can_use_executive_portal_only(): void
@@ -58,16 +70,22 @@ class PengawasMadrasahRolePortalTest extends TestCase
             'migration_source_id' => (string) Str::uuid(),
         ]);
 
-        $adminRole = Role::updateOrCreate(['name' => 'ADMIN_MADRASAH'], ['label' => 'Admin Madrasah']);
-        $pengawasRole = Role::updateOrCreate(
-            ['name' => 'PENGAWAS_MADRASAH'],
-            ['label' => 'Pengawas Madrasah']
-        );
-        $permission = Permission::firstOrCreate(
-            ['name' => 'user.manage'],
-            ['label' => 'Kelola Akun Pengguna']
-        );
-        $adminRole->permissions()->syncWithoutDetaching([$permission->id]);
+        foreach ([
+            'ADMIN_MADRASAH' => 'Admin Madrasah',
+            'PENGAWAS_MADRASAH' => 'Pengawas Madrasah',
+            'GURU' => 'Guru / Pengajar',
+            'SISWA' => 'Siswa / Peserta Ujian',
+            'KAMAD' => 'Kepala Madrasah',
+        ] as $name => $label) {
+            Role::updateOrCreate(['name' => $name], ['label' => $label]);
+        }
+
+        // Apply the canonical role grants after every required role exists.
+        app(RolePermissionBootstrapper::class)->bootstrap();
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $adminRole = Role::query()->where('name', 'ADMIN_MADRASAH')->firstOrFail();
+        $pengawasRole = Role::query()->where('name', 'PENGAWAS_MADRASAH')->firstOrFail();
 
         $admin = User::create([
             'tenant_id' => $tenant->id,
@@ -92,6 +110,8 @@ class PengawasMadrasahRolePortalTest extends TestCase
         $pengawas = User::query()->where('username', 'pengawas-uji')->firstOrFail();
         $this->assertTrue($pengawas->hasExactRole('PENGAWAS_MADRASAH'));
         $this->assertSame('Pengawas Madrasah', $pengawasRole->fresh()->label);
+        $this->assertTrue($pengawasRole->fresh()->permissions()->where('name', 'executive.dashboard')->exists());
+        $this->assertTrue($pengawasRole->fresh()->permissions()->where('name', 'report.view')->exists());
         $this->assertDatabaseMissing('teacher_profiles', ['user_id' => $pengawas->id]);
         $this->assertDatabaseMissing('student_profiles', ['user_id' => $pengawas->id]);
 
