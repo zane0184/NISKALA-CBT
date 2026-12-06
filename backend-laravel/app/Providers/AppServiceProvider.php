@@ -84,7 +84,7 @@ class AppServiceProvider extends ServiceProvider
 
         if (is_string($environment)) {
             if (preg_match('/^APP_KEY=(.*)$/m', $environment, $matches) === 1) {
-                $existingKey = trim($matches[1], " \\t\\n\\r\\0\\x0B\\\"'");
+                $existingKey = trim($matches[1], " \t\n\r\0\x0B\"'");
                 if ($existingKey !== '') {
                     config(['app.key' => $existingKey]);
                     return;
@@ -95,7 +95,7 @@ class AppServiceProvider extends ServiceProvider
                 $generatedKey = 'base64:' . base64_encode(random_bytes(32));
                 $updatedEnvironment = preg_match('/^APP_KEY=.*$/m', $environment) === 1
                     ? preg_replace('/^APP_KEY=.*$/m', 'APP_KEY=' . $generatedKey, $environment, 1)
-                    : rtrim($environment, "\\r\\n") . "\\nAPP_KEY=" . $generatedKey . "\\n";
+                    : rtrim($environment, "\r\n") . "\nAPP_KEY=" . $generatedKey . "\n";
 
                 if (is_string($updatedEnvironment) && file_put_contents($environmentPath, $updatedEnvironment, LOCK_EX) !== false) {
                     config(['app.key' => $generatedKey]);
@@ -122,7 +122,7 @@ class AppServiceProvider extends ServiceProvider
                     $timezone = $storedTimezone;
                 }
             }
-        } catch (\\Throwable) {
+        } catch (\Throwable) {
             // Keep the safe WIB default during installation, migrations, and isolated tests.
         }
 
@@ -138,7 +138,7 @@ class AppServiceProvider extends ServiceProvider
                 };
                 DB::statement('SET time_zone = ?', [$offset]);
             }
-        } catch (\\Throwable) {
+        } catch (\Throwable) {
             // MySQL session timezone is supplementary; PHP/Laravel timezone remains authoritative.
         }
     }
