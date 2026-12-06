@@ -172,8 +172,7 @@ class PreExamPrintAndResultReportTest extends TestCase
         $student->refresh();
         $this->assertTrue(Hash::check($password, $student->password));
 
-        Auth::logout();
-        $this->assertTrue(Auth::attempt(['email' => $student->email, 'password' => $password]));
+        $this->assertTrue(Auth::guard('web')->attempt(['email' => $student->email, 'password' => $password]));
 
         $auditRows = DB::table('audit_logs')->get();
         $this->assertStringNotContainsString($password, json_encode($auditRows->toArray(), JSON_THROW_ON_ERROR));
@@ -263,6 +262,7 @@ class PreExamPrintAndResultReportTest extends TestCase
         $studentProfile = StudentProfile::query()->create([
             'user_id' => $student->id,
             'nis' => 'NIS-'.$student->id,
+            'nisn' => '1234567890',
             'full_name' => $student->name,
         ]);
         DB::table('rombel_student')->insert([
