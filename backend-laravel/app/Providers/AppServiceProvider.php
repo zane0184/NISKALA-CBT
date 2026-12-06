@@ -18,6 +18,8 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->ensureApplicationEncryptionKey();
+
         $this->app->singleton(TenantContext::class, function () {
             return new TenantContext();
         });
@@ -26,7 +28,6 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        $this->ensureApplicationEncryptionKey();
         $this->applySchoolTimezone();
 
         Event::listen(Authenticated::class, function ($event) {
@@ -85,14 +86,14 @@ class AppServiceProvider extends ServiceProvider
 
         if (is_string($environment)) {
             if (preg_match('/^APP_KEY=(.*)$/m', $environment, $matches) === 1) {
-                $fileKey = trim($matches[1], " \t\n\r\0\x0B\"'");
+                $fileKey = trim($matches[1], " \\t\\n\\r\\0\\x0B\\\"'");
                 if ($runtimeKey === '' && $fileKey !== '') {
                     $runtimeKey = $fileKey;
                 }
             }
 
             if (preg_match('/^CBT_INSTALLER_BOOTSTRAP_TOKEN=(.*)$/m', $environment, $matches) === 1) {
-                $fileToken = trim($matches[1], " \t\n\r\0\x0B\"'");
+                $fileToken = trim($matches[1], " \\t\\n\\r\\0\\x0B\\\"'");
                 if ($runtimeToken === '' && preg_match('/^[a-f0-9]{40}$/i', $fileToken) === 1) {
                     $runtimeToken = $fileToken;
                 }
@@ -113,7 +114,7 @@ class AppServiceProvider extends ServiceProvider
                     if (preg_match('/^' . preg_quote($name, '/') . '=.*$/m', $updatedEnvironment) === 1) {
                         $updatedEnvironment = preg_replace('/^' . preg_quote($name, '/') . '=.*$/m', $line, $updatedEnvironment, 1) ?? $updatedEnvironment;
                     } else {
-                        $updatedEnvironment = rtrim($updatedEnvironment, "\r\n") . "\n" . $line . "\n";
+                        $updatedEnvironment = rtrim($updatedEnvironment, "\\r\\n") . "\\n" . $line . "\\n";
                     }
                 }
 
@@ -154,7 +155,7 @@ class AppServiceProvider extends ServiceProvider
                     $timezone = $storedTimezone;
                 }
             }
-        } catch (\Throwable) {
+        } catch (\\Throwable) {
             // Keep the safe WIB default during installation, migrations, and isolated tests.
         }
 
@@ -170,7 +171,7 @@ class AppServiceProvider extends ServiceProvider
                 };
                 DB::statement('SET time_zone = ?', [$offset]);
             }
-        } catch (\Throwable) {
+        } catch (\\Throwable) {
             // MySQL session timezone is supplementary; PHP/Laravel timezone remains authoritative.
         }
     }
