@@ -29,6 +29,7 @@ class TenantProfileManagement extends Component
     public string $website = '';
     public string $principalName = '';
     public string $additionalInfo = '';
+    public string $timezone = SchoolProfile::TIMEZONE_WIB;
 
     public function mount(): void
     {
@@ -52,6 +53,7 @@ class TenantProfileManagement extends Component
         $this->website = $profile->website ?? '';
         $this->principalName = $profile->principal_name ?? '';
         $this->additionalInfo = $profile->additional_info ?? '';
+        $this->timezone = $profile->timezone ?: SchoolProfile::TIMEZONE_WIB;
     }
 
     public function save(): void
@@ -84,6 +86,7 @@ class TenantProfileManagement extends Component
                 'website' => 'nullable|url|max:255',
                 'principalName' => 'nullable|string|max:180',
                 'additionalInfo' => 'nullable|string|max:5000',
+                'timezone' => ['required', 'string', Rule::in(SchoolProfile::ALLOWED_TIMEZONES)],
             ], [
                 'nsm.digits' => 'NSM harus tepat 12 digit.',
                 'npsn.digits' => 'NPSN harus tepat 8 digit.',
@@ -110,6 +113,7 @@ class TenantProfileManagement extends Component
                 'website' => $data['website'] ?: null,
                 'principal_name' => $data['principalName'] ?: null,
                 'additional_info' => $data['additionalInfo'] ?: null,
+                'timezone' => $data['timezone'],
             ];
 
             $changedFields = [];
@@ -134,6 +138,22 @@ class TenantProfileManagement extends Component
                 );
             }
         }, 3);
+
+        config(['app.timezone' => $this->timezone]);
+        date_default_timezone_set($this->timezone);
+
+        try {
+            if (DB::connection()->getDriverName() === 'mysql') {
+                $offset = match ($this->timezone) {
+                    SchoolProfile::TIMEZONE_WITA => '+08:00',
+                    SchoolProfile::TIMEZONE_WIT => '+09:00',
+                    default => '+07:00',
+                };
+                DB::statement('SET time_zone = ?', [$offset]);
+            }
+        } catch (\Throwable) {
+            // Runtime PHP timezone is authoritative if the MySQL session cannot be synchronized.
+        }
 
         session()->flash('message', 'Profil madrasah berhasil diperbarui.');
         $this->dispatch('notify', ['type' => 'success', 'message' => 'Profil madrasah berhasil diperbarui.']);
