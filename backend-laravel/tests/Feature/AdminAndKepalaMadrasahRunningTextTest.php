@@ -128,6 +128,88 @@ class AdminAndKepalaMadrasahRunningTextTest extends TestCase
         $this->actingAs($student)->get(route('student.exams.index'))
             ->assertOk()
             ->assertSee('Informasi penting untuk Guru dan Siswa.');
+
+        $this->actingAs($teacher)->get(route('teacher.profile'))
+            ->assertOk()
+            ->assertDontSee('Informasi penting untuk Guru dan Siswa.');
+        $this->actingAs($student)->get(route('student.profile'))
+            ->assertOk()
+            ->assertDontSee('Informasi penting untuk Guru dan Siswa.');
+    }
+
+    public function test_announcement_audience_is_filtered_for_teacher_and_student_but_not_admin(): void
+    {
+        Announcement::query()->create([
+            'message' => 'Untuk semua pengguna.',
+            'target_audience' => Announcement::AUDIENCE_ALL,
+            'is_active' => true,
+        ]);
+        Announcement::query()->create([
+            'message' => 'Khusus guru.',
+            'target_audience' => Announcement::AUDIENCE_GURU,
+            'is_active' => true,
+        ]);
+        Announcement::query()->create([
+            'message' => 'Khusus siswa.',
+            'target_audience' => Announcement::AUDIENCE_SISWA,
+            'is_active' => true,
+        ]);
+
+        $teacherMessages = Announcement::activeTickerMessages('GURU');
+        $studentMessages = Announcement::activeTickerMessages('SISWA');
+        $adminMessages = Announcement::activeTickerMessages('ADMIN_MADRASAH');
+        $kamadMessages = Announcement::activeTickerMessages('KAMAD');
+
+        $this->assertContains('Untuk semua pengguna.', $teacherMessages);
+        $this->assertContains('Khusus guru.', $teacherMessages);
+        $this->assertNotContains('Khusus siswa.', $teacherMessages);
+        $this->assertContains('Untuk semua pengguna.', $studentMessages);
+        $this->assertNotContains('Khusus guru.', $studentMessages);
+        $this->assertContains('Khusus siswa.', $studentMessages);
+        $this->assertCount(3, $adminMessages);
+        $this->assertCount(3, $kamadMessages);
+        $this->assertCount(3, Announcement::activeTickerMessages());
+
+        Announcement::query()->where('target_audience', Announcement::AUDIENCE_ALL)->delete();
+        Announcement::query()->where('target_audience', Announcement::AUDIENCE_GURU)->delete();
+        $this->assertSame([
+            'Selamat Datang di Sistem Asesmen Berbasis Komputer (NISKALA-CBT) — Junjung Tinggi Kejujuran, Disiplin, dan Prestasi Madrasah.',
+        ], Announcement::activeTickerMessages('SISWA'));
+    }
+
+    public function test_admin_can_create_and_update_announcement_audience_with_strict_validation(): void
+    {
+        $this->actingAs($this->admin)
+            ->post(route('admin.announcements.store'), [
+                'message' => 'Pengumuman khusus siswa.',
+                'target_audience' => 'SISWA',
+                'is_active' => '1',
+            ])
+            ->assertRedirect();
+
+        $announcement = Announcement::query()->where('message', 'Pengumuman khusus siswa.')->firstOrFail();
+        $this->assertSame('SISWA', $announcement->target_audience);
+
+        $this->actingAs($this->admin)
+            ->put(route('admin.announcements.update', $announcement->id), [
+                'message' => 'Pengumuman khusus guru.',
+                'target_audience' => 'GURU',
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('announcements', [
+            'id' => $announcement->id,
+            'message' => 'Pengumuman khusus guru.',
+            'target_audience' => 'GURU',
+        ]);
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.announcements.store'), [
+                'message' => 'Audience tidak valid.',
+                'target_audience' => 'ADMIN',
+                'is_active' => '1',
+            ])
+            ->assertSessionHasErrors('target_audience');
     }
 
     private function userWithRole(string $roleName, string $username): User
