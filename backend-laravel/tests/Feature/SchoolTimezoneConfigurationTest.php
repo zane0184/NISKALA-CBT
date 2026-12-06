@@ -29,7 +29,9 @@ class SchoolTimezoneConfigurationTest extends TestCase
 
     protected function tearDown(): void
     {
-        date_default_timezone_set(SchoolProfile::TIMEZONE_WIB);
+        config(['app.timezone' => 'Asia/Jakarta']);
+        date_default_timezone_set('Asia/Jakarta');
+
         parent::tearDown();
     }
 
