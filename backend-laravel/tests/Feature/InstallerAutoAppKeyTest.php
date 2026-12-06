@@ -1,13 +1,13 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\\Feature;
 
-use App\Providers\AppServiceProvider;
-use Tests\TestCase;
+use App\\Providers\\AppServiceProvider;
+use Tests\\TestCase;
 
 class InstallerAutoAppKeyTest extends TestCase
 {
-    public function test_install_page_is_accessible_when_runtime_app_key_starts_empty(): void
+    public function test_install_redirects_to_authorization_when_runtime_app_key_starts_empty(): void
     {
         config(['app.key' => null]);
 
@@ -15,6 +15,11 @@ class InstallerAutoAppKeyTest extends TestCase
 
         $this->assertNotEmpty(config('app.key'));
 
-        $this->get('/install')->assertOk();
+        $this->get('/install')
+            ->assertRedirect('/install/authorize');
+
+        $this->get('/install/authorize')
+            ->assertOk()
+            ->assertSee('NISKALA-CBT');
     }
 }
