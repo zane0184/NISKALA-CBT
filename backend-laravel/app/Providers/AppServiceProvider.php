@@ -26,6 +26,7 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->ensureApplicationEncryptionKey();
         $this->applySchoolTimezone();
 
         Event::listen(Authenticated::class, function ($event) {
@@ -62,6 +63,81 @@ class AppServiceProvider extends ServiceProvider
             $subject = collect($args)->flatten()->first(fn($a) => $a instanceof \App\Models\Subject);
             return app(ReportPolicy::class)->viewSubjectResults($user, $subject);
         });
+    }
+
+    private function ensureApplicationEncryptionKey(): void
+    {
+        $environmentPath = base_path('.env');
+        $examplePath = base_path('.env.example');
+
+        if (!is_file($environmentPath) && is_file($examplePath) && is_writable(base_path())) {
+            @copy($examplePath, $environmentPath);
+        }
+
+        $environment = is_file($environmentPath) && is_readable($environmentPath)
+            ? file_get_contents($environmentPath)
+            : false;
+
+        $runtimeKey = is_string(config('app.key')) ? (string) config('app.key') : '';
+        $runtimeToken = is_string(config('installer.bootstrap_token'))
+            ? trim((string) config('installer.bootstrap_token'))
+            : '';
+
+        if (is_string($environment)) {
+            if (preg_match('/^APP_KEY=(.*)$/m', $environment, $matches) === 1) {
+                $fileKey = trim($matches[1], " \t\n\r\0\x0B\"'");
+                if ($runtimeKey === '' && $fileKey !== '') {
+                    $runtimeKey = $fileKey;
+                }
+            }
+
+            if (preg_match('/^CBT_INSTALLER_BOOTSTRAP_TOKEN=(.*)$/m', $environment, $matches) === 1) {
+                $fileToken = trim($matches[1], " \t\n\r\0\x0B\"'");
+                if ($runtimeToken === '' && preg_match('/^[a-f0-9]{40}$/i', $fileToken) === 1) {
+                    $runtimeToken = $fileToken;
+                }
+            }
+
+            if (is_writable($environmentPath)) {
+                $runtimeKey = $runtimeKey !== '' ? $runtimeKey : 'base64:' . base64_encode(random_bytes(32));
+                $runtimeToken = preg_match('/^[a-f0-9]{40}$/i', $runtimeToken) === 1
+                    ? $runtimeToken
+                    : bin2hex(random_bytes(20));
+
+                $updatedEnvironment = $environment;
+                foreach ([
+                    'APP_KEY' => $runtimeKey,
+                    'CBT_INSTALLER_BOOTSTRAP_TOKEN' => $runtimeToken,
+                ] as $name => $value) {
+                    $line = $name . '=' . $value;
+                    if (preg_match('/^' . preg_quote($name, '/') . '=.*$/m', $updatedEnvironment) === 1) {
+                        $updatedEnvironment = preg_replace('/^' . preg_quote($name, '/') . '=.*$/m', $line, $updatedEnvironment, 1) ?? $updatedEnvironment;
+                    } else {
+                        $updatedEnvironment = rtrim($updatedEnvironment, "\r\n") . "\n" . $line . "\n";
+                    }
+                }
+
+                if (file_put_contents($environmentPath, $updatedEnvironment, LOCK_EX) !== false) {
+                    config([
+                        'app.key' => $runtimeKey,
+                        'installer.bootstrap_token' => $runtimeToken,
+                    ]);
+                    return;
+                }
+            }
+        }
+
+        if ($runtimeKey === '') {
+            $runtimeKey = 'base64:' . base64_encode(hash('sha256', base_path(), true));
+        }
+        if (preg_match('/^[a-f0-9]{40}$/i', $runtimeToken) !== 1) {
+            $runtimeToken = bin2hex(random_bytes(20));
+        }
+
+        config([
+            'app.key' => $runtimeKey,
+            'installer.bootstrap_token' => $runtimeToken,
+        ]);
     }
 
     private function applySchoolTimezone(): void
