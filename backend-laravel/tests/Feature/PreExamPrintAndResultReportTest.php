@@ -296,6 +296,7 @@ class PreExamPrintAndResultReportTest extends TestCase
         $this->mock(SchoolProfileResolver::class)->shouldReceive('resolve')->once()->andReturn(null);
         $this->mock(ReportHeaderService::class)->shouldReceive('getLocalLogoDataUri')->once()->with(null)->andReturn(null);
 
+        $this->actingAs($teacher, 'sanctum');
         $request = Request::create('/api/v1/reports/exams/'.$exam->id.'/results', 'GET');
         $request->setUserResolver(fn () => $teacher);
         $response = app(ReportController::class)->examResults($request, $exam);
