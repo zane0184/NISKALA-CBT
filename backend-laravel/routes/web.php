@@ -133,9 +133,10 @@ $announcementIndex = static function () use ($announcementManager) {
 };
 $announcementStore = static function (\Illuminate\Http\Request $request) use ($announcementManager) {
     $announcementManager();
-    $data = $request->validate(['message' => ['required', 'string', 'max:1000'], 'is_active' => ['nullable', 'boolean']]);
+    $data = $request->validate(['message' => ['required', 'string', 'max:1000'], 'target_audience' => ['required', 'string', 'in:ALL,GURU,SISWA'], 'is_active' => ['nullable', 'boolean']]);
     \App\Models\Announcement::query()->create([
         'message' => trim($data['message']),
+        'target_audience' => $data['target_audience'],
         'is_active' => $request->boolean('is_active'),
         'created_by' => auth()->id(),
     ]);
@@ -143,9 +144,9 @@ $announcementStore = static function (\Illuminate\Http\Request $request) use ($a
 };
 $announcementUpdate = static function (\Illuminate\Http\Request $request, string $announcement) use ($announcementManager) {
     $announcementManager();
-    $data = $request->validate(['message' => ['required', 'string', 'max:1000']]);
+    $data = $request->validate(['message' => ['required', 'string', 'max:1000'], 'target_audience' => ['required', 'string', 'in:ALL,GURU,SISWA']]);
     $item = \App\Models\Announcement::query()->findOrFail($announcement);
-    $item->update(['message' => trim($data['message'])]);
+    $item->update(['message' => trim($data['message']), 'target_audience' => $data['target_audience']]);
     return redirect()->back()->with('status', 'Pengumuman berhasil diperbarui.');
 };
 $announcementToggle = static function (string $announcement) use ($announcementManager) {
