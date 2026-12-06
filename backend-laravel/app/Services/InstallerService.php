@@ -94,7 +94,7 @@ class InstallerService
                 $this->writeAtomicFile($environmentPath, $contents, $permissions > 0 ? $permissions : 0640);
             }
 
-            foreach ([storage_path(), storage_path('framework'), storage_path('logs'), base_path('bootstrap/cache')] as $directory) {
+            foreach ([storage_path(), storage_path('app/private'), storage_path('framework'), storage_path('framework/cache/data'), storage_path('framework/sessions'), storage_path('framework/views'), storage_path('logs'), base_path('bootstrap/cache')] as $directory) {
                 if (!is_dir($directory) && !@mkdir($directory, 0775, true) && !is_dir($directory)) {
                     return ['success' => false, 'message' => 'Direktori runtime Laravel tidak dapat dibuat. Jalankan chown -R www:www storage bootstrap/cache.'];
                 }
@@ -665,7 +665,7 @@ class InstallerService
                 $exitCode = null;
                 $diagnosticOutput = '';
                 try {
-                    $wipeExitCode = Artisan::call('db:wipe', ['--force' => true]);
+                    $wipeExitCode = Artisan::call('db:wipe', ['--force' => true, '--drop-views' => true]);
                     $diagnosticOutput .= Artisan::output();
                     if ($wipeExitCode !== 0) {
                         throw new RuntimeException('DATABASE_WIPE_EXIT_' . $wipeExitCode);
