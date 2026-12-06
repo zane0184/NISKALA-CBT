@@ -18,7 +18,7 @@ use App\Models\TeacherProfile;
 use App\Models\TeacherSubjectAssignment;
 use App\Models\User;
 use App\Services\AuditService;
-use App\Services\ReportHeaderService;
+use App\Services\Reporting\ReportHeaderService;
 use App\Services\SchoolProfileResolver;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
