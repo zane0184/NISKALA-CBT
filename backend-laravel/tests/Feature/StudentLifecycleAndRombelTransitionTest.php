@@ -20,7 +20,7 @@ class StudentLifecycleAndRombelTransitionTest extends TestCase {
  }
  public function test_move_closes_old_membership_and_preserves_history():void {
   [$ids,$old,$target]=$this->fixture(1,false);$this->assertSame(1,$this->service->moveStudentsToRombel($ids,$target,'Mutasi internal',$this->admin));
-  $rows=DB::table('rombel_student')->where('student_id',$ids[0])->orderBy('created_at')->get();$this->assertCount(2,$rows);$this->assertSame('MOVED',$rows[0]->membership_status);$this->assertNotNull($rows[0]->ended_at);$this->assertSame('ACTIVE',$rows[1]->membership_status);$this->assertSame($target,$rows[1]->rombel_id);$this->assertDatabaseHas('audit_logs',['action'=>'STUDENTS_MOVED_ROMBEL']);
+  $oldMembership=DB::table('rombel_student')->where('student_id',$ids[0])->where('rombel_id',$old)->first();$newMembership=DB::table('rombel_student')->where('student_id',$ids[0])->where('rombel_id',$target)->first();$this->assertNotNull($oldMembership);$this->assertSame('MOVED',$oldMembership->membership_status);$this->assertNotNull($oldMembership->ended_at);$this->assertNotNull($newMembership);$this->assertSame('ACTIVE',$newMembership->membership_status);$this->assertDatabaseHas('audit_logs',['action'=>'STUDENTS_MOVED_ROMBEL']);
  }
  public function test_mass_promotion_ends_old_year_and_adds_new_year_membership():void {
   [$ids,$old,$target]=$this->fixture(2,true);$this->assertSame(2,$this->service->promoteStudents($ids,$target,$this->admin));

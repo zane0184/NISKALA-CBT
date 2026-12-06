@@ -18,6 +18,7 @@ use App\Livewire\Admin\CurriculumManagement;
 use App\Livewire\Admin\ProctorAssignmentManagement;
 use App\Livewire\Admin\Dashboard;
 use App\Livewire\Admin\StudentAttemptRecovery;
+use App\Livewire\Admin\StudentLifecycleManager;
 use App\Livewire\Admin\TenantProfileManagement;
 use App\Livewire\Admin\TenantBrandingAssetsManagement;
 use App\Livewire\Shared\PublicUserProfilePage;
@@ -85,6 +86,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
     // Dedicated Dashboards
     Route::get('/admin/dashboard', Dashboard::class)->name('admin.dashboard');
     Route::get('/admin/student-attempt-recovery', StudentAttemptRecovery::class)->name('admin.student-attempt-recovery');
+    Route::get('/admin/student-lifecycle', StudentLifecycleManager::class)->name('admin.student-lifecycle');
     Route::get('/admin/school-profile', TenantProfileManagement::class)->name('admin.school-profile');
     Route::get('/admin/branding-assets', TenantBrandingAssetsManagement::class)->name('admin.branding-assets');
 
