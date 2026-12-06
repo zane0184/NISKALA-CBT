@@ -1,97 +1,85 @@
 <div class="space-y-6">
-    <!-- Header -->
-    <div class="bg-white border border-cardBorder rounded-2xl p-6 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+    <header class="flex flex-col gap-4 rounded-2xl border border-cardBorder bg-white p-6 shadow-sm md:flex-row md:items-center md:justify-between">
         <div>
-            <div class="inline-flex items-center gap-2 px-3 py-1 bg-indigo-50 text-indigo-700 rounded-full text-xs font-bold border border-indigo-200 mb-2">
-                <span class="w-2 h-2 rounded-full bg-indigo-600"></span> Executive View: Kepala Madrasah
+            <div class="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
+                <span class="h-2 w-2 rounded-full bg-indigo-600"></span>
+                Portal Kepala Madrasah
             </div>
-            <h1 class="text-2xl font-bold text-navy-900">Dashboard Eksekutif Kepala Madrasah</h1>
-            <p class="text-sm text-textSecondary">Ringkasan statistik pelaksanaan ujian, evaluasi hasil belajar, dan mutu akademik madrasah.</p>
+            <h1 class="mt-2 text-2xl font-bold text-navy-900">Dashboard Eksekutif</h1>
+            <p class="mt-1 text-sm text-textSecondary">Ringkasan kondisi akademik dan pelaksanaan asesmen madrasah secara read-only.</p>
         </div>
-        <div class="flex items-center gap-2 text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 px-3.5 py-2 rounded-xl">
-            🔒 Mode Monitoring Eksekutif (Read-Only)
+        <div class="flex flex-wrap items-center gap-3">
+            <nav aria-label="Navigasi Kepala Madrasah" class="flex items-center gap-2 text-sm font-semibold">
+                <a href="{{ route('kamad.dashboard') }}" aria-current="page" class="rounded-lg bg-indigo-50 px-3 py-2 text-indigo-700">Ringkasan</a>
+            </nav>
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit" class="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-100">Logout</button>
+            </form>
         </div>
-    </div>
+    </header>
 
-    <!-- Summary Cards Grid -->
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div class="bg-white p-6 rounded-2xl border border-cardBorder shadow-sm">
-            <p class="text-xs font-bold text-textSecondary uppercase tracking-wider">Total Ujian</p>
-            <p class="text-3xl font-bold text-navy-900 mt-2">{{ $totalExams }}</p>
-            <p class="text-xs text-emerald-600 mt-1 font-semibold">Aktif: {{ $activeExams }} | Selesai: {{ $completedExams }}</p>
-        </div>
-        <div class="bg-white p-6 rounded-2xl border border-cardBorder shadow-sm">
-            <p class="text-xs font-bold text-textSecondary uppercase tracking-wider">Total Partisipasi Ujian</p>
-            <p class="text-3xl font-bold text-emerald-600 mt-2">{{ $totalAttempts }}</p>
-            <p class="text-xs text-gray-500 mt-1 font-semibold">Lembar Jawaban Submitted</p>
-        </div>
-        <div class="bg-white p-6 rounded-2xl border border-cardBorder shadow-sm">
-            <p class="text-xs font-bold text-textSecondary uppercase tracking-wider">Ujian Berlangsung</p>
-            <p class="text-3xl font-bold text-indigo-600 mt-2">{{ $activeExams }}</p>
-            <p class="text-xs text-gray-500 mt-1 font-semibold">Sedang Diikuti Siswa</p>
-        </div>
-        <div class="bg-white p-6 rounded-2xl border border-cardBorder shadow-sm">
-            <p class="text-xs font-bold text-textSecondary uppercase tracking-wider">Evaluasi Akademik</p>
-            <p class="text-3xl font-bold text-purple-600 mt-2">100%</p>
-            <p class="text-xs text-gray-500 mt-1 font-semibold">Integritas Kurikulum Merdeka</p>
-        </div>
-    </div>
+    <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5" aria-label="Ringkasan eksekutif">
+        <article class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm">
+            <p class="text-xs font-bold uppercase tracking-wider text-textSecondary">Siswa Aktif</p>
+            <p class="mt-2 text-3xl font-extrabold text-navy-900">{{ number_format($totalStudents) }}</p>
+            <p class="mt-1 text-xs text-textSecondary">Profil siswa berstatus aktif dan akun aktif</p>
+        </article>
+        <article class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm">
+            <p class="text-xs font-bold uppercase tracking-wider text-textSecondary">Guru Aktif</p>
+            <p class="mt-2 text-3xl font-extrabold text-navy-900">{{ number_format($totalTeachers) }}</p>
+            <p class="mt-1 text-xs text-textSecondary">Profil guru dengan akun aktif</p>
+        </article>
+        <article class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm">
+            <p class="text-xs font-bold uppercase tracking-wider text-textSecondary">Ujian Berlangsung</p>
+            <p class="mt-2 text-3xl font-extrabold text-indigo-700">{{ number_format($activeExams) }}</p>
+            <p class="mt-1 text-xs text-textSecondary">Status terbit dan berada dalam jadwal</p>
+        </article>
+        <article class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm">
+            <p class="text-xs font-bold uppercase tracking-wider text-textSecondary">Kehadiran</p>
+            <p class="mt-2 text-3xl font-extrabold text-emerald-700">{{ $attendanceRate === null ? '—' : number_format($attendanceRate, 1).'%' }}</p>
+            <p class="mt-1 text-xs text-textSecondary">{{ number_format($attendancePresent) }} hadir dari {{ number_format($attendanceMarked) }} presensi tercatat</p>
+        </article>
+        <article class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm">
+            <p class="text-xs font-bold uppercase tracking-wider text-textSecondary">Rata-rata Hasil Ujian</p>
+            <p class="mt-2 text-3xl font-extrabold text-purple-700">{{ $averageExamResult === null ? '—' : number_format($averageExamResult, 2) }}</p>
+            <p class="mt-1 text-xs text-textSecondary">Persentase dari skor terkini yang tersedia</p>
+        </article>
+    </section>
 
-    <!-- Exam Performance & Monitoring Table -->
-    <div class="bg-white border border-cardBorder rounded-2xl shadow-sm overflow-hidden">
-        <div class="p-5 border-b border-cardBorder flex justify-between items-center bg-gray-50/50">
-            <div>
-                <h3 class="font-bold text-navy-900 text-lg">Daftar Pelaksanaan Ujian Madrasah</h3>
-                <p class="text-xs text-textSecondary">Pantau status, partisipasi, analisis item, dan cetak laporan resmi.</p>
-            </div>
+    <section class="overflow-hidden rounded-2xl border border-cardBorder bg-white shadow-sm">
+        <div class="border-b border-cardBorder bg-gray-50/70 p-5">
+            <h2 class="text-lg font-bold text-navy-900">Ringkasan Pelaksanaan Ujian</h2>
+            <p class="mt-1 text-xs text-textSecondary">Sepuluh ujian terbaru untuk pemantauan eksekutif. Tidak tersedia aksi perubahan data.</p>
         </div>
         <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse">
-                <thead>
-                    <tr class="bg-gray-50 text-textSecondary text-xs font-bold uppercase tracking-wider border-b border-cardBorder">
+            <table class="w-full min-w-[640px] text-left text-sm">
+                <thead class="border-b border-cardBorder bg-gray-50 text-xs font-bold uppercase tracking-wider text-textSecondary">
+                    <tr>
                         <th class="p-4">Nama Ujian</th>
                         <th class="p-4">Mata Pelajaran</th>
                         <th class="p-4">Status</th>
-                        <th class="p-4 text-center">Aksi Laporan & Monitoring</th>
+                        <th class="p-4">Jadwal</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-cardBorder text-sm">
+                <tbody class="divide-y divide-cardBorder">
                     @forelse($exams as $exam)
-                        <tr class="hover:bg-gray-50/80 transition">
-                            <td class="p-4 font-bold text-navy-900">
-                                {{ $exam->title }}
-                                <div class="text-xs font-normal text-textSecondary">Durasi: {{ $exam->duration_seconds / 60 }} Menit</div>
+                        <tr>
+                            <td class="p-4 font-semibold text-navy-900">{{ $exam->title }}</td>
+                            <td class="p-4 text-textSecondary">{{ $exam->subject?->name ?? '—' }}</td>
+                            <td class="p-4">
+                                <span class="rounded-full border px-2.5 py-1 text-xs font-bold {{ $exam->status === 'PUBLISHED' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-gray-200 bg-gray-50 text-gray-700' }}">{{ $exam->status }}</span>
                             </td>
                             <td class="p-4 text-textSecondary">
-                                {{ $exam->subject->name ?? '-' }}
-                            </td>
-                            <td class="p-4">
-                                <span class="px-3 py-1 rounded-full text-xs font-bold
-                                    @if($exam->status === 'PUBLISHED') bg-emerald-50 text-emerald-700 border border-emerald-200
-                                    @elseif($exam->status === 'CLOSED') bg-gray-100 text-gray-700 border border-gray-200
-                                    @else bg-amber-50 text-amber-700 border border-amber-200 @endif">
-                                    {{ $exam->status }}
-                                </span>
-                            </td>
-                            <td class="p-4 text-center space-x-2">
-                                <a href="/exams/{{ $exam->id }}/monitoring" target="_blank" class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs rounded-lg border border-emerald-200 transition inline-flex items-center gap-1">
-                                    <span>👁️</span> Monitoring Realtime
-                                </a>
-                                <a href="/exams/{{ $exam->id }}/analytics" class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs rounded-lg border border-indigo-200 transition inline-flex items-center gap-1">
-                                    <span>📊</span> Analisis Hasil
-                                </a>
-                                <a href="/exams/{{ $exam->id }}/export/pdf" class="px-3 py-1.5 bg-navy-900 hover:bg-navy-800 text-white font-bold text-xs rounded-lg transition inline-flex items-center gap-1">
-                                    <span>📄</span> Export PDF
-                                </a>
+                                {{ $exam->start_at?->format('d M Y H:i') ?? 'Belum dijadwalkan' }}
                             </td>
                         </tr>
                     @empty
-                        <tr>
-                            <td colspan="4" class="p-8 text-center text-textSecondary text-sm">Belum ada ujian yang terdaftar di sistem.</td>
-                        </tr>
+                        <tr><td colspan="4" class="p-8 text-center text-sm text-textSecondary">Belum ada ujian terdaftar.</td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
-    </div>
+    </section>
+    <p class="text-center text-xs text-textSecondary">CBT Madrasah · Dashboard Kepala Madrasah · Mode Read-Only</p>
 </div>
