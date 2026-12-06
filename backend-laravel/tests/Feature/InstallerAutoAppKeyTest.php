@@ -11,7 +11,7 @@ class InstallerAutoAppKeyTest extends TestCase
     {
         config(['app.key' => null]);
 
-        (new AppServiceProvider($this->app))->boot();
+        (new AppServiceProvider($this->app))->register();
 
         $this->assertNotEmpty(config('app.key'));
 
