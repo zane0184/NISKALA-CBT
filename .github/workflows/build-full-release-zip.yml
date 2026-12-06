@@ -79,6 +79,27 @@ jobs:
           mkdir -p release-package
           cp -a backend-laravel/. release-package/
 
+          rm -f release-package/.env
+          rm -rf release-package/tests release-package/node_modules release-package/.git
+
+          mkdir -p \
+            release-package/storage/app/private \
+            release-package/storage/app/public \
+            release-package/storage/framework/cache/data \
+            release-package/storage/framework/sessions \
+            release-package/storage/framework/views \
+            release-package/storage/logs \
+            release-package/bootstrap/cache
+
+          touch \
+            release-package/storage/app/private/.gitkeep \
+            release-package/storage/app/public/.gitkeep \
+            release-package/storage/framework/cache/data/.gitkeep \
+            release-package/storage/framework/sessions/.gitkeep \
+            release-package/storage/framework/views/.gitkeep \
+            release-package/storage/logs/.gitkeep \
+            release-package/bootstrap/cache/.gitkeep
+
           cd release-package
 
           test -f vendor/autoload.php

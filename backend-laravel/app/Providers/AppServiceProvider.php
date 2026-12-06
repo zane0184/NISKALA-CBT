@@ -68,77 +68,90 @@ class AppServiceProvider extends ServiceProvider
 
     private function ensureApplicationEncryptionKey(): void
     {
-        $environmentPath = base_path('.env');
-        $examplePath = base_path('.env.example');
+        $rootPath = dirname(__DIR__, 2);
+        $environmentPath = $rootPath . '/.env';
+        $examplePath = $rootPath . '/.env.example';
 
-        if (!is_file($environmentPath) && is_file($examplePath) && is_writable(base_path())) {
-            @copy($examplePath, $environmentPath);
+        if (!is_file($environmentPath)) {
+            if (is_file($examplePath) && is_readable($examplePath)) {
+                @copy($examplePath, $environmentPath);
+            }
+
+            if (!is_file($environmentPath)) {
+                $template = implode("\n", [
+                    'APP_NAME=NISKALA-CBT',
+                    'APP_ENV=production',
+                    'APP_KEY=',
+                    'APP_DEBUG=false',
+                    'SESSION_DRIVER=file',
+                    'CACHE_STORE=file',
+                    '',
+                ]);
+                @file_put_contents($environmentPath, $template, LOCK_EX);
+            }
         }
 
         $environment = is_file($environmentPath) && is_readable($environmentPath)
             ? file_get_contents($environmentPath)
             : false;
 
-        $runtimeKey = is_string(config('app.key')) ? (string) config('app.key') : '';
-        $runtimeToken = is_string(config('installer.bootstrap_token'))
-            ? trim((string) config('installer.bootstrap_token'))
-            : '';
-
-        if (is_string($environment)) {
-            if (preg_match('/^APP_KEY=(.*)$/m', $environment, $matches) === 1) {
-                $fileKey = trim($matches[1], " \t\n\r\0\x0B\"'");
-                if ($runtimeKey === '' && $fileKey !== '') {
-                    $runtimeKey = $fileKey;
-                }
+        $readEnvironmentValue = static function (string $name, string $contents): string {
+            $value = $_ENV[$name] ?? $_SERVER[$name] ?? getenv($name);
+            if (is_string($value) && trim($value) !== '') {
+                return trim($value, " \t\n\r\0\x0B\"'");
             }
 
-            if (preg_match('/^CBT_INSTALLER_BOOTSTRAP_TOKEN=(.*)$/m', $environment, $matches) === 1) {
-                $fileToken = trim($matches[1], " \t\n\r\0\x0B\"'");
-                if ($runtimeToken === '' && preg_match('/^[a-f0-9]{40}$/i', $fileToken) === 1) {
-                    $runtimeToken = $fileToken;
-                }
+            if (preg_match('/^' . preg_quote($name, '/') . '=(.*)$/m', $contents, $matches) === 1) {
+                return trim($matches[1], " \t\n\r\0\x0B\"'");
             }
 
-            if (is_writable($environmentPath)) {
-                $runtimeKey = $runtimeKey !== '' ? $runtimeKey : 'base64:' . base64_encode(random_bytes(32));
-                $runtimeToken = preg_match('/^[a-f0-9]{40}$/i', $runtimeToken) === 1
-                    ? $runtimeToken
-                    : bin2hex(random_bytes(20));
+            return '';
+        };
 
-                $updatedEnvironment = $environment;
-                foreach ([
-                    'APP_KEY' => $runtimeKey,
-                    'CBT_INSTALLER_BOOTSTRAP_TOKEN' => $runtimeToken,
-                ] as $name => $value) {
-                    $line = $name . '=' . $value;
-                    if (preg_match('/^' . preg_quote($name, '/') . '=.*$/m', $updatedEnvironment) === 1) {
-                        $updatedEnvironment = preg_replace('/^' . preg_quote($name, '/') . '=.*$/m', $line, $updatedEnvironment, 1) ?? $updatedEnvironment;
-                    } else {
-                        $updatedEnvironment = rtrim($updatedEnvironment, "\r\n") . "\n" . $line . "\n";
-                    }
-                }
-
-                if (file_put_contents($environmentPath, $updatedEnvironment, LOCK_EX) !== false) {
-                    config([
-                        'app.key' => $runtimeKey,
-                        'installer.bootstrap_token' => $runtimeToken,
-                    ]);
-                    return;
-                }
-            }
-        }
+        $contents = is_string($environment) ? $environment : '';
+        $runtimeKey = $readEnvironmentValue('APP_KEY', $contents);
+        $runtimeToken = $readEnvironmentValue('CBT_INSTALLER_BOOTSTRAP_TOKEN', $contents);
 
         if ($runtimeKey === '') {
-            $runtimeKey = 'base64:' . base64_encode(hash('sha256', base_path(), true));
+            $runtimeKey = 'base64:' . base64_encode(random_bytes(32));
         }
+
         if (preg_match('/^[a-f0-9]{40}$/i', $runtimeToken) !== 1) {
             $runtimeToken = bin2hex(random_bytes(20));
         }
 
-        config([
-            'app.key' => $runtimeKey,
-            'installer.bootstrap_token' => $runtimeToken,
-        ]);
+        if (is_file($environmentPath) && is_writable($environmentPath)) {
+            foreach ([
+                'APP_KEY' => $runtimeKey,
+                'CBT_INSTALLER_BOOTSTRAP_TOKEN' => $runtimeToken,
+            ] as $name => $value) {
+                $line = $name . '=' . $value;
+                $pattern = '/^' . preg_quote($name, '/') . '=.*$/m';
+                if (preg_match($pattern, $contents) === 1) {
+                    $contents = preg_replace($pattern, $line, $contents, 1) ?? $contents;
+                } else {
+                    $contents = rtrim($contents, "\r\n") . "\n" . $line . "\n";
+                }
+            }
+
+            @file_put_contents($environmentPath, $contents, LOCK_EX);
+        }
+
+        foreach ([
+            'APP_KEY' => $runtimeKey,
+            'CBT_INSTALLER_BOOTSTRAP_TOKEN' => $runtimeToken,
+        ] as $name => $value) {
+            $_ENV[$name] = $value;
+            $_SERVER[$name] = $value;
+            putenv($name . '=' . $value);
+        }
+
+        if ($this->app->bound('config')) {
+            $this->app['config']->set([
+                'app.key' => $runtimeKey,
+                'installer.bootstrap_token' => $runtimeToken,
+            ]);
+        }
     }
 
     private function applySchoolTimezone(): void
