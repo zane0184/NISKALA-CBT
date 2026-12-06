@@ -290,7 +290,7 @@ class PreExamPrintAndResultReportTest extends TestCase
             ->assertJsonPath('data.0.room_name', 'Ruang 03');
 
         $pdfViewData = [];
-        $pdf = Mockery::mock(\\Barryvdh\\DomPDF\\PDF::class);
+        $pdf = Mockery::mock(\Barryvdh\DomPDF\PDF::class);
         $pdf->shouldReceive('download')->once()->andReturn(response('%PDF-test', 200, ['Content-Type' => 'application/pdf']));
         Pdf::shouldReceive('loadView')
             ->once()
