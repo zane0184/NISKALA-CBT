@@ -53,7 +53,6 @@ class InstallerSchoolProfileProvisioningTest extends TestCase
         ]);
 
         $placeholder = Tenant::create([
-            'id' => '4bdcd455-86ee-4ecb-9225-83799b29de1',
             'name' => 'Default Local Madrasah',
             'code' => 'DEFAULT_LOCAL',
             'status' => 'ACTIVE',
