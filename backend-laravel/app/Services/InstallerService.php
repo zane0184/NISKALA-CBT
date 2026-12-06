@@ -84,9 +84,16 @@ class InstallerService
         $isHttps = request()->secure();
         $appKeyConfigured = is_string(config('app.key')) && strlen((string) config('app.key')) >= 32;
         $isReady = $phpSatisfied && $allExtensionsSatisfied && $allPermissionsSatisfied && $isHttps && $appKeyConfigured;
+        $hostingCompatibility = $this->hostingCompatibilityDiagnostics();
 
         return [
             'is_ready' => $isReady,
+            'redis_status' => $hostingCompatibility['redis_status'],
+            'symlink_status' => $hostingCompatibility['symlink_status'],
+            'hosting_profile' => $hostingCompatibility['hosting_profile'],
+            'recommended_cache_store' => $hostingCompatibility['recommended_cache_store'],
+            'recommended_queue_connection' => $hostingCompatibility['recommended_queue_connection'],
+            'hosting_compatibility' => $hostingCompatibility,
             'php' => ['current' => $currentPhpVersion, 'required' => $minPhpVersion, 'satisfied' => $phpSatisfied],
             'extensions' => ['list' => $extensionResults, 'satisfied' => $allExtensionsSatisfied],
             'permissions' => ['list' => $permissionResults, 'satisfied' => $allPermissionsSatisfied],
@@ -98,6 +105,157 @@ class InstallerService
                 'memory_limit' => ini_get('memory_limit'),
             ],
         ];
+    }
+
+    private function hostingCompatibilityDiagnostics(): array
+    {
+        $redisStatus = !extension_loaded('redis')
+            ? 'NOT_INSTALLED'
+            : ($this->redisServerResponds() ? 'READY' : 'UNREACHABLE');
+
+        $disabledFunctions = array_filter(array_map(
+            static fn (string $function): string => strtolower(trim($function)),
+            explode(',', (string) ini_get('disable_functions'))
+        ));
+        $symlinkAvailable = function_exists('symlink')
+            && !in_array('symlink', $disabledFunctions, true);
+        $symlinkStatus = $symlinkAvailable ? 'AVAILABLE' : 'DISABLED';
+
+        $isDedicated = $redisStatus === 'READY';
+        $hostingProfile = [
+            'profile' => $isDedicated ? 'VPS_DEDICATED' : 'SHARED_HOSTING',
+            'recommended_cache_store' => $isDedicated ? 'redis' : 'file',
+            'recommended_queue_connection' => $isDedicated ? 'redis' : 'database',
+            'operational_recommendation' => $isDedicated
+                ? null
+                : 'Disarankan menggunakan Mode Ujian SEMI_ONLINE agar lebih ringan dan tahan gangguan jaringan pada lingkungan Shared Hosting.',
+        ];
+
+        return [
+            'redis_status' => $redisStatus,
+            'symlink_status' => $symlinkStatus,
+            'hosting_profile' => $hostingProfile,
+            'recommended_cache_store' => $hostingProfile['recommended_cache_store'],
+            'recommended_queue_connection' => $hostingProfile['recommended_queue_connection'],
+        ];
+    }
+
+    private function redisServerResponds(): bool
+    {
+        $redis = config('database.redis.default', []);
+        $host = trim((string) ($redis['host'] ?? '127.0.0.1'));
+        $port = (int) ($redis['port'] ?? 6379);
+        if ($host === '' || $port < 1 || $port > 65535) {
+            return false;
+        }
+
+        $errno = 0;
+        $error = '';
+        $address = 'tcp://' . (str_contains($host, ':') ? '[' . trim($host, '[]') . ']' : $host) . ':' . $port;
+        $socket = @stream_socket_client($address, $errno, $error, 1.0, STREAM_CLIENT_CONNECT);
+        if (!is_resource($socket)) {
+            return false;
+        }
+
+        try {
+            stream_set_timeout($socket, 1);
+            $password = (string) ($redis['password'] ?? '');
+            if ($password !== '') {
+                $username = trim((string) ($redis['username'] ?? ''));
+                $authParts = $username !== '' ? ['AUTH', $username, $password] : ['AUTH', $password];
+                if (!$this->writeRedisCommand($socket, $authParts)) {
+                    return false;
+                }
+                $authResponse = fgets($socket, 512);
+                if (!is_string($authResponse) || !str_starts_with($authResponse, '+OK')) {
+                    return false;
+                }
+            }
+
+            if (!$this->writeRedisCommand($socket, ['PING'])) {
+                return false;
+            }
+
+            $response = fgets($socket, 512);
+            return is_string($response) && trim($response) === '+PONG';
+        } catch (Throwable) {
+            return false;
+        } finally {
+            fclose($socket);
+        }
+    }
+
+    private function writeRedisCommand($socket, array $parts): bool
+    {
+        $payload = '*' . count($parts) . "\r\n";
+        foreach ($parts as $part) {
+            $part = (string) $part;
+            $payload .= '$' . strlen($part) . "\r\n" . $part . "\r\n";
+        }
+
+        return @fwrite($socket, $payload) === strlen($payload);
+    }
+
+    private function applySharedHostingEnvironmentFallback(array $compatibility): void
+    {
+        if (($compatibility['redis_status'] ?? 'NOT_INSTALLED') === 'READY') {
+            return;
+        }
+
+        $environmentPath = base_path('.env');
+        if (is_link($environmentPath)) {
+            throw new RuntimeException('INSTALLER_ENV_FILE_SYMLINK_BLOCKED');
+        }
+
+        $contents = is_file($environmentPath) ? file_get_contents($environmentPath) : '';
+        if (!is_string($contents)) {
+            throw new RuntimeException('INSTALLER_ENV_READ_FAILED');
+        }
+
+        $settings = ['CACHE_STORE' => 'file', 'QUEUE_CONNECTION' => 'database'];
+        $effective = [];
+        $changed = false;
+
+        foreach ($settings as $key => $fallback) {
+            $pattern = '/^([ \\t]*' . preg_quote($key, '/') . '[ \\t]*=[ \\t]*)(.*)$/m';
+            if (preg_match($pattern, $contents, $matches) === 1) {
+                $rawValue = trim($matches[2]);
+                $value = trim($rawValue, " \\t\\n\\r\\0\\x0B\\\"'");
+                $value = preg_replace('/[ \\t]+#.*$/', '', $value) ?? $value;
+                if ($value === '' || strtolower($value) === 'redis') {
+                    $replacements = 0;
+                    $contents = preg_replace($pattern, '${1}' . $fallback, $contents, 1, $replacements) ?? $contents;
+                    $changed = $changed || $replacements > 0;
+                    $effective[$key] = $fallback;
+                } else {
+                    $effective[$key] = $value;
+                }
+            } else {
+                $contents = rtrim($contents) . PHP_EOL . $key . '=' . $fallback . PHP_EOL;
+                $changed = true;
+                $effective[$key] = $fallback;
+            }
+        }
+
+        if ($changed) {
+            if (is_file($environmentPath) && !is_writable($environmentPath)) {
+                throw new RuntimeException('INSTALLER_ENV_FILE_NOT_WRITABLE');
+            }
+            if (!is_file($environmentPath) && !is_writable(dirname($environmentPath))) {
+                throw new RuntimeException('INSTALLER_ENV_DIRECTORY_NOT_WRITABLE');
+            }
+
+            $permissions = is_file($environmentPath) ? (fileperms($environmentPath) & 0777) : 0600;
+            $this->writeAtomicFile($environmentPath, $contents, $permissions > 0 ? $permissions : 0600);
+            if (is_file(base_path('bootstrap/cache/config.php')) && Artisan::call('config:clear') !== 0) {
+                throw new RuntimeException('INSTALLER_CONFIG_CACHE_CLEAR_FAILED');
+            }
+        }
+
+        config([
+            'cache.default' => $effective['CACHE_STORE'],
+            'queue.default' => $effective['QUEUE_CONNECTION'],
+        ]);
     }
 
     /** Connection check is read-only and never stores database credentials in installer state. */
@@ -224,7 +382,8 @@ class InstallerService
     /** Save a verified empty MySQL target into private runtime storage using atomic replacement. */
     public function saveDatabaseConfig(array $params): array
     {
-        if (!$this->checkRequirements()['is_ready']) {
+        $requirements = $this->checkRequirements();
+        if (!$requirements['is_ready']) {
             return ['success' => false, 'message' => 'Persyaratan server belum terpenuhi. Selesaikan pemeriksaan PHP, ekstensi, dan permission sebelum konfigurasi database.'];
         }
 
@@ -241,12 +400,13 @@ class InstallerService
 
         try {
             $normalized = $this->normalizeDatabaseParams($params);
-            return $this->stateStore->synchronized(function (array $state) use ($normalized, $inspection): array {
+            return $this->stateStore->synchronized(function (array $state) use ($normalized, $inspection, $requirements): array {
                 if (!in_array($state['state'], ['UNINITIALIZED', 'DB_CONFIG_VERIFIED'], true)) {
                     return ['success' => false, 'message' => 'Konfigurasi database tidak dapat diubah setelah migrasi dimulai.'];
                 }
 
                 $this->writeDatabaseEnvironment($normalized);
+                $this->applySharedHostingEnvironmentFallback($requirements['hosting_compatibility']);
                 config([
                     'database.default' => 'mysql',
                     'database.connections.mysql.host' => $normalized['host'],
