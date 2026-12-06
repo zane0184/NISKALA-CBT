@@ -1002,6 +1002,15 @@ class InstallerService
                     return false;
                 }
 
+                // Step 5 is retry-safe: reconcile the local role catalog before
+                // checking postconditions, including PRE_ACTIVATION_READY retries.
+                try {
+                    $this->permissionBootstrapper->bootstrap();
+                } catch (Throwable $exception) {
+                    $this->recordFinalizationDiagnostic('INSTALL_ROLE_BOOTSTRAP_FAILED', ['exception' => get_class($exception)]);
+                    return false;
+                }
+
                 $verification = $this->verifyInstallationPostconditions($state);
                 if (!$verification['success']) {
                     $code = (string) ($verification['failure_code'] ?? 'INSTALL_POSTCONDITION_FAILED');
@@ -1216,17 +1225,16 @@ class InstallerService
                 return ['success' => false, 'failure_code' => 'INSTALL_ADMIN_ROLE_BOUNDARY_FAILED', 'message' => 'Admin role boundary failed.'];
             }
 
-            // Verify the current three-portal permission contract. Admin manages
-            // registry/administration; Guru authors TP/ATP under assignments;
-            // Siswa has no administrative or authoring grants. KAMAD/OPERATOR/
-            // PROKTOR/SUPER_ADMIN are retired identities and are not installer roles.
+            // Verify the complete five-role madrasah contract. KAMAD and
+            // PENGAWAS_MADRASAH are official roles; only non-catalog roles are retired.
+            $officialRoleNames = ['ADMIN_MADRASAH', 'KAMAD', 'PENGAWAS_MADRASAH', 'GURU', 'SISWA'];
             $roles = Role::with('permissions')
-                ->whereIn('name', ['ADMIN_MADRASAH', 'GURU', 'SISWA'])
+                ->whereIn('name', $officialRoleNames)
                 ->get()
                 ->keyBy('name');
 
-            if (!$roles->has('ADMIN_MADRASAH') || !$roles->has('GURU') || !$roles->has('SISWA')) {
-                return ['success' => false, 'failure_code' => 'INSTALL_REQUIRED_ROLES_MISSING', 'message' => 'Required Admin/Guru/Siswa role bootstrap is incomplete.'];
+            if ($roles->keys()->sort()->values()->all() !== collect($officialRoleNames)->sort()->values()->all()) {
+                return ['success' => false, 'failure_code' => 'INSTALL_REQUIRED_ROLES_MISSING', 'message' => 'Required five-role madrasah bootstrap is incomplete.'];
             }
 
             $adminRole = $roles->get('ADMIN_MADRASAH');
@@ -1279,11 +1287,10 @@ class InstallerService
                 return ['success' => false, 'failure_code' => 'INSTALL_SISWA_PERMISSION_BOUNDARY_FAILED', 'message' => 'Siswa role must not receive administrative or authoring permissions.'];
             }
 
-            $legacyRoles = Role::with('permissions')
-                ->whereIn('name', ['OPERATOR', 'KAMAD', 'PROKTOR', 'SUPER_ADMIN'])
-                ->get();
-            if ($legacyRoles->contains(fn (Role $role) => $role->permissions->isNotEmpty())) {
-                return ['success' => false, 'failure_code' => 'INSTALL_RETIRED_ROLE_GRANTS_PRESENT', 'message' => 'Retired role grants must be revoked before installation is verified.'];
+            // No role outside the official five-role catalog may survive
+            // finalization, regardless of whether it still has permission grants.
+            if (Role::query()->whereNotIn('name', $officialRoleNames)->exists()) {
+                return ['success' => false, 'failure_code' => 'INSTALL_RETIRED_ROLE_GRANTS_PRESENT', 'message' => 'Non-official role records or grants remain after role reconciliation.'];
             }
 
             return [
