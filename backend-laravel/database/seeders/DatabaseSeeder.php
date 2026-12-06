@@ -24,7 +24,7 @@ class DatabaseSeeder extends Seeder
             ];
 
             foreach ($roles as $name => $attributes) {
-                Role::firstOrCreate(['name' => $name], $attributes);
+                Role::updateOrCreate(['name' => $name], $attributes);
             }
 
             $permissions = [
