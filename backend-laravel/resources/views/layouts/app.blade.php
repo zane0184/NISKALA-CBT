@@ -98,6 +98,9 @@
                         <a href="/admin/rombel-students" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/rombel-students*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
                             <span aria-hidden="true">♧</span><span>Keanggotaan Rombel</span>
                         </a>
+                        <a href="/admin/student-lifecycle" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/student-lifecycle*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
+                            <span aria-hidden="true">⇧</span><span>Kenaikan Kelas & Mutasi</span>
+                        </a>
                     @endif
                     @if($u->hasPermission('user.manage'))
                         <a href="/admin/users" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/users*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
@@ -181,6 +184,7 @@
                         <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/academic">Data Akademik & Rombel</a>
                         <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/teacher-assignments">Monitoring Kelas</a>
                         <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/rombel-students">Keanggotaan Rombel</a>
+                        <a class="block rounded-lg px-3 py-2 hover:bg-contentBg {{ request()->is('admin/student-lifecycle*') ? 'bg-contentBg font-bold text-navy-900' : '' }}" href="/admin/student-lifecycle">Kenaikan Kelas & Mutasi</a>
                     @endif
                     @if($u->hasPermission('user.manage'))
                         <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/users">Pengguna & Akun</a>
