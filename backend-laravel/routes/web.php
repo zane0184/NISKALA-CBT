@@ -127,7 +127,7 @@ $announcementManager = static function (): void {
 $announcementIndex = static function () use ($announcementManager) {
     $announcementManager();
     $content = view('announcements.manage', [
-        'announcements' => \\App\\Models\\Announcement::query()->latest()->get(),
+        'announcements' => \App\Models\Announcement::query()->latest()->get(),
         'isKamad' => auth()->user()->hasExactRole('KAMAD'),
         'portalTitle' => auth()->user()->hasExactRole('PENGAWAS_MADRASAH') ? 'Pengawas Madrasah' : 'Kepala Madrasah',
     ]);
