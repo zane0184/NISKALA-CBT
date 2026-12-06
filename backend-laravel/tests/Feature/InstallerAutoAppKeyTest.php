@@ -1,9 +1,9 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Providers\\AppServiceProvider;
-use Tests\\TestCase;
+use App\Providers\AppServiceProvider;
+use Tests\TestCase;
 
 class InstallerAutoAppKeyTest extends TestCase
 {
