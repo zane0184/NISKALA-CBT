@@ -37,9 +37,7 @@ class PreExamPrintAndResultReportTest extends TestCase
 {
     use RefreshDatabase;
 
-    private mixed $baselineErrorHandler = null;
 
-    private mixed $baselineExceptionHandler = null;
 
     protected function setUp(): void
     {
@@ -53,55 +51,13 @@ class PreExamPrintAndResultReportTest extends TestCase
         $tenantId = TenantContext::resolveDefaultTenantId();
         app(TenantContext::class)->setTenantId($tenantId);
 
-        $this->baselineErrorHandler = set_error_handler(static fn () => false);
-        restore_error_handler();
 
-        $this->baselineExceptionHandler = set_exception_handler(static function (\Throwable $exception): void {});
-        restore_exception_handler();
     }
 
     protected function tearDown(): void
     {
         TenantContext::resetInstance();
-
-        try {
-            parent::tearDown();
-        } finally {
-            $this->restoreErrorHandlers();
-            $this->restoreExceptionHandlers();
-        }
-    }
-
-    private function restoreErrorHandlers(): void
-    {
-        $probe = static fn () => false;
-
-        while (true) {
-            $current = set_error_handler($probe);
-            restore_error_handler();
-
-            if ($current === $this->baselineErrorHandler) {
-                break;
-            }
-
-            restore_error_handler();
-        }
-    }
-
-    private function restoreExceptionHandlers(): void
-    {
-        $probe = static function (\Throwable $exception): void {};
-
-        while (true) {
-            $current = set_exception_handler($probe);
-            restore_exception_handler();
-
-            if ($current === $this->baselineExceptionHandler) {
-                break;
-            }
-
-            restore_exception_handler();
-        }
+        parent::tearDown();
     }
 
     private function userWithRole(string $role): User
