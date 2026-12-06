@@ -35,8 +35,8 @@ class AdminStudentLifecycleUiTest extends TestCase
         $context->setTenantId((string) $this->tenant->id);
         $this->app->instance(TenantContext::class, $context);
 
-        $adminRole = Role::create(['name' => 'ADMIN_MADRASAH', 'label' => 'Admin Madrasah']);
-        $this->studentRole = Role::create(['name' => 'SISWA', 'label' => 'Siswa']);
+        $adminRole = Role::query()->firstOrCreate(['name' => 'ADMIN_MADRASAH'], ['label' => 'Admin Madrasah', 'guard_name' => 'web']);
+        $this->studentRole = Role::query()->firstOrCreate(['name' => 'SISWA'], ['label' => 'Siswa', 'guard_name' => 'web']);
         $permission = Permission::create(['name' => 'academic.manage', 'label' => 'Kelola Akademik']);
         $adminRole->permissions()->attach($permission->id);
         $this->admin = User::factory()->create(['tenant_id' => $this->tenant->id, 'is_active' => true]);
@@ -95,7 +95,7 @@ class AdminStudentLifecycleUiTest extends TestCase
             ->assertOk()->assertSee('Kenaikan Kelas, Pindah Rombel & Alumni');
 
         foreach (['GURU', 'SISWA'] as $roleName) {
-            $role = Role::create(['name' => $roleName, 'label' => $roleName]);
+            $role = Role::query()->firstOrCreate(['name' => $roleName], ['label' => $roleName, 'guard_name' => 'web']);
             $user = User::factory()->create(['tenant_id' => $this->tenant->id, 'is_active' => true]);
             $user->roles()->attach($role->id);
             $this->actingAs($user)->get('/admin/student-lifecycle')->assertForbidden();
