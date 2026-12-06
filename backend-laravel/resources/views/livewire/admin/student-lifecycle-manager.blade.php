@@ -1,7 +1,7 @@
 <div class="space-y-6">
     <section class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm">
         <p class="text-xs font-bold uppercase tracking-wider text-emerald-700">Administrasi Akademik</p>
-        <h1 class="mt-1 text-2xl font-bold text-navy-900">Kenaikan Kelas, Pindah Rombel & Alumni</h1>
+        <h1 class="mt-1 text-2xl font-bold text-navy-900">Kenaikan Kelas, Pindah Rombel &amp; Alumni</h1>
         <p class="mt-2 text-sm text-textSecondary">Kelola perpindahan siswa dengan riwayat keanggotaan rombel tetap tersimpan. Perubahan status akan menonaktifkan akun untuk alumni, mutasi keluar, dan siswa nonaktif.</p>
     </section>
 
