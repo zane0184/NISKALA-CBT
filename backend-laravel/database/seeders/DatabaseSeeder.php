@@ -17,13 +17,14 @@ class DatabaseSeeder extends Seeder
 
         DB::transaction(function (): void {
             $roles = [
-                'ADMIN_MADRASAH' => 'Admin Madrasah',
-                'GURU' => 'Guru / Pengajar',
-                'SISWA' => 'Siswa / Peserta Ujian',
+                'ADMIN_MADRASAH' => ['label' => 'Admin Madrasah', 'guard_name' => 'web'],
+                'GURU' => ['label' => 'Guru / Pengajar', 'guard_name' => 'web'],
+                'SISWA' => ['label' => 'Siswa / Peserta Ujian', 'guard_name' => 'web'],
+                'KAMAD' => ['label' => 'Kepala Madrasah', 'guard_name' => 'web'],
             ];
 
-            foreach ($roles as $name => $label) {
-                Role::firstOrCreate(['name' => $name], ['label' => $label]);
+            foreach ($roles as $name => $attributes) {
+                Role::firstOrCreate(['name' => $name], $attributes);
             }
 
             $permissions = [
@@ -41,7 +42,7 @@ class DatabaseSeeder extends Seeder
                 ['name' => 'exam.grade', 'label' => 'Koreksi dan Finalisasi Nilai'],
                 ['name' => 'exam.reopen', 'label' => 'Buka Kembali Hasil Ujian'],
                 ['name' => 'report.view', 'label' => 'Lihat Laporan dan Analisis'],
-                ['name' => 'executive.dashboard', 'label' => 'Dashboard Eksekutif'],
+                ['name' => 'executive.dashboard', 'label' => 'Akses Dashboard Eksekutif'],
             ];
 
             foreach ($permissions as $permission) {
