@@ -13,6 +13,7 @@ use App\Services\LoginIdentityResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
+use Illuminate\\Support\\Str;
 use Mockery;
 use Tests\TestCase;
 
@@ -20,13 +21,40 @@ class PengawasMadrasahRolePortalTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function tearDown(): void
+    {
+        TenantContext::resetInstance();
+        parent::tearDown();
+    }
+
     public function test_admin_can_create_pengawas_account_and_pengawas_can_use_executive_portal_only(): void
     {
-        $this->withoutMiddleware();
+        config(['license.testing_bypass' => true]);
 
         $tenant = Tenant::factory()->create();
-        app(TenantContext::class)->setTenantId((string) $tenant->id);
-        TenantContext::getInstance()?->setTenantId((string) $tenant->id);
+        $context = new TenantContext();
+        $context->setTenantId((string) $tenant->id);
+        $this->app->instance(TenantContext::class, $context);
+
+        LocalInstallationIdentity::create([
+            'tenant_id' => $tenant->id,
+            'installation_id' => (string) Str::uuid(),
+            'key_id' => 'key-' . Str::lower(Str::random(12)),
+            'public_key' => 'test-public-key',
+            'encrypted_private_key' => 'test-encrypted-private-key',
+            'key_fingerprint' => hash('sha256', 'test-public-key'),
+            'registered_domain' => 'pengawas-portal.example.test',
+            'product_code' => (string) config('license.product_code', 'CBT-MI'),
+            'product_version' => 'test',
+        ]);
+
+        SchoolProfile::create([
+            'name' => 'Madrasah Pengawas Portal Test',
+            'nsm' => '918273645121',
+            'npsn' => '91827365',
+            'status' => 'ACTIVE',
+            'migration_source_id' => (string) Str::uuid(),
+        ]);
 
         $adminRole = Role::updateOrCreate(['name' => 'ADMIN_MADRASAH'], ['label' => 'Admin Madrasah']);
         $pengawasRole = Role::updateOrCreate(
@@ -40,6 +68,8 @@ class PengawasMadrasahRolePortalTest extends TestCase
         $adminRole->permissions()->syncWithoutDetaching([$permission->id]);
 
         $admin = User::create([
+            'tenant_id' => $tenant->id,
+            'is_active' => true,
             'name' => 'Admin Uji',
             'username' => 'admin-uji',
             'email' => 'admin-uji@example.test',
