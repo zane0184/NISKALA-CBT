@@ -127,36 +127,36 @@ $announcementManager = static function (): void {
 $announcementIndex = static function () use ($announcementManager) {
     $announcementManager();
     return view('announcements.manage', [
-        'announcements' => \App\\Models\\Announcement::query()->latest()->get(),
+        'announcements' => \App\Models\Announcement::query()->latest()->get(),
         'isKamad' => auth()->user()->hasExactRole('KAMAD'),
     ]);
 };
-$announcementStore = static function (\Illuminate\\Http\\Request $request) use ($announcementManager) {
+$announcementStore = static function (\Illuminate\Http\Request $request) use ($announcementManager) {
     $announcementManager();
     $data = $request->validate(['message' => ['required', 'string', 'max:1000'], 'is_active' => ['nullable', 'boolean']]);
-    \App\\Models\\Announcement::query()->create([
+    \App\Models\Announcement::query()->create([
         'message' => trim($data['message']),
         'is_active' => $request->boolean('is_active'),
         'created_by' => auth()->id(),
     ]);
     return redirect()->back()->with('status', 'Pengumuman berhasil ditambahkan.');
 };
-$announcementUpdate = static function (\Illuminate\\Http\\Request $request, string $announcement) use ($announcementManager) {
+$announcementUpdate = static function (\Illuminate\Http\Request $request, string $announcement) use ($announcementManager) {
     $announcementManager();
     $data = $request->validate(['message' => ['required', 'string', 'max:1000']]);
-    $item = \App\\Models\\Announcement::query()->findOrFail($announcement);
+    $item = \App\Models\Announcement::query()->findOrFail($announcement);
     $item->update(['message' => trim($data['message'])]);
     return redirect()->back()->with('status', 'Pengumuman berhasil diperbarui.');
 };
 $announcementToggle = static function (string $announcement) use ($announcementManager) {
     $announcementManager();
-    $item = \App\\Models\\Announcement::query()->findOrFail($announcement);
+    $item = \App\Models\Announcement::query()->findOrFail($announcement);
     $item->update(['is_active' => !$item->is_active]);
     return redirect()->back()->with('status', 'Status pengumuman berhasil diperbarui.');
 };
 $announcementDelete = static function (string $announcement) use ($announcementManager) {
     $announcementManager();
-    \App\\Models\\Announcement::query()->findOrFail($announcement)->delete();
+    \App\Models\Announcement::query()->findOrFail($announcement)->delete();
     return redirect()->back()->with('status', 'Pengumuman berhasil dihapus.');
 };
 foreach (['admin' => 'admin', 'kamad' => 'kamad'] as $portal => $prefix) {
