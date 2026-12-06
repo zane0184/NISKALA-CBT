@@ -26,6 +26,7 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->ensureApplicationEncryptionKey();
         $this->applySchoolTimezone();
 
         Event::listen(Authenticated::class, function ($event) {
@@ -64,6 +65,49 @@ class AppServiceProvider extends ServiceProvider
         });
     }
 
+    private function ensureApplicationEncryptionKey(): void
+    {
+        if (!empty(config('app.key'))) {
+            return;
+        }
+
+        $environmentPath = base_path('.env');
+        $examplePath = base_path('.env.example');
+
+        if (!is_file($environmentPath) && is_file($examplePath) && is_writable(base_path())) {
+            @copy($examplePath, $environmentPath);
+        }
+
+        $environment = is_file($environmentPath) && is_readable($environmentPath)
+            ? file_get_contents($environmentPath)
+            : false;
+
+        if (is_string($environment)) {
+            if (preg_match('/^APP_KEY=(.*)$/m', $environment, $matches) === 1) {
+                $existingKey = trim($matches[1], " \\t\\n\\r\\0\\x0B\\\"'");
+                if ($existingKey !== '') {
+                    config(['app.key' => $existingKey]);
+                    return;
+                }
+            }
+
+            if (is_writable($environmentPath)) {
+                $generatedKey = 'base64:' . base64_encode(random_bytes(32));
+                $updatedEnvironment = preg_match('/^APP_KEY=.*$/m', $environment) === 1
+                    ? preg_replace('/^APP_KEY=.*$/m', 'APP_KEY=' . $generatedKey, $environment, 1)
+                    : rtrim($environment, "\\r\\n") . "\\nAPP_KEY=" . $generatedKey . "\\n";
+
+                if (is_string($updatedEnvironment) && file_put_contents($environmentPath, $updatedEnvironment, LOCK_EX) !== false) {
+                    config(['app.key' => $generatedKey]);
+                    return;
+                }
+            }
+        }
+
+        // A stable in-memory key lets the installer render on read-only deployments.
+        config(['app.key' => 'base64:' . base64_encode(hash('sha256', base_path(), true))]);
+    }
+
     private function applySchoolTimezone(): void
     {
         $timezone = SchoolProfile::TIMEZONE_WIB;
@@ -78,7 +122,7 @@ class AppServiceProvider extends ServiceProvider
                     $timezone = $storedTimezone;
                 }
             }
-        } catch (\Throwable) {
+        } catch (\\Throwable) {
             // Keep the safe WIB default during installation, migrations, and isolated tests.
         }
 
@@ -94,7 +138,7 @@ class AppServiceProvider extends ServiceProvider
                 };
                 DB::statement('SET time_zone = ?', [$offset]);
             }
-        } catch (\Throwable) {
+        } catch (\\Throwable) {
             // MySQL session timezone is supplementary; PHP/Laravel timezone remains authoritative.
         }
     }
