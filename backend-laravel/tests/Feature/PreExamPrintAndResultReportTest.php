@@ -57,7 +57,7 @@ class PreExamPrintAndResultReportTest extends TestCase
         restore_error_handler();
 
         $this->baselineExceptionHandler = set_exception_handler(
-            static function (\\Throwable $exception): void {}
+            static function (\Throwable $exception): void {}
         );
         restore_exception_handler();
     }
@@ -83,7 +83,7 @@ class PreExamPrintAndResultReportTest extends TestCase
 
         for ($attempt = 0; $attempt < 32; $attempt++) {
             $current = set_exception_handler(
-                static function (\\Throwable $exception): void {}
+                static function (\Throwable $exception): void {}
             );
             restore_exception_handler();
 
