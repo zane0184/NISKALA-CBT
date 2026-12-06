@@ -288,39 +288,73 @@ class InstallerService
     {
         try {
             $normalized = $this->normalizeDatabaseParams($params);
-            try {
-                $this->createDatabase($normalized);
-                $this->connectPdo($normalized);
+        } catch (Throwable) {
+            return [
+                'success' => false,
+                'database_created' => false,
+                'message' => 'Format nama database tidak valid. Gunakan 1–64 karakter yang hanya berisi huruf, angka, dan garis bawah (_). Periksa juga host, port, dan kelengkapan parameter.',
+            ];
+        }
 
-                return ['success' => true, 'database_created' => true];
-            } catch (Throwable $creationException) {
-                $errorInfo = $creationException instanceof \PDOException ? ($creationException->errorInfo ?? []) : [];
-                $driverCode = (int) ($errorInfo[1] ?? 0);
-                if ((string) $creationException->getCode() !== '42000' && $driverCode !== 1044) {
-                    throw $creationException;
-                }
+        try {
+            $this->createDatabase($normalized);
+            $this->connectPdo($normalized);
 
+            return ['success' => true, 'database_created' => true];
+        } catch (Throwable $creationException) {
+            $errorInfo = $creationException instanceof \PDOException ? ($creationException->errorInfo ?? []) : [];
+            $driverCode = (int) ($errorInfo[1] ?? 0);
+            $sqlState = (string) $creationException->getCode();
+
+            if ($driverCode === 1045) {
+                return [
+                    'success' => false,
+                    'database_created' => false,
+                    'message' => 'Login MySQL gagal: username atau password ditolak oleh server. Periksa kredensial user MySQL dan pastikan user tersebut terhubung ke database tujuan.',
+                ];
+            }
+
+            if (in_array($driverCode, [2002, 2003, 2005], true)) {
+                return [
+                    'success' => false,
+                    'database_created' => false,
+                    'message' => 'Server MySQL tidak dapat dijangkau. Periksa hostname, port, dan status layanan MySQL pada hosting.',
+                ];
+            }
+
+            if ($sqlState === '42000' || in_array($driverCode, [1044, 1142], true)) {
                 try {
                     $this->connectPdo($normalized);
 
                     return [
                         'success' => true,
                         'database_created' => false,
-                        'message' => 'Hak CREATE DATABASE tidak tersedia, tetapi database yang sudah ada berhasil diakses.',
+                        'message' => 'Database yang sudah ada berhasil diakses. User ini tidak memiliki hak CREATE DATABASE sehingga database baru harus dibuat melalui panel hosting.',
                     ];
-                } catch (Throwable) {
+                } catch (Throwable $connectionException) {
+                    $connectionInfo = $connectionException instanceof \PDOException ? ($connectionException->errorInfo ?? []) : [];
+                    $connectionCode = (int) ($connectionInfo[1] ?? 0);
+
+                    if ($connectionCode === 1045) {
+                        return [
+                            'success' => false,
+                            'database_created' => false,
+                            'message' => 'Login MySQL gagal: username atau password ditolak. User MySQL dengan hak CREATE DATABASE (atau root pada server yang mengizinkannya) dapat membuat database otomatis; jika tidak, buat database melalui panel hosting dan berikan hak akses kepada user.',
+                        ];
+                    }
+
                     return [
                         'success' => false,
                         'database_created' => false,
-                        'message' => 'Hosting menolak pembuatan database otomatis dan database tujuan belum dapat diakses. Buat database kosong melalui cPanel → MySQL Databases, tambahkan user MySQL dengan hak akses penuh, lalu ulangi pengujian.',
+                        'message' => 'User MySQL tidak memiliki hak CREATE DATABASE dan database tujuan belum dapat diakses. Gunakan user root atau user yang memiliki hak CREATE DATABASE agar installer membuat database otomatis; pada shared hosting, buat database kosong melalui cPanel → MySQL Databases, lalu hubungkan user dengan hak akses penuh.',
                     ];
                 }
             }
-        } catch (Throwable) {
+
             return [
                 'success' => false,
                 'database_created' => false,
-                'message' => 'Nama database atau koneksi server tidak valid. Gunakan nama 1–64 karakter yang hanya berisi huruf, angka, dan garis bawah.',
+                'message' => 'Koneksi/login MySQL gagal atau server menolak operasi database. Periksa hostname, port, username, password, dan hak akses user MySQL. User root atau user dengan hak CREATE DATABASE dapat membuat database baru secara otomatis.',
             ];
         }
     }
@@ -1248,18 +1282,21 @@ class InstallerService
         if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
             throw new RuntimeException('Target directory cannot be created.');
         }
-        $temporary = tempnam($directory, '.cbt-install-');
-        if ($temporary === false) {
-            throw new RuntimeException('Temporary file cannot be created.');
-        }
+
+        $temporary = $directory . '/.tmp-' . bin2hex(random_bytes(8));
         try {
             if (file_put_contents($temporary, $contents, LOCK_EX) === false) {
                 throw new RuntimeException('Temporary file write failed.');
             }
             @chmod($temporary, $mode);
-            if (!rename($temporary, $path)) {
-                throw new RuntimeException('Atomic file replacement failed.');
+
+            if (!@rename($temporary, $path)) {
+                if (!@copy($temporary, $path)) {
+                    throw new RuntimeException('File replacement failed.');
+                }
+                @unlink($temporary);
             }
+
             @chmod($path, $mode);
         } finally {
             if (is_file($temporary)) {
