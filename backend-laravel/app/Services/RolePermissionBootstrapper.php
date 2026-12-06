@@ -25,12 +25,15 @@ class RolePermissionBootstrapper
         ],
         'SISWA' => [],
         'KAMAD' => ['executive.dashboard', 'report.view'],
+        'PENGAWAS_MADRASAH' => ['executive.dashboard', 'report.view'],
     ];
 
     private const LEGACY_ROLES = ['OPERATOR', 'PROKTOR', 'SUPER_ADMIN'];
 
     public function bootstrap(): void
     {
+        Role::firstOrCreate(['name' => 'PENGAWAS_MADRASAH'], ['label' => 'Pengawas Madrasah']);
+
         $requiredRoleNames = array_keys(self::ROLE_GRANTS);
         $roles = Role::query()->whereIn('name', $requiredRoleNames)->get()->keyBy('name');
         $missing = array_values(array_diff($requiredRoleNames, $roles->keys()->all()));
