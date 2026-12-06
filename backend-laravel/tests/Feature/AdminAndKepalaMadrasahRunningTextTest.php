@@ -172,6 +172,7 @@ class AdminAndKepalaMadrasahRunningTextTest extends TestCase
 
         Announcement::query()->where('target_audience', Announcement::AUDIENCE_ALL)->delete();
         Announcement::query()->where('target_audience', Announcement::AUDIENCE_GURU)->delete();
+        Announcement::query()->where('target_audience', Announcement::AUDIENCE_SISWA)->delete();
         $this->assertSame([
             'Selamat Datang di Sistem Asesmen Berbasis Komputer (NISKALA-CBT) — Junjung Tinggi Kejujuran, Disiplin, dan Prestasi Madrasah.',
         ], Announcement::activeTickerMessages('SISWA'));
