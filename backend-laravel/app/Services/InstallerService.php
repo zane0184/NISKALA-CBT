@@ -261,6 +261,11 @@ class InstallerService
     /** Connection check is read-only and never stores database credentials in installer state. */
     public function testDatabaseConnection(array $params): array
     {
+        $databaseSetup = $this->ensureDatabaseExists($params);
+        if (!$databaseSetup['success']) {
+            return $databaseSetup;
+        }
+
         $inspection = $this->inspectDatabase($params);
         if (!$inspection['success']) {
             return $inspection;
@@ -274,8 +279,70 @@ class InstallerService
             'version' => $inspection['version'],
             'engine' => $inspection['engine'] ?? null,
             'database_empty' => $inspection['is_empty'],
+            'database_created' => $databaseSetup['database_created'],
             'object_count' => count($inspection['objects']),
         ];
+    }
+
+    protected function ensureDatabaseExists(array $params): array
+    {
+        try {
+            $normalized = $this->normalizeDatabaseParams($params);
+            try {
+                $this->createDatabase($normalized);
+                $this->connectPdo($normalized);
+
+                return ['success' => true, 'database_created' => true];
+            } catch (Throwable $creationException) {
+                $errorInfo = $creationException instanceof \\PDOException ? ($creationException->errorInfo ?? []) : [];
+                $driverCode = (int) ($errorInfo[1] ?? 0);
+                if ((string) $creationException->getCode() !== '42000' && $driverCode !== 1044) {
+                    throw $creationException;
+                }
+
+                try {
+                    $this->connectPdo($normalized);
+
+                    return [
+                        'success' => true,
+                        'database_created' => false,
+                        'message' => 'Hak CREATE DATABASE tidak tersedia, tetapi database yang sudah ada berhasil diakses.',
+                    ];
+                } catch (Throwable) {
+                    return [
+                        'success' => false,
+                        'database_created' => false,
+                        'message' => 'Hosting menolak pembuatan database otomatis dan database tujuan belum dapat diakses. Buat database kosong melalui cPanel → MySQL Databases, tambahkan user MySQL dengan hak akses penuh, lalu ulangi pengujian.',
+                    ];
+                }
+            }
+        } catch (Throwable) {
+            return [
+                'success' => false,
+                'database_created' => false,
+                'message' => 'Nama database atau koneksi server tidak valid. Gunakan nama 1–64 karakter yang hanya berisi huruf, angka, dan garis bawah.',
+            ];
+        }
+    }
+
+    protected function createDatabase(array $params): void
+    {
+        $server = $this->connectServerPdo($params);
+        $server->exec(sprintf(
+            'CREATE DATABASE IF NOT EXISTS `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci',
+            $params['database']
+        ));
+    }
+
+    protected function connectServerPdo(array $params): PDO
+    {
+        $dsn = sprintf('mysql:host=%s;port=%d;charset=utf8mb4', $params['host'], $params['port']);
+
+        return new PDO($dsn, $params['username'], $params['password'], [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_TIMEOUT => 5,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        ]);
     }
 
     /** Fail-closed database inspection: any table/view or inspection error is unsafe. */
@@ -387,6 +454,11 @@ class InstallerService
             return ['success' => false, 'message' => 'Persyaratan server belum terpenuhi. Selesaikan pemeriksaan PHP, ekstensi, dan permission sebelum konfigurasi database.'];
         }
 
+        $databaseSetup = $this->ensureDatabaseExists($params);
+        if (!$databaseSetup['success']) {
+            return ['success' => false, 'message' => $databaseSetup['message']];
+        }
+
         $inspection = $this->inspectDatabase($params);
         if (!$inspection['success']) {
             return ['success' => false, 'message' => $inspection['message']];
@@ -426,7 +498,9 @@ class InstallerService
                     'username' => $normalized['username'],
                 ]);
 
-                return ['success' => true, 'message' => 'Konfigurasi database disimpan dan target kosong terverifikasi.'];
+                return ['success' => true, 'message' => $databaseSetup['database_created']
+                    ? 'Database berhasil dibuat atau sudah tersedia; konfigurasi disimpan dan target kosong terverifikasi.'
+                    : 'Database yang telah dibuat melalui cPanel berhasil diverifikasi; konfigurasi disimpan dan target kosong terverifikasi.'];
             });
         } catch (Throwable $exception) {
             Log::error('CBT installer failed to save database configuration.', ['exception' => get_class($exception)]);
@@ -1087,7 +1161,7 @@ class InstallerService
         return $values;
     }
 
-    private function connectPdo(array $params): PDO
+    protected function connectPdo(array $params): PDO
     {
         $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $params['host'], $params['port'], $params['database']);
         return new PDO($dsn, $params['username'], $params['password'], [
