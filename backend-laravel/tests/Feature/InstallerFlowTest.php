@@ -57,6 +57,46 @@ class InstallerFlowTest extends TestCase
         }
     }
 
+    public function test_first_install_entry_bootstraps_env_before_authorization_redirect(): void
+    {
+        $environmentPath = base_path('.env');
+        $hadEnvironment = File::exists($environmentPath);
+        $originalEnvironment = $hadEnvironment ? File::get($environmentPath) : null;
+        $originalConfig = [
+            'app.env' => config('app.env'),
+            'app.key' => config('app.key'),
+            'session.driver' => config('session.driver'),
+            'cache.default' => config('cache.default'),
+        ];
+
+        try {
+            if ($hadEnvironment) {
+                $this->assertFalse(is_link($environmentPath), 'Test requires a regular .env file.');
+                File::delete($environmentPath);
+            }
+
+            $response = $this->get('/install');
+
+            $response->assertRedirect(route('installer.authorize.form'));
+            $this->assertFileExists($environmentPath);
+            $environment = File::get($environmentPath);
+            $this->assertMatchesRegularExpression('/^APP_ENV=production$/m', $environment);
+            $this->assertMatchesRegularExpression('/^SESSION_DRIVER=file$/m', $environment);
+            $this->assertMatchesRegularExpression('/^CACHE_STORE=file$/m', $environment);
+            $this->assertMatchesRegularExpression('/^APP_KEY=base64:[A-Za-z0-9+\\/=]+$/m', $environment);
+            preg_match('/^APP_KEY=base64:([A-Za-z0-9+\\/=]+)$/m', $environment, $matches);
+            $this->assertSame(32, strlen(base64_decode($matches[1] ?? '', true) ?: ''));
+        } finally {
+            if ($hadEnvironment && is_string($originalEnvironment)) {
+                File::put($environmentPath, $originalEnvironment);
+            } elseif (!$hadEnvironment) {
+                File::delete($environmentPath);
+            }
+
+            config($originalConfig);
+        }
+    }
+
     public function test_retry_after_partial_migration_wipes_database_before_restarting_migrations(): void
     {
         config([
