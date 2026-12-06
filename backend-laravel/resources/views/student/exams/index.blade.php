@@ -19,7 +19,7 @@
             </nav>
         </div>
     </header>
-    @php($tickerMessages = \\App\Models\Announcement::activeTickerMessages())
+    @php($tickerMessages = \App\Models\Announcement::activeTickerMessages())
     <div class="student-announcement" role="status" aria-label="Pengumuman madrasah"><strong>INFORMASI</strong><div class="student-announcement-track"><div class="student-announcement-text">@foreach($tickerMessages as $tickerMessage)<span>{{ $tickerMessage }}</span>@endforeach</div></div></div>
     <style>.student-announcement{display:flex;align-items:center;gap:14px;padding:12px max(20px,calc((100% - 1180px)/2));background:#e8f8ef;color:#123b2b;border-bottom:1px solid #c8ead6;font-size:14px;overflow:hidden}.student-announcement>strong{flex:none;border-radius:999px;background:#16794b;color:#fff;padding:6px 10px;font-size:10px;letter-spacing:.08em}.student-announcement-track{min-width:0;overflow:hidden;flex:1}.student-announcement-text{display:flex;width:max-content;gap:48px;white-space:nowrap;animation:student-ticker 30s linear infinite}.student-announcement-text span{display:block}.student-announcement:hover .student-announcement-text{animation-play-state:paused}@keyframes student-ticker{from{transform:translateX(100%)}to{transform:translateX(-100%)}}</style>
     <main class="student-main">
