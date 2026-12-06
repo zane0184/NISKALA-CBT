@@ -28,11 +28,19 @@ class RolePermissionBootstrapper
         'PENGAWAS_MADRASAH' => ['executive.dashboard', 'report.view'],
     ];
 
-    private const LEGACY_ROLES = ['OPERATOR', 'PROKTOR', 'SUPER_ADMIN'];
-
     public function bootstrap(): void
     {
-        Role::firstOrCreate(['name' => 'PENGAWAS_MADRASAH'], ['label' => 'Pengawas Madrasah']);
+        $roleLabels = [
+            'ADMIN_MADRASAH' => 'Admin Madrasah',
+            'KAMAD' => 'Kepala Madrasah',
+            'PENGAWAS_MADRASAH' => 'Pengawas Madrasah',
+            'GURU' => 'Guru / Pengajar',
+            'SISWA' => 'Siswa / Peserta Ujian',
+        ];
+
+        foreach ($roleLabels as $name => $label) {
+            Role::firstOrCreate(['name' => $name], ['label' => $label]);
+        }
 
         $requiredRoleNames = array_keys(self::ROLE_GRANTS);
         $roles = Role::query()->whereIn('name', $requiredRoleNames)->get()->keyBy('name');
@@ -81,9 +89,15 @@ class RolePermissionBootstrapper
                 $roles->get($roleName)->permissions()->sync($ids);
             }
 
-            // Retired identities retain their rows for audit but receive no grants.
-            Role::query()->whereIn('name', self::LEGACY_ROLES)->get()->each(
-                fn (Role $legacyRole) => $legacyRole->permissions()->detach()
+            // Keep the local role table strictly aligned with the five official
+            // madrasah roles. Remove all grants and user assignments before deleting
+            // retired/unknown role records; official roles and their user pivots remain.
+            Role::query()->whereNotIn('name', array_keys(self::ROLE_GRANTS))->get()->each(
+                function (Role $nonOfficialRole): void {
+                    $nonOfficialRole->permissions()->detach();
+                    $nonOfficialRole->users()->detach();
+                    $nonOfficialRole->delete();
+                }
             );
         });
     }
