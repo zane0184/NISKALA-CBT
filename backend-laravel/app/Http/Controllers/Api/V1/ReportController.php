@@ -64,7 +64,8 @@ class ReportController extends Controller
                 'attempt_number' => $attempt->attempt_number,
                 'status' => $attempt->status === 'NOT_ATTEMPTED' ? 'NOT_ATTEMPTED' : $attempt->status,
                 'attendance_status' => $participant?->attendance_status ?? 'UNMARKED',
-                'is_makeup' => (bool) ($participant?->is_makeup ?? ($participant?->eligible_until !== null)),
+                // ExamResultReportService derives this DTO flag from eligible_until on the attempt.
+                'is_makeup' => (bool) ($attempt->is_makeup ?? ($participant?->eligible_until !== null)),
                 'room_name' => $participant?->room_name,
                 'started_at' => $attempt->started_at?->toIso8601String(),
                 'expires_at' => $attempt->expires_at?->toIso8601String(),
