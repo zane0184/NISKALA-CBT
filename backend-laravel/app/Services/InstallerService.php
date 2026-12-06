@@ -535,18 +535,22 @@ class InstallerService
         ]);
 
         $state = $this->safeReadState();
+        $retryableState = $state !== null
+            && in_array($state['state'], ['SCHEMA_FAILED', 'SCHEMA_MIGRATING'], true);
         $stateMatches = $state !== null
-            && $state['state'] === 'DB_CONFIG_VERIFIED'
+            && in_array($state['state'], ['DB_CONFIG_VERIFIED', 'SCHEMA_FAILED', 'SCHEMA_MIGRATING'], true)
             && hash_equals((string) ($state['db_fingerprint'] ?? ''), (string) ($inspection['fingerprint'] ?? ''));
 
         return [
             'success' => $inspection['success'],
-            'has_tables' => !$inspection['success'] || !$inspection['is_empty'],
-            'safe_to_migrate' => $inspection['success'] && $inspection['is_empty'] && $stateMatches,
+            'has_tables' => !$inspection['success'] || (!$retryableState && !$inspection['is_empty']),
+            'safe_to_migrate' => $inspection['success'] && $stateMatches,
             'state' => $state['state'] ?? 'UNKNOWN',
-            'message' => $inspection['message'] ?? ($stateMatches
-                ? 'Database kosong dan konfigurasi terverifikasi.'
-                : 'Konfigurasi database belum diverifikasi pada sesi installer ini.'),
+            'message' => $inspection['message'] ?? ($retryableState && $stateMatches
+                ? 'Percobaan migrasi sebelumnya terhenti. Database parsial terikat pada fingerprint yang sama dan akan dibersihkan otomatis sebelum migrasi ulang.'
+                : ($stateMatches
+                    ? 'Database target telah diverifikasi untuk instalasi baru.'
+                    : 'Konfigurasi database belum diverifikasi pada sesi installer ini.')),
         ];
     }
 
