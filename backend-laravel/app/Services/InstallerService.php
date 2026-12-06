@@ -754,6 +754,13 @@ class InstallerService
                             ->first();
 
                         if ($placeholder) {
+                            $nonSystemTenantCount = Tenant::withoutGlobalScopes()
+                                ->where('id', '!=', Tenant::SYSTEM_TENANT_ID)
+                                ->count();
+                            if ($nonSystemTenantCount !== 1) {
+                                throw new RuntimeException('INSTALL_SINGLE_MADRASAH_LIMIT');
+                            }
+
                             $placeholderHasUsers = User::withoutGlobalScopes()
                                 ->where('tenant_id', $placeholder->id)
                                 ->exists();
