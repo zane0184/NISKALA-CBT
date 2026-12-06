@@ -1,0 +1,118 @@
+name: Build Full Release ZIP
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-full-release:
+    name: Build full Laravel release ZIP
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo_mysql, tokenizer, xml, zip
+          coverage: none
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install production Composer dependencies
+        working-directory: backend-laravel
+        run: composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
+
+      - name: Build frontend assets when configured
+        working-directory: backend-laravel
+        shell: bash
+        run: |
+          if [[ -f package-lock.json ]] && node -e "const p = require('./package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
+            npm ci
+            npm run build
+          else
+            echo "::notice::Frontend build skipped: package-lock.json and/or package.json scripts.build is absent. This repository currently serves its frontend assets directly without an NPM bundler."
+          fi
+
+      - name: Prepare writable Laravel storage directories
+        working-directory: backend-laravel
+        shell: bash
+        run: |
+          mkdir -p storage/app/public storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
+          for file in \
+            storage/app/public/.gitignore \
+            storage/framework/cache/.gitignore \
+            storage/framework/sessions/.gitignore \
+            storage/framework/views/.gitignore \
+            storage/logs/.gitignore \
+            bootstrap/cache/.gitignore; do
+            : > "$file"
+          done
+
+      - name: Remove non-production files
+        working-directory: backend-laravel
+        shell: bash
+        run: |
+          rm -f .env
+          rm -rf tests node_modules .git
+          find . -type d \( -name node_modules -o -name .git \) -prune -exec rm -rf {} +
+
+      - name: Verify and create full release ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd backend-laravel
+
+          test -f vendor/autoload.php
+          test -f artisan
+          test -f .env.example
+          test -f public/index.php
+
+          migration_count=$(find database/migrations -maxdepth 1 -type f -name '*.php' | wc -l)
+          if (( migration_count < 94 )); then
+            echo "::error::Expected at least 94 migration files; found ${migration_count}."
+            exit 1
+          fi
+
+          zip -qr ../NISKALA-CBT-RELEASE-FULL.zip . -x '*/.git/*' '*/node_modules/*'
+          cd ..
+
+          test -s NISKALA-CBT-RELEASE-FULL.zip
+          unzip -Z1 NISKALA-CBT-RELEASE-FULL.zip > /tmp/release-zip-files.txt
+
+          for required_file in vendor/autoload.php artisan .env.example public/index.php; do
+            if ! grep -Fxq "$required_file" /tmp/release-zip-files.txt; then
+              echo "::error::Required file missing from ZIP: ${required_file}"
+              exit 1
+            fi
+          done
+
+          zipped_migrations=$(grep -Ec '^database/migrations/[^/]+\.php$' /tmp/release-zip-files.txt || true)
+          if (( zipped_migrations < 94 )); then
+            echo "::error::Expected at least 94 migration files inside ZIP; found ${zipped_migrations}."
+            exit 1
+          fi
+
+          echo "Verified release ZIP: ${zipped_migrations} migrations."
+          ls -lh NISKALA-CBT-RELEASE-FULL.zip
+
+      - name: Upload full release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NISKALA-CBT-RELEASE-FULL
+          path: NISKALA-CBT-RELEASE-FULL.zip
+          if-no-files-found: error
+          retention-days: 30
