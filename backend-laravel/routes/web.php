@@ -119,4 +119,52 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
         });
 });
 
+
+$announcementManager = static function (): void {
+    $user = auth()->user();
+    abort_unless($user && ($user->hasExactRole('ADMIN_MADRASAH') || $user->hasExactRole('KAMAD')), 403);
+};
+$announcementIndex = static function () use ($announcementManager) {
+    $announcementManager();
+    return view('announcements.manage', [
+        'announcements' => \\App\\Models\\Announcement::query()->latest()->get(),
+        'isKamad' => auth()->user()->hasExactRole('KAMAD'),
+    ]);
+};
+$announcementStore = static function (\\Illuminate\\Http\\Request $request) use ($announcementManager) {
+    $announcementManager();
+    $data = $request->validate(['message' => ['required', 'string', 'max:1000'], 'is_active' => ['nullable', 'boolean']]);
+    \\App\\Models\\Announcement::query()->create([
+        'message' => trim($data['message']),
+        'is_active' => $request->boolean('is_active'),
+        'created_by' => auth()->id(),
+    ]);
+    return redirect()->back()->with('status', 'Pengumuman berhasil ditambahkan.');
+};
+$announcementUpdate = static function (\\Illuminate\\Http\\Request $request, string $announcement) use ($announcementManager) {
+    $announcementManager();
+    $data = $request->validate(['message' => ['required', 'string', 'max:1000']]);
+    $item = \\App\\Models\\Announcement::query()->findOrFail($announcement);
+    $item->update(['message' => trim($data['message'])]);
+    return redirect()->back()->with('status', 'Pengumuman berhasil diperbarui.');
+};
+$announcementToggle = static function (string $announcement) use ($announcementManager) {
+    $announcementManager();
+    $item = \\App\\Models\\Announcement::query()->findOrFail($announcement);
+    $item->update(['is_active' => !$item->is_active]);
+    return redirect()->back()->with('status', 'Status pengumuman berhasil diperbarui.');
+};
+$announcementDelete = static function (string $announcement) use ($announcementManager) {
+    $announcementManager();
+    \\App\\Models\\Announcement::query()->findOrFail($announcement)->delete();
+    return redirect()->back()->with('status', 'Pengumuman berhasil dihapus.');
+};
+foreach (['admin' => 'admin', 'kamad' => 'kamad'] as $portal => $prefix) {
+    Route::get('/'.$portal.'/announcements', $announcementIndex)->middleware(['auth', 'active.user', 'license'])->name($prefix.'.announcements');
+    Route::post('/'.$portal.'/announcements', $announcementStore)->middleware(['auth', 'active.user', 'license'])->name($prefix.'.announcements.store');
+    Route::put('/'.$portal.'/announcements/{announcement}', $announcementUpdate)->middleware(['auth', 'active.user', 'license'])->name($prefix.'.announcements.update');
+    Route::post('/'.$portal.'/announcements/{announcement}/toggle', $announcementToggle)->middleware(['auth', 'active.user', 'license'])->name($prefix.'.announcements.toggle');
+    Route::delete('/'.$portal.'/announcements/{announcement}', $announcementDelete)->middleware(['auth', 'active.user', 'license'])->name($prefix.'.announcements.delete');
+}
+
 require __DIR__.'/teacher.php';
