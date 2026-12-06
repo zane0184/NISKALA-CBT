@@ -3,13 +3,14 @@
         <div>
             <div class="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
                 <span class="h-2 w-2 rounded-full bg-indigo-600"></span>
-                Portal Kepala Madrasah
+                Portal {{ $portalTitle }}
             </div>
             <h1 class="mt-2 text-2xl font-bold text-navy-900">Dashboard Eksekutif</h1>
+            <p class="mt-1 text-sm font-semibold text-indigo-700">Selamat datang, {{ $portalTitle }}</p>
             <p class="mt-1 text-sm text-textSecondary">Ringkasan kondisi akademik dan pelaksanaan asesmen madrasah secara read-only.</p>
         </div>
         <div class="flex flex-wrap items-center gap-3">
-            <nav aria-label="Navigasi Kepala Madrasah" class="flex items-center gap-2 text-sm font-semibold">
+            <nav aria-label="Navigasi {{ $portalTitle }}" class="flex items-center gap-2 text-sm font-semibold">
                 <a href="{{ route('kamad.dashboard') }}" aria-current="page" class="rounded-lg bg-indigo-50 px-3 py-2 text-indigo-700">Ringkasan</a>
             </nav>
             <form method="POST" action="{{ route('logout') }}">
@@ -81,5 +82,5 @@
             </table>
         </div>
     </section>
-    <p class="text-center text-xs text-textSecondary">CBT Madrasah · Dashboard Kepala Madrasah · Mode Read-Only</p>
+    <p class="text-center text-xs text-textSecondary">CBT Madrasah · Dashboard {{ $portalTitle }} · Mode Read-Only</p>
 </div>
