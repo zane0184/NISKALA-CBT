@@ -292,7 +292,7 @@ class InstallerService
             return [
                 'success' => false,
                 'database_created' => false,
-                'message' => 'Format nama database tidak valid. Gunakan 1–64 karakter yang hanya berisi huruf, angka, dan garis bawah (_). Periksa juga host, port, dan kelengkapan parameter.',
+                'message' => 'Nama database tidak valid. Gunakan 1–64 karakter yang hanya berisi huruf, angka, dan garis bawah (_). Periksa juga host, port, dan kelengkapan parameter.',
             ];
         }
 
