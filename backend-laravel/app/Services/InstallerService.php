@@ -642,6 +642,12 @@ class InstallerService
     /** Run migrations once, under an exclusive lock, and verify the migration ledger. */
     public function runMigrations(): array
     {
+        // Migrations and reference seeding may exceed PHP/FPM's normal request limit.
+        // Keep the exclusive installer lock and request alive until the state transition completes.
+        @ini_set('max_execution_time', '0');
+        @set_time_limit(0);
+        @ignore_user_abort(true);
+
         if (!$this->checkRequirements()['is_ready']) {
             return ['success' => false, 'message' => 'Persyaratan server belum terpenuhi. Migrasi diblokir.'];
         }
