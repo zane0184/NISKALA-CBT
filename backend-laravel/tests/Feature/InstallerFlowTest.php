@@ -8,6 +8,7 @@ use App\Services\InstallerService;
 use App\Services\InstallerStateStore;
 use App\Services\RolePermissionBootstrapper;
 use App\Services\TenantAcademicBootstrapper;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Mockery;
@@ -15,6 +16,7 @@ use Tests\TestCase;
 
 class InstallerFlowTest extends TestCase
 {
+    use DatabaseTransactions;
     public function test_fresh_extract_bootstraps_env_key_and_file_backed_runtime_defaults(): void
     {
         $environmentPath = base_path('.env');
