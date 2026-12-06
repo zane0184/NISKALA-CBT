@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Permission;
+use App\Models\Role;
 use App\Services\InstallerService;
 use App\Services\InstallerStateStore;
 use App\Services\RolePermissionBootstrapper;
@@ -93,6 +95,100 @@ class InstallerFlowTest extends TestCase
                 File::delete($environmentPath);
             }
 
+            config($originalConfig);
+        }
+    }
+
+
+    public function test_pre_activation_step_five_retry_cleans_retired_roles_and_locks_installer(): void
+    {
+        $originalConfig = [
+            'license.pre_activation_2026' => config('license.pre_activation_2026'),
+            'app.installed' => config('app.installed'),
+            'installer.bootstrap_token' => config('installer.bootstrap_token'),
+        ];
+        $lockPath = storage_path('installed.lock');
+        $runtimePath = storage_path('app/private/installer-runtime.php');
+        $hadLock = is_file($lockPath);
+        $originalLock = $hadLock ? file_get_contents($lockPath) : null;
+        $hadRuntime = is_file($runtimePath);
+        $originalRuntime = $hadRuntime ? file_get_contents($runtimePath) : null;
+
+        try {
+            config([
+                'license.pre_activation_2026' => true,
+                'app.installed' => false,
+                'installer.bootstrap_token' => 'installer-test-token',
+            ]);
+
+            $retiredRole = Role::firstOrCreate(['name' => 'PROKTOR'], ['label' => 'Proktor Lama']);
+            $legacyPermission = Permission::firstOrCreate(
+                ['name' => 'legacy.proctor.manage'],
+                ['label' => 'Legacy proctor permission']
+            );
+            $retiredRole->permissions()->sync([$legacyPermission->id]);
+
+            $state = [
+                'state' => 'PRE_ACTIVATION_READY',
+                'license_mode' => 'PRE_ACTIVATION_2026',
+                'tenant_id' => 'tenant-test',
+                'admin_id' => null,
+                'installation_identity_id' => 'identity-test',
+                'license_id' => null,
+                'license_revision' => null,
+                'pre_activation_issued_at' => now()->subDay()->toIso8601String(),
+                'pre_activation_expires_at' => now()->addDays(30)->toIso8601String(),
+            ];
+
+            $stateStore = Mockery::mock(InstallerStateStore::class);
+            $stateStore->shouldReceive('synchronized')
+                ->once()
+                ->andReturnUsing(fn (callable $callback) => $callback($state));
+            $stateStore->shouldReceive('write')->twice();
+
+            $auditService = Mockery::mock(\App\Services\AuditService::class);
+            $auditService->shouldReceive('log')->once();
+            $this->app->instance(\App\Services\AuditService::class, $auditService);
+
+            Artisan::shouldReceive('call')
+                ->once()
+                ->with('config:clear')
+                ->andReturn(0);
+
+            $service = Mockery::mock(InstallerService::class, [
+                $stateStore,
+                app(RolePermissionBootstrapper::class),
+                app(TenantAcademicBootstrapper::class),
+            ])->makePartial();
+            $service->shouldReceive('verifyInstallationPostconditions')
+                ->once()
+                ->with($state)
+                ->andReturn([
+                    'success' => true,
+                    'migration_count' => 94,
+                    'schema_fingerprint' => str_repeat('a', 64),
+                ]);
+
+            $this->assertTrue($service->lockInstaller());
+            $this->assertFileExists($lockPath);
+            $this->assertSame('LOCKED', json_decode((string) file_get_contents($lockPath), true)['state'] ?? 'LOCKED');
+            $this->assertDatabaseMissing('roles', ['id' => $retiredRole->id]);
+
+            $expectedRoles = ['ADMIN_MADRASAH', 'GURU', 'KAMAD', 'PENGAWAS_MADRASAH', 'SISWA'];
+            $this->assertSame($expectedRoles, Role::query()->pluck('name')->sort()->values()->all());
+            $this->assertTrue(Role::where('name', 'KAMAD')->first()->permissions()->exists());
+            $this->assertTrue(Role::where('name', 'PENGAWAS_MADRASAH')->first()->permissions()->exists());
+        } finally {
+            if ($hadLock && is_string($originalLock)) {
+                file_put_contents($lockPath, $originalLock);
+            } elseif (is_file($lockPath)) {
+                unlink($lockPath);
+            }
+            if ($hadRuntime && is_string($originalRuntime)) {
+                file_put_contents($runtimePath, $originalRuntime);
+            } elseif (is_file($runtimePath)) {
+                unlink($runtimePath);
+            }
             config($originalConfig);
         }
     }
