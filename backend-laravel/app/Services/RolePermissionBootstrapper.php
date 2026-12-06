@@ -8,9 +8,8 @@ use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
- * Bootstrap only operational roles that may be created in a new standalone installation.
- * OPERATOR, KAMAD and PROKTOR are retired identities. They receive no grants and
- * must be handled only by an explicit, audited legacy-upgrade process.
+ * Bootstrap operational roles for a standalone madrasah installation.
+ * OPERATOR, PROKTOR and SUPER_ADMIN remain retired identities.
  */
 class RolePermissionBootstrapper
 {
@@ -25,9 +24,10 @@ class RolePermissionBootstrapper
             'exam.grade', 'exam.reopen', 'report.view',
         ],
         'SISWA' => [],
+        'KAMAD' => ['executive.dashboard', 'report.view'],
     ];
 
-    private const LEGACY_ROLES = ['OPERATOR', 'KAMAD', 'PROKTOR', 'SUPER_ADMIN'];
+    private const LEGACY_ROLES = ['OPERATOR', 'PROKTOR', 'SUPER_ADMIN'];
 
     public function bootstrap(): void
     {
@@ -60,12 +60,17 @@ class RolePermissionBootstrapper
                 'exam.token' => 'Guru mengelola token ujian setelah publikasi',
                 'exam.grade' => 'Guru mengoreksi dan memfinalisasi nilai',
                 'exam.reopen' => 'Guru mengoreksi hasil final sesuai kewenangan dan audit',
-                'report.view' => 'Lihat laporan akademik sesuai penugasan Guru',
+                'report.view' => 'Lihat laporan akademik sesuai penugasan',
+                'executive.dashboard' => 'Akses Dashboard Eksekutif',
             ];
 
             $permissionIds = [];
             foreach ($permissions as $name => $label) {
-                $permissionIds[$name] = Permission::firstOrCreate(['name' => $name], ['label' => $label])->id;
+                $permission = Permission::firstOrCreate(['name' => $name], ['label' => $label]);
+                if ($name === 'executive.dashboard' && $permission->label !== $label) {
+                    $permission->forceFill(['label' => $label])->save();
+                }
+                $permissionIds[$name] = $permission->id;
             }
 
             foreach (self::ROLE_GRANTS as $roleName => $permissionNames) {
@@ -73,8 +78,7 @@ class RolePermissionBootstrapper
                 $roles->get($roleName)->permissions()->sync($ids);
             }
 
-            // Retire permission grants first. Do not delete legacy role rows or reassign users
-            // here; a separate versioned upgrade migration must handle account mapping with audit.
+            // Retired identities retain their rows for audit but receive no grants.
             Role::query()->whereIn('name', self::LEGACY_ROLES)->get()->each(
                 fn (Role $legacyRole) => $legacyRole->permissions()->detach()
             );

@@ -3,41 +3,85 @@
 namespace App\Livewire\Kamad;
 
 use App\Models\Exam;
-use App\Models\ExamAttempt;
-use App\Models\User;
+use App\Models\ExamAttemptScoreCurrent;
+use App\Models\ExamParticipant;
+use App\Models\StudentProfile;
+use App\Models\TeacherProfile;
 use Livewire\Component;
 
 class KamadDashboard extends Component
 {
-    public function mount()
+    public function mount(): void
     {
-        $user = auth()->user();
-        if (!$user || !$user->roles()->whereIn('name', ['ADMIN_MADRASAH', 'ADMIN', 'KAMAD'])->exists()) {
-            abort(403, 'Akses ditolak. Halaman ini khusus untuk Kepala Madrasah (Executive View).');
-        }
+        abort_unless(
+            auth()->user()?->hasExactRole('KAMAD'),
+            403,
+            'Akses ditolak. Portal ini khusus Kepala Madrasah.'
+        );
+
+        abort_unless(auth()->user()->hasPermission('executive.dashboard'), 403);
     }
 
     public function render()
     {
-        $tenantId = auth()->user()->tenant_id;
+        $now = now();
 
-        $totalExams = Exam::where('tenant_id', $tenantId)->count();
-        $completedExams = Exam::where('tenant_id', $tenantId)->where('status', 'CLOSED')->count();
-        $activeExams = Exam::where('tenant_id', $tenantId)->where('status', 'PUBLISHED')->count();
+        $totalStudents = StudentProfile::query()
+            ->active()
+            ->whereHas('user', fn ($query) => $query->where('is_active', true))
+            ->count();
 
-        $totalAttempts = ExamAttempt::where('tenant_id', $tenantId)->where('status', 'SUBMITTED')->count();
+        $totalTeachers = TeacherProfile::query()
+            ->whereHas('user', fn ($query) => $query->where('is_active', true))
+            ->count();
 
-        $exams = Exam::where('tenant_id', $tenantId)
-            ->with(['subject'])
+        $activeExams = Exam::query()
+            ->where('status', 'PUBLISHED')
+            ->whereNotNull('start_at')
+            ->whereNotNull('end_at')
+            ->where('start_at', '<=', $now)
+            ->where('end_at', '>', $now)
+            ->count();
+
+        $attendanceBase = ExamParticipant::query()
+            ->whereIn('attendance_status', [
+                ExamParticipant::ATTENDANCE_PRESENT,
+                ExamParticipant::ATTENDANCE_ABSENT,
+                ExamParticipant::ATTENDANCE_EXCUSED,
+            ]);
+
+        $attendanceMarked = (clone $attendanceBase)->count();
+        $attendancePresent = (clone $attendanceBase)
+            ->where('attendance_status', ExamParticipant::ATTENDANCE_PRESENT)
+            ->count();
+        $attendanceRate = $attendanceMarked > 0
+            ? round(($attendancePresent / $attendanceMarked) * 100, 1)
+            : null;
+
+        $currentScores = ExamAttemptScoreCurrent::query()
+            ->with('currentScore')
+            ->get()
+            ->map(fn (ExamAttemptScoreCurrent $pointer) => $pointer->currentScore?->percentage)
+            ->filter(fn ($percentage) => is_numeric($percentage));
+
+        $averageExamResult = $currentScores->isNotEmpty()
+            ? round((float) $currentScores->avg(), 2)
+            : null;
+
+        $exams = Exam::query()
+            ->with('subject')
             ->latest()
             ->take(10)
             ->get();
 
         return view('livewire.kamad.kamad-dashboard', [
-            'totalExams' => $totalExams,
-            'completedExams' => $completedExams,
+            'totalStudents' => $totalStudents,
+            'totalTeachers' => $totalTeachers,
             'activeExams' => $activeExams,
-            'totalAttempts' => $totalAttempts,
+            'attendancePresent' => $attendancePresent,
+            'attendanceMarked' => $attendanceMarked,
+            'attendanceRate' => $attendanceRate,
+            'averageExamResult' => $averageExamResult,
             'exams' => $exams,
         ])->layout('layouts.app');
     }

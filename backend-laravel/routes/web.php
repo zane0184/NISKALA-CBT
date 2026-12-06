@@ -24,6 +24,7 @@ use App\Livewire\Admin\TenantBrandingAssetsManagement;
 use App\Livewire\Shared\PublicUserProfilePage;
 use App\Livewire\Student\StudentMyClassesPage;
 use App\Livewire\Student\StudentGradeRecapPage;
+use App\Livewire\Kamad\KamadDashboard;
 
 Route::get('/', [AuthWebController::class, 'showLoginForm'])->name('home');
 Route::view('/system-status', 'welcome')->name('system-status');
@@ -83,8 +84,9 @@ Route::middleware(['auth', 'active.user', 'license'])->prefix('student')->name('
 });
 
 Route::middleware(['auth', 'active.user', 'license'])->group(function () {
-    // Dedicated Dashboards
+    // Dedicated dashboards. Each Livewire component enforces its own exact-role boundary.
     Route::get('/admin/dashboard', Dashboard::class)->name('admin.dashboard');
+    Route::get('/kamad/dashboard', KamadDashboard::class)->name('kamad.dashboard');
     Route::get('/admin/student-attempt-recovery', StudentAttemptRecovery::class)->name('admin.student-attempt-recovery');
     Route::get('/admin/student-lifecycle', StudentLifecycleManager::class)->name('admin.student-lifecycle');
     Route::get('/admin/school-profile', TenantProfileManagement::class)->name('admin.school-profile');
@@ -102,28 +104,18 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
     Route::get('/admin/curriculum/registry', CurriculumRegistryManagement::class)->name('admin.curriculum.registry');
     Route::get('/admin/proctor-assignments', ProctorAssignmentManagement::class)->name('admin.proctor-assignments');
 
-    // Teacher portal pages and exports share one explicit portal boundary.
-    // The /guru prefix is part of the public route contract.
     Route::middleware(\App\Http\Middleware\EnsureTeacherPortalAccess::class)
         ->prefix('guru')
         ->name('teacher.')
         ->group(function (): void {
-            Route::get('/exams/{exam}/preview', \App\Http\Controllers\Teacher\ExamPreviewController::class)
-                ->name('exams.preview');
-            Route::get('/exams/{exam}/results', ResultList::class)
-                ->name('exams.results');
-            Route::get('/exams/{exam}/results/{attempt}', ResultDetail::class)
-                ->name('exams.results.detail');
-            Route::get('/exams/{exam}/export/excel', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportExcel'])
-                ->name('exams.export.excel');
-            Route::get('/exams/{exam}/export/pdf', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportPdf'])
-                ->name('exams.export.pdf');
-            Route::get('/students/{student}/export/pdf', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportStudentPdf'])
-                ->name('students.export.pdf');
-            Route::get('/exams/{exam}/analytics', \App\Livewire\Teacher\AnalyticsDashboard::class)
-                ->name('exams.analytics');
-            Route::get('/exams/{exam}/analytics/items', \App\Livewire\Teacher\ItemAnalysis::class)
-                ->name('exams.analytics.items');
+            Route::get('/exams/{exam}/preview', \App\Http\Controllers\Teacher\ExamPreviewController::class)->name('exams.preview');
+            Route::get('/exams/{exam}/results', ResultList::class)->name('exams.results');
+            Route::get('/exams/{exam}/results/{attempt}', ResultDetail::class)->name('exams.results.detail');
+            Route::get('/exams/{exam}/export/excel', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportExcel'])->name('exams.export.excel');
+            Route::get('/exams/{exam}/export/pdf', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportPdf'])->name('exams.export.pdf');
+            Route::get('/students/{student}/export/pdf', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportStudentPdf'])->name('students.export.pdf');
+            Route::get('/exams/{exam}/analytics', \App\Livewire\Teacher\AnalyticsDashboard::class)->name('exams.analytics');
+            Route::get('/exams/{exam}/analytics/items', \App\Livewire\Teacher\ItemAnalysis::class)->name('exams.analytics.items');
         });
 });
 
