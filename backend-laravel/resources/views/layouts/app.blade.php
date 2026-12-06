@@ -61,7 +61,7 @@
     @endphp
 
     <!-- Desktop portal sidebar -->
-    <aside class="hidden h-screen w-64 shrink-0 flex-col justify-between overflow-y-auto border-r border-navy-800 bg-navy-900 text-white md:sticky md:top-0 md:flex">
+    <aside class="hidden h-screen w-64 min-w-64 max-w-[80vw] shrink-0 flex-col justify-between overflow-y-auto border-r border-navy-800 bg-navy-900 text-white md:sticky md:top-0 md:flex">
         <div>
             <div class="flex items-center gap-3 border-b border-navy-800 px-6 py-5">
                 @if($tenantLogoUrl)
@@ -254,7 +254,7 @@
             <style>@keyframes ticker { from { transform: translateX(100%); } to { transform: translateX(-100%); } }</style>
         @endif
         <!-- Page Content -->
-        <main class="flex-1 p-6 md:p-8 overflow-y-auto">
+        <main class="min-w-0 max-w-full flex-1 overflow-x-hidden overflow-y-auto p-6 md:p-8">
             {{ $slot }}
         </main>
         </div>
