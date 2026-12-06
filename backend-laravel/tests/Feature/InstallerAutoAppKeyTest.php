@@ -21,5 +21,8 @@ class InstallerAutoAppKeyTest extends TestCase
         $this->get('/install/authorize')
             ->assertOk()
             ->assertSee('NISKALA-CBT');
+
+        $this->assertSame('file', config('session.driver'));
+        $this->assertSame('file', config('cache.default'));
     }
 }

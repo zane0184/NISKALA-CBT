@@ -207,7 +207,7 @@ class InstallerService
             throw new RuntimeException('INSTALLER_ENV_FILE_SYMLINK_BLOCKED');
         }
 
-        $contents = is_file($environmentPath) ? file_get_contents($environmentPath) : '';
+        $contents = is_file($environmentPath) ? @file_get_contents($environmentPath) : '';
         if (!is_string($contents)) {
             throw new RuntimeException('INSTALLER_ENV_READ_FAILED');
         }
@@ -245,7 +245,8 @@ class InstallerService
                 throw new RuntimeException('INSTALLER_ENV_DIRECTORY_NOT_WRITABLE');
             }
 
-            $permissions = is_file($environmentPath) ? (fileperms($environmentPath) & 0777) : 0600;
+            $filePermissions = is_file($environmentPath) ? @fileperms($environmentPath) : false;
+            $permissions = is_int($filePermissions) ? ($filePermissions & 0777) : 0600;
             $this->writeAtomicFile($environmentPath, $contents, $permissions > 0 ? $permissions : 0600);
             if (is_file(base_path('bootstrap/cache/config.php')) && Artisan::call('config:clear') !== 0) {
                 throw new RuntimeException('INSTALLER_CONFIG_CACHE_CLEAR_FAILED');
@@ -537,8 +538,13 @@ class InstallerService
                     : 'Database yang telah dibuat melalui cPanel berhasil diverifikasi; konfigurasi disimpan dan target kosong terverifikasi.'];
             });
         } catch (Throwable $exception) {
-            Log::error('CBT installer failed to save database configuration.', ['exception' => get_class($exception)]);
-            return ['success' => false, 'message' => 'Konfigurasi database gagal disimpan secara aman. Periksa izin storage/app/private dan bootstrap/cache.'];
+            Log::error('CBT installer failed to save database configuration.', [
+                'exception' => get_class($exception),
+                'message' => $exception->getMessage(),
+                'file' => $exception->getFile(),
+                'line' => $exception->getLine(),
+            ]);
+            return ['success' => false, 'message' => 'Konfigurasi database gagal disimpan: ' . $exception->getMessage()];
         }
     }
 
@@ -1218,20 +1224,22 @@ class InstallerService
     private function writeDatabaseEnvironment(array $params): void
     {
         $privateDirectory = storage_path('app/private');
-        if (!is_dir($privateDirectory) && !mkdir($privateDirectory, 0700, true) && !is_dir($privateDirectory)) {
+        if (!is_dir($privateDirectory)) { @mkdir($privateDirectory, 0775, true); }
+        if (!is_dir($privateDirectory)) {
             throw new RuntimeException('Private installer directory cannot be created.');
         }
 
         $configPath = $privateDirectory . '/installer-database.php';
         $backupDirectory = $privateDirectory . '/installer-backups';
-        if (!is_dir($backupDirectory) && !mkdir($backupDirectory, 0700, true) && !is_dir($backupDirectory)) {
+        if (!is_dir($backupDirectory)) { @mkdir($backupDirectory, 0775, true); }
+        if (!is_dir($backupDirectory)) {
             throw new RuntimeException('Private installer backup directory cannot be created.');
         }
 
         // Preserve a prior installer config before replacing it. Credentials never enter .env or installer state.
         if (is_file($configPath)) {
             $backupPath = $backupDirectory . '/database-config-' . date('Ymd-His') . '-' . bin2hex(random_bytes(3)) . '.bak';
-            if (!copy($configPath, $backupPath)) {
+            if (!@copy($configPath, $backupPath)) {
                 throw new RuntimeException('Existing private database configuration backup failed.');
             }
             @chmod($backupPath, 0600);
@@ -1256,7 +1264,7 @@ class InstallerService
         $configCache = base_path('bootstrap/cache/config.php');
         if (is_file($configCache)) {
             $cacheBackup = $backupDirectory . '/config-cache-' . date('Ymd-His') . '-' . bin2hex(random_bytes(3)) . '.bak';
-            if (!copy($configCache, $cacheBackup)) {
+            if (!@copy($configCache, $cacheBackup)) {
                 throw new RuntimeException('Existing configuration cache backup failed.');
             }
             @chmod($cacheBackup, 0600);
@@ -1279,13 +1287,14 @@ class InstallerService
     private function writeAtomicFile(string $path, string $contents, int $mode = 0600): void
     {
         $directory = dirname($path);
-        if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
+        if (!is_dir($directory)) { @mkdir($directory, 0775, true); }
+        if (!is_dir($directory)) {
             throw new RuntimeException('Target directory cannot be created.');
         }
 
         $temporary = $directory . '/.tmp-' . bin2hex(random_bytes(8));
         try {
-            if (file_put_contents($temporary, $contents, LOCK_EX) === false) {
+            if (@file_put_contents($temporary, $contents, LOCK_EX) === false) {
                 throw new RuntimeException('Temporary file write failed.');
             }
             @chmod($temporary, $mode);

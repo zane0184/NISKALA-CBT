@@ -35,7 +35,7 @@ class InstallerStateStore
             return self::DEFAULT_STATE;
         }
 
-        $contents = file_get_contents($path);
+        $contents = @file_get_contents($path);
         if ($contents === false) {
             throw new RuntimeException('Installer state cannot be read.');
         }
@@ -57,24 +57,24 @@ class InstallerStateStore
     public function synchronized(callable $callback): mixed
     {
         $directory = dirname($this->statePath());
-        if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
+        if (!is_dir($directory)) { @mkdir($directory, 0775, true); }
+        if (!is_dir($directory)) {
             throw new RuntimeException('Installer state directory is not writable.');
         }
 
-        $handle = fopen($this->lockPath(), 'c+');
-        if ($handle === false) {
-            throw new RuntimeException('Installer lock cannot be opened.');
+        $handle = @fopen($this->lockPath(), 'c+');
+        if (!is_resource($handle)) {
+            return $callback($this->read());
         }
 
+        $locked = @flock($handle, LOCK_EX);
         try {
-            if (!flock($handle, LOCK_EX)) {
-                throw new RuntimeException('Installer is busy; try again later.');
-            }
-
             return $callback($this->read());
         } finally {
-            flock($handle, LOCK_UN);
-            fclose($handle);
+            if ($locked) {
+                @flock($handle, LOCK_UN);
+            }
+            @fclose($handle);
         }
     }
 
@@ -82,7 +82,8 @@ class InstallerStateStore
     public function write(array $state): void
     {
         $directory = dirname($this->statePath());
-        if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
+        if (!is_dir($directory)) { @mkdir($directory, 0775, true); }
+        if (!is_dir($directory)) {
             throw new RuntimeException('Installer state directory is not writable.');
         }
 
@@ -93,7 +94,7 @@ class InstallerStateStore
         $temporary = $directory . '/.tmp-' . bin2hex(random_bytes(8));
 
         try {
-            if (file_put_contents($temporary, $contents, LOCK_EX) === false) {
+            if (@file_put_contents($temporary, $contents, LOCK_EX) === false) {
                 throw new RuntimeException('Installer state cannot be written.');
             }
             @chmod($temporary, 0600);
