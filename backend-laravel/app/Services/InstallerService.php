@@ -472,7 +472,7 @@ class InstallerService
 
         try {
             $normalized = $this->normalizeDatabaseParams($params);
-            return $this->stateStore->synchronized(function (array $state) use ($normalized, $inspection, $requirements): array {
+            return $this->stateStore->synchronized(function (array $state) use ($normalized, $inspection, $requirements, $databaseSetup): array {
                 if (!in_array($state['state'], ['UNINITIALIZED', 'DB_CONFIG_VERIFIED'], true)) {
                     return ['success' => false, 'message' => 'Konfigurasi database tidak dapat diubah setelah migrasi dimulai.'];
                 }

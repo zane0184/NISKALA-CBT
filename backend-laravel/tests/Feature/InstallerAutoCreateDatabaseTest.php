@@ -12,7 +12,7 @@ class InstallerAutoCreateDatabaseTest extends TestCase
     public function test_database_name_validation_rejects_sql_identifier_injection(): void
     {
         $service = $this->installerService();
-        foreach (['name with space', 'name;DROP_DATABASE', 'name-name', 'name` . "`" . `suffix'] as $database) {
+        foreach (['name with space', 'name;DROP_DATABASE', 'name-name', 'name.dot'] as $database) {
             $result = $service->testDatabaseConnection([
                 'host' => '127.0.0.1', 'port' => 3306, 'database' => $database,
                 'username' => 'installer', 'password' => '',
@@ -33,6 +33,22 @@ class InstallerAutoCreateDatabaseTest extends TestCase
         $this->assertTrue($result['database_created']);
     }
 
+    public function test_shared_hosting_can_use_an_existing_database_when_creation_is_denied(): void
+    {
+        $service = $this->installerService(
+            static function (array $params): void {
+                $exception = new PDOException('CREATE command denied');
+                $exception->errorInfo = ['42000', 1044, 'Access denied'];
+                throw $exception;
+            },
+            static function (array $params): PDO { return new PDO('sqlite::memory:'); }
+        );
+        $result = $service->testDatabaseConnection($this->validParams());
+
+        $this->assertTrue($result['success']);
+        $this->assertFalse($result['database_created']);
+    }
+
     public function test_shared_hosting_denial_returns_cpanel_guidance_when_database_is_missing(): void
     {
         $service = $this->installerService(
@@ -49,7 +65,7 @@ class InstallerAutoCreateDatabaseTest extends TestCase
         $this->assertStringContainsString('MySQL Databases', $result['message']);
     }
 
-    private function installerService(callable $createDatabase = null, callable $connectPdo = null): InstallerService
+    private function installerService(?callable $createDatabase = null, ?callable $connectPdo = null): InstallerService
     {
         return new class(
             app(\App\Services\InstallerStateStore::class),
@@ -57,7 +73,7 @@ class InstallerAutoCreateDatabaseTest extends TestCase
             app(\App\Services\TenantAcademicBootstrapper::class),
             $createDatabase, $connectPdo
         ) extends InstallerService {
-            public function __construct($state, $roles, $academic, private $createCallback, private $connectCallback)
+            public function __construct($state, $roles, $academic, private mixed $createCallback, private mixed $connectCallback)
             { parent::__construct($state, $roles, $academic); }
             protected function createDatabase(array $params): void
             { if ($this->createCallback) { ($this->createCallback)($params); } else { throw new \\RuntimeException('Should not reach network in validation test'); } }
