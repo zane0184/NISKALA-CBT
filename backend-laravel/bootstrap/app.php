@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Foundation\Application;
+use Illuminate\Http\Request;
 use App\Console\Commands\LoginIdentityPreflightCommand;
 use App\Console\Commands\SchoolProfileBackfillCommand;
 use App\Console\Commands\MySqlSchemaIntegrityPreflightCommand;
@@ -22,6 +23,16 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        // Cloudflare -> Nginx -> PHP-FPM: honor the forwarded HTTPS scheme so
+        // Livewire assets and /livewire/update use the public HTTPS origin.
+        $middleware->trustProxies(
+            at: '*',
+            headers: Request::HEADER_X_FORWARDED_FOR
+                | Request::HEADER_X_FORWARDED_HOST
+                | Request::HEADER_X_FORWARDED_PORT
+                | Request::HEADER_X_FORWARDED_PROTO
+                | Request::HEADER_X_FORWARDED_AWS_ELB,
+        );
         $middleware->statefulApi();
         $middleware->alias([
             'tenant' => \App\Http\Middleware\IdentifyTenant::class,
