@@ -1,0 +1,52 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Controllers\AuthWebController;
+use App\Models\User;
+use Illuminate\Support\Facades\Auth;
+use Mockery;
+use Tests\TestCase;
+
+class RootLoginPageTest extends TestCase
+{
+    public function test_guest_visiting_root_sees_the_madrasah_login_page(): void
+    {
+        Auth::shouldReceive('check')->once()->andReturnFalse();
+
+        $response = $this->get('/');
+
+        $response->assertOk();
+        $response->assertViewIs('auth.login');
+    }
+
+    public function test_authenticated_admin_visiting_root_is_redirected_to_dashboard(): void
+    {
+        $user = Mockery::mock(User::class);
+        $user->shouldReceive('hasExactlyOneOfRoles')
+            ->once()
+            ->with(['ADMIN_MADRASAH', 'GURU', 'SISWA'])
+            ->andReturnTrue();
+        $user->shouldReceive('hasExactRole')
+            ->once()
+            ->with('ADMIN_MADRASAH')
+            ->andReturnTrue();
+
+        Auth::shouldReceive('check')->once()->andReturnTrue();
+        Auth::shouldReceive('user')->once()->andReturn($user);
+
+        $response = $this->get('/');
+
+        $response->assertRedirect('/admin/dashboard');
+    }
+
+    public function test_system_status_page_remains_available_separately(): void
+    {
+        $response = $this->get('/system-status');
+
+        $response->assertOk();
+        $response->assertSee('Status Layanan Sistem CBT Madrasah');
+        $response->assertDontSee('Tenant Isolation');
+        $response->assertDontSee('aplikasi Android siswa');
+    }
+}

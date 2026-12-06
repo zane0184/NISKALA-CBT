@@ -1,0 +1,196 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Contexts\TenantContext;
+use App\Livewire\Admin\TenantProfileManagement;
+use App\Models\LocalInstallationIdentity;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\SchoolProfile;
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Livewire\Livewire;
+use Illuminate\View\ViewException;
+use RuntimeException;
+use Tests\TestCase;
+
+class TenantProfileDualWriteTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_admin_profile_update_writes_only_the_local_school_profile(): void
+    {
+        $tenant = $this->createTenant();
+        $profile = SchoolProfile::create([
+            'name' => 'Nama lokal sebelum',
+            'short_name' => 'MI Lokal',
+            'nsm' => '111122223334',
+            'npsn' => '12344322',
+            'level' => 'MI',
+            'ownership_status' => 'NEGERI',
+            'address' => 'Alamat lokal sebelum',
+            'status' => 'ACTIVE',
+            'migration_source_id' => $tenant->id,
+        ]);
+        $this->createIdentity($tenant);
+        $user = $this->createAdmin($tenant);
+        $this->actingAs($user);
+
+        Livewire::test(TenantProfileManagement::class)
+            ->set('name', 'Nama lokal sesudah')
+            ->set('shortName', 'MI Sesudah')
+            ->set('nsm', '111122223335')
+            ->set('npsn', '12344323')
+            ->set('level', 'MI')
+            ->set('ownershipStatus', 'NEGERI')
+            ->set('address', 'Alamat lokal sesudah')
+            ->set('village', 'Kelurahan Baru')
+            ->set('district', 'Kecamatan Baru')
+            ->set('city', 'Jakarta Selatan')
+            ->set('province', 'DKI Jakarta')
+            ->set('postalCode', '12345')
+            ->set('phone', '021123456')
+            ->set('email', 'admin@example.test')
+            ->set('website', 'https://madrasah.example.test')
+            ->set('principalName', 'Kepala Madrasah Baru')
+            ->set('additionalInfo', 'Profil diperbarui')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('school_profiles', [
+            'id' => $profile->id,
+            'name' => 'Nama lokal sesudah',
+            'short_name' => 'MI Sesudah',
+            'nsm' => '111122223335',
+            'npsn' => '12344323',
+            'address' => 'Alamat lokal sesudah',
+            'village' => 'Kelurahan Baru',
+            'district' => 'Kecamatan Baru',
+            'city' => 'Jakarta Selatan',
+            'province' => 'DKI Jakarta',
+            'postal_code' => '12345',
+            'phone' => '021123456',
+            'email' => 'admin@example.test',
+            'website' => 'https://madrasah.example.test',
+            'principal_name' => 'Kepala Madrasah Baru',
+            'additional_info' => 'Profil diperbarui',
+        ]);
+
+        // The legacy Tenant row remains untouched; SchoolProfile is authoritative.
+        $this->assertDatabaseHas('tenants', [
+            'id' => $tenant->id,
+            'name' => 'Nama Madrasah Legacy',
+            'nsm' => '111122223333',
+            'npsn' => '12344321',
+            'address' => 'Alamat Madrasah Legacy',
+        ]);
+    }
+
+    public function test_profile_writer_fails_closed_when_local_school_profile_is_missing(): void
+    {
+        $tenant = $this->createTenant();
+        $this->createIdentity($tenant);
+        $user = $this->createAdmin($tenant);
+        $this->actingAs($user);
+
+        try {
+            Livewire::test(TenantProfileManagement::class);
+            $this->fail('Expected Livewire mount to fail closed when the local SchoolProfile is missing.');
+        } catch (ViewException $exception) {
+            $this->assertStringContainsString(
+                'Diperlukan tepat satu SchoolProfile lokal aktif; ditemukan 0. Jalankan backfill sebelum mengubah profil.',
+                $exception->getMessage()
+            );
+            $this->assertInstanceOf(RuntimeException::class, $exception->getPrevious());
+            $this->assertSame(
+                'Diperlukan tepat satu SchoolProfile lokal aktif; ditemukan 0. Jalankan backfill sebelum mengubah profil.',
+                $exception->getPrevious()->getMessage()
+            );
+        }
+    }
+
+    public function test_profile_writer_fails_closed_when_multiple_local_profiles_exist(): void
+    {
+        $tenant = $this->createTenant();
+        SchoolProfile::create([
+            'name' => 'Profil pertama',
+            'nsm' => '111122223334',
+            'npsn' => '12344322',
+            'level' => 'MI',
+            'ownership_status' => 'NEGERI',
+            'address' => 'Alamat pertama',
+            'status' => 'ACTIVE',
+        ]);
+        SchoolProfile::create([
+            'name' => 'Profil kedua',
+            'nsm' => '111122223335',
+            'npsn' => '12344323',
+            'level' => 'MI',
+            'ownership_status' => 'NEGERI',
+            'address' => 'Alamat kedua',
+            'status' => 'ACTIVE',
+        ]);
+        $this->createIdentity($tenant);
+        $user = $this->createAdmin($tenant);
+        $this->actingAs($user);
+
+        try {
+            Livewire::test(TenantProfileManagement::class);
+            $this->fail('Expected Livewire mount to fail closed when multiple local SchoolProfiles exist.');
+        } catch (ViewException $exception) {
+            $this->assertStringContainsString(
+                'Diperlukan tepat satu SchoolProfile lokal aktif; ditemukan 2. Jalankan backfill sebelum mengubah profil.',
+                $exception->getMessage()
+            );
+            $this->assertInstanceOf(RuntimeException::class, $exception->getPrevious());
+            $this->assertSame(
+                'Diperlukan tepat satu SchoolProfile lokal aktif; ditemukan 2. Jalankan backfill sebelum mengubah profil.',
+                $exception->getPrevious()->getMessage()
+            );
+        }
+    }
+
+    private function createTenant(): Tenant
+    {
+        return Tenant::create([
+            'name' => 'Nama Madrasah Legacy',
+            'code' => 'MI-PROFILE-LOCAL',
+            'nsm' => '111122223333',
+            'npsn' => '12344321',
+            'level' => 'MI',
+            'ownership_status' => 'NEGERI',
+            'address' => 'Alamat Madrasah Legacy',
+            'status' => 'ACTIVE',
+        ]);
+    }
+
+    private function createIdentity(Tenant $tenant): LocalInstallationIdentity
+    {
+        return LocalInstallationIdentity::create([
+            'tenant_id' => $tenant->id,
+            'installation_id' => (string) Str::uuid(),
+            'key_id' => 'profile-local-' . Str::random(8),
+            'public_key' => 'test-public-key',
+            'encrypted_private_key' => 'test-private-key',
+            'key_fingerprint' => hash('sha256', Str::random(32)),
+            'registered_domain' => 'profile-local.example.test',
+            'product_code' => config('license.product_code', 'CBT-MI'),
+            'product_version' => '1.0.0',
+        ]);
+    }
+
+    private function createAdmin(Tenant $tenant): User
+    {
+        app(TenantContext::class)->setTenantId($tenant->id);
+        $user = User::factory()->create(['tenant_id' => $tenant->id]);
+        $role = Role::create(['name' => 'ADMIN_MADRASAH', 'label' => 'Admin Madrasah']);
+        $permission = Permission::create(['name' => 'tenant.manage', 'label' => 'Kelola profil madrasah']);
+        $role->permissions()->attach($permission->id);
+        $user->roles()->attach($role->id);
+
+        return $user;
+    }
+}
