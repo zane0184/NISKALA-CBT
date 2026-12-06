@@ -76,9 +76,9 @@ class InstallerAutoCreateDatabaseTest extends TestCase
             public function __construct($state, $roles, $academic, private mixed $createCallback, private mixed $connectCallback)
             { parent::__construct($state, $roles, $academic); }
             protected function createDatabase(array $params): void
-            { if ($this->createCallback) { ($this->createCallback)($params); } else { throw new \\RuntimeException('Should not reach network in validation test'); } }
+            { if ($this->createCallback) { ($this->createCallback)($params); } else { throw new \RuntimeException('Should not reach network in validation test'); } }
             protected function connectPdo(array $params): PDO
-            { if ($this->connectCallback) { return ($this->connectCallback)($params); } throw new \\RuntimeException('Unexpected target connection'); }
+            { if ($this->connectCallback) { return ($this->connectCallback)($params); } throw new \RuntimeException('Unexpected target connection'); }
             public function inspectDatabase(array $params): array
             { return ['success'=>true,'is_empty'=>true,'objects'=>[],'version'=>'8.0.36','engine'=>'innodb','fingerprint'=>'test-fingerprint']; }
         };

@@ -294,7 +294,7 @@ class InstallerService
 
                 return ['success' => true, 'database_created' => true];
             } catch (Throwable $creationException) {
-                $errorInfo = $creationException instanceof \\PDOException ? ($creationException->errorInfo ?? []) : [];
+                $errorInfo = $creationException instanceof \PDOException ? ($creationException->errorInfo ?? []) : [];
                 $driverCode = (int) ($errorInfo[1] ?? 0);
                 if ((string) $creationException->getCode() !== '42000' && $driverCode !== 1044) {
                     throw $creationException;
