@@ -99,7 +99,7 @@ class InstallerFlowTest extends TestCase
 
         Artisan::shouldReceive('call')
             ->once()
-            ->with('db:wipe', ['--force' => true])
+            ->with('db:wipe', ['--force' => true, '--drop-views' => true])
             ->ordered()
             ->andReturn(0);
         Artisan::shouldReceive('call')
