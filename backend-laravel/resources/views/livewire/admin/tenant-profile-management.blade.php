@@ -106,6 +106,7 @@
                 <div x-data="{
                     timezone: $wire.entangle('timezone'),
                     clock: '',
+                    clockEpoch: {{ now()->timestamp }},
                     updateClock() {
                         try {
                             this.clock = new Intl.DateTimeFormat('id-ID', {
@@ -118,12 +119,12 @@
                                 minute: '2-digit',
                                 second: '2-digit',
                                 hourCycle: 'h23'
-                            }).format(new Date());
+                            }).format(new Date(this.clockEpoch * 1000));
                         } catch (error) {
                             this.clock = 'Zona waktu tidak tersedia';
                         }
                     }
-                }" x-init="updateClock(); setInterval(() => updateClock(), 1000)" class="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                }" x-init="updateClock(); setInterval(() => { clockEpoch += 1; updateClock(); }, 1000)" class="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
                     <p class="text-xs font-bold uppercase tracking-wide text-emerald-800">Jam Aktif Server & Madrasah</p>
                     <p class="mt-2 text-xl font-extrabold tabular-nums text-emerald-950" x-text="clock" aria-live="off"></p>
                     <p class="mt-2 text-xs font-semibold text-emerald-800">
