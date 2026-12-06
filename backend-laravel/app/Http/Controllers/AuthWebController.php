@@ -16,16 +16,16 @@ use Illuminate\Support\Str;
 
 class AuthWebController extends Controller
 {
+    private const PORTAL_ROLES = ['ADMIN_MADRASAH', 'GURU', 'SISWA', 'KAMAD'];
+
     public function showLoginForm(Request $request)
     {
         if (Auth::check()) {
             $user = Auth::user();
-            if ($user->hasExactlyOneOfRoles(['ADMIN_MADRASAH', 'GURU', 'SISWA'])) {
+            if ($user->hasExactlyOneOfRoles(self::PORTAL_ROLES)) {
                 return $this->redirectForUser($user);
             }
 
-            // Legacy, multi-role, and retired local identities must not remain
-            // authenticated or loop through a portal redirect.
             Auth::logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
@@ -59,13 +59,11 @@ class AuthWebController extends Controller
             return back()->withErrors(['identifier' => 'Identitas atau password tidak valid.']);
         }
 
-        if (!$user->hasExactlyOneOfRoles(['ADMIN_MADRASAH', 'GURU', 'SISWA'])) {
+        if (!$user->hasExactlyOneOfRoles(self::PORTAL_ROLES)) {
             RateLimiter::hit($throttleKey, 60);
             return back()->withErrors(['identifier' => 'Role pengguna tidak memiliki akses ke portal CBT Madrasah.']);
         }
 
-        // Serialize Web login with Attempt creation. A Siswa who already has
-        // an active Attempt must resume the bound session, not mint a second one.
         $loginResult = DB::transaction(function () use ($user): array {
             $lockedUser = User::withoutGlobalScopes()
                 ->where('tenant_id', $user->tenant_id)
@@ -89,7 +87,7 @@ class AuthWebController extends Controller
             try {
                 $roleNames = $lockedUser->roles()->pluck('name');
                 if ($roleNames->count() !== 1
-                    || !in_array($roleNames->first(), ['ADMIN_MADRASAH', 'GURU', 'SISWA'], true)) {
+                    || !in_array($roleNames->first(), self::PORTAL_ROLES, true)) {
                     return ['status' => 'INVALID'];
                 }
 
@@ -153,6 +151,9 @@ class AuthWebController extends Controller
         }
         if ($user->hasExactRole('SISWA')) {
             return redirect('/student/exams');
+        }
+        if ($user->hasExactRole('KAMAD')) {
+            return redirect()->route('kamad.dashboard');
         }
 
         return redirect('/login')->withErrors(['identifier' => 'Role pengguna tidak memiliki akses ke portal CBT Madrasah.']);
