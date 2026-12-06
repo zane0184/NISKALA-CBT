@@ -171,7 +171,9 @@ class InstallerFlowTest extends TestCase
 
             $this->assertTrue($service->lockInstaller());
             $this->assertFileExists($lockPath);
-            $this->assertSame('LOCKED', json_decode((string) file_get_contents($lockPath), true)['state'] ?? 'LOCKED');
+            $lock = json_decode((string) file_get_contents($lockPath), true);
+            $this->assertSame('PRE_ACTIVATION_2026', $lock['license_mode'] ?? null);
+            $this->assertSame('identity-test', $lock['installation_identity_id'] ?? null);
             $this->assertDatabaseMissing('roles', ['id' => $retiredRole->id]);
 
             $expectedRoles = ['ADMIN_MADRASAH', 'GURU', 'KAMAD', 'PENGAWAS_MADRASAH', 'SISWA'];
