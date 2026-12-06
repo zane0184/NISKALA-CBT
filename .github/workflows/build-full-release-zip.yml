@@ -105,6 +105,8 @@ jobs:
           test -f vendor/autoload.php
           test -f artisan
           test -f .env.example
+          test -f config/view.php
+          test -d storage/framework/views
           test -f public/index.php
 
           if [[ -e .env || -e tests || -e node_modules || -e .git ]]; then
