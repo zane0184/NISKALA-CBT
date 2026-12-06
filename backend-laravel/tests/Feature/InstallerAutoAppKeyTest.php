@@ -24,5 +24,9 @@ class InstallerAutoAppKeyTest extends TestCase
 
         $this->assertSame('file', config('session.driver'));
         $this->assertSame('file', config('cache.default'));
+        $this->assertSame('file', config('cache.stores.file.driver'));
+        $this->assertSame(storage_path('framework/cache/data'), config('cache.stores.file.path'));
+        $this->assertSame(\Illuminate\Cache\FileStore::class, get_class(app('cache')->store('file')->getStore()));
+        $this->assertSame(storage_path('framework/sessions'), config('session.files'));
     }
 }
