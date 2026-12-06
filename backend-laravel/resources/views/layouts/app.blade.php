@@ -244,7 +244,7 @@
         </header>
 
         <div class="min-w-0 flex-1">
-        <div class="border-b border-emerald-100 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-950 md:px-8" role="status" aria-label="Pengumuman madrasah"><div class="flex items-center gap-3"><span class="shrink-0 rounded-full bg-emerald-700 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">Informasi</span><div class="min-w-0 flex-1 overflow-hidden"><div class="animate-[ticker_28s_linear_infinite] whitespace-nowrap">@foreach(\App\\Models\\Announcement::activeTickerMessages() as $tickerMessage)<span class="mr-12">{{ $tickerMessage }}</span>@endforeach</div></div></div></div>
+        <div class="border-b border-emerald-100 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-950 md:px-8" role="status" aria-label="Pengumuman madrasah"><div class="flex items-center gap-3"><span class="shrink-0 rounded-full bg-emerald-700 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">Informasi</span><div class="min-w-0 flex-1 overflow-hidden"><div class="animate-[ticker_28s_linear_infinite] whitespace-nowrap">@foreach(\App\Models\Announcement::activeTickerMessages() as $tickerMessage)<span class="mr-12">{{ $tickerMessage }}</span>@endforeach</div></div></div></div>
         <style>@keyframes ticker { from { transform: translateX(100%); } to { transform: translateX(-100%); } }</style>
         <!-- Page Content -->
         <main class="flex-1 p-6 md:p-8 overflow-y-auto">
