@@ -743,16 +743,51 @@ class InstallerService
 
                         if (($pendingState['state'] ?? null) === 'TENANT_CREATED') throw new RuntimeException('INSTALL_RECOVERY_CONFLICT');
 
-                        // Fail closed if any madrasah tenant already exists. Count soft-deleted
-                        // rows too, preventing tenant replacement within one standalone database.
-                        $madrasahTenantCount = Tenant::withoutGlobalScopes()
-                            ->where('id', '!=', Tenant::SYSTEM_TENANT_ID)
-                            ->count();
-                        if ($madrasahTenantCount !== 0) {
-                            throw new RuntimeException('INSTALL_SINGLE_MADRASAH_LIMIT');
-                        }
+                        // A pristine installer placeholder may exist in a newly migrated standalone
+                        // database. Reuse its UUID (preserving any legacy references) only when it is
+                        // the exact reserved placeholder and has no users or local school profile.
+                        $placeholder = Tenant::withoutGlobalScopes()
+                            ->where('code', 'DEFAULT_LOCAL')
+                            ->where('name', 'Default Local Madrasah')
+                            ->whereNull('deleted_at')
+                            ->lockForUpdate()
+                            ->first();
 
-                        $tenant = Tenant::create(['name' => $madrasahName, 'code' => $madrasahCode]);
+                        if ($placeholder) {
+                            $nonSystemTenantCount = Tenant::withoutGlobalScopes()
+                                ->where('id', '!=', Tenant::SYSTEM_TENANT_ID)
+                                ->count();
+                            if ($nonSystemTenantCount !== 1) {
+                                throw new RuntimeException('INSTALL_SINGLE_MADRASAH_LIMIT');
+                            }
+
+                            $placeholderHasUsers = User::withoutGlobalScopes()
+                                ->where('tenant_id', $placeholder->id)
+                                ->exists();
+                            $placeholderHasProfile = \App\Models\SchoolProfile::withTrashed()
+                                ->where('migration_source_id', $placeholder->id)
+                                ->exists();
+
+                            if ($placeholderHasUsers || $placeholderHasProfile) {
+                                throw new RuntimeException('INSTALL_SINGLE_MADRASAH_LIMIT');
+                            }
+
+                            $placeholder->name = $madrasahName;
+                            $placeholder->code = $madrasahCode;
+                            $placeholder->save();
+                            $tenant = $placeholder;
+                        } else {
+                            // Fail closed if any non-system madrasah tenant already exists.
+                            // Count soft-deleted rows too, preventing tenant replacement.
+                            $madrasahTenantCount = Tenant::withoutGlobalScopes()
+                                ->where('id', '!=', Tenant::SYSTEM_TENANT_ID)
+                                ->count();
+                            if ($madrasahTenantCount !== 0) {
+                                throw new RuntimeException('INSTALL_SINGLE_MADRASAH_LIMIT');
+                            }
+
+                            $tenant = Tenant::create(['name' => $madrasahName, 'code' => $madrasahCode]);
+                        }
                         $tenantId = $tenant->id;
                         // Create the standalone local SchoolProfile before the installer
                         // commits. Legacy Tenant remains a temporary compatibility source.

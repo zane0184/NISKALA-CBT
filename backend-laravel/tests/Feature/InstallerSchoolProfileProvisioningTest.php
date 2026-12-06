@@ -52,6 +52,12 @@ class InstallerSchoolProfileProvisioningTest extends TestCase
             'status' => 'ACTIVE',
         ]);
 
+        $placeholder = Tenant::create([
+            'name' => 'Default Local Madrasah',
+            'code' => 'DEFAULT_LOCAL',
+            'status' => 'ACTIVE',
+        ]);
+
         $stateStore = app(InstallerStateStore::class);
         $permissionBootstrapper = Mockery::mock(RolePermissionBootstrapper::class);
         $permissionBootstrapper->shouldReceive('bootstrap')->once();
@@ -92,6 +98,9 @@ class InstallerSchoolProfileProvisioningTest extends TestCase
         $this->assertSame(1, SchoolProfile::query()->count());
 
         $tenant = Tenant::query()->whereKey($result['tenant_id'])->firstOrFail();
+        $this->assertSame($placeholder->id, $tenant->id, 'The pristine placeholder UUID must be reused.');
+        $this->assertSame('Madrasah Profil Lokal', $tenant->name);
+        $this->assertSame('MI-PROFILE-LOCAL', $tenant->code);
         $profile = SchoolProfile::query()->sole();
 
         $this->assertSame($tenant->id, $profile->migration_source_id);
