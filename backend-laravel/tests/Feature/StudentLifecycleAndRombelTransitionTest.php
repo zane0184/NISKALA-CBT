@@ -14,7 +14,7 @@ class StudentLifecycleAndRombelTransitionTest extends TestCase {
  protected function setUp():void {
   parent::setUp();$this->tenantId=(string)Str::uuid();
   DB::table('tenants')->insert(['id'=>$this->tenantId,'name'=>'Madrasah PR37','code'=>'PR37','nsm'=>'777777777777','npsn'=>'77777777','status'=>'ACTIVE','created_at'=>now(),'updated_at'=>now()]);
-  $role=Role::firstOrCreate(['name'=>'ADMIN_MADRASAH'],['guard_name'=>'web']);$permission=Permission::firstOrCreate(['name'=>'academic.manage'],['guard_name'=>'web']);$role->permissions()->syncWithoutDetaching([$permission->id]);
+  $role=Role::firstOrCreate(['name'=>'ADMIN_MADRASAH'],['label'=>'Admin Madrasah','guard_name'=>'web']);$permission=Permission::firstOrCreate(['name'=>'academic.manage'],['guard_name'=>'web']);$role->permissions()->syncWithoutDetaching([$permission->id]);
   $id=(string)Str::uuid();DB::table('users')->insert(['id'=>$id,'tenant_id'=>$this->tenantId,'name'=>'Admin','username'=>'admin-pr37','email'=>'admin-pr37@example.test','password'=>bcrypt('secret'),'is_active'=>true,'created_at'=>now(),'updated_at'=>now()]);
   $this->admin=User::findOrFail($id);$this->admin->roles()->sync([$role->id]);$this->service=app(StudentLifecycleService::class);
  }
