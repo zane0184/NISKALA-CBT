@@ -11,13 +11,20 @@ use Livewire\Component;
 
 class KamadDashboard extends Component
 {
+    public string $portalTitle = 'Kepala Madrasah';
+
     public function mount(): void
     {
+        $user = auth()->user();
         abort_unless(
-            auth()->user()?->hasExactRole('KAMAD'),
+            $user && ($user->hasExactRole('KAMAD') || $user->hasExactRole('PENGAWAS_MADRASAH')),
             403,
-            'Akses ditolak. Portal ini khusus Kepala Madrasah.'
+            'Akses ditolak. Portal ini khusus Kepala Madrasah dan Pengawas Madrasah.'
         );
+
+        $this->portalTitle = $user->hasExactRole('PENGAWAS_MADRASAH')
+            ? 'Pengawas Madrasah'
+            : 'Kepala Madrasah';
 
         abort_unless(auth()->user()->hasPermission('executive.dashboard'), 403);
     }
@@ -75,6 +82,7 @@ class KamadDashboard extends Component
             ->get();
 
         return view('livewire.kamad.kamad-dashboard', [
+            'portalTitle' => $this->portalTitle,
             'totalStudents' => $totalStudents,
             'totalTeachers' => $totalTeachers,
             'activeExams' => $activeExams,
