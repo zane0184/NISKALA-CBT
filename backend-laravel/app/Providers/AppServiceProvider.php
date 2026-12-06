@@ -75,6 +75,18 @@ class AppServiceProvider extends ServiceProvider
             }
         }
 
+        $installerStatePath = storage_path('app/private/installer-state.json');
+        $installerState = is_file($installerStatePath)
+            ? json_decode((string) @file_get_contents($installerStatePath), true)
+            : null;
+        $installerLocked = is_file(storage_path('installed.lock'))
+            || config('app.installed') === true
+            || (($installerState['state'] ?? null) === 'LOCKED');
+
+        if (!$installerLocked) {
+            config(['session.driver' => 'file', 'cache.default' => 'file']);
+        }
+
         $this->applySchoolTimezone();
 
         Event::listen(Authenticated::class, function ($event) {
@@ -135,6 +147,21 @@ class AppServiceProvider extends ServiceProvider
                     '',
                 ]);
                 @file_put_contents($environmentPath, $template, LOCK_EX);
+            }
+        }
+
+        if (is_file($environmentPath) && is_readable($environmentPath)) {
+            $environmentDefaults = @file_get_contents($environmentPath);
+            if (is_string($environmentDefaults)) {
+                foreach (['SESSION_DRIVER' => 'file', 'CACHE_STORE' => 'file'] as $name => $value) {
+                    $pattern = '/^' . preg_quote($name, '/') . '=.*/m';
+                    if (preg_match($pattern, $environmentDefaults) === 1) {
+                        $environmentDefaults = preg_replace($pattern, $name . '=' . $value, $environmentDefaults, 1) ?? $environmentDefaults;
+                    } else {
+                        $environmentDefaults = rtrim($environmentDefaults) . PHP_EOL . $name . '=' . $value . PHP_EOL;
+                    }
+                }
+                @file_put_contents($environmentPath, $environmentDefaults, LOCK_EX);
             }
         }
 
