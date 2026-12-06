@@ -51,49 +51,10 @@ class PreExamPrintAndResultReportTest extends TestCase
         $tenantId = TenantContext::resolveDefaultTenantId();
         app(TenantContext::class)->setTenantId($tenantId);
 
-        // Capture PHPUnit/Laravel's baseline handlers so PDF libraries cannot
-        // leak temporary handlers into the next test.
-        $this->baselineErrorHandler = set_error_handler(static fn () => false);
-        restore_error_handler();
-
-        $this->baselineExceptionHandler = set_exception_handler(
-            static function (\Throwable $exception): void {}
-        );
-        restore_exception_handler();
     }
-
-    private mixed $baselineErrorHandler = null;
-
-    private mixed $baselineExceptionHandler = null;
 
     protected function tearDown(): void
     {
-        // Bound cleanup: remove only handlers added after setUp, without an
-        // unbounded restore loop that could stall the PHPUnit worker.
-        for ($attempt = 0; $attempt < 32; $attempt++) {
-            $current = set_error_handler(static fn () => false);
-            restore_error_handler();
-
-            if ($current === $this->baselineErrorHandler) {
-                break;
-            }
-
-            restore_error_handler();
-        }
-
-        for ($attempt = 0; $attempt < 32; $attempt++) {
-            $current = set_exception_handler(
-                static function (\Throwable $exception): void {}
-            );
-            restore_exception_handler();
-
-            if ($current === $this->baselineExceptionHandler) {
-                break;
-            }
-
-            restore_exception_handler();
-        }
-
         TenantContext::resetInstance();
         parent::tearDown();
     }
@@ -149,7 +110,7 @@ class PreExamPrintAndResultReportTest extends TestCase
         $this->participant($exam, $three, null);
 
         $capturedViews = [];
-        $pdf = Mockery::mock();
+        $pdf = Mockery::mock(\Barryvdh\DomPDF\PDF::class);
         $pdf->shouldReceive('setPaper')->twice()->andReturnSelf();
         $pdf->shouldReceive('stream')->twice()->andReturn(response('%PDF-test', 200, ['Content-Type' => 'application/pdf']));
         Pdf::shouldReceive('loadView')->twice()->andReturnUsing(function ($view, $data) use (&$capturedViews, $pdf) {
@@ -189,7 +150,7 @@ class PreExamPrintAndResultReportTest extends TestCase
         $participant = $this->participant($exam, $student);
         $capturedView = [];
 
-        $pdf = Mockery::mock();
+        $pdf = Mockery::mock(\Barryvdh\DomPDF\PDF::class);
         $pdf->shouldReceive('setPaper')->once()->with('a4', 'portrait')->andReturnSelf();
         $pdf->shouldReceive('stream')->once()->andReturn(response('%PDF-test', 200, ['Content-Type' => 'application/pdf']));
         Pdf::shouldReceive('loadView')
@@ -347,7 +308,7 @@ class PreExamPrintAndResultReportTest extends TestCase
         $this->assertSame('Ruang 03', $payload['room_name']);
 
         $pdfViewData = [];
-        $pdf = Mockery::mock();
+        $pdf = Mockery::mock(\Barryvdh\DomPDF\PDF::class);
         $pdf->shouldReceive('download')->once()->andReturn(response('%PDF-test', 200, ['Content-Type' => 'application/pdf']));
         Pdf::shouldReceive('loadView')
             ->once()
