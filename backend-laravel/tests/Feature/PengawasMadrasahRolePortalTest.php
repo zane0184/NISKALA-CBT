@@ -1,24 +1,24 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Contexts\\TenantContext;
-use App\\Livewire\\Admin\\UserManagement;
-use App\\Models\\Announcement;
-use App\\Models\\LocalInstallationIdentity;
-use App\\Models\\Role;
-use App\\Models\\SchoolProfile;
-use App\\Models\\Tenant;
-use App\\Models\\User;
-use App\\Services\\LoginIdentityResolver;
-use App\\Services\\RolePermissionBootstrapper;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\Hash;
-use Illuminate\\Support\\Str;
-use Livewire\\Livewire;
+use App\Contexts\TenantContext;
+use App\Livewire\Admin\UserManagement;
+use App\Models\Announcement;
+use App\Models\LocalInstallationIdentity;
+use App\Models\Role;
+use App\Models\SchoolProfile;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\LoginIdentityResolver;
+use App\Services\RolePermissionBootstrapper;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Livewire\Livewire;
 use Mockery;
-use Spatie\\Permission\\PermissionRegistrar;
-use Tests\\TestCase;
+use Spatie\Permission\PermissionRegistrar;
+use Tests\TestCase;
 
 class PengawasMadrasahRolePortalTest extends TestCase
 {
