@@ -156,7 +156,7 @@ class StudentLifecycleManager extends Component
         if ($this->sourceRombelId !== '') {
             $query->whereHas('rombels', function ($rombels): void {
                 $rombels->where('rombels.id', $this->sourceRombelId)
-                    ->wherePivot('membership_status', 'ACTIVE');
+                    ->where('rombel_student.membership_status', 'ACTIVE');
             });
         }
 
@@ -183,7 +183,7 @@ class StudentLifecycleManager extends Component
         if ($this->sourceRombelId !== '') {
             $query->whereHas('rombels', function ($rombels): void {
                 $rombels->where('rombels.id', $this->sourceRombelId)
-                    ->wherePivot('membership_status', 'ACTIVE');
+                    ->where('rombel_student.membership_status', 'ACTIVE');
             });
         }
 
