@@ -70,49 +70,47 @@ jobs:
           rm -rf tests node_modules .git
           find . -type d \( -name node_modules -o -name .git \) -prune -exec rm -rf {} +
 
-      - name: Verify and create full release ZIP
+      - name: Stage and verify Laravel release package
         shell: bash
         run: |
           set -euo pipefail
-          cd backend-laravel
+
+          rm -rf release-package
+          mkdir -p release-package
+          cp -a backend-laravel/. release-package/
+
+          cd release-package
 
           test -f vendor/autoload.php
           test -f artisan
           test -f .env.example
           test -f public/index.php
 
+          if [[ -e .env || -e tests || -e node_modules || -e .git ]]; then
+            echo "::error::Release staging contains a forbidden environment, test, dependency, or Git directory."
+            exit 1
+          fi
+
+          forbidden_dir=$(find . -type d \( -name node_modules -o -name .git \) -print -quit)
+          if [[ -n "$forbidden_dir" ]]; then
+            echo "::error::Release staging contains forbidden directory: $forbidden_dir"
+            exit 1
+          fi
+
           migration_count=$(find database/migrations -maxdepth 1 -type f -name '*.php' | wc -l)
           if (( migration_count < 94 )); then
-            echo "::error::Expected at least 94 migration files; found ${migration_count}."
+            echo "::error::Expected at least 94 migration files in release staging; found ${migration_count}."
             exit 1
           fi
 
-          zip -qr ../NISKALA-CBT-RELEASE-FULL.zip . -x '*/.git/*' '*/node_modules/*'
-          cd ..
+          echo "Verified release-package root: ${migration_count} migrations."
+          printf 'Staged root entries:\n'
+          find . -mindepth 1 -maxdepth 1 -printf '%f\n' | sort
 
-          test -s NISKALA-CBT-RELEASE-FULL.zip
-          unzip -Z1 NISKALA-CBT-RELEASE-FULL.zip > /tmp/release-zip-files.txt
-
-          for required_file in vendor/autoload.php artisan .env.example public/index.php; do
-            if ! grep -Fxq "$required_file" /tmp/release-zip-files.txt; then
-              echo "::error::Required file missing from ZIP: ${required_file}"
-              exit 1
-            fi
-          done
-
-          zipped_migrations=$(grep -Ec '^database/migrations/[^/]+\.php$' /tmp/release-zip-files.txt || true)
-          if (( zipped_migrations < 94 )); then
-            echo "::error::Expected at least 94 migration files inside ZIP; found ${zipped_migrations}."
-            exit 1
-          fi
-
-          echo "Verified release ZIP: ${zipped_migrations} migrations."
-          ls -lh NISKALA-CBT-RELEASE-FULL.zip
-
-      - name: Upload full release artifact
+      - name: Upload single-layer full release artifact
         uses: actions/upload-artifact@v4
         with:
           name: NISKALA-CBT-RELEASE-FULL
-          path: NISKALA-CBT-RELEASE-FULL.zip
+          path: release-package/
           if-no-files-found: error
           retention-days: 30
