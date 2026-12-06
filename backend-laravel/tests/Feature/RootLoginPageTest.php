@@ -25,7 +25,7 @@ class RootLoginPageTest extends TestCase
         $user = Mockery::mock(User::class);
         $user->shouldReceive('hasExactlyOneOfRoles')
             ->once()
-            ->with(['ADMIN_MADRASAH', 'GURU', 'SISWA', 'KAMAD'])
+            ->with(['ADMIN_MADRASAH', 'GURU', 'SISWA', 'KAMAD', 'PENGAWAS_MADRASAH'])
             ->andReturnTrue();
         $user->shouldReceive('hasExactRole')
             ->once()
