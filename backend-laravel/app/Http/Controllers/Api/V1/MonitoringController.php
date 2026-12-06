@@ -20,6 +20,9 @@ use DomainException;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 class MonitoringController extends Controller
 {
@@ -972,13 +975,22 @@ class MonitoringController extends Controller
         $this->authorize('monitor', $exam);
         $exam->loadMissing(['assessment.subject']);
 
+        $validated = $request->validate(['room_name' => ['nullable', 'string', 'max:64']]);
+        $roomFilter = trim((string) ($validated['room_name'] ?? ''));
         $schoolProfile = SchoolProfile::query()->first();
         $tenant = app(SchoolProfileResolver::class)->resolve();
         $logoDataUri = app(ReportHeaderService::class)->getLocalLogoDataUri($tenant);
         $creator = User::query()->whereKey($exam->created_by)->first();
 
-        $participants = ExamParticipant::query()
-            ->where('exam_id', $exam->id)
+        $participantQuery = ExamParticipant::query()
+            ->where('exam_id', $exam->id);
+        if ($roomFilter === '__UNASSIGNED__') {
+            $participantQuery->whereNull('room_name');
+        } elseif ($roomFilter !== '') {
+            $participantQuery->where('room_name', $roomFilter);
+        }
+
+        $participants = $participantQuery
             ->with(['user', 'attempts' => fn ($query) => $query->orderByDesc('created_at')->orderByDesc('id')])
             ->orderBy('id')->get()
             ->map(function (ExamParticipant $participant) use ($exam) {
@@ -994,6 +1006,8 @@ class MonitoringController extends Controller
                 return [
                     'student_name' => $participant->user?->name ?? data_get($snapshot, 'student_name', 'Siswa tidak tersedia'),
                     'rombel_name' => data_get($snapshot, 'rombel_name', '-'),
+                    'room_name' => $participant->room_name,
+                    'eligible_until' => $participant->eligible_until?->toIso8601String(),
                     'roster_number' => data_get($snapshot, 'number', data_get($snapshot, 'student_number', '')),
                     'delivery_mode' => $participant->resolveEffectiveDeliveryMode($exam),
                     'attendance_status' => $attendance,
@@ -1026,7 +1040,7 @@ class MonitoringController extends Controller
         }
 
         $rombelNames = $participants->pluck('rombel_name')->filter(fn ($name) => $name !== '-')->unique()->sort()->values();
-        $roomName = mb_substr(trim(strip_tags((string) $request->query('room_name', ''))), 0, 120);
+        $roomName = $roomFilter === '__UNASSIGNED__' ? 'Belum Diatur Ruang' : ($roomFilter !== '' ? $roomFilter : 'Semua Ruang');
         $notes = mb_substr(trim(strip_tags((string) $request->query('notes', ''))), 0, 2000);
 
         return Pdf::loadView('reports.pdf.berita-acara', [
@@ -1040,10 +1054,144 @@ class MonitoringController extends Controller
             'proctorName' => $proctors->implode(', ') ?: '...........................',
             'rombelNames' => $rombelNames,
             'roomName' => $roomName,
+            'roomFilter' => $roomFilter,
             'notes' => $notes,
             'printedAt' => now('Asia/Jakarta'),
         ])->setPaper('a4', 'portrait')
             ->stream('berita-acara-' . \Illuminate\Support\Str::slug($exam->title) . '.pdf');
+    }
+
+    public function exportLoginCardsPdf(Request $request, Exam $exam)
+    {
+        $this->authorize('monitor', $exam);
+
+        $actor = $request->user();
+        abort_unless(
+            $actor && (
+                $actor->hasExactRole('ADMIN_MADRASAH')
+                || $actor->hasExactRole('OPERATOR_MADRASAH')
+                || $actor->hasPermission('user.manage')
+            ),
+            403
+        );
+
+        $validated = $request->validate([
+            'room_name' => ['nullable', 'string', 'max:64'],
+            'participant_ids' => ['nullable', 'array'],
+            'participant_ids.*' => ['required', 'uuid', 'distinct'],
+        ]);
+        $roomName = trim((string) ($validated['room_name'] ?? ''));
+        $participantIds = array_values($validated['participant_ids'] ?? []);
+
+        $query = ExamParticipant::query()
+            ->where('exam_id', $exam->id)
+            ->with(['user.studentProfile.rombels']);
+        if ($participantIds !== []) {
+            $query->whereIn('id', $participantIds);
+        }
+        if ($roomName === '__UNASSIGNED__') {
+            $query->whereNull('room_name');
+        } elseif ($roomName !== '') {
+            $query->where('room_name', $roomName);
+        }
+
+        $targets = $query->orderBy('id')->get();
+        if ($targets->isEmpty()) {
+            throw ValidationException::withMessages(['participants' => 'Tidak ada peserta yang cocok dengan pilihan cetak.']);
+        }
+
+        $cards = DB::transaction(function () use ($targets, $exam, $roomName) {
+            $participantIds = $targets->pluck('id')->all();
+            $lockedParticipants = ExamParticipant::query()
+                ->where('exam_id', $exam->id)
+                ->whereIn('id', $participantIds)
+                ->lockForUpdate()
+                ->get();
+
+            if ($lockedParticipants->count() !== count($participantIds)) {
+                throw ValidationException::withMessages(['participants' => 'Daftar peserta berubah. Muat ulang monitoring lalu coba kembali.']);
+            }
+
+            $activeAttempt = $lockedParticipants->contains(
+                fn (ExamParticipant $participant) => $participant->attempts()
+                    ->whereIn('status', ['IN_PROGRESS', 'LOCKED'])
+                    ->exists()
+            );
+            if ($activeAttempt) {
+                throw ValidationException::withMessages(['participants' => 'Kartu login tidak dapat diterbitkan selama peserta memiliki attempt IN_PROGRESS atau LOCKED.']);
+            }
+
+            $userIds = $lockedParticipants->pluck('user_id')->unique()->values()->all();
+            $users = User::query()->whereIn('id', $userIds)->lockForUpdate()->get()->keyBy('id');
+            if ($users->count() !== count($userIds)) {
+                throw ValidationException::withMessages(['participants' => 'Akun salah satu peserta tidak tersedia.']);
+            }
+
+            $cards = [];
+            $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            foreach ($lockedParticipants as $participant) {
+                $user = $users->get($participant->user_id);
+                if (!$user || !$user->hasExactRole('SISWA')) {
+                    throw ValidationException::withMessages(['participants' => 'Kartu login hanya dapat diterbitkan untuk akun peserta didik.']);
+                }
+
+                $plainPassword = '';
+                for ($i = 0; $i < 8; $i++) {
+                    $plainPassword .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+                }
+                $user->forceFill([
+                    'password' => Hash::make($plainPassword),
+                    'remember_token' => null,
+                ])->save();
+                $user->tokens()->delete();
+
+                if (Schema::hasTable('sessions')) {
+                    DB::table('sessions')->where('user_id', $user->id)->delete();
+                }
+
+                $profile = $user->studentProfile;
+                $snapshot = $participant->roster_snapshot ?? [];
+                $rombelName = data_get($snapshot, 'rombel_name')
+                    ?: $profile?->rombels?->pluck('name')->first()
+                    ?: '-';
+
+                $cards[] = [
+                    'full_name' => $profile?->full_name ?: $user->name,
+                    'nis' => $profile?->nis ?: '-',
+                    'nisn' => $profile?->nisn ?: '-',
+                    'username' => $user->username,
+                    'rombel_name' => $rombelName,
+                    'room_name' => $participant->room_name ?: 'Belum Diatur',
+                    'plainPassword' => $plainPassword,
+                ];
+            }
+
+            app(AuditService::class)->log(
+                'EXAM_LOGIN_CARDS_ISSUED',
+                'Exam',
+                (string) $exam->id,
+                [],
+                [
+                    'exam_id' => $exam->id,
+                    'issued_count' => count($cards),
+                    'room_name' => $roomName !== '' ? $roomName : null,
+                    'user_ids' => $userIds,
+                ],
+            );
+
+            return $cards;
+        }, 3);
+
+        $schoolProfile = SchoolProfile::query()->first();
+        $tenant = app(SchoolProfileResolver::class)->resolve();
+
+        return Pdf::loadView('reports.pdf.login-cards', [
+            'exam' => $exam,
+            'schoolProfile' => $schoolProfile,
+            'tenant' => $tenant,
+            'cards' => $cards,
+        ])->setPaper('a4', 'portrait')
+            ->stream('kartu-login-' . Str::slug($exam->title) . '.pdf');
     }
 
 }

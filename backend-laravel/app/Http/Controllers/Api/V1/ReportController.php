@@ -62,7 +62,11 @@ class ReportController extends Controller
             return [
                 'id' => $attempt->id,
                 'attempt_number' => $attempt->attempt_number,
-                'status' => $attempt->status,
+                'status' => $attempt->status === 'NOT_ATTEMPTED' ? 'NOT_ATTEMPTED' : $attempt->status,
+                'attendance_status' => $participant?->attendance_status ?? 'UNMARKED',
+                // ExamResultReportService derives this DTO flag from eligible_until on the attempt.
+                'is_makeup' => (bool) ($attempt->is_makeup ?? ($participant?->eligible_until !== null)),
+                'room_name' => $participant?->room_name,
                 'started_at' => $attempt->started_at?->toIso8601String(),
                 'expires_at' => $attempt->expires_at?->toIso8601String(),
                 'submitted_at' => $attempt->submitted_at?->toIso8601String(),
@@ -84,13 +88,13 @@ class ReportController extends Controller
                         'semester' => $assessment->semester ? ['term' => $assessment->semester->term] : null,
                     ] : null,
                 ] : null,
-                'score' => $score ? [
+                'score' => $attempt->status === 'NOT_ATTEMPTED' ? null : ($score ? [
                     'raw_score' => (float) $score->raw_score,
                     'max_score' => (float) $score->max_score,
                     'percentage' => (float) $score->percentage,
                     'grading_status' => $score->grading_status,
                     'finalized_at' => $score->finalized_at?->toIso8601String(),
-                ] : null,
+                ] : null),
             ];
         })->values()->all();
 
