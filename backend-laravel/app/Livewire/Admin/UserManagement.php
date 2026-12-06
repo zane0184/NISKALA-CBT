@@ -85,7 +85,7 @@ class UserManagement extends Component
 
     protected function rules(): array
     {
-        $manageableRoles = ['GURU', 'SISWA', 'KAMAD'];
+        $manageableRoles = ['GURU', 'SISWA', 'KAMAD', 'PENGAWAS_MADRASAH'];
         $rules = [
             'name' => ['required','string','max:255'],
             'username' => ['nullable','string','min:3','max:80','regex:/^[A-Za-z0-9._-]+$/', Rule::unique('users','username')],
@@ -164,7 +164,7 @@ class UserManagement extends Component
                     'email' => trim($this->email) !== '' ? strtolower(trim($this->email)) : null,
                     'password' => Hash::make($this->password),
                 ]);
-                $role = Role::query()->whereIn('name', ['GURU', 'SISWA', 'KAMAD'])->where('name', $this->selectedRole)->firstOrFail();
+                $role = Role::query()->whereIn('name', ['GURU', 'SISWA', 'KAMAD', 'PENGAWAS_MADRASAH'])->where('name', $this->selectedRole)->firstOrFail();
                 $user->roles()->sync([$role->id]);
 
                 if ($this->selectedRole === 'GURU') {
@@ -361,7 +361,7 @@ class UserManagement extends Component
             })
             ->when($this->roleFilter, fn ($query) => $query->whereHas('roles', fn ($roleQuery) => $roleQuery->where('name', $this->roleFilter)))
             ->latest()->paginate(15);
-        $roles = Role::query()->whereIn('name', ['GURU','SISWA','KAMAD'])->orderBy('label')->get();
+        $roles = Role::query()->whereIn('name', ['GURU','SISWA','KAMAD','PENGAWAS_MADRASAH'])->orderBy('label')->get();
         return view('livewire.admin.user-management', ['users' => $users, 'roles' => $roles])->layout('layouts.app');
     }
 }

@@ -97,7 +97,7 @@ class LoginIdentityResolver
         }
 
         $roles = $user->roles->pluck('name')->all();
-        $allowedRoles = ['ADMIN_MADRASAH', 'GURU', 'SISWA', 'KAMAD'];
+        $allowedRoles = ['ADMIN_MADRASAH', 'GURU', 'SISWA', 'KAMAD', 'PENGAWAS_MADRASAH'];
         if (count($roles) !== 1 || !in_array($roles[0], $allowedRoles, true)) {
             return null;
         }
@@ -112,7 +112,7 @@ class LoginIdentityResolver
             fn ($id) => (string) $id === (string) $user->id
         );
 
-        if (in_array($roles[0], ['ADMIN_MADRASAH', 'KAMAD'], true)) {
+        if (in_array($roles[0], ['ADMIN_MADRASAH', 'KAMAD', 'PENGAWAS_MADRASAH'], true)) {
             // KAMAD authenticates with the local account username, just like Admin.
             return $matchesAdminUsername ? $user : null;
         }

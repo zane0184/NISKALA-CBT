@@ -21,6 +21,7 @@ class DatabaseSeeder extends Seeder
                 'GURU' => ['label' => 'Guru / Pengajar'],
                 'SISWA' => ['label' => 'Siswa / Peserta Ujian'],
                 'KAMAD' => ['label' => 'Kepala Madrasah'],
+                'PENGAWAS_MADRASAH' => ['label' => 'Pengawas Madrasah'],
             ];
 
             foreach ($roles as $name => $attributes) {
