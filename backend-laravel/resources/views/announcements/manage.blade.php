@@ -44,7 +44,7 @@
                 </form>
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <span class="text-xs font-semibold {{ $announcement->is_active ? 'text-emerald-700' : 'text-textSecondary' }}">{{ $announcement->is_active ? 'Aktif ditampilkan' : 'Nonaktif' }}</span>
-                    <span class="rounded-full bg-contentBg px-2.5 py-1 text-xs font-semibold text-textSecondary">{{ ['ALL' => 'Semua (Guru &amp; Siswa)', 'GURU' => 'Khusus Guru', 'SISWA' => 'Khusus Siswa'][$announcement->target_audience] ?? 'Semua (Guru &amp; Siswa)' }}</span>
+                    <span class="rounded-full bg-contentBg px-2.5 py-1 text-xs font-semibold text-textSecondary">{{ ['ALL' => 'Semua (Guru & Siswa)', 'GURU' => 'Khusus Guru', 'SISWA' => 'Khusus Siswa'][$announcement->target_audience] ?? 'Semua (Guru & Siswa)' }}</span>
                     <div class="flex flex-wrap gap-2">
                         <form method="POST" action="{{ route(($isKamad ? 'kamad' : 'admin').'.announcements.toggle', $announcement->id) }}">@csrf<button class="rounded-lg border border-cardBorder px-3 py-2 text-xs font-semibold text-navy-900 hover:bg-contentBg" type="submit">{{ $announcement->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button></form>
                         <form method="POST" action="{{ route(($isKamad ? 'kamad' : 'admin').'.announcements.delete', $announcement->id) }}" onsubmit="return confirm('Hapus pengumuman ini?')">@csrf @method('DELETE')<button class="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50" type="submit">Hapus</button></form>
