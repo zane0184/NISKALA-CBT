@@ -54,7 +54,8 @@ class InstallerController extends Controller
     public function requirements()
     {
         $requirements = $this->installerService->checkRequirements();
-        return view('installer.requirements', compact('requirements'));
+        $hostingCompatibility = $requirements['hosting_compatibility'];
+        return view('installer.requirements', compact('requirements', 'hostingCompatibility'));
     }
 
     public function database()

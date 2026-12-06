@@ -7,6 +7,44 @@
         <p class="text-sm text-textSecondary mt-1">Sistem melakukan verifikasi kesiapan server, ekstensi PHP, dan izin folder sebelum proses instalasi dilanjutkan.</p>
     </div>
 
+    <div class="border border-cardBorder rounded-xl p-4 bg-contentBg space-y-4">
+        <div>
+            <h3 class="text-sm font-bold text-navy-900">Diagnostik Lingkungan Server &amp; Rekomendasi Hosting</h3>
+            <p class="text-xs text-textSecondary mt-1">Pemeriksaan Redis dan symlink bersifat informatif, bukan persyaratan wajib instalasi.</p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="rounded-lg border border-cardBorder bg-white p-3">
+                <p class="text-xs font-bold text-navy-900">Redis</p>
+                <p class="mt-1 text-xs {{ $hostingCompatibility['redis_status'] === 'READY' ? 'text-emerald-700' : 'text-amber-700' }}">
+                    @if ($hostingCompatibility['redis_status'] === 'READY')
+                        Siap Digunakan
+                    @elseif ($hostingCompatibility['redis_status'] === 'NOT_INSTALLED')
+                        Ekstensi Tidak Tersedia — Mode Shared Hosting
+                    @else
+                        Server Tidak Terjangkau
+                    @endif
+                </p>
+            </div>
+            <div class="rounded-lg border border-cardBorder bg-white p-3">
+                <p class="text-xs font-bold text-navy-900">Fungsi symlink()</p>
+                <p class="mt-1 text-xs {{ $hostingCompatibility['symlink_status'] === 'AVAILABLE' ? 'text-emerald-700' : 'text-amber-700' }}">
+                    {{ $hostingCompatibility['symlink_status'] === 'AVAILABLE' ? 'Tersedia' : 'Dinonaktifkan Hosting' }}
+                </p>
+            </div>
+        </div>
+        <div class="rounded-lg bg-gray-50 p-3 space-y-2">
+            <p class="text-xs font-bold text-navy-900">Profil Infrastruktur: {{ $hostingCompatibility['hosting_profile']['profile'] }}</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs text-textSecondary">
+                <p>Cache yang direkomendasikan: <strong class="text-navy-900">{{ $hostingCompatibility['recommended_cache_store'] }}</strong></p>
+                <p>Queue yang direkomendasikan: <strong class="text-navy-900">{{ $hostingCompatibility['recommended_queue_connection'] }}</strong></p>
+            </div>
+            @if ($hostingCompatibility['hosting_profile']['profile'] === 'SHARED_HOSTING')
+                <p class="text-xs text-amber-800">{{ $hostingCompatibility['hosting_profile']['operational_recommendation'] }}</p>
+                <p class="text-xs text-textSecondary">Mode Ujian yang disarankan: <strong class="text-navy-900">SEMI_ONLINE</strong></p>
+            @endif
+        </div>
+    </div>
+
     <!-- PHP Version -->
     <div class="border border-cardBorder rounded-xl p-4 bg-contentBg">
         <div class="flex items-center justify-between">
@@ -57,6 +95,43 @@
             @endforeach
         </div>
     </div>
+
+    @php
+        $missingRequiredExtensions = collect($requirements['extensions']['list'])
+            ->filter(fn ($loaded) => !$loaded)
+            ->keys();
+        $unwritableDirectories = collect($requirements['permissions']['list'])
+            ->filter(fn ($permission) => !$permission['writable'])
+            ->keys();
+    @endphp
+    @if ($missingRequiredExtensions->isNotEmpty() || $unwritableDirectories->isNotEmpty())
+        <div class="border border-amber-300 rounded-xl p-4 bg-amber-50 space-y-3">
+            <h3 class="text-sm font-bold text-amber-900">Panduan Perbaikan cPanel</h3>
+            @if ($missingRequiredExtensions->isNotEmpty())
+                <div class="space-y-1">
+                    <p class="text-xs font-bold text-amber-900">Ekstensi PHP belum aktif: {{ $missingRequiredExtensions->implode(', ') }}</p>
+                    <ol class="list-decimal pl-5 text-xs text-amber-900 space-y-1">
+                        <li>Masuk ke cPanel dan buka <strong>Select PHP Version</strong> atau <strong>PHP Extensions</strong>.</li>
+                        <li>Pilih PHP 8.3 untuk domain instalasi NISKALA-CBT.</li>
+                        <li>Aktifkan ekstensi yang tercantum belum tersedia, lalu simpan perubahan.</li>
+                        <li>Muat ulang halaman pemeriksaan installer.</li>
+                    </ol>
+                </div>
+            @endif
+            @if ($unwritableDirectories->isNotEmpty())
+                <div class="space-y-1">
+                    <p class="text-xs font-bold text-amber-900">Folder belum dapat ditulis: {{ $unwritableDirectories->implode(', ') }}</p>
+                    <ol class="list-decimal pl-5 text-xs text-amber-900 space-y-1">
+                        <li>Buka <strong>File Manager</strong> cPanel dan masuk ke direktori instalasi.</li>
+                        <li>Pilih folder yang ditandai, lalu buka menu <strong>Change Permissions</strong>.</li>
+                        <li>Gunakan permission <strong>775</strong> jika sesuai kepemilikan dan kebijakan hosting.</li>
+                        <li>Periksa kembali akses tulis dan muat ulang halaman installer.</li>
+                    </ol>
+                    <p class="text-xs font-semibold text-red-800">Jangan menggunakan permission 777. Jika 775 belum cukup, minta penyedia hosting memperbaiki kepemilikan folder atau PHP handler.</p>
+                </div>
+            @endif
+        </div>
+    @endif
 
     <div class="border border-cardBorder rounded-xl p-4 bg-contentBg flex items-center justify-between">
         <div><h3 class="text-sm font-bold text-navy-900">APP_KEY Enkripsi Instalasi</h3><p class="text-xs text-textSecondary">Wajib sebelum pembuatan kunci identitas instalasi. Jika belum ada, jalankan <code>php artisan key:generate</code> melalui terminal hosting.</p></div>
