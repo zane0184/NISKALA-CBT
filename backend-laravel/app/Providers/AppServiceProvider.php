@@ -18,6 +18,8 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->ensureApplicationEncryptionKey();
+
         $this->app->singleton(TenantContext::class, function () {
             return new TenantContext();
         });
@@ -26,7 +28,6 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        $this->ensureApplicationEncryptionKey();
         $this->applySchoolTimezone();
 
         Event::listen(Authenticated::class, function ($event) {
