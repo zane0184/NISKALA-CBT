@@ -21,6 +21,8 @@ use Throwable;
 
 class InstallerService
 {
+    private string $lastFinalizationFailureCode = 'INSTALL_FINALIZATION_FAILED';
+
     public function __construct(
         protected InstallerStateStore $stateStore,
         protected RolePermissionBootstrapper $permissionBootstrapper,
@@ -897,11 +899,15 @@ class InstallerService
                     ? ['PRE_ACTIVATION_READY', 'INSTALL_VERIFIED']
                     : ['LICENSE_ACTIVATED', 'INSTALL_VERIFIED'];
                 if (!in_array($state['state'], $allowedStates, true)) {
+                    $this->recordFinalizationDiagnostic('INSTALL_STATE_NOT_FINALIZABLE');
                     return false;
                 }
 
                 $verification = $this->verifyInstallationPostconditions($state);
                 if (!$verification['success']) {
+                    $code = (string) ($verification['failure_code'] ?? 'INSTALL_POSTCONDITION_FAILED');
+                    $this->lastFinalizationFailureCode = preg_match('/^[A-Z0-9_]{3,80}$/', $code) ? $code : 'INSTALL_POSTCONDITION_FAILED';
+                    $this->recordFinalizationDiagnostic($this->lastFinalizationFailureCode);
                     return false;
                 }
 
@@ -994,58 +1000,94 @@ class InstallerService
                         'app.installed' => false,
                         'installer.bootstrap_token' => $originalBootstrapToken,
                     ]);
+                    $this->recordFinalizationDiagnostic('INSTALL_FINALIZATION_EXCEPTION', ['exception' => get_class($exception)]);
                     Log::error('CBT installer final lock failed; install remains unfinalized.', ['exception' => get_class($exception)]);
                     return false;
                 }
             });
         } catch (Throwable $exception) {
+            $this->recordFinalizationDiagnostic('INSTALL_FINALIZATION_EXCEPTION', ['exception' => get_class($exception)]);
             Log::error('CBT installer finalization lock failed.', ['exception' => get_class($exception)]);
             return false;
         }
+    }
+
+    public function lastFinalizationFailureCode(): string
+    {
+        return $this->lastFinalizationFailureCode;
+    }
+
+    /** Write a credential-free installer diagnostic even when Laravel logging is unavailable. */
+    private function recordFinalizationDiagnostic(string $code, array $context = []): void
+    {
+        $this->lastFinalizationFailureCode = $code;
+        $directory = storage_path('app/private');
+        $record = json_encode([
+            'timestamp' => date(DATE_ATOM),
+            'event' => 'INSTALL_FINALIZATION_REJECTED',
+            'code' => $code,
+            'context' => array_intersect_key($context, array_flip(['exception'])),
+        ], JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+
+        try {
+            if (!is_dir($directory)) {
+                @mkdir($directory, 0700, true);
+            }
+            $path = $directory . '/installer-diagnostics.log';
+            if (is_dir($directory) && (is_file($path) || is_writable($directory))) {
+                @file_put_contents($path, $record . PHP_EOL, FILE_APPEND | LOCK_EX);
+                @chmod($path, 0600);
+                return;
+            }
+        } catch (Throwable) {
+            // Fall through to PHP's configured error log.
+        }
+
+        error_log('[NISKALA-CBT] ' . $record);
     }
 
     public function verifyInstallationPostconditions(array $state): array
     {
         try {
             if (!hash_equals((string) ($state['db_fingerprint'] ?? ''), $this->databaseFingerprint($this->currentDatabaseParams()))) {
-                return ['success' => false, 'message' => 'Database fingerprint mismatch.'];
+                return ['success' => false, 'failure_code' => 'INSTALL_DATABASE_FINGERPRINT_MISMATCH', 'message' => 'Database fingerprint mismatch.'];
             }
 
             $migrationCheck = $this->verifyMigrationLedger();
             if (!$migrationCheck['success']) {
-                return ['success' => false, 'message' => 'Migration ledger incomplete.'];
+                return ['success' => false, 'failure_code' => 'INSTALL_MIGRATION_LEDGER_INCOMPLETE', 'message' => 'Migration ledger incomplete.'];
             }
 
             if (empty(config('app.key'))) {
-                return ['success' => false, 'message' => 'APP_KEY is not configured.'];
+                return ['success' => false, 'failure_code' => 'INSTALL_APP_KEY_MISSING', 'message' => 'APP_KEY is not configured.'];
             }
 
             $tenant = Tenant::withoutGlobalScopes()->whereKey($state['tenant_id'] ?? null)->first();
             $admin = User::withoutGlobalScopes()->with('roles.permissions')->whereKey($state['admin_id'] ?? null)->first();
             if (!$tenant || !$admin || $admin->tenant_id !== $tenant->id || $tenant->code !== ($state['tenant_code'] ?? null) || $admin->username !== ($state['admin_username'] ?? null)) {
-                return ['success' => false, 'message' => 'Tenant/admin postcondition failed.'];
+                return ['success' => false, 'failure_code' => 'INSTALL_TENANT_ADMIN_MISMATCH', 'message' => 'Tenant/admin postcondition failed.'];
             }
 
             $identity = \App\Models\LocalInstallationIdentity::withoutGlobalScopes()->where('tenant_id', $tenant->id)->first();
-            if (!$identity || (string) $identity->tenant_id !== (string) $tenant->id) return ['success' => false, 'message' => 'Identitas instalasi lokal tidak valid.'];
+            if (!$identity || (string) $identity->tenant_id !== (string) $tenant->id) return ['success' => false, 'failure_code' => 'INSTALL_IDENTITY_INVALID', 'message' => 'Identitas instalasi lokal tidak valid.'];
             $isPreActivation = ($state['license_mode'] ?? null) === 'PRE_ACTIVATION_2026';
             if ($isPreActivation) {
                 if (!config('license.pre_activation_2026')
                     || !in_array(($state['state'] ?? null), ['PRE_ACTIVATION_READY', 'INSTALL_VERIFIED'], true)) {
-                    return ['success' => false, 'message' => 'Mode pra-aktivasi tidak diizinkan oleh konfigurasi server atau state installer.'];
+                    return ['success' => false, 'failure_code' => 'INSTALL_PREACTIVATION_MODE_INVALID', 'message' => 'Mode pra-aktivasi tidak diizinkan oleh konfigurasi server atau state installer.'];
                 }
                 if ((string) ($state['installation_identity_id'] ?? '') !== (string) $identity->getKey()) {
-                    return ['success' => false, 'message' => 'ID identitas instalasi tidak cocok dengan state installer.'];
+                    return ['success' => false, 'failure_code' => 'INSTALL_IDENTITY_STATE_MISMATCH', 'message' => 'ID identitas instalasi tidak cocok dengan state installer.'];
                 }
                 if (!empty($state['license_id']) || !empty($state['license_revision'])) {
-                    return ['success' => false, 'message' => 'State pra-aktivasi tidak boleh memuat klaim lisensi aktif.'];
+                    return ['success' => false, 'failure_code' => 'INSTALL_PREACTIVATION_LICENSE_CLAIM', 'message' => 'State pra-aktivasi tidak boleh memuat klaim lisensi aktif.'];
                 }
                 $issuedRaw = $state['pre_activation_issued_at'] ?? null;
                 $expiresRaw = $state['pre_activation_expires_at'] ?? null;
                 $deadlineRaw = config('license.pre_activation_issue_deadline');
                 foreach ([$issuedRaw, $expiresRaw, $deadlineRaw] as $timestamp) {
                     if (!is_string($timestamp) || trim($timestamp) === '') {
-                        return ['success' => false, 'message' => 'Tanggal penerbitan atau kedaluwarsa pilot tidak tersedia.'];
+                        return ['success' => false, 'failure_code' => 'INSTALL_PREACTIVATION_DATES_MISSING', 'message' => 'Tanggal penerbitan atau kedaluwarsa pilot tidak tersedia.'];
                     }
                 }
                 try {
@@ -1053,7 +1095,7 @@ class InstallerService
                     $expiresAt = \Illuminate\Support\Carbon::parse($expiresRaw)->utc();
                     $issueDeadline = \Illuminate\Support\Carbon::parse($deadlineRaw)->utc();
                 } catch (Throwable) {
-                    return ['success' => false, 'message' => 'Jadwal pra-aktivasi tidak valid.'];
+                    return ['success' => false, 'failure_code' => 'INSTALL_PREACTIVATION_DATES_INVALID', 'message' => 'Jadwal pra-aktivasi tidak valid.'];
                 }
                 $maxDays = max(1, (int) config('license.pre_activation_duration_days', 180));
                 $now = \Illuminate\Support\Carbon::now('UTC');
@@ -1062,17 +1104,17 @@ class InstallerService
                     || $expiresAt->lessThanOrEqualTo($now)
                     || $expiresAt->lessThanOrEqualTo($issuedAt)
                     || $expiresAt->greaterThan($issuedAt->copy()->addDays($maxDays)->addMinutes(5))) {
-                    return ['success' => false, 'message' => 'Masa berlaku pra-aktivasi tidak memenuhi batas pilot 2026.'];
+                    return ['success' => false, 'failure_code' => 'INSTALL_PREACTIVATION_PERIOD_INVALID', 'message' => 'Masa berlaku pra-aktivasi tidak memenuhi batas pilot 2026.'];
                 }
             } else {
                 $licenseState = \App\Models\LocalLicenseState::query()->with('installation')->where('installation_identity_id', $identity->id)->first();
-                if (!$licenseState || $licenseState->status !== 'ACTIVE' || (string) $licenseState->license_id !== (string) ($state['license_id'] ?? '') || $licenseState->lease_expires_at?->isPast()) return ['success' => false, 'message' => 'Lisensi Publisher belum aktif atau lease telah kedaluwarsa.'];
+                if (!$licenseState || $licenseState->status !== 'ACTIVE' || (string) $licenseState->license_id !== (string) ($state['license_id'] ?? '') || $licenseState->lease_expires_at?->isPast()) return ['success' => false, 'failure_code' => 'INSTALL_PUBLISHER_LICENSE_INVALID', 'message' => 'Lisensi Publisher belum aktif atau lease telah kedaluwarsa.'];
                 app(\App\Services\Licensing\LicenseArtifactVerifier::class)->assertOperational($licenseState);
             }
 
             $roleNames = $admin->roles->pluck('name')->sort()->values()->all();
             if ($roleNames !== ['ADMIN_MADRASAH']) {
-                return ['success' => false, 'message' => 'Admin role boundary failed.'];
+                return ['success' => false, 'failure_code' => 'INSTALL_ADMIN_ROLE_BOUNDARY_FAILED', 'message' => 'Admin role boundary failed.'];
             }
 
             // Verify the current three-portal permission contract. Admin manages
@@ -1085,7 +1127,7 @@ class InstallerService
                 ->keyBy('name');
 
             if (!$roles->has('ADMIN_MADRASAH') || !$roles->has('GURU') || !$roles->has('SISWA')) {
-                return ['success' => false, 'message' => 'Required Admin/Guru/Siswa role bootstrap is incomplete.'];
+                return ['success' => false, 'failure_code' => 'INSTALL_REQUIRED_ROLES_MISSING', 'message' => 'Required Admin/Guru/Siswa role bootstrap is incomplete.'];
             }
 
             $adminRole = $roles->get('ADMIN_MADRASAH');
@@ -1099,7 +1141,7 @@ class InstallerService
             ];
             foreach ($requiredAdminPermissions as $permission) {
                 if (!$adminRole->permissions->contains('name', $permission)) {
-                    return ['success' => false, 'message' => 'Admin Madrasah permission bootstrap is incomplete.'];
+                    return ['success' => false, 'failure_code' => 'INSTALL_ADMIN_PERMISSION_MISSING', 'message' => 'Admin Madrasah permission bootstrap is incomplete.'];
                 }
             }
 
@@ -1109,7 +1151,7 @@ class InstallerService
             ];
             foreach ($forbiddenAdminPermissions as $permission) {
                 if ($adminRole->permissions->contains('name', $permission)) {
-                    return ['success' => false, 'message' => 'Admin/Guru permission boundary failed.'];
+                    return ['success' => false, 'failure_code' => 'INSTALL_ADMIN_GURU_PERMISSION_BOUNDARY_FAILED', 'message' => 'Admin/Guru permission boundary failed.'];
                 }
             }
 
@@ -1120,7 +1162,7 @@ class InstallerService
             ];
             foreach ($requiredGuruPermissions as $permission) {
                 if (!$guruRole->permissions->contains('name', $permission)) {
-                    return ['success' => false, 'message' => 'Guru permission bootstrap is incomplete.'];
+                    return ['success' => false, 'failure_code' => 'INSTALL_GURU_PERMISSION_MISSING', 'message' => 'Guru permission bootstrap is incomplete.'];
                 }
             }
 
@@ -1130,19 +1172,19 @@ class InstallerService
             ];
             foreach ($forbiddenGuruPermissions as $permission) {
                 if ($guruRole->permissions->contains('name', $permission)) {
-                    return ['success' => false, 'message' => 'Guru/Admin permission boundary failed.'];
+                    return ['success' => false, 'failure_code' => 'INSTALL_GURU_ADMIN_PERMISSION_BOUNDARY_FAILED', 'message' => 'Guru/Admin permission boundary failed.'];
                 }
             }
 
             if ($siswaRole->permissions->isNotEmpty()) {
-                return ['success' => false, 'message' => 'Siswa role must not receive administrative or authoring permissions.'];
+                return ['success' => false, 'failure_code' => 'INSTALL_SISWA_PERMISSION_BOUNDARY_FAILED', 'message' => 'Siswa role must not receive administrative or authoring permissions.'];
             }
 
             $legacyRoles = Role::with('permissions')
                 ->whereIn('name', ['OPERATOR', 'KAMAD', 'PROKTOR', 'SUPER_ADMIN'])
                 ->get();
             if ($legacyRoles->contains(fn (Role $role) => $role->permissions->isNotEmpty())) {
-                return ['success' => false, 'message' => 'Retired role grants must be revoked before installation is verified.'];
+                return ['success' => false, 'failure_code' => 'INSTALL_RETIRED_ROLE_GRANTS_PRESENT', 'message' => 'Retired role grants must be revoked before installation is verified.'];
             }
 
             return [
@@ -1152,7 +1194,7 @@ class InstallerService
             ];
         } catch (Throwable $exception) {
             Log::error('CBT installer postcondition verification failed.', ['exception' => get_class($exception)]);
-            return ['success' => false, 'message' => 'Postcondition instalasi tidak dapat diverifikasi.'];
+            return ['success' => false, 'failure_code' => 'INSTALL_POSTCONDITION_EXCEPTION', 'message' => 'Postcondition instalasi tidak dapat diverifikasi.'];
         }
     }
 
