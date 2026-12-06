@@ -85,7 +85,7 @@ class SchoolTimezoneConfigurationTest extends TestCase
 
         // A fresh Laravel request boots providers again; invoke the provider boot
         // hook to exercise that bootstrap path after the local profile is persisted.
-        app(AppServiceProvider::class)->boot();
+        (new AppServiceProvider($this->app))->boot();
 
         $this->assertSame(SchoolProfile::TIMEZONE_WITA, config('app.timezone'));
         $this->assertSame(SchoolProfile::TIMEZONE_WITA, date_default_timezone_get());
