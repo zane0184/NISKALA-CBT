@@ -17,10 +17,10 @@ class DatabaseSeeder extends Seeder
 
         DB::transaction(function (): void {
             $roles = [
-                'ADMIN_MADRASAH' => ['label' => 'Admin Madrasah', 'guard_name' => 'web'],
-                'GURU' => ['label' => 'Guru / Pengajar', 'guard_name' => 'web'],
-                'SISWA' => ['label' => 'Siswa / Peserta Ujian', 'guard_name' => 'web'],
-                'KAMAD' => ['label' => 'Kepala Madrasah', 'guard_name' => 'web'],
+                'ADMIN_MADRASAH' => ['label' => 'Admin Madrasah'],
+                'GURU' => ['label' => 'Guru / Pengajar'],
+                'SISWA' => ['label' => 'Siswa / Peserta Ujian'],
+                'KAMAD' => ['label' => 'Kepala Madrasah'],
             ];
 
             foreach ($roles as $name => $attributes) {
