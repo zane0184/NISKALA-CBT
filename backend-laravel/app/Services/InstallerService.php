@@ -30,6 +30,90 @@ class InstallerService
     ) {
     }
 
+    /** Prepare a fresh release before installer authorization/session configuration is used. */
+    public function bootstrapEnvironment(): array
+    {
+        try {
+            $environmentPath = base_path('.env');
+            $examplePath = base_path('.env.example');
+            if (is_link($environmentPath)) {
+                return ['success' => false, 'message' => 'File .env berupa symbolic link sehingga installer tidak dapat mengamankannya. Gunakan file .env biasa.'];
+            }
+            if (!is_file($environmentPath)) {
+                if (!is_file($examplePath) || !is_readable($examplePath)) {
+                    return ['success' => false, 'message' => 'File .env belum tersedia dan .env.example tidak dapat dibaca. Ekstrak ulang paket rilis yang lengkap.'];
+                }
+                if (!is_writable(base_path())) {
+                    return ['success' => false, 'message' => 'Direktori aplikasi tidak dapat ditulis oleh PHP. Jalankan chown -R www:www pada direktori aplikasi dan pastikan user PHP-FPM aaPanel memiliki permission tulis.'];
+                }
+                if (!@copy($examplePath, $environmentPath)) {
+                    return ['success' => false, 'message' => 'Gagal membuat .env dari .env.example. Periksa kepemilikan dan permission direktori aplikasi untuk user www.'];
+                }
+                @chmod($environmentPath, 0640);
+            }
+            if (!is_file($environmentPath) || !is_readable($environmentPath)) {
+                return ['success' => false, 'message' => 'File .env tidak dapat dibaca. Periksa permission dan kepemilikan user www.'];
+            }
+            $contents = @file_get_contents($environmentPath);
+            if (!is_string($contents)) {
+                return ['success' => false, 'message' => 'File .env gagal dibaca. Periksa permission file untuk user www.'];
+            }
+
+            $changed = false;
+            $setValue = static function (string $source, string $key, string $value, bool &$wasChanged): string {
+                $pattern = '/^([ \\t]*' . preg_quote($key, '/') . '[ \\t]*=[ \\t]*).*$/m';
+                if (preg_match($pattern, $source) === 1) {
+                    $updated = preg_replace_callback($pattern, static fn (array $match): string => $match[1] . $value, $source, 1, $count);
+                    $wasChanged = $wasChanged || ($count ?? 0) > 0;
+                    return is_string($updated) ? $updated : $source;
+                }
+                $wasChanged = true;
+                return rtrim($source) . PHP_EOL . $key . '=' . $value . PHP_EOL;
+            };
+            foreach (['APP_ENV' => 'production', 'SESSION_DRIVER' => 'file', 'CACHE_STORE' => 'file'] as $key => $value) {
+                $contents = $setValue($contents, $key, $value, $changed);
+            }
+
+            $keyValue = '';
+            if (preg_match('/^APP_KEY[ \\t]*=[ \\t]*(.*)$/m', $contents, $keyMatch) === 1) {
+                $keyValue = trim(trim($keyMatch[1]), " \\t\\r\\n\\\"'");
+            }
+            if ($keyValue === '') {
+                $keyValue = 'base64:' . base64_encode(random_bytes(32));
+                $contents = $setValue($contents, 'APP_KEY', $keyValue, $changed);
+            }
+
+            if ($changed) {
+                if (!is_writable(dirname($environmentPath))) {
+                    return ['success' => false, 'message' => 'Direktori root aplikasi tidak writable sehingga .env tidak dapat diperbarui. Jalankan chown -R www:www pada direktori aplikasi.'];
+                }
+                if (!is_writable($environmentPath)) {
+                    return ['success' => false, 'message' => 'File .env tidak writable. Jalankan chown www:www .env lalu chmod 640 .env.'];
+                }
+                $permissions = ((int) @fileperms($environmentPath) & 0777);
+                $this->writeAtomicFile($environmentPath, $contents, $permissions > 0 ? $permissions : 0640);
+            }
+
+            foreach ([storage_path(), storage_path('framework'), storage_path('logs'), base_path('bootstrap/cache')] as $directory) {
+                if (!is_dir($directory) && !@mkdir($directory, 0775, true) && !is_dir($directory)) {
+                    return ['success' => false, 'message' => 'Direktori runtime Laravel tidak dapat dibuat. Jalankan chown -R www:www storage bootstrap/cache.'];
+                }
+                if (!is_writable($directory)) {
+                    return ['success' => false, 'message' => 'Direktori runtime Laravel tidak writable. Jalankan chown -R www:www storage bootstrap/cache lalu chmod -R ug+rwX storage bootstrap/cache.'];
+                }
+            }
+
+            if (is_file(base_path('bootstrap/cache/config.php')) && Artisan::call('config:clear') !== 0) {
+                return ['success' => false, 'message' => 'Cache konfigurasi Laravel tidak dapat dibersihkan. Periksa permission bootstrap/cache.'];
+            }
+            config(['app.env' => 'production', 'app.key' => $keyValue, 'session.driver' => 'file', 'cache.default' => 'file']);
+            return ['success' => true, 'message' => 'Bootstrap environment installer siap.'];
+        } catch (Throwable $exception) {
+            Log::error('CBT installer environment bootstrap failed.', ['exception' => get_class($exception)]);
+            return ['success' => false, 'message' => 'Bootstrap environment gagal. Periksa permission direktori aplikasi, storage, dan bootstrap/cache untuk user www.'];
+        }
+    }
+
     public function isInstalled(): bool
     {
         if (File::exists(storage_path('installed.lock')) || config('app.installed') === true) {
@@ -559,8 +643,8 @@ class InstallerService
 
         try {
             return $this->stateStore->synchronized(function (array $state): array {
-                if ($state['state'] !== 'DB_CONFIG_VERIFIED') {
-                    return ['success' => false, 'message' => 'Tahap konfigurasi database belum terverifikasi atau migrasi sebelumnya gagal. Periksa checkpoint installer.'];
+                if (!in_array($state['state'], ['DB_CONFIG_VERIFIED', 'SCHEMA_FAILED', 'SCHEMA_MIGRATING'], true)) {
+                    return ['success' => false, 'message' => 'Tahap konfigurasi database belum terverifikasi atau installer sudah melewati tahap migrasi.'];
                 }
 
                 $params = $this->currentDatabaseParams();
@@ -569,15 +653,23 @@ class InstallerService
                     return ['success' => false, 'message' => 'Konfigurasi database berubah setelah verifikasi. Ulangi verifikasi database sebelum migrasi.'];
                 }
 
+                if ($this->isInstalled()) {
+                    return ['success' => false, 'message' => 'Installer sudah dikunci permanen. Operasi reset database ditolak.'];
+                }
                 $inspection = $this->inspectDatabase($params);
-                if (!$inspection['success'] || !$inspection['is_empty']) {
-                    return ['success' => false, 'message' => 'Database target tidak kosong atau tidak dapat diperiksa. Migrasi diblokir; tidak ada tabel yang dihapus.'];
+                if (!$inspection['success']) {
+                    return ['success' => false, 'message' => $inspection['message'] ?? 'Database target tidak dapat diverifikasi.'];
                 }
 
                 $this->stateStore->write(array_merge($state, ['state' => 'SCHEMA_MIGRATING', 'last_error_code' => null]));
                 $exitCode = null;
                 $diagnosticOutput = '';
                 try {
+                    $wipeExitCode = Artisan::call('db:wipe', ['--force' => true]);
+                    $diagnosticOutput .= Artisan::output();
+                    if ($wipeExitCode !== 0) {
+                        throw new RuntimeException('DATABASE_WIPE_EXIT_' . $wipeExitCode);
+                    }
                     $exitCode = Artisan::call('migrate', ['--force' => true]);
                     $output = Artisan::output();
                     $diagnosticOutput .= $output;
@@ -588,11 +680,13 @@ class InstallerService
                     // Bootstrap only the production-safe reference catalogs. DatabaseSeeder
                     // creates the reserved System Tenant and official metadata registries;
                     // it does not create demo madrasahs, users, or CP content.
-                    $seedExitCode = Artisan::call('db:seed', ['--force' => true]);
+                    DB::transaction(function (): void {
+                        $seedExitCode = Artisan::call('db:seed', ['--force' => true]);
+                        if ($seedExitCode !== 0) {
+                            throw new RuntimeException('REFERENCE_CATALOG_SEED_EXIT_' . $seedExitCode);
+                        }
+                    });
                     $diagnosticOutput .= "\n" . Artisan::output();
-                    if ($seedExitCode !== 0) {
-                        throw new RuntimeException('REFERENCE_CATALOG_SEED_EXIT_' . $seedExitCode);
-                    }
 
                     $migrationCheck = $this->verifyMigrationLedger();
                     if (!$migrationCheck['success']) {
@@ -626,7 +720,7 @@ class InstallerService
                         'exit_code' => $exitCode,
                         'artisan_output_tail' => substr($diagnosticOutput, -4000),
                     ]);
-                    return ['success' => false, 'message' => 'Migrasi gagal atau tidak lengkap. Database mungkin berada pada kondisi parsial; installer tidak akan mengulang atau menghapus tabel otomatis. Lakukan pemeriksaan dan recovery terisolasi.'];
+                    return ['success' => false, 'message' => 'Migrasi gagal atau terhenti. Database parsial ditandai untuk pemulihan; ulangi langkah migrasi agar database target dibersihkan dan migrasi dijalankan dari awal.'];
                 }
             });
         } catch (Throwable $exception) {
