@@ -55,6 +55,7 @@
         $roles = $u ? $u->roles()->pluck('name')->all() : [];
         $isAdmin = count($roles) === 1 && $roles[0] === 'ADMIN_MADRASAH';
         $isGuru = count($roles) === 1 && $roles[0] === 'GURU';
+        $isKamad = count($roles) === 1 && $roles[0] === 'KAMAD';
         $hasTemporaryProctorDuty = $isGuru && \App\Models\ExamProctorAssignment::query()
             ->activeNow()->where('tenant_id', $u->tenant_id)->where('proctor_user_id', $u->id)->exists();
     @endphp
@@ -70,7 +71,7 @@
                 @endif
                 <div>
                     <h1 class="max-w-40 truncate text-base font-bold leading-tight" title="{{ $tenantBranding?->name ?: 'CBT MADRASAH' }}">{{ $tenantBranding?->shortName ?: ($tenantBranding?->name ?: 'CBT MADRASAH') }}</h1>
-                    <p class="text-xs text-gray-400">{{ $isAdmin ? 'Panel Admin Madrasah' : ($isGuru ? 'Portal Guru' : 'Portal CBT') }}</p>
+                    <p class="text-xs text-gray-400">{{ $isAdmin ? 'Panel Admin Madrasah' : ($isKamad ? 'Portal Kepala Madrasah' : ($isGuru ? 'Portal Guru' : 'Portal CBT')) }}</p>
                 </div>
             </div>
 
@@ -102,6 +103,7 @@
                             <span aria-hidden="true">⇧</span><span>Kenaikan Kelas & Mutasi</span>
                         </a>
                     @endif
+                    <a href="/admin/announcements" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/announcements*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}"><span aria-hidden="true">▤</span><span>Pengumuman Running Text</span></a>
                     @if($u->hasPermission('user.manage'))
                         <a href="/admin/users" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/users*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
                             <span aria-hidden="true">♙</span><span>Pengguna & Akun</span>
@@ -125,6 +127,10 @@
                     <a href="{{ route('license.status') }}" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->routeIs('license.*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
                         <span aria-hidden="true">◉</span><span>Status Lisensi</span>
                     </a>
+                @elseif($isKamad)
+                    <p class="px-4 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">Kepala Madrasah</p>
+                    <a href="/kamad/dashboard" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('kamad/dashboard') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}"><span aria-hidden="true">▦</span><span>Dashboard Kepala Madrasah</span></a>
+                    <a href="/kamad/announcements" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('kamad/announcements*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}"><span aria-hidden="true">▤</span><span>Pengumuman Running Text</span></a>
                 @elseif($isGuru)
                     <p class="px-4 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">Pembelajaran & Asesmen</p>
                     <a href="/guru/dashboard" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('guru/dashboard') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
@@ -170,12 +176,13 @@
     <div class="fixed left-0 right-0 top-0 z-40 border-b border-cardBorder bg-white/95 px-4 py-2 shadow-sm backdrop-blur md:hidden">
         <details class="group">
             <summary class="flex cursor-pointer list-none items-center justify-between rounded-lg px-2 py-2 text-sm font-bold text-navy-900 focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                <span>{{ $isAdmin ? 'Menu Admin Madrasah' : ($isGuru ? 'Menu Guru' : 'Menu CBT Madrasah') }}</span>
+                <span>{{ $isAdmin ? 'Menu Admin Madrasah' : ($isKamad ? 'Menu Kepala Madrasah' : ($isGuru ? 'Menu Guru' : 'Menu CBT Madrasah')) }}</span>
                 <span aria-hidden="true" class="transition group-open:rotate-180">⌄</span>
             </summary>
             <nav aria-label="Navigasi mobile" class="max-h-[70vh] space-y-1 overflow-y-auto border-t border-cardBorder py-3 text-sm">
                 @if($isAdmin)
                     <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/dashboard">Dashboard Admin</a>
+                    <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/announcements">Pengumuman Running Text</a>
                     @if($u->hasPermission('tenant.manage'))
                         <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/school-profile">Profil Madrasah</a>
                         <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/branding-assets">Logo & Favicon</a>
@@ -199,6 +206,9 @@
                         <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/proctor-assignments">Penugasan Guru Pengawas</a>
                     @endif
                     <a class="block rounded-lg px-3 py-2 hover:bg-contentBg {{ request()->routeIs('license.*') ? 'bg-contentBg font-bold text-navy-900' : '' }}" href="{{ route('license.status') }}">Status Lisensi</a>
+                @elseif($isKamad)
+                    <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/kamad/dashboard">Dashboard Kepala Madrasah</a>
+                    <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/kamad/announcements">Pengumuman Running Text</a>
                 @elseif($isGuru)
                     <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/guru/dashboard">Dashboard Guru</a>
                     <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/guru/penugasan">Penugasan Mengajar</a>
@@ -237,10 +247,14 @@
             </div>
         </header>
 
+        <div class="min-w-0 flex-1">
+        <div class="border-b border-emerald-100 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-950 md:px-8" role="status" aria-label="Pengumuman madrasah"><div class="flex items-center gap-3"><span class="shrink-0 rounded-full bg-emerald-700 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">Informasi</span><div class="min-w-0 flex-1 overflow-hidden"><div class="animate-[ticker_28s_linear_infinite] whitespace-nowrap">@foreach(\App\Models\Announcement::activeTickerMessages() as $tickerMessage)<span class="mr-12">{{ $tickerMessage }}</span>@endforeach</div></div></div></div>
+        <style>@keyframes ticker { from { transform: translateX(100%); } to { transform: translateX(-100%); } }</style>
         <!-- Page Content -->
         <main class="flex-1 p-6 md:p-8 overflow-y-auto">
             {{ $slot }}
         </main>
+        </div>
     </div>
 
     <div id="app-toast" role="status" aria-live="polite" hidden class="fixed bottom-5 right-5 z-50 max-w-sm rounded-xl border border-emerald-200 bg-white px-4 py-3 text-sm font-semibold text-navy-900 shadow-xl transition duration-200"></div>
