@@ -67,10 +67,6 @@ class AppServiceProvider extends ServiceProvider
 
     private function ensureApplicationEncryptionKey(): void
     {
-        if (!empty(config('app.key'))) {
-            return;
-        }
-
         $environmentPath = base_path('.env');
         $examplePath = base_path('.env.example');
 
@@ -82,30 +78,66 @@ class AppServiceProvider extends ServiceProvider
             ? file_get_contents($environmentPath)
             : false;
 
+        $runtimeKey = is_string(config('app.key')) ? (string) config('app.key') : '';
+        $runtimeToken = is_string(config('installer.bootstrap_token'))
+            ? trim((string) config('installer.bootstrap_token'))
+            : '';
+
         if (is_string($environment)) {
             if (preg_match('/^APP_KEY=(.*)$/m', $environment, $matches) === 1) {
-                $existingKey = trim($matches[1], " \t\n\r\0\x0B\"'");
-                if ($existingKey !== '') {
-                    config(['app.key' => $existingKey]);
-                    return;
+                $fileKey = trim($matches[1], " \t\n\r\0\x0B\"'");
+                if ($runtimeKey === '' && $fileKey !== '') {
+                    $runtimeKey = $fileKey;
+                }
+            }
+
+            if (preg_match('/^CBT_INSTALLER_BOOTSTRAP_TOKEN=(.*)$/m', $environment, $matches) === 1) {
+                $fileToken = trim($matches[1], " \t\n\r\0\x0B\"'");
+                if ($runtimeToken === '' && preg_match('/^[a-f0-9]{40}$/i', $fileToken) === 1) {
+                    $runtimeToken = $fileToken;
                 }
             }
 
             if (is_writable($environmentPath)) {
-                $generatedKey = 'base64:' . base64_encode(random_bytes(32));
-                $updatedEnvironment = preg_match('/^APP_KEY=.*$/m', $environment) === 1
-                    ? preg_replace('/^APP_KEY=.*$/m', 'APP_KEY=' . $generatedKey, $environment, 1)
-                    : rtrim($environment, "\r\n") . "\nAPP_KEY=" . $generatedKey . "\n";
+                $runtimeKey = $runtimeKey !== '' ? $runtimeKey : 'base64:' . base64_encode(random_bytes(32));
+                $runtimeToken = preg_match('/^[a-f0-9]{40}$/i', $runtimeToken) === 1
+                    ? $runtimeToken
+                    : bin2hex(random_bytes(20));
 
-                if (is_string($updatedEnvironment) && file_put_contents($environmentPath, $updatedEnvironment, LOCK_EX) !== false) {
-                    config(['app.key' => $generatedKey]);
+                $updatedEnvironment = $environment;
+                foreach ([
+                    'APP_KEY' => $runtimeKey,
+                    'CBT_INSTALLER_BOOTSTRAP_TOKEN' => $runtimeToken,
+                ] as $name => $value) {
+                    $line = $name . '=' . $value;
+                    if (preg_match('/^' . preg_quote($name, '/') . '=.*$/m', $updatedEnvironment) === 1) {
+                        $updatedEnvironment = preg_replace('/^' . preg_quote($name, '/') . '=.*$/m', $line, $updatedEnvironment, 1) ?? $updatedEnvironment;
+                    } else {
+                        $updatedEnvironment = rtrim($updatedEnvironment, "\r\n") . "\n" . $line . "\n";
+                    }
+                }
+
+                if (file_put_contents($environmentPath, $updatedEnvironment, LOCK_EX) !== false) {
+                    config([
+                        'app.key' => $runtimeKey,
+                        'installer.bootstrap_token' => $runtimeToken,
+                    ]);
                     return;
                 }
             }
         }
 
-        // A stable in-memory key lets the installer render on read-only deployments.
-        config(['app.key' => 'base64:' . base64_encode(hash('sha256', base_path(), true))]);
+        if ($runtimeKey === '') {
+            $runtimeKey = 'base64:' . base64_encode(hash('sha256', base_path(), true));
+        }
+        if (preg_match('/^[a-f0-9]{40}$/i', $runtimeToken) !== 1) {
+            $runtimeToken = bin2hex(random_bytes(20));
+        }
+
+        config([
+            'app.key' => $runtimeKey,
+            'installer.bootstrap_token' => $runtimeToken,
+        ]);
     }
 
     private function applySchoolTimezone(): void
