@@ -18,6 +18,11 @@ class InstallerController extends Controller
 
     public function authorizeForm()
     {
+        $bootstrap = $this->installerService->bootstrapEnvironment();
+        if (!$bootstrap['success']) {
+            return response($bootstrap['message'], 503);
+        }
+
         $tokenConfigured = is_string(config('installer.bootstrap_token'))
             && strlen(config('installer.bootstrap_token')) >= 32;
 
@@ -29,6 +34,11 @@ class InstallerController extends Controller
 
     public function authorizeBootstrap(Request $request)
     {
+        $bootstrap = $this->installerService->bootstrapEnvironment();
+        if (!$bootstrap['success']) {
+            return response($bootstrap['message'], 503);
+        }
+
         $configuredToken = config('installer.bootstrap_token');
         $providedToken = $request->input('bootstrap_token');
 

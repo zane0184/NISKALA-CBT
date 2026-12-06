@@ -51,10 +51,11 @@ jobs:
         working-directory: backend-laravel
         shell: bash
         run: |
-          mkdir -p storage/app/public storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
+          mkdir -p storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
           for file in \
             storage/app/public/.gitignore \
             storage/framework/cache/.gitignore \
+            storage/framework/cache/data/.gitignore \
             storage/framework/sessions/.gitignore \
             storage/framework/views/.gitignore \
             storage/logs/.gitignore \
@@ -66,7 +67,7 @@ jobs:
         working-directory: backend-laravel
         shell: bash
         run: |
-          rm -f .env
+          rm -f .env bootstrap/cache/config.php
           rm -rf tests node_modules .git
           find . -type d \( -name node_modules -o -name .git \) -prune -exec rm -rf {} +
 
@@ -79,7 +80,7 @@ jobs:
           mkdir -p release-package
           cp -a backend-laravel/. release-package/
 
-          rm -f release-package/.env
+          rm -f release-package/.env release-package/bootstrap/cache/config.php
           rm -rf release-package/tests release-package/node_modules release-package/.git
 
           mkdir -p \
@@ -90,6 +91,13 @@ jobs:
             release-package/storage/framework/views \
             release-package/storage/logs \
             release-package/bootstrap/cache
+
+          find \
+            release-package/storage/framework/sessions \
+            release-package/storage/framework/views \
+            release-package/storage/framework/cache/data \
+            release-package/storage/logs \
+            -mindepth 1 -delete
 
           touch \
             release-package/storage/app/private/.gitkeep \
@@ -109,8 +117,8 @@ jobs:
           test -d storage/framework/views
           test -f public/index.php
 
-          if [[ -e .env || -e tests || -e node_modules || -e .git ]]; then
-            echo "::error::Release staging contains a forbidden environment, test, dependency, or Git directory."
+          if [[ -e .env || -e bootstrap/cache/config.php || -e tests || -e node_modules || -e .git ]]; then
+            echo "::error::Release staging contains a forbidden environment, config cache, test, dependency, or Git directory."
             exit 1
           fi
 
