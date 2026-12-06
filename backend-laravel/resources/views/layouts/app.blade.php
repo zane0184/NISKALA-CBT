@@ -176,12 +176,13 @@
     <div class="fixed left-0 right-0 top-0 z-40 border-b border-cardBorder bg-white/95 px-4 py-2 shadow-sm backdrop-blur md:hidden">
         <details class="group">
             <summary class="flex cursor-pointer list-none items-center justify-between rounded-lg px-2 py-2 text-sm font-bold text-navy-900 focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                <span>{{ $isAdmin ? 'Menu Admin Madrasah' : ($isGuru ? 'Menu Guru' : 'Menu CBT Madrasah') }}</span>
+                <span>{{ $isAdmin ? 'Menu Admin Madrasah' : ($isKamad ? 'Menu Kepala Madrasah' : ($isGuru ? 'Menu Guru' : 'Menu CBT Madrasah')) }}</span>
                 <span aria-hidden="true" class="transition group-open:rotate-180">⌄</span>
             </summary>
             <nav aria-label="Navigasi mobile" class="max-h-[70vh] space-y-1 overflow-y-auto border-t border-cardBorder py-3 text-sm">
                 @if($isAdmin)
                     <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/dashboard">Dashboard Admin</a>
+                    <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/announcements">Pengumuman Running Text</a>
                     @if($u->hasPermission('tenant.manage'))
                         <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/school-profile">Profil Madrasah</a>
                         <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/branding-assets">Logo & Favicon</a>
@@ -205,6 +206,9 @@
                         <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/proctor-assignments">Penugasan Guru Pengawas</a>
                     @endif
                     <a class="block rounded-lg px-3 py-2 hover:bg-contentBg {{ request()->routeIs('license.*') ? 'bg-contentBg font-bold text-navy-900' : '' }}" href="{{ route('license.status') }}">Status Lisensi</a>
+                @elseif($isKamad)
+                    <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/kamad/dashboard">Dashboard Kepala Madrasah</a>
+                    <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/kamad/announcements">Pengumuman Running Text</a>
                 @elseif($isGuru)
                     <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/guru/dashboard">Dashboard Guru</a>
                     <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/guru/penugasan">Penugasan Mengajar</a>
