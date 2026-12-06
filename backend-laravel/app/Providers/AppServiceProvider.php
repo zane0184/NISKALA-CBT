@@ -41,7 +41,7 @@ class AppServiceProvider extends ServiceProvider
                     $environmentContents = file_get_contents($environmentPath);
                     if (is_string($environmentContents)
                         && preg_match('/^APP_KEY=(.*)$/m', $environmentContents, $matches) === 1) {
-                        $resolvedKey = trim($matches[1], " \\t\\n\\r\\0\\x0B\\\"'");
+                        $resolvedKey = trim($matches[1], " \t\n\r\0\x0B\\"'");
                     }
                 }
             }
@@ -65,7 +65,7 @@ class AppServiceProvider extends ServiceProvider
                     $environmentContents = file_get_contents($environmentPath);
                     if (is_string($environmentContents)
                         && preg_match('/^CBT_INSTALLER_BOOTSTRAP_TOKEN=(.*)$/m', $environmentContents, $matches) === 1) {
-                        $resolvedToken = trim($matches[1], " \\t\\n\\r\\0\\x0B\\\"'");
+                        $resolvedToken = trim($matches[1], " \t\n\r\0\x0B\\"'");
                     }
                 }
             }
