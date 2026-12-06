@@ -276,7 +276,7 @@ class PreExamPrintAndResultReportTest extends TestCase
         $participant = $this->participant($exam, $student, 'Ruang 03');
         $participant->forceFill([
             'attendance_status' => 'EXCUSED',
-            'is_makeup' => true,
+            'eligible_until' => now()->addDay(),
             'roster_snapshot' => ['rombel_name' => 'Kelas 6A'],
         ])->save();
 
@@ -318,6 +318,6 @@ class PreExamPrintAndResultReportTest extends TestCase
 
         $this->assertSame('application/pdf', $pdfResponse->headers->get('content-type'));
         $this->assertSame('NOT_ATTEMPTED', $pdfViewData['results']->first()->status);
-        $this->assertTrue($pdfViewData['results']->first()->participant->is_makeup);
+        $this->assertTrue($pdfViewData['results']->first()->is_makeup);
     }
 }
