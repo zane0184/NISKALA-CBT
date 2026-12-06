@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Contexts\TenantContext;
-use App\Http\Controllers\Api\V1\ReportController;
 use App\Models\AcademicYear;
 use App\Models\Assessment;
 use App\Models\Exam;
@@ -21,11 +20,8 @@ use App\Models\User;
 use App\Services\AuditService;
 use App\Services\ReportHeaderService;
 use App\Services\SchoolProfileResolver;
-use App\Services\Reporting\ExamResultReportService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Request;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -280,44 +276,32 @@ class PreExamPrintAndResultReportTest extends TestCase
             'roster_snapshot' => ['rombel_name' => 'Kelas 6A'],
         ])->save();
 
-        $attempt = (new ExamAttempt())->forceFill([
-            'status' => 'NOT_ATTEMPTED',
-            'attempt_number' => 0,
-        ]);
-        $attempt->setRelation('participant', $participant->setRelation('user', $student));
-        $attempt->setRelation('exam', $exam);
-        $attempt->setRelation('score', null);
-
-        $paginator = new LengthAwarePaginator([$attempt], 1, 15, 1);
-        $reportService = $this->mock(ExamResultReportService::class);
-        $reportService->shouldReceive('getResults')->once()->andReturn($paginator);
-        $reportService->shouldReceive('getAllResultsForExport')->once()->andReturn(collect([$attempt]));
         $this->mock(AuditService::class)->shouldReceive('log')->twice();
         $this->mock(SchoolProfileResolver::class)->shouldReceive('resolve')->once()->andReturn(null);
         $this->mock(ReportHeaderService::class)->shouldReceive('getLocalLogoDataUri')->once()->with(null)->andReturn(null);
 
-        $this->actingAs($teacher, 'sanctum');
-        $request = Request::create('/api/v1/reports/exams/'.$exam->id.'/results', 'GET');
-        $request->setUserResolver(fn () => $teacher);
-        $response = app(ReportController::class)->examResults($request, $exam);
-        $payload = $response->getData(true)['data'][0];
-
-        $this->assertSame('NOT_ATTEMPTED', $payload['status']);
-        $this->assertNull($payload['score']);
-        $this->assertSame('EXCUSED', $payload['attendance_status']);
-        $this->assertTrue($payload['is_makeup']);
-        $this->assertSame('Ruang 03', $payload['room_name']);
+        $this->actingAs($teacher, 'sanctum')
+            ->getJson('/api/v1/reports/exams/'.$exam->id.'/results')
+            ->assertOk()
+            ->assertJsonPath('data.0.status', 'NOT_ATTEMPTED')
+            ->assertJsonPath('data.0.score', null)
+            ->assertJsonPath('data.0.attendance_status', 'EXCUSED')
+            ->assertJsonPath('data.0.is_makeup', true)
+            ->assertJsonPath('data.0.room_name', 'Ruang 03');
 
         $pdfViewData = [];
-        $pdf = Mockery::mock(\Barryvdh\DomPDF\PDF::class);
+        $pdf = Mockery::mock(\\Barryvdh\\DomPDF\\PDF::class);
         $pdf->shouldReceive('download')->once()->andReturn(response('%PDF-test', 200, ['Content-Type' => 'application/pdf']));
         Pdf::shouldReceive('loadView')
             ->once()
             ->with('reports.pdf.exam-results', Mockery::capture($pdfViewData))
             ->andReturn($pdf);
-        $pdfResponse = app(ReportController::class)->exportPdf($request, $exam);
 
-        $this->assertSame('application/pdf', $pdfResponse->headers->get('content-type'));
+        $this->actingAs($teacher, 'sanctum')
+            ->get('/api/v1/reports/exams/'.$exam->id.'/export/pdf')
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
         $this->assertSame('NOT_ATTEMPTED', $pdfViewData['results']->first()->status);
         $this->assertTrue($pdfViewData['results']->first()->is_makeup);
     }
