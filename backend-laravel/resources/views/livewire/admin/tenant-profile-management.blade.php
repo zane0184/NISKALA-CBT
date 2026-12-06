@@ -87,6 +87,55 @@
             @error('additionalInfo')<p class="text-xs text-red-600">{{ $message }}</p>@enderror
         </section>
 
+
+        <section class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm space-y-5">
+            <div>
+                <h2 class="text-base font-bold text-navy-900">Pengaturan Regional & Zona Waktu Server</h2>
+                <p class="mt-1 text-xs text-textSecondary">Pilih zona waktu resmi yang digunakan pada instalasi madrasah ini.</p>
+            </div>
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div>
+                    <label for="timezone" class="mb-1 block text-xs font-bold text-textSecondary">Zona waktu madrasah *</label>
+                    <select id="timezone" wire:model="timezone" class="w-full rounded-xl border border-cardBorder px-3.5 py-2.5 text-sm">
+                        <option value="Asia/Jakarta">WIB — Waktu Indonesia Barat (Sumatera, Jawa, Kalbar, Kalteng — UTC+7)</option>
+                        <option value="Asia/Makassar">WITA — Waktu Indonesia Tengah (Kalsel, Kaltim, Kaltara, Sulawesi, Bali, NTB, NTT — UTC+8)</option>
+                        <option value="Asia/Jayapura">WIT — Waktu Indonesia Timur (Maluku, Maluku Utara, Papua — UTC+9)</option>
+                    </select>
+                    @error('timezone')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                </div>
+                <div x-data="{
+                    timezone: $wire.entangle('timezone'),
+                    clock: '',
+                    updateClock() {
+                        try {
+                            this.clock = new Intl.DateTimeFormat('id-ID', {
+                                timeZone: this.timezone,
+                                weekday: 'long',
+                                day: '2-digit',
+                                month: 'long',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                                second: '2-digit',
+                                hourCycle: 'h23'
+                            }).format(new Date());
+                        } catch (error) {
+                            this.clock = 'Zona waktu tidak tersedia';
+                        }
+                    }
+                }" x-init="updateClock(); setInterval(() => updateClock(), 1000)" class="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                    <p class="text-xs font-bold uppercase tracking-wide text-emerald-800">Jam Aktif Server & Madrasah</p>
+                    <p class="mt-2 text-xl font-extrabold tabular-nums text-emerald-950" x-text="clock" aria-live="off"></p>
+                    <p class="mt-2 text-xs font-semibold text-emerald-800">
+                        Zona aktif:
+                        <span x-text="timezone === 'Asia/Makassar' ? 'WITA' : (timezone === 'Asia/Jayapura' ? 'WIT' : 'WIB')"></span>
+                        <span class="font-normal">· diperbarui setiap detik</span>
+                    </p>
+                </div>
+            </div>
+            <p class="text-xs leading-relaxed text-textSecondary">Seluruh jadwal ujian, token, dan berita acara otomatis mengikuti zona waktu madrasah ini. Jam ditampilkan berdasarkan waktu perangkat dengan aturan zona waktu IANA yang dipilih.</p>
+        </section>
+
         <div class="flex justify-end">
             <button type="submit" wire:loading.attr="disabled" class="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60">
                 <span wire:loading.remove wire:target="save">Simpan Profil Madrasah</span>
