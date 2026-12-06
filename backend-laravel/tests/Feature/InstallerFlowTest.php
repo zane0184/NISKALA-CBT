@@ -87,7 +87,7 @@ class InstallerFlowTest extends TestCase
         $service = Mockery::mock(InstallerService::class, [
             $stateStore,
             Mockery::mock(RolePermissionBootstrapper::class),
-            Mockery::mock(TenantAcademicBootstrapper::class),
+            app(TenantAcademicBootstrapper::class),
         ])->makePartial();
         $service->shouldReceive('checkRequirements')->once()->andReturn(['is_ready' => true]);
         $service->shouldReceive('isInstalled')->once()->andReturnFalse();
