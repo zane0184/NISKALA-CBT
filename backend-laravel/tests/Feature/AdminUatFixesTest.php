@@ -89,6 +89,15 @@ class AdminUatFixesTest extends TestCase
         $this->assertSame(2, substr_count($layout, 'href="/admin/student-attempt-recovery"'));
         $this->assertGreaterThanOrEqual(2, substr_count($layout, "hasPermission('exam.attempt.recover')"));
         $this->assertStringContainsString('Pemulihan Attempt', $layout);
+
+        $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->withHeader('X-Forwarded-Proto', 'https')
+            ->actingAs($this->admin)
+            ->get('/admin/announcements')
+            ->assertOk()
+            ->assertSee('<!DOCTYPE html>', false)
+            ->assertSee('Pengumuman Running Text');
+        $this->assertTrue(request()->isSecure(), 'Forwarded HTTPS must be trusted for the current proxy request.');
     }
 
     public function test_user_management_creates_and_filters_all_five_official_roles_with_public_labels(): void
@@ -193,7 +202,7 @@ class AdminUatFixesTest extends TestCase
 
         $this->assertSame($migrationCountBefore, count(glob(database_path('migrations/*.php')) ?: []));
         $this->assertSame(94, $migrationCountBefore);
-        $this->assertDatabaseCount('subjects', 1);
-        $this->assertDatabaseCount('audit_logs', 1);
+        $this->assertSame(1, DB::table('subjects')->where('tenant_id', $this->tenant->id)->count());
+        $this->assertSame(1, DB::table('audit_logs')->where('tenant_id', $this->tenant->id)->count());
     }
 }
