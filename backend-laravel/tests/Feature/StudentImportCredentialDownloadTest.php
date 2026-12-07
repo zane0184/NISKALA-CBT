@@ -1,21 +1,21 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Contexts\\TenantContext;
-use App\\Livewire\\Admin\\StudentImport;
-use App\\Livewire\\Admin\\UserManagement;
-use App\\Models\\Permission;
-use App\\Models\\Role;
-use App\\Models\\Rombel;
-use App\\Models\\Tenant;
-use App\\Models\\User;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Http\\UploadedFile;
-use Illuminate\\Support\\Facades\\Cache;
-use Illuminate\\Support\\Facades\\Crypt;
-use Livewire\\Livewire;
-use Tests\\TestCase;
+use App\Contexts\TenantContext;
+use App\Livewire\Admin\StudentImport;
+use App\Livewire\Admin\UserManagement;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\Rombel;
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
+use Livewire\Livewire;
+use Tests\TestCase;
 
 class StudentImportCredentialDownloadTest extends TestCase
 {
@@ -48,21 +48,16 @@ class StudentImportCredentialDownloadTest extends TestCase
             ->test(StudentImport::class)
             ->set('file', UploadedFile::fake()->createWithContent(
                 'siswa.csv',
-                "nama,nisn\\nSiswa Uji,0012345678\\n"
+                "nama,nisn\nSiswa Uji,0012345678\n"
             ))
             ->set('selectedRombelId', (string) $rombel->id)
             ->call('import')
             ->assertRedirectContains('/admin/users?credential_batch=');
 
-        $cacheItems = Cache::getStore()->all();
-        $batchEntries = array_filter(
-            $cacheItems,
-            fn ($value, $key): bool => str_starts_with((string) $key, 'student-import-credentials:'),
-            ARRAY_FILTER_USE_BOTH
-        );
-        $this->assertCount(1, $batchEntries, 'Import must persist exactly one credential batch in cache.');
-
-        $encrypted = array_values($batchEntries)[0];
+        $token = (string) $import->instance()->credentialBatchToken;
+        $this->assertNotSame('', $token, 'Import must return a batch token for the result view.');
+        $encrypted = Cache::get('student-import-credentials:' . $token);
+        $this->assertIsString($encrypted, 'Import must persist an encrypted credential batch in cache.');
         $this->assertIsString($encrypted);
         $this->assertStringNotContainsString('Siswa Uji', $encrypted);
         $payload = json_decode(Crypt::decryptString($encrypted), true, 512, JSON_THROW_ON_ERROR);
@@ -72,7 +67,6 @@ class StudentImportCredentialDownloadTest extends TestCase
         $this->assertSame('0012345678', $payload['credentials'][0]['username']);
         $this->assertNotEmpty($payload['credentials'][0]['password']);
 
-        $token = substr((string) array_key_first($batchEntries), strlen('student-import-credentials:'));
         $management = Livewire::actingAs($admin)->test(UserManagement::class)
             ->set('importCredentialCacheToken', $token)
             ->assertSee('Unduh CSV (Browser)')
