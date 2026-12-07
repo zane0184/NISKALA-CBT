@@ -5,6 +5,7 @@ namespace App\Services\Questions;
 use RuntimeException;
 use ZipArchive;
 
+/** Builds a DOCX import template containing supported question formats. */
 class DocxQuestionTemplate
 {
     private const WORD_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
