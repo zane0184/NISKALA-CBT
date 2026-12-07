@@ -68,7 +68,7 @@
             </nav>
         </div>
     </header>
-    <main class="student-main">{{ $slot }}</main>
+    <div class="student-main">{{ $slot }}</div>
     <nav class="student-mobile-nav" aria-label="Navigasi Siswa Mobile">
         <a href="{{ route('student.exams.index') }}" @class(['is-active' => request()->routeIs('student.exams.index')])><span aria-hidden="true">⌂</span><span>Beranda</span></a>
         <a href="{{ route('student.classes.index') }}" @class(['is-active' => request()->routeIs('student.classes.*')])><span aria-hidden="true">▦</span><span>Kelas Saya</span></a>
