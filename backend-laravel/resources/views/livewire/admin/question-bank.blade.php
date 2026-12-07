@@ -981,6 +981,7 @@
                     savedInputSelection = { start: targetInput.selectionStart, end: targetInput.selectionEnd };
                 }
                 const panel = host.querySelector('[data-math-panel]');
+                if (panel && !panel.querySelector('[data-math-tab]')) renderMathCategory(0);
                 const formulaInput = panel?.querySelector('[data-math-input]');
                 if (!panel || !formulaInput) return;
                 formulaInput.value = '';
