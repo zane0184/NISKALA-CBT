@@ -654,6 +654,18 @@ class InstallerService
                 if (!in_array($state['state'], ['DB_CONFIG_VERIFIED', 'SCHEMA_FAILED', 'SCHEMA_MIGRATING'], true)) {
                     return ['success' => false, 'message' => 'Tahap instalasi tidak mengizinkan batch migrasi.'];
                 }
+                if ($state['state'] === 'SCHEMA_READY' && $batch === (int) ($state['migration_batch'] ?? -1)) {
+                    return [
+                        'success' => true,
+                        'completed' => true,
+                        'message' => 'Migrasi dan seeding sudah selesai.',
+                        'processed_count' => 95,
+                        'total_count' => 95,
+                        'percentage' => 100,
+                        'next_batch' => null,
+                        'redirect_url' => route('installer.admin'),
+                    ];
+                }
                 if ($this->isInstalled()) {
                     return ['success' => false, 'message' => 'Installer sudah dikunci permanen.'];
                 }
