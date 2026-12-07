@@ -129,7 +129,7 @@
                 <div class="flex items-center gap-3 teacher-brand-copy">
                     <div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-500 text-lg font-black text-white">C</div>
                     <div>
-                        <p class="text-sm font-extrabold tracking-wide">{{ $schoolProfileForTitle?->shortName ?: ($schoolProfileForTitle?->name ?: 'NISKALA-CBT') }}</p>
+                        <p class="text-sm font-extrabold tracking-wide">{{ app(\App\Services\TenantBrandingService::class)->currentSchoolProfile()?->shortName ?: (app(\App\Services\TenantBrandingService::class)->currentSchoolProfile()?->name ?: 'NISKALA-CBT') }}</p>
                         <p class="mt-1 text-xs text-emerald-100/70">Portal Guru</p>
                     </div>
                 </div>
@@ -172,7 +172,7 @@
             <header class="sticky top-0 z-20 border-b portal-border" style="background:var(--surface)">
                 <div class="flex items-center justify-between gap-3 px-4 py-3 md:px-8">
                     <div>
-                        <p class="text-xs font-semibold uppercase tracking-wider portal-muted">{{ $schoolProfileForTitle?->shortName ?: ($schoolProfileForTitle?->name ?: 'NISKALA-CBT') }}</p>
+                        <p class="text-xs font-semibold uppercase tracking-wider portal-muted">{{ app(\App\Services\TenantBrandingService::class)->currentSchoolProfile()?->shortName ?: (app(\App\Services\TenantBrandingService::class)->currentSchoolProfile()?->name ?: 'NISKALA-CBT') }}</p>
                         <p class="text-sm font-bold">Ruang Kerja Guru</p>
                         @if($hasTemporaryProctorDuty)
                             <span class="mt-1 inline-flex rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900">Tugas pengawas sementara aktif</span>
