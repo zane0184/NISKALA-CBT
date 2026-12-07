@@ -49,7 +49,7 @@
     <div class="student-profile-grid mt-5">
         <section class="student-info-card"><div class="student-card-heading"><span class="student-card-icon">◎</span><div><h3>Identitas Pribadi</h3><p>Data diri peserta didik</p></div></div>
             <dl class="student-detail-list">
-                <div><dt>Nama lengkap</dt><dd>{{ $profile->full_name ?: $user->name }}</dd></div><div><dt>Jenis kelamin</dt><dd>{{ $profile->gender === 'M' ? 'Laki-laki' : ($profile->gender === 'F' ? 'Perempuan' : 'Belum tersedia') }}</dd></div>
+                <div><dt>Nama lengkap</dt><dd>{{ $profile->full_name ?: $user->name }}</dd></div><div><dt>Jenis kelamin</dt><dd>{{ \\App\\Support\\GenderLabel::fullLabel($profile->gender) ?? 'Belum tersedia' }}</dd></div>
                 <div><dt>Tempat lahir</dt><dd>{{ $profile->birth_place ?: 'Belum tersedia' }}</dd></div><div><dt>Tanggal lahir</dt><dd>{{ $profile->birth_date ? \Illuminate\Support\Carbon::parse($profile->birth_date)->format('d/m/Y') : 'Belum tersedia' }}</dd></div>
                 <div><dt>Orang tua / wali</dt><dd>{{ $profile->parent_name ?: 'Belum tersedia' }}</dd></div><div><dt>Nomor kontak</dt><dd>{{ $profile->phone ?: 'Belum tersedia' }}</dd></div><div class="is-wide"><dt>Alamat</dt><dd>{{ $profile->address ?: 'Belum tersedia' }}</dd></div>
             </dl>
