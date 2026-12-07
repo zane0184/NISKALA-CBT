@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\HtmlString;
 use App\Http\Controllers\AuthWebController;
 use App\Http\Controllers\WebAuthnPasskeyController;
 use App\Http\Controllers\StudentExamController;
@@ -96,6 +97,8 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
     // Admin Operational Routes
     Route::get('/admin/users', UserManagement::class);
     Route::get('/admin/students/import', StudentImport::class)->name('admin.students.import');
+    Route::get('/admin/students/import/template.xlsx', fn () => app(StudentImport::class)->downloadXlsxTemplate())->name('admin.students.import.template.xlsx');
+    Route::get('/admin/students/import/template.csv', fn () => app(StudentImport::class)->downloadCsvTemplate())->name('admin.students.import.template.csv');
     Route::get('/admin/teachers/import', TeacherImport::class)->name('admin.teachers.import');
     Route::get('/admin/rombel-students', StudentRombelManagement::class);
     Route::get('/admin/academic', AcademicManagement::class);
@@ -133,7 +136,7 @@ $announcementIndex = static function () use ($announcementManager) {
         'portalTitle' => auth()->user()->hasExactRole('PENGAWAS_MADRASAH') ? 'Pengawas Madrasah' : 'Kepala Madrasah',
     ]);
 
-    return view('layouts.app', ['slot' => $content]);
+    return view('layouts.app', ['slot' => new HtmlString($content->render())]);
 };
 $announcementStore = static function (\Illuminate\Http\Request $request) use ($announcementManager) {
     $announcementManager();

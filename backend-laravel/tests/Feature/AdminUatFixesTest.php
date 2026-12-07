@@ -6,6 +6,9 @@ use App\Contexts\TenantContext;
 use App\Livewire\Admin\CurriculumRegistryManagement;
 use App\Livewire\Admin\UserManagement;
 use App\Models\Permission;
+use App\Livewire\Admin\TenantProfileManagement;
+use App\Models\LocalInstallationIdentity;
+use App\Models\SchoolProfile;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
@@ -52,9 +55,13 @@ class AdminUatFixesTest extends TestCase
             ['name' => 'curriculum.registry.manage'],
             ['label' => 'Kelola Registry Kurikulum']
         );
+        $profilePermission = Permission::firstOrCreate(
+            ['name' => 'tenant.manage'],
+            ['label' => 'Kelola Profil Madrasah']
+        );
 
         $adminRole = Role::query()->where('name', 'ADMIN_MADRASAH')->firstOrFail();
-        $adminRole->permissions()->syncWithoutDetaching([$userPermission->id, $registryPermission->id]);
+        $adminRole->permissions()->syncWithoutDetaching([$userPermission->id, $registryPermission->id, $profilePermission->id]);
 
         $this->admin = User::factory()->create([
             'tenant_id' => $this->tenant->id,
@@ -83,7 +90,7 @@ class AdminUatFixesTest extends TestCase
 
         $this->assertIsString($routes);
         $this->assertStringContainsString("view('announcements.manage'", $routes);
-        $this->assertStringContainsString("view('layouts.app', ['slot' => \$content])", $routes);
+        $this->assertStringContainsString('new HtmlString($content->render())', $routes);
         $this->assertStringContainsString("name('admin.student-attempt-recovery')", $routes);
 
         $this->assertIsString($layout);
@@ -104,12 +111,25 @@ class AdminUatFixesTest extends TestCase
     public function test_shared_portal_layout_exposes_responsive_sidebar_toggle_and_official_executive_labels(): void
     {
         $layout = file_get_contents(resource_path('views/layouts/app.blade.php'));
+        $teacherLayout = file_get_contents(resource_path('views/layouts/teacher.blade.php'));
+        $studentLayout = file_get_contents(resource_path('views/layouts/student.blade.php'));
 
         $this->assertIsString($layout);
+        $this->assertIsString($teacherLayout);
+        $this->assertIsString($studentLayout);
         $this->assertStringContainsString('id="app-portal-sidebar"', $layout);
         $this->assertStringContainsString('id="app-sidebar-toggle"', $layout);
         $this->assertStringContainsString('niskala-app-sidebar-mini', $layout);
         $this->assertStringContainsString('localStorage.setItem', $layout);
+        $this->assertStringContainsString('details.sidebar-accordion', $layout);
+        $this->assertStringContainsString('group.addEventListener(\'toggle\'', $layout);
+        $this->assertStringContainsString('sidebar-accordion > summary { display: none; }', $layout);
+        $this->assertStringContainsString('details.teacher-sidebar-group', $teacherLayout);
+        $this->assertStringContainsString('group.addEventListener(\'toggle\'', $teacherLayout);
+        $this->assertStringContainsString('teacher-sidebar-group > summary::after { display:none; }', $teacherLayout);
+        $this->assertStringContainsString('details.student-nav-group', $studentLayout);
+        $this->assertStringContainsString('group.addEventListener(\'toggle\'', $studentLayout);
+        $this->assertStringContainsString('student-nav-group>summary{height:1px', $studentLayout);
         $this->assertStringContainsString('$isPengawas', $layout);
         $this->assertStringContainsString('Pengawas Madrasah', $layout);
         $this->assertStringContainsString('Kepala Madrasah', $layout);
@@ -220,4 +240,120 @@ class AdminUatFixesTest extends TestCase
         $this->assertSame(1, DB::table('subjects')->where('tenant_id', $this->tenant->id)->count());
         $this->assertSame(1, DB::table('audit_logs')->where('tenant_id', $this->tenant->id)->count());
     }
+
+    public function test_school_profile_save_persists_every_identity_field_and_reloads_after_component_remount(): void
+    {
+        LocalInstallationIdentity::create([
+            'tenant_id' => $this->tenant->id,
+            'installation_id' => (string) \Illuminate\Support\Str::uuid(),
+            'key_id' => 'profile-uat-key',
+            'public_key' => 'test-public-key',
+            'encrypted_private_key' => 'test-private-key',
+            'key_fingerprint' => hash('sha256', 'profile-uat-key'),
+            'registered_domain' => 'profile-uat.example.test',
+            'product_code' => config('license.product_code', 'CBT-MI'),
+            'product_version' => '1.0.0',
+        ]);
+        SchoolProfile::create([
+            'name' => 'Nama Awal',
+            'level' => 'MI',
+            'ownership_status' => 'NEGERI',
+            'address' => 'Alamat Awal',
+            'status' => 'ACTIVE',
+            'migration_source_id' => $this->tenant->id,
+        ]);
+
+        $this->actingAs($this->admin);
+        $component = Livewire::test(TenantProfileManagement::class)
+            ->set('name', 'MI UAT Persisten')
+            ->set('shortName', 'MI UAT')
+            ->set('nsm', '123456789012')
+            ->set('npsn', '12345678')
+            ->set('level', 'MI')
+            ->set('ownershipStatus', 'SWASTA')
+            ->set('address', 'Jalan UAT Nomor 10')
+            ->set('village', 'Kelurahan UAT')
+            ->set('district', 'Kecamatan UAT')
+            ->set('city', 'Kota UAT')
+            ->set('province', 'Provinsi UAT')
+            ->set('postalCode', '12345')
+            ->set('phone', '021123456')
+            ->set('email', 'madrasah@example.test')
+            ->set('website', 'https://madrasah.example.test')
+            ->set('principalName', 'Kepala Madrasah UAT')
+            ->set('additionalInfo', 'Catatan UAT')
+            ->set('timezone', SchoolProfile::TIMEZONE_WITA)
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertSee('Profil madrasah berhasil diperbarui.');
+
+        $this->assertDatabaseHas('school_profiles', [
+            'name' => 'MI UAT Persisten',
+            'short_name' => 'MI UAT',
+            'nsm' => '123456789012',
+            'npsn' => '12345678',
+            'level' => 'MI',
+            'ownership_status' => 'SWASTA',
+            'address' => 'Jalan UAT Nomor 10',
+            'village' => 'Kelurahan UAT',
+            'district' => 'Kecamatan UAT',
+            'city' => 'Kota UAT',
+            'province' => 'Provinsi UAT',
+            'postal_code' => '12345',
+            'phone' => '021123456',
+            'email' => 'madrasah@example.test',
+            'website' => 'https://madrasah.example.test',
+            'principal_name' => 'Kepala Madrasah UAT',
+            'additional_info' => 'Catatan UAT',
+            'timezone' => SchoolProfile::TIMEZONE_WITA,
+            'status' => 'ACTIVE',
+        ]);
+
+        Livewire::test(TenantProfileManagement::class)
+            ->assertSet('name', 'MI UAT Persisten')
+            ->assertSet('shortName', 'MI UAT')
+            ->assertSet('nsm', '123456789012')
+            ->assertSet('npsn', '12345678')
+            ->assertSet('level', 'MI')
+            ->assertSet('ownershipStatus', 'SWASTA')
+            ->assertSet('address', 'Jalan UAT Nomor 10')
+            ->assertSet('village', 'Kelurahan UAT')
+            ->assertSet('district', 'Kecamatan UAT')
+            ->assertSet('city', 'Kota UAT')
+            ->assertSet('province', 'Provinsi UAT')
+            ->assertSet('postalCode', '12345')
+            ->assertSet('phone', '021123456')
+            ->assertSet('email', 'madrasah@example.test')
+            ->assertSet('website', 'https://madrasah.example.test')
+            ->assertSet('principalName', 'Kepala Madrasah UAT')
+            ->assertSet('additionalInfo', 'Catatan UAT')
+            ->assertSet('timezone', SchoolProfile::TIMEZONE_WITA);
+
+        $component->set('nsm', '123')->call('save')
+            ->assertHasErrors(['nsm'])
+            ->assertSee('NSM harus tepat 12 digit.');
+    }
+
+    public function test_student_import_template_routes_return_downloadable_valid_xlsx_and_csv_files(): void
+    {
+        $this->actingAs($this->admin);
+
+        $xlsx = $this->get(route('admin.students.import.template.xlsx'));
+        $xlsx->assertOk()->assertDownload('template-import-siswa.xlsx');
+        $this->assertStringStartsWith('PK', $xlsx->streamedContent());
+
+        $csv = $this->get(route('admin.students.import.template.csv'));
+        $csv->assertOk()->assertDownload('template-import-siswa.csv');
+        $this->assertStringContainsString('nama,nisn,rombel,tahun_pelajaran,kelas', $csv->streamedContent());
+    }
+
+    public function test_announcement_page_renders_view_markup_as_html_not_escaped_text(): void
+    {
+        $this->actingAs($this->admin)
+            ->get('/admin/announcements')
+            ->assertOk()
+            ->assertSee('<div class="mx-auto max-w-5xl space-y-6 p-6 md:p-8">', false)
+            ->assertSee('name="message"', false);
+    }
+
 }

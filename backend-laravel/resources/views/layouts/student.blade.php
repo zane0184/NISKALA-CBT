@@ -22,7 +22,8 @@
         .student-nav-link.is-active{background:rgba(255,255,255,.14);color:#fff}
         .student-sidebar-toggle{border:1px solid rgba(255,255,255,.22);border-radius:.65rem;padding:.55rem .75rem;color:#fff;background:#20365c;font-size:.78rem;font-weight:700;cursor:pointer}
         body.student-sidebar-collapsed .student-nav{width:5rem}
-        body.student-sidebar-collapsed .student-nav-group>summary{font-size:0;overflow:hidden}
+        body.student-sidebar-collapsed .student-nav-group{border:0;border-top:1px solid rgba(255,255,255,.18);border-radius:0;padding:.25rem 0 0}
+        body.student-sidebar-collapsed .student-nav-group>summary{height:1px;padding:0;font-size:0;overflow:hidden}
         body.student-sidebar-collapsed .student-nav-link,body.student-sidebar-collapsed .student-nav-logout{font-size:0;justify-content:center}
         body.student-sidebar-collapsed .student-nav-link span,body.student-sidebar-collapsed .student-nav-logout span{font-size:1rem}
         body.student-sidebar-collapsed .student-nav-group>div form{display:none}
@@ -75,6 +76,20 @@
         <form method="POST" action="{{ route('logout') }}" style="display:flex;flex:1">@csrf<button type="submit"><span aria-hidden="true">↗</span><span>Keluar</span></button></form>
     </nav>
     <footer class="student-footer"><span>CBT Madrasah</span><span>Ujian yang tertib, aman, dan jujur.</span></footer>
+    <script>
+        (() => {
+            const sidebar = document.getElementById('student-sidebar');
+            if (!sidebar) return;
+            const groups = [...sidebar.querySelectorAll('details.student-nav-group')];
+            const activeGroup = groups.find(group => group.querySelector('a.is-active'));
+            groups.forEach(group => {
+                group.open = group === activeGroup;
+                group.addEventListener('toggle', () => {
+                    if (group.open) groups.forEach(other => { if (other !== group) other.open = false; });
+                });
+            });
+        })();
+    </script>
     @livewireScripts
 </body>
 </html>

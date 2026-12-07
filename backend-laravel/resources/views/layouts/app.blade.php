@@ -53,6 +53,11 @@
         body.sidebar-mini #app-portal-sidebar .sidebar-brand-copy,
         body.sidebar-mini #app-portal-sidebar .sidebar-user-copy,
         body.sidebar-mini #app-portal-sidebar .sidebar-link-label { display: none; }
+        body.sidebar-mini #app-portal-sidebar .sidebar-accordion { border-top: 1px solid rgba(255,255,255,.12); border-radius: 0; padding-top: .25rem; }
+        body.sidebar-mini #app-portal-sidebar .sidebar-accordion > summary { display: none; }
+        body.sidebar-mini #app-portal-sidebar nav a { font-size: 0; }
+        body.sidebar-mini #app-portal-sidebar nav a > span[aria-hidden="true"] { display: inline-block; font-size: 1.1rem; line-height: 1; }
+        body.sidebar-mini #app-portal-sidebar nav a > span.sidebar-link-label { display: none; }
         body.sidebar-mini #app-portal-sidebar .sidebar-brand,
         body.sidebar-mini #app-portal-sidebar .sidebar-user { justify-content: center; padding-left: .75rem; padding-right: .75rem; }
         body.sidebar-mini #app-portal-sidebar nav a { justify-content: center; padding-left: .75rem; padding-right: .75rem; }
@@ -144,9 +149,9 @@
                     </details>
                 @elseif($isKamad || $isPengawas)
                     <a href="/kamad/dashboard" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">▦</span><span class="sidebar-link-label">Dashboard Utama</span></a>
-                    <details class="sidebar-accordion rounded-lg" open><summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Monitoring & Supervisi Ujian</summary><div class="mt-1 pl-2"><a href="/kamad/dashboard" class="block rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800">Ringkasan Monitoring</a></div></details>
-                    <details class="sidebar-accordion rounded-lg" open><summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Laporan & Analisis Hasil</summary><div class="mt-1 pl-2"><a href="/kamad/dashboard" class="block rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800">Ringkasan Hasil</a></div></details>
-                    <details class="sidebar-accordion rounded-lg" open><summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Pengumuman & Profil</summary><div class="mt-1 pl-2"><a href="/kamad/announcements" class="block rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800">Pengumuman Running Text</a></div></details>
+                    <details class="sidebar-accordion rounded-lg" open><summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Monitoring & Supervisi Ujian</summary><div class="mt-1 pl-2"><a href="/kamad/dashboard" class="flex items-center gap-3 rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">◉</span><span class="sidebar-link-label">Ringkasan Monitoring</span></a></div></details>
+                    <details class="sidebar-accordion rounded-lg" open><summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Laporan & Analisis Hasil</summary><div class="mt-1 pl-2"><a href="/kamad/dashboard" class="flex items-center gap-3 rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">▤</span><span class="sidebar-link-label">Ringkasan Hasil</span></a></div></details>
+                    <details class="sidebar-accordion rounded-lg" open><summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Pengumuman & Profil</summary><div class="mt-1 pl-2"><a href="/kamad/announcements" class="flex items-center gap-3 rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">▤</span><span class="sidebar-link-label">Pengumuman Running Text</span></a></div></details>
                 @elseif($isGuru)
                     <a href="/guru/dashboard" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">▦</span><span class="sidebar-link-label">Dashboard Guru</span></a>
                     <details class="sidebar-accordion rounded-lg" open><summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Perangkat Kurikulum (CP, TP, ATP & Mulok)</summary><div class="mt-1 pl-2"><a href="/guru/pembelajaran" class="block rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800">Pembelajaran & Kurikulum</a></div></details>
@@ -280,6 +285,22 @@
                 mini = !document.body.classList.contains('sidebar-mini');
                 apply(mini);
                 try { localStorage.setItem(key, mini ? '1' : '0'); } catch (error) {}
+            });
+        })();
+        (() => {
+            const sidebar = document.getElementById('app-portal-sidebar');
+            if (!sidebar) return;
+            const groups = [...sidebar.querySelectorAll('details.sidebar-accordion')];
+            const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+            const activeGroup = groups.find(group => [...group.querySelectorAll('a[href]')].some(link => {
+                const path = new URL(link.href, window.location.origin).pathname.replace(/\/+$/, '') || '/';
+                return path === currentPath || (path !== '/' && currentPath.startsWith(path + '/'));
+            }));
+            groups.forEach(group => {
+                group.open = group === activeGroup;
+                group.addEventListener('toggle', () => {
+                    if (group.open) groups.forEach(other => { if (other !== group) other.open = false; });
+                });
             });
         })();
         window.addEventListener('notify', event => {

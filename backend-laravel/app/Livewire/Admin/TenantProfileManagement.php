@@ -60,61 +60,62 @@ class TenantProfileManagement extends Component
     {
         $this->authorizeProfileManagement();
 
-        DB::transaction(function (): void {
-            // All local profile/branding writers serialize on this installation lock first.
+        // Validate the Livewire payload before opening the write transaction. This keeps
+        // validation failures field-scoped and prevents a rejected payload from acquiring
+        // the installation/profile locks.
+        $profileForRules = $this->currentLocalProfile();
+        $data = $this->validate([
+            'name' => 'required|string|max:255',
+            'shortName' => 'nullable|string|max:120',
+            'nsm' => ['nullable', 'digits:12', Rule::unique('school_profiles', 'nsm')->ignore($profileForRules->id)],
+            'npsn' => ['nullable', 'digits:8', Rule::unique('school_profiles', 'npsn')->ignore($profileForRules->id)],
+            'level' => ['required', Rule::in(['MI', 'MTs', 'MA', 'RA'])],
+            'ownershipStatus' => ['required', Rule::in(['NEGERI', 'SWASTA'])],
+            'address' => 'required|string|max:2000',
+            'village' => 'nullable|string|max:120',
+            'district' => 'nullable|string|max:120',
+            'city' => 'nullable|string|max:120',
+            'province' => 'nullable|string|max:120',
+            'postalCode' => 'nullable|digits:5',
+            'phone' => 'nullable|string|max:25',
+            'email' => 'nullable|email:rfc|max:255',
+            'website' => 'nullable|url|max:255',
+            'principalName' => 'nullable|string|max:180',
+            'additionalInfo' => 'nullable|string|max:5000',
+            'timezone' => ['required', 'string', Rule::in(SchoolProfile::ALLOWED_TIMEZONES)],
+        ], [
+            'nsm.digits' => 'NSM harus tepat 12 digit.',
+            'npsn.digits' => 'NPSN harus tepat 8 digit.',
+            'postalCode.digits' => 'Kode pos harus tepat 5 digit.',
+            'level.in' => 'Pilih jenjang madrasah yang tersedia.',
+            'ownershipStatus.in' => 'Pilih status negeri atau swasta.',
+        ]);
+
+        $attributes = [
+            'name' => $data['name'],
+            'short_name' => $data['shortName'] ?: null,
+            'nsm' => $data['nsm'] ?: null,
+            'npsn' => $data['npsn'] ?: null,
+            'level' => $data['level'],
+            'ownership_status' => $data['ownershipStatus'],
+            'address' => $data['address'],
+            'village' => $data['village'] ?: null,
+            'district' => $data['district'] ?: null,
+            'city' => $data['city'] ?: null,
+            'province' => $data['province'] ?: null,
+            'postal_code' => $data['postalCode'] ?: null,
+            'phone' => $data['phone'] ?: null,
+            'email' => $data['email'] ?: null,
+            'website' => $data['website'] ?: null,
+            'principal_name' => $data['principalName'] ?: null,
+            'additional_info' => $data['additionalInfo'] ?: null,
+            'timezone' => $data['timezone'],
+        ];
+
+        DB::transaction(function () use ($attributes): void {
+            // The single local installation identity is locked before the local profile.
             app(LocalInstallationLock::class)->lockIdentity();
             $profile = $this->lockLocalProfile();
-
-            $schoolNsmRule = Rule::unique('school_profiles', 'nsm')->ignore($profile->id);
-            $schoolNpsnRule = Rule::unique('school_profiles', 'npsn')->ignore($profile->id);
-
-            $data = $this->validate([
-                'name' => 'required|string|max:255',
-                'shortName' => 'nullable|string|max:120',
-                'nsm' => ['nullable', 'digits:12', $schoolNsmRule],
-                'npsn' => ['nullable', 'digits:8', $schoolNpsnRule],
-                'level' => ['required', Rule::in(['MI', 'MTs', 'MA', 'RA'])],
-                'ownershipStatus' => ['required', Rule::in(['NEGERI', 'SWASTA'])],
-                'address' => 'required|string|max:2000',
-                'village' => 'nullable|string|max:120',
-                'district' => 'nullable|string|max:120',
-                'city' => 'nullable|string|max:120',
-                'province' => 'nullable|string|max:120',
-                'postalCode' => 'nullable|digits:5',
-                'phone' => 'nullable|string|max:25',
-                'email' => 'nullable|email:rfc|max:255',
-                'website' => 'nullable|url|max:255',
-                'principalName' => 'nullable|string|max:180',
-                'additionalInfo' => 'nullable|string|max:5000',
-                'timezone' => ['required', 'string', Rule::in(SchoolProfile::ALLOWED_TIMEZONES)],
-            ], [
-                'nsm.digits' => 'NSM harus tepat 12 digit.',
-                'npsn.digits' => 'NPSN harus tepat 8 digit.',
-                'postalCode.digits' => 'Kode pos harus tepat 5 digit.',
-                'level.in' => 'Pilih jenjang madrasah yang tersedia.',
-                'ownershipStatus.in' => 'Pilih status negeri atau swasta.',
-            ]);
-
-            $attributes = [
-                'name' => $data['name'],
-                'short_name' => $data['shortName'] ?: null,
-                'nsm' => $data['nsm'] ?: null,
-                'npsn' => $data['npsn'] ?: null,
-                'level' => $data['level'],
-                'ownership_status' => $data['ownershipStatus'],
-                'address' => $data['address'],
-                'village' => $data['village'] ?: null,
-                'district' => $data['district'] ?: null,
-                'city' => $data['city'] ?: null,
-                'province' => $data['province'] ?: null,
-                'postal_code' => $data['postalCode'] ?: null,
-                'phone' => $data['phone'] ?: null,
-                'email' => $data['email'] ?: null,
-                'website' => $data['website'] ?: null,
-                'principal_name' => $data['principalName'] ?: null,
-                'additional_info' => $data['additionalInfo'] ?: null,
-                'timezone' => $data['timezone'],
-            ];
 
             $changedFields = [];
             foreach ($attributes as $column => $value) {
@@ -123,10 +124,11 @@ class TenantProfileManagement extends Component
                 }
             }
 
-            $profile->fill($attributes);
+            $profile->forceFill($attributes);
             if ($profile->isDirty()) {
-                $profile->save();
+                $profile->saveOrFail();
             }
+            $profile->refresh();
 
             if ($changedFields !== []) {
                 app(AuditService::class)->log(
