@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\HtmlString;
 use App\Http\Controllers\AuthWebController;
 use App\Http\Controllers\WebAuthnPasskeyController;
 use App\Http\Controllers\StudentExamController;
