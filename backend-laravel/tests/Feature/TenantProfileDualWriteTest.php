@@ -89,6 +89,45 @@ class TenantProfileDualWriteTest extends TestCase
         ]);
     }
 
+    public function test_profile_validation_errors_are_clear_and_invalid_values_are_not_persisted(): void
+    {
+        $tenant = $this->createTenant();
+        $profile = SchoolProfile::create([
+            'name' => 'Profil Validasi Awal',
+            'nsm' => '111122223334',
+            'npsn' => '12344322',
+            'level' => 'MI',
+            'ownership_status' => 'NEGERI',
+            'address' => 'Alamat validasi awal',
+            'status' => 'ACTIVE',
+            'migration_source_id' => $tenant->id,
+        ]);
+        $this->createIdentity($tenant);
+        $this->actingAs($this->createAdmin($tenant));
+
+        Livewire::test(TenantProfileManagement::class)
+            ->set('name', '')
+            ->set('nsm', '123')
+            ->set('npsn', 'ABC')
+            ->set('level', 'INVALID')
+            ->set('ownershipStatus', 'INVALID')
+            ->set('address', '')
+            ->set('email', 'bukan-email')
+            ->set('website', 'bukan-url')
+            ->call('save')
+            ->assertHasErrors(['name', 'nsm', 'npsn', 'level', 'ownershipStatus', 'address', 'email', 'website'])
+            ->assertSee('NSM harus tepat 12 digit.')
+            ->assertSee('NPSN harus tepat 8 digit.');
+
+        $this->assertDatabaseHas('school_profiles', [
+            'id' => $profile->id,
+            'name' => 'Profil Validasi Awal',
+            'nsm' => '111122223334',
+            'npsn' => '12344322',
+            'address' => 'Alamat validasi awal',
+        ]);
+    }
+
     public function test_profile_writer_fails_closed_when_local_school_profile_is_missing(): void
     {
         $tenant = $this->createTenant();
