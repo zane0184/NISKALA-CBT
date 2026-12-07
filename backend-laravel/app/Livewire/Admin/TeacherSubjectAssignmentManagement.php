@@ -136,8 +136,8 @@ class TeacherSubjectAssignmentManagement extends Component
             'selectedAcademicYearId' => ['required', 'uuid', Rule::exists('academic_years', 'id')],
             'selectedRombelId' => ['required', 'uuid', Rule::exists('rombels', 'id')],
             'selectedSemesterId' => ['required', 'uuid', Rule::exists('semesters', 'id')],
-            'startsAt' => ['nullable', 'date_format:Y-m-d\\TH:i'],
-            'endsAt' => ['nullable', 'date_format:Y-m-d\\TH:i', 'after_or_equal:startsAt'],
+            'startsAt' => ['nullable', 'date'],
+            'endsAt' => ['nullable', 'date', 'after_or_equal:startsAt'],
         ]);
 
         $teacherId = $this->selectedTeacherProfileId;
