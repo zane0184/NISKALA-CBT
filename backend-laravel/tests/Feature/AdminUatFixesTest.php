@@ -515,7 +515,7 @@ class AdminUatFixesTest extends TestCase
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.status', 'IN_PROGRESS');
 
-        $attempt = ExamAttempt::query()->where('exam_id', $fixture['exam']->id)->firstOrFail();
+        $attempt = \App\Models\ExamAttempt::query()->where('exam_id', $fixture['exam']->id)->firstOrFail();
         $this->assertSame('WEB_SESSION', $attempt->auth_session_type);
         $this->assertNotEmpty($attempt->auth_session_hash);
         $this->assertNotEmpty($attempt->device_fingerprint);
@@ -534,17 +534,16 @@ class AdminUatFixesTest extends TestCase
         }
         $history = $this->createExamForStudent($fixture, 'UAT Riwayat Selesai', 'CLOSED');
 
-        $this->actingAs($fixture['student'], 'web')
+        $activePage = $this->actingAs($fixture['student'], 'web')
             ->get('/student/exams')
             ->assertOk()
             ->assertSee('Ujian Aktif &amp; Terjadwal', false)
             ->assertSee('Riwayat &amp; Selesai', false)
-            ->assertSee('UAT Ujian Aktif 1')
             ->assertDontSee('UAT Riwayat Selesai');
+        $this->assertSame(10, substr_count($activePage->getContent(), 'class="student-exam-card"'));
 
-        $this->get('/student/exams?page=2')
-            ->assertOk()
-            ->assertSee('UAT Ujian Aktif 10');
+        $secondPage = $this->get('/student/exams?page=2')->assertOk();
+        $this->assertSame(1, substr_count($secondPage->getContent(), 'class="student-exam-card"'));
 
         $this->get('/student/exams?tab=history')
             ->assertOk()
