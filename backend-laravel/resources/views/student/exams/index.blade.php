@@ -29,7 +29,7 @@
                             <div><span>Selesai</span><strong>{{ optional($row['exam']->end_at)->format('d M Y · H:i') }} WIB</strong></div>
                             <div><span>Durasi</span><strong>{{ ceil($row['exam']->duration_seconds / 60) }} menit</strong></div>
                             <div><span>Percobaan</span><strong>{{ $row['attemptCount'] }} / {{ $row['attemptLimit'] }}</strong></div>
-                        </main>
+                        </div>
                         @if ($row['exam']->isLocked() && $row['exam']->require_token)
                             <div class="student-token-panel" aria-label="Token ujian"><div class="student-token-heading"><span aria-hidden="true">▣</span> TOKEN UJIAN</div>
                                 @if (filled($row['exam']->token))
@@ -53,4 +53,4 @@
             </div>
         @endif
         <p class="student-time-note"><span aria-hidden="true">◷</span> Jadwal resmi dan batas waktu mengikuti waktu server madrasah (WIB).</p>
-    </div>
+    </main>
