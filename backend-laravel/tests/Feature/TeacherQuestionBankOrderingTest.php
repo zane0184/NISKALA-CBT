@@ -293,7 +293,7 @@ class TeacherQuestionBankOrderingTest extends TestCase
 
         $this->assertIsString($view);
         $this->assertStringContainsString('fx Rumus', $view);
-        $this->assertStringContainsString('Editor &amp; Palet Rumus Matematika', $view);
+        $this->assertStringContainsString('Editor & Palet Rumus Matematika', $view);
         $this->assertStringContainsString('data-math-open="stem"', $view);
         $this->assertSame(8, substr_count($view, 'data-math-input-target='));
         $this->assertStringContainsString('Dasar & Operasi', $view);
@@ -305,7 +305,7 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $this->assertStringContainsString('parseMath', $view);
         $this->assertStringContainsString('escapeMathText', $view);
 
-        $safeMath = app(\\App\\Support\\RichQuestionContent::class)->sanitize(
+        $safeMath = app(\App\Support\RichQuestionContent::class)->sanitize(
             '<p>x<sup>2</sup> + y<sub>1</sub> + a⁄b</p><script>alert(1)</script>'
         );
 
