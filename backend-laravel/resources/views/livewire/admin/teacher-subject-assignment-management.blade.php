@@ -87,12 +87,12 @@
                 <legend class="mb-2 text-sm font-semibold text-navy-900">Mata Pelajaran</legend>
                 <div class="grid gap-2 rounded-xl border border-cardBorder p-3 sm:grid-cols-2 lg:grid-cols-3">
                     @forelse($subjects as $subject)
-                        <label class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm hover:bg-slate-50">
+                        <label class="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm text-slate-800 hover:bg-slate-50">
                             <input type="checkbox" wire:model="selectedSubjectIds" value="{{ $subject->id }}" class="rounded border-cardBorder text-emerald-700 focus:ring-emerald-600">
-                            <span>{{ $subject->name }}</span>
+                            <span class="font-semibold text-slate-800">{{ $subject->name }}</span>
                         </label>
                     @empty
-                        <p class="text-sm text-amber-700">Belum ada mata pelajaran aktif.</p>
+                        <p class="text-sm text-slate-700">Belum ada mata pelajaran aktif.</p>
                     @endforelse
                 </div>
                 @error('selectedSubjectIds') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
