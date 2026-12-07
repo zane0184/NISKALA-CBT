@@ -101,7 +101,7 @@
         .teacher-sidebar[data-collapsed="true"] .portal-disabled, .teacher-sidebar[data-collapsed="true"] .teacher-brand-copy, .teacher-sidebar[data-collapsed="true"] .teacher-account { display:none; }
         .teacher-sidebar[data-collapsed="true"] .teacher-sidebar-group > div { display:block; }
         .teacher-sidebar-toggle { border:1px solid var(--border); border-radius:.65rem; padding:.45rem .7rem; font-size:.8rem; font-weight:700; color:var(--text); background:var(--surface); }
-        @media(max-width:767px) { .teacher-sidebar { width:18rem; } }
+        @media(max-width:767px) { .teacher-sidebar { width:18rem; } .teacher-layout-content { margin-left:0; } }
         summary::-webkit-details-marker { display:none; }
     </style>
     @livewireStyles
