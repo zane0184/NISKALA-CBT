@@ -783,23 +783,25 @@ class AdminUatFixesTest extends TestCase
             'academic_year_id' => $sourceYear->id,
             'grade_level_id' => $grade->id,
         ]);
-        \App\Models\Rombel::factory()->create([
+        $sameYearTarget = \App\Models\Rombel::factory()->create([
             'name' => 'UAT-SAME-YEAR-2026',
             'academic_year_id' => $sourceYear->id,
             'grade_level_id' => $grade->id,
         ]);
-        \App\Models\Rombel::factory()->create([
+        $nextYearTarget = \App\Models\Rombel::factory()->create([
             'name' => 'UAT-NEXT-YEAR-2027',
             'academic_year_id' => $nextYear->id,
             'grade_level_id' => $grade->id,
         ]);
 
-        Livewire::actingAs($this->admin)
+        $component = Livewire::actingAs($this->admin)
             ->test(\App\Livewire\Admin\StudentLifecycleManager::class)
             ->call('setTab', 'promote')
-            ->set('sourceRombelId', $source->id)
-            ->assertSeeIn('#targetRombelId', 'UAT-NEXT-YEAR-2027')
-            ->assertDontSeeIn('#targetRombelId', 'UAT-SAME-YEAR-2026');
+            ->set('sourceRombelId', $source->id);
+
+        $component->assertSee('UAT-NEXT-YEAR-2027')
+            ->assertSeeHtml('<option value="'.$nextYearTarget->id.'"')
+            ->assertDontSeeHtml('<option value="'.$sameYearTarget->id.'"');
     }
 
     public function test_license_status_replaces_example_registered_domain_with_actual_request_host(): void
@@ -816,11 +818,8 @@ class AdminUatFixesTest extends TestCase
             'product_version' => 'test',
         ]);
 
-        $this->withServerVariables([
-            'HTTP_HOST' => 'madrasah-uat.example.test',
-            'SERVER_NAME' => 'madrasah-uat.example.test',
-        ])->actingAs($this->admin)
-            ->get('/license/status')
+        $this->actingAs($this->admin)
+            ->get('http://madrasah-uat.example.test/license/status')
             ->assertOk()
             ->assertSee('madrasah-uat.example.test');
 
