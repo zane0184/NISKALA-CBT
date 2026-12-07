@@ -325,6 +325,156 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $this->assertNull($parsed['questions'][4]['stimulus']);
     }
 
+    public function test_real_docx_binary_binds_unprompted_and_range_stimuli_to_unnumbered_tagged_questions(): void
+    {
+        $p = static fn (string $text): string => '<w:p><w:r><w:t xml:space="preserve">'
+            . htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8')
+            . '</w:t></w:r></w:p>';
+        $table = static function (array $rows): string {
+            $xml = '<w:tbl>';
+            foreach ($rows as $row) {
+                $xml .= '<w:tr>';
+                foreach ($row as $cell) {
+                    $xml .= '<w:tc><w:p><w:r><w:t xml:space="preserve">'
+                        . htmlspecialchars((string) $cell, ENT_XML1 | ENT_QUOTES, 'UTF-8')
+                        . '</w:t></w:r></w:p></w:tc>';
+                }
+                $xml .= '</w:tr>';
+            }
+            return $xml . '</w:tbl>';
+        };
+
+        $path = $this->createRawDocx([
+            $p('Mengenal Hutan Mangrove dan Perannya bagi Pesisir'),
+            $p('Hutan mangrove tumbuh di wilayah pantai yang dipengaruhi pasang surut air laut.'),
+            $p('Akar mangrove menahan lumpur dan membantu melindungi pesisir dari abrasi.'),
+            $p('(PG) Ide pokok pada teks tersebut adalah ....'),
+            $p('A. Manfaat hutan mangrove'),
+            $p('B. Jenis ikan laut'),
+            $p('C. Cara membuat perahu'),
+            $p('D. Kegiatan nelayan'),
+            $p('(PG) Kalimat tanya yang jawabannya terdapat pada teks tersebut adalah ....'),
+            $p('A. Kapan hujan turun?'),
+            $p('B. Di mana mangrove tumbuh?'),
+            $p('C. Siapa pembuat perahu?'),
+            $p('D. Berapa harga ikan?'),
+
+            $p('Bacalah paragraf berikut untuk menjawab soal nomor 3 dan 4!'),
+            $p('Pasar Tradisional'),
+            $p('Pasar tradisional menjadi tempat bertemunya penjual dan pembeli.'),
+            $p('Kegiatan jual beli berlangsung dengan tawar-menawar.'),
+            $p('(PG) Gagasan utama paragraf tersebut adalah ....'),
+            $p('A. Kegiatan di pasar tradisional'),
+            $p('B. Perjalanan ke sekolah'),
+            $p('C. Permainan anak'),
+            $p('D. Kebersihan rumah'),
+            $p('(PG) Ciri kegiatan jual beli pada bacaan tersebut adalah ....'),
+            $p('A. Menggunakan mesin'),
+            $p('B. Tawar-menawar'),
+            $p('C. Membaca buku'),
+            $p('D. Menanam pohon'),
+
+            $p('Bacalah teks berikut!'),
+            $p('Pentingnya Sarapan'),
+            $p('Sarapan memberi energi sebelum anak memulai kegiatan belajar.'),
+            $p('Menu sarapan sebaiknya bergizi dan seimbang.'),
+            $p('(PG) Berdasarkan teks tersebut, sarapan bermanfaat untuk ....'),
+            $p('A. Menambah energi'),
+            $p('B. Mengurangi waktu tidur'),
+            $p('C. Mengganti makan malam'),
+            $p('D. Menghentikan kegiatan'),
+
+            $p('Bacalah cerita fabel berikut untuk menjawab soal nomor 6-8!'),
+            $p('Kancil dan Kura-Kura'),
+            $p('Kancil merasa dirinya paling cepat di hutan.'),
+            $p('Kura-kura mengajaknya berlomba dengan sabar.'),
+            $p('Kancil akhirnya belajar untuk tidak sombong.'),
+            $p('(PG) Siapakah tokoh yang merasa paling cepat?'),
+            $p('A. Kancil'),
+            $p('B. Kura-kura'),
+            $p('C. Burung'),
+            $p('D. Rusa'),
+            $p('(PGK. Pilih Dua Jawaban Benar) Sikap baik yang dapat dipelajari adalah ....'),
+            $p('☐ A. Rendah hati'),
+            $p('☐ B. Sabar'),
+            $p('☐ C. Sombong'),
+            $p('(PG) Pesan cerita tersebut adalah ....'),
+            $p('A. Jangan sombong'),
+            $p('B. Harus selalu menang'),
+            $p('C. Hindari teman'),
+            $p('D. Berhenti belajar'),
+
+            $p('Bacalah cerpen berikut untuk menjawab pertanyaan nomor 9 dan 10!'),
+            $p('Sepeda Baru'),
+            $p('Rani merawat sepeda pemberian ayahnya setiap hari.'),
+            $p('Ia membersihkan sepeda setelah digunakan.'),
+            $p('(PG) Apa yang dilakukan Rani setiap hari?'),
+            $p('A. Menjual sepeda'),
+            $p('B. Merawat sepeda'),
+            $p('C. Meminjam sepeda'),
+            $p('D. Menyimpan sepeda'),
+            $p('(PG) Siapa yang memberikan sepeda kepada Rani?'),
+            $p('A. Ibu'),
+            $p('B. Kakak'),
+            $p('C. Ayah'),
+            $p('D. Teman'),
+
+            $p('Bacalah kutipan teks berikut untuk menjawab soal nomor 11 dan 12!'),
+            $p('Air bersih sangat penting bagi kehidupan manusia.'),
+            $p('(PG) Mengapa air bersih penting?'),
+            $p('A. Dibutuhkan dalam kehidupan'),
+            $p('B. Membuat udara panas'),
+            $p('C. Mengubah warna tanah'),
+            $p('D. Menghentikan hujan'),
+            $p('(B/S- 3 Pernyataan) Tentukan benar atau salah berdasarkan kutipan tersebut.'),
+            $table([
+                ['Pernyataan', 'Benar', 'Salah'],
+                ['Air bersih penting bagi manusia.', '', ''],
+                ['Air bersih tidak dibutuhkan.', '', ''],
+                ['Air bersih berperan dalam kehidupan.', '', ''],
+            ]),
+        ]);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+
+        $this->assertSame(12, $parsed['total']);
+        $this->assertSame(range(1, 12), array_column($parsed['questions'], 'source_number'));
+        $this->assertSame('MULTIPLE_RESPONSE', $parsed['questions'][6]['question_type']);
+        $this->assertSame(2, $parsed['questions'][6]['metadata']['expected_selections']);
+        $this->assertCount(3, $parsed['questions'][6]['options']);
+        $this->assertSame('TRUE_FALSE_GROUP', $parsed['questions'][11]['question_type']);
+        $this->assertCount(3, $parsed['questions'][11]['statements']);
+
+        $stimulusGroups = [
+            [0, 1, ['Mengenal Hutan Mangrove', 'Akar mangrove menahan lumpur']],
+            [2, 3, ['Bacalah paragraf berikut', 'Pasar Tradisional', 'tawar-menawar']],
+            [4, 4, ['Bacalah teks berikut', 'Pentingnya Sarapan', 'menu sarapan']],
+            [5, 7, ['Bacalah cerita fabel', 'Kancil dan Kura-Kura', 'tidak sombong']],
+            [8, 9, ['Bacalah cerpen berikut', 'Sepeda Baru', 'merawat sepeda']],
+            [10, 11, ['Bacalah kutipan teks', 'Air bersih sangat penting']],
+        ];
+
+        foreach ($stimulusGroups as [$start, $end, $requiredText]) {
+            $firstStimulus = $parsed['questions'][$start]['stimulus'];
+            $this->assertIsArray($firstStimulus, 'Stimulus must be attached to question ' . ($start + 1));
+            foreach ($requiredText as $fragment) {
+                $this->assertStringContainsString($fragment, $firstStimulus['content']);
+            }
+            for ($index = $start; $index <= $end; $index++) {
+                $this->assertSame(
+                    $firstStimulus['id'],
+                    $parsed['questions'][$index]['stimulus']['id'] ?? null,
+                    'Stimulus group must be shared by source question ' . ($index + 1)
+                );
+                $this->assertSame($firstStimulus['content'], $parsed['questions'][$index]['stimulus']['content']);
+            }
+        }
+
+        $previewView = file_get_contents(resource_path('views/livewire/teacher/question-docx-import.blade.php'));
+        $this->assertIsString($previewView);
+        $this->assertStringContainsString('wire:model="questions.{{ $index }}.stimulus.content"', $previewView);
+    }
+
     private function renderDocxParagraphs(string $path): array
     {
         $zip = new ZipArchive();
