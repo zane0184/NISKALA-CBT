@@ -223,7 +223,10 @@ class MonitoringRouteProctorAssignmentTest extends TestCase
         $this->assertTrue(Gate::forUser($teacher)->allows('monitor', $dailyExam));
 
         $centralExam = $this->createPublishedLockedExam($admin);
-        $centralExam->update(['is_school_wide' => true]);
+        $centralExam->update([
+            'is_school_wide' => true,
+            'end_at' => now()->addHours(3),
+        ]);
         $this->assertFalse(Gate::forUser($teacher)->allows('monitor', $centralExam));
 
         $this->actingAs($admin, 'sanctum');
