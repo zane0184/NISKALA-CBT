@@ -52,9 +52,13 @@ class AdminUatFixesTest extends TestCase
             ['name' => 'curriculum.registry.manage'],
             ['label' => 'Kelola Registry Kurikulum']
         );
+        $profilePermission = Permission::firstOrCreate(
+            ['name' => 'tenant.manage'],
+            ['label' => 'Kelola Profil Madrasah']
+        );
 
         $adminRole = Role::query()->where('name', 'ADMIN_MADRASAH')->firstOrFail();
-        $adminRole->permissions()->syncWithoutDetaching([$userPermission->id, $registryPermission->id]);
+        $adminRole->permissions()->syncWithoutDetaching([$userPermission->id, $registryPermission->id, $profilePermission->id]);
 
         $this->admin = User::factory()->create([
             'tenant_id' => $this->tenant->id,
@@ -83,7 +87,7 @@ class AdminUatFixesTest extends TestCase
 
         $this->assertIsString($routes);
         $this->assertStringContainsString("view('announcements.manage'", $routes);
-        $this->assertStringContainsString("view('layouts.app', ['slot' => \$content])", $routes);
+        $this->assertStringContainsString("new HtmlString($content->render())", $routes);
         $this->assertStringContainsString("name('admin.student-attempt-recovery')", $routes);
 
         $this->assertIsString($layout);
