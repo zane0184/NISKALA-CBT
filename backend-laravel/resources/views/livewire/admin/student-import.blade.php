@@ -5,8 +5,8 @@
             <p class="text-sm text-textSecondary mt-1">Unggah XLSX atau CSV. Rombel dapat dibuat otomatis dari metadata pada template setelah preview valid dan import dikonfirmasi.</p>
         </div>
         <div class="flex flex-wrap gap-2">
-            <button type="button" wire:click="downloadXlsxTemplate" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm">Unduh Template XLSX</button>
-            <button type="button" wire:click="downloadCsvTemplate" class="px-4 py-2.5 rounded-xl border border-cardBorder bg-white text-navy-900 text-sm font-semibold hover:bg-gray-50">Template CSV (alternatif)</button>
+            <a href="{{ route('admin.students.import.template.xlsx') }}" class="inline-flex items-center px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm" download>Unduh Template XLSX</a>
+            <a href="{{ route('admin.students.import.template.csv') }}" class="inline-flex items-center px-4 py-2.5 rounded-xl border border-cardBorder bg-white text-navy-900 text-sm font-semibold hover:bg-gray-50" download>Template CSV (alternatif)</a>
         </div>
     </div>
 
