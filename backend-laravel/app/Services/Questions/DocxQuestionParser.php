@@ -1144,6 +1144,7 @@ class DocxQuestionParser
             $isReadingPrompt = !$isQuestionStart
                 && preg_match('/^(?:BACA(?:LAH)?|CERMATI|SIMAK|PERHATIKAN)\\b/iu', $primaryText) === 1;
             $isAnswerKeyLine = preg_match('/^(?:KUNCI(?:\\s+JAWABAN)?|JAWABAN)\\s*[:=]/iu', $primaryText) === 1;
+            $isAnswerSectionHeading = preg_match('/^(?:[A-Z0-9][.)]\\s*)?(?:KUNCI\\s+JAWABAN\\s+DAN\\s+PEDOMAN\\s+PENSKORAN|PEDOMAN\\s+PENSKORAN|KUNCI(?:\\s+JAWABAN)?|DAFTAR\\s+JAWABAN|JAWABAN\\s+SOAL|ANSWER\\s+KEY)\\b.*$/iu', $primaryText) === 1;
 
             // A paragraph or table after the final option/statement starts the
             // next reading stimulus; it must not be appended to the prior stem.
@@ -1153,7 +1154,7 @@ class DocxQuestionParser
                         && count($active['statements'] ?? []) >= 3));
             if (!$isQuestionStart && $activeQuestionComplete && !$isOptionParagraph
                 && !$isReadingPrompt && !$isExplicitStimulusStart && !$isAnswerKeyLine
-                && !$answerSection) {
+                && !$isAnswerSectionHeading && !$answerSection) {
                 $rawQuestions[] = $active;
                 $active = null;
                 $stimulus = [
