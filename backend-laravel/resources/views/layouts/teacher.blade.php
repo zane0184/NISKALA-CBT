@@ -94,7 +94,9 @@
         .teacher-sidebar-group > summary { cursor:pointer; padding:.65rem .8rem; color:#a8c8bb; font-size:.68rem; font-weight:800; letter-spacing:.12em; text-transform:uppercase; }
         .teacher-sidebar-group > summary::after { content:"⌄"; float:right; }
         .teacher-sidebar-group[open] > summary::after { content:"⌃"; }
-        .teacher-sidebar[data-collapsed="true"] .teacher-sidebar-group > summary { overflow:hidden; height:2rem; font-size:0; }
+        .teacher-sidebar[data-collapsed="true"] .teacher-sidebar-group { border-top:1px solid rgba(255,255,255,.14); border-radius:0; padding-top:.25rem; }
+        .teacher-sidebar[data-collapsed="true"] .teacher-sidebar-group > summary { overflow:hidden; height:1px; padding:0; font-size:0; }
+        .teacher-sidebar[data-collapsed="true"] .teacher-sidebar-group > summary::after { display:none; }
         .teacher-sidebar[data-collapsed="true"] .portal-nav-link { justify-content:center; font-size:0; padding:.8rem; }
         .teacher-sidebar[data-collapsed="true"] .portal-nav-link > span:first-child { font-size:1rem; }
         .teacher-sidebar[data-collapsed="true"] .portal-nav-link > span:not(:first-child) { display:none; }
@@ -228,6 +230,14 @@
             const sidebar = document.getElementById('teacher-sidebar');
             const toggle = document.getElementById('teacher-sidebar-toggle');
             if (!sidebar || !toggle) return;
+            const groups = [...sidebar.querySelectorAll('details.teacher-sidebar-group')];
+            const activeGroup = groups.find(group => group.querySelector('a.active'));
+            groups.forEach(group => {
+                group.open = group === activeGroup;
+                group.addEventListener('toggle', () => {
+                    if (group.open) groups.forEach(other => { if (other !== group) other.open = false; });
+                });
+            });
             const key = 'niskala-teacher-sidebar-collapsed';
             const apply = collapsed => { sidebar.dataset.collapsed = String(collapsed); document.body.classList.toggle("teacher-sidebar-collapsed", collapsed); toggle.textContent = collapsed ? 'Maximize menu' : 'Minimize menu'; toggle.setAttribute('aria-expanded', String(!collapsed)); };
             try { apply(localStorage.getItem(key) === '1'); } catch (_) { apply(false); }
