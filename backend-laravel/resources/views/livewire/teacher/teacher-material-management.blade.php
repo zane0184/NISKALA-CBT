@@ -15,7 +15,7 @@
             <div class="grid gap-4 md:grid-cols-2">
                 <div>
                     <label class="mb-1 block text-xs font-bold text-navy-900">Pilih penugasan</label>
-                    <select wire:model.live="selectedAssignmentId" class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm">
+                    <select wire:model.live="selectedAssignmentId" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400">
                         @foreach($assignmentRows as $row)
                             <option value="{{ $row['assignment']->id }}">{{ $row['assignment']->subject?->name }} · {{ $row['assignment']->rombel?->name }} · {{ $row['assignment']->semester?->name }}</option>
                         @endforeach
@@ -25,7 +25,7 @@
                     <p class="text-xs font-bold text-navy-900">Konteks kurikulum</p>
                     <p class="mt-1 text-sm font-semibold text-navy-900">{{ $context['assignment']['version_title'] ?? 'Versi belum dipatok' }}</p>
                     <p class="text-xs text-textSecondary">{{ $context['assignment']['phase'] ?? 'Fase belum tersedia' }} · {{ $context['assignment']['grade'] ?? 'Kelas belum tersedia' }} · {{ $context['assignment']['official_subject'] ?? 'Mapel resmi belum dipetakan' }}</p>
-                    <span class="mt-2 inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold {{ ($context['status'] ?? '') === 'READY' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-800' }}">{{ $context['status'] ?? 'CONTEXT_UNKNOWN' }}</span>
+                    <span class="mt-2 inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold {{ ($context['status'] ?? '') === 'READY' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-800' }}">{{ $context['status_label'] ?? 'Status kurikulum belum tersedia' }}</span>
                 </div>
             </div>
         </section>
@@ -37,22 +37,22 @@
                 <form wire:submit.prevent="createMaterial" class="mt-4 space-y-3">
                     <div>
                         <label class="mb-1 block text-xs font-semibold text-navy-900">Kode materi</label>
-                        <input wire:model="materialCode" class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm" placeholder="MAT-01">
+                        <input wire:model="materialCode" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400" placeholder="MAT-01">
                         @error('materialCode') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-semibold text-navy-900">Nama materi</label>
-                        <input wire:model="materialName" class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm" placeholder="Nama materi pembelajaran">
+                        <input wire:model="materialName" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400" placeholder="Nama materi pembelajaran">
                         @error('materialName') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-semibold text-navy-900">Deskripsi</label>
-                        <textarea wire:model="materialDescription" rows="3" class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm" placeholder="Ringkasan ruang lingkup materi..."></textarea>
+                        <textarea wire:model="materialDescription" rows="3" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400" placeholder="Ringkasan ruang lingkup materi..."></textarea>
                         @error('materialDescription') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-semibold text-navy-900">Kaitkan dengan TP/ATP (opsional)</label>
-                        <select wire:model="selectedMaterialOutcomeId" class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm">
+                        <select wire:model="selectedMaterialOutcomeId" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400">
                             <option value="">Tanpa pemetaan TP/ATP</option>
                             @foreach($outcomes as $outcome)
                                 <option value="{{ $outcome->id }}">{{ $outcome->outcome_type }} · {{ $outcome->code }} — {{ $outcome->title }}</option>
@@ -70,7 +70,7 @@
                 <form wire:submit.prevent="createTopic" class="mt-4 space-y-3">
                     <div>
                         <label class="mb-1 block text-xs font-semibold text-navy-900">Materi induk</label>
-                        <select wire:model.live="selectedMaterialId" class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm">
+                        <select wire:model.live="selectedMaterialId" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400">
                             <option value="">Pilih materi...</option>
                             @foreach($materials as $material)
                                 <option value="{{ $material->id }}">{{ $material->material_code }} — {{ $material->name }} ({{ $material->status }})</option>
@@ -80,7 +80,7 @@
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-semibold text-navy-900">Topik induk (opsional)</label>
-                        <select wire:model="selectedParentTopicId" class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm">
+                        <select wire:model="selectedParentTopicId" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400">
                             <option value="">Topik tingkat utama</option>
                             @foreach(($materials->firstWhere('id', $selectedMaterialId)?->topics ?? collect()) as $topic)
                                 <option value="{{ $topic->id }}">{{ $topic->code }} — {{ $topic->title }}</option>
@@ -90,22 +90,22 @@
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div>
                             <label class="mb-1 block text-xs font-semibold text-navy-900">Kode topik</label>
-                            <input wire:model="topicCode" class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm" placeholder="TOP-01">
+                            <input wire:model="topicCode" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400" placeholder="TOP-01">
                             @error('topicCode') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                         </div>
                         <div>
                             <label class="mb-1 block text-xs font-semibold text-navy-900">Nama topik</label>
-                            <input wire:model="topicTitle" class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm" placeholder="Nama topik">
+                            <input wire:model="topicTitle" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400" placeholder="Nama topik">
                             @error('topicTitle') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                         </div>
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-semibold text-navy-900">Deskripsi topik</label>
-                        <textarea wire:model="topicDescription" rows="2" class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm" placeholder="Uraian topik..."></textarea>
+                        <textarea wire:model="topicDescription" rows="2" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400" placeholder="Uraian topik..."></textarea>
                     </div>
                     <div>
                         <label class="mb-1 block text-xs font-semibold text-navy-900">Kaitkan dengan TP/ATP (opsional)</label>
-                        <select wire:model="selectedTopicOutcomeId" class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm">
+                        <select wire:model="selectedTopicOutcomeId" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400">
                             <option value="">Tanpa pemetaan TP/ATP</option>
                             @foreach($outcomes as $outcome)
                                 <option value="{{ $outcome->id }}">{{ $outcome->outcome_type }} · {{ $outcome->code }} — {{ $outcome->title }}</option>

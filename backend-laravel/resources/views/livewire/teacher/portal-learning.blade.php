@@ -87,7 +87,7 @@
                             <p class="mt-1 font-semibold text-navy-900">{{ $context['assignment']['official_subject'] ?? 'Belum dipetakan' }}</p>
                             <p class="mt-1 text-xs text-textSecondary">{{ $context['notice'] ?? 'Konteks kurikulum tersedia.' }}</p>
                             <span class="mt-2 inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold {{ ($context['status'] ?? '') === 'READY' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-800' }}">
-                                {{ $context['status'] ?? 'CONTEXT_UNKNOWN' }}
+                                {{ $context['status_label'] ?? 'Status kurikulum belum tersedia' }}
                             </span>
                         </div>
 
@@ -313,23 +313,23 @@
                                         <div class="grid gap-2 sm:grid-cols-3">
                                             <div>
                                                 <label class="mb-1 block text-[11px] font-semibold text-navy-900">Urutan</label>
-                                                <input type="number" min="1" max="999" wire:model="atpForms.{{ $tp['id'] }}.sequence_number" class="w-full rounded-lg border border-cardBorder px-2.5 py-2 text-xs" placeholder="1">
+                                                <input type="number" min="1" max="999" wire:model="atpForms.{{ $tp['id'] }}.sequence_number" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 placeholder:text-slate-400" placeholder="1">
                                                 @error('atpForms.' . $tp['id'] . '.sequence_number') <p class="mt-1 text-[10px] text-red-600">{{ $message }}</p> @enderror
                                             </div>
                                             <div>
                                                 <label class="mb-1 block text-[11px] font-semibold text-navy-900">Kode ATP</label>
-                                                <input wire:model="atpForms.{{ $tp['id'] }}.code" class="w-full rounded-lg border border-cardBorder px-2.5 py-2 text-xs" placeholder="ATP-01">
+                                                <input wire:model="atpForms.{{ $tp['id'] }}.code" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 placeholder:text-slate-400" placeholder="ATP-01">
                                                 @error('atpForms.' . $tp['id'] . '.code') <p class="mt-1 text-[10px] text-red-600">{{ $message }}</p> @enderror
                                             </div>
                                             <div>
                                                 <label class="mb-1 block text-[11px] font-semibold text-navy-900">Judul ATP</label>
-                                                <input wire:model="atpForms.{{ $tp['id'] }}.title" class="w-full rounded-lg border border-cardBorder px-2.5 py-2 text-xs" placeholder="Judul alur tujuan">
+                                                <input wire:model="atpForms.{{ $tp['id'] }}.title" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 placeholder:text-slate-400" placeholder="Judul alur tujuan">
                                                 @error('atpForms.' . $tp['id'] . '.title') <p class="mt-1 text-[10px] text-red-600">{{ $message }}</p> @enderror
                                             </div>
                                         </div>
                                         <div>
                                             <label class="mb-1 block text-[11px] font-semibold text-navy-900">Deskripsi ATP</label>
-                                            <textarea wire:model="atpForms.{{ $tp['id'] }}.description" rows="2" class="w-full rounded-lg border border-cardBorder px-2.5 py-2 text-xs" placeholder="Urutan pengalaman/tujuan pembelajaran..."></textarea>
+                                            <textarea wire:model="atpForms.{{ $tp['id'] }}.description" rows="2" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 placeholder:text-slate-400" placeholder="Urutan pengalaman/tujuan pembelajaran..."></textarea>
                                             @error('atpForms.' . $tp['id'] . '.description') <p class="mt-1 text-[10px] text-red-600">{{ $message }}</p> @enderror
                                         </div>
                                         <button type="submit" wire:loading.attr="disabled" class="rounded-lg bg-navy-900 px-3 py-2 text-[11px] font-bold text-white">Simpan ATP sebagai Draft</button>

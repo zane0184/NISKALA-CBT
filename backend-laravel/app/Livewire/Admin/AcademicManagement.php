@@ -24,6 +24,83 @@ class AcademicManagement extends Component
     public function mount()
     {
         $this->authorizeAcademicManagement();
+        $this->ensureDefaultAcademicCatalog();
+    }
+
+    /**
+     * Bootstrap the standard madrasah academic-year catalog once per standalone
+     * installation. Existing active periods are preserved; a new installation
+     * starts at 2026/2027 Ganjil.
+     */
+    private function ensureDefaultAcademicCatalog(): void
+    {
+        DB::transaction(function (): void {
+            $years = [];
+
+            for ($startYear = 2026; $startYear <= 2034; $startYear++) {
+                $name = $startYear.'/'.($startYear + 1);
+                $year = AcademicYear::withTrashed()
+                    ->where('name', $name)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($year?->trashed()) {
+                    throw new \RuntimeException("Tahun ajaran {$name} pernah diarsipkan; pemulihan otomatis dibatalkan.");
+                }
+
+                if (!$year) {
+                    $year = AcademicYear::create([
+                        'name' => $name,
+                        'is_active' => false,
+                    ]);
+                }
+
+                foreach (['GANJIL', 'GENAP'] as $term) {
+                    $semester = Semester::withTrashed()
+                        ->where('academic_year_id', $year->id)
+                        ->where('term', $term)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($semester?->trashed()) {
+                        throw new \RuntimeException("Semester {$term} {$name} pernah diarsipkan; pemulihan otomatis dibatalkan.");
+                    }
+
+                    if (!$semester) {
+                        Semester::create([
+                            'academic_year_id' => $year->id,
+                            'term' => $term,
+                            'is_active' => false,
+                        ]);
+                    }
+                }
+
+                $years[$name] = $year;
+            }
+
+            $activeYears = AcademicYear::query()->where('is_active', true)->lockForUpdate()->get();
+            $activeSemesters = Semester::query()->where('is_active', true)->lockForUpdate()->get();
+
+            if ($activeYears->count() > 1
+                || $activeSemesters->count() > 1
+                || (($activeYears->isNotEmpty()) !== ($activeSemesters->isNotEmpty()))
+                || ($activeYears->isNotEmpty()
+                    && (string) $activeYears->first()->id !== (string) $activeSemesters->first()->academic_year_id)) {
+                throw new \RuntimeException('Periode akademik aktif tidak konsisten; periksa data sebelum melanjutkan.');
+            }
+
+            if ($activeYears->isEmpty() && $activeSemesters->isEmpty()) {
+                $defaultYear = $years['2026/2027'];
+                $defaultSemester = Semester::query()
+                    ->where('academic_year_id', $defaultYear->id)
+                    ->where('term', 'GANJIL')
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $defaultYear->update(['is_active' => true]);
+                $defaultSemester->update(['is_active' => true]);
+            }
+        }, 3);
     }
 
     // Create Rombel Modal Form State

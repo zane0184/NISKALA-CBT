@@ -35,6 +35,24 @@ class LicenseStatusController extends Controller
             ? LocalLicenseState::withoutGlobalScopes()->where('installation_identity_id', $identity->id)->first()
             : null;
 
+        // Installer templates may leave the example domain in the local identity.
+        // Replace only an empty/example binding; never overwrite a real licensed domain.
+        $actualHost = strtolower(trim((string) $request->getHost()));
+        $appUrlHost = parse_url((string) config('app.url'), PHP_URL_HOST);
+        if (in_array($actualHost, ['', 'localhost', '127.0.0.1', 'domain-madrasah-anda.sch.id'], true)
+            && is_string($appUrlHost)
+            && $appUrlHost !== ''
+            && !in_array(strtolower($appUrlHost), ['domain-madrasah-anda.sch.id', 'localhost', '127.0.0.1'], true)) {
+            $actualHost = strtolower($appUrlHost);
+        }
+
+        $registeredDomain = strtolower(trim((string) ($identity?->registered_domain ?? '')));
+        if ($identity
+            && $actualHost !== ''
+            && ($registeredDomain === '' || $registeredDomain === 'domain-madrasah-anda.sch.id')) {
+            $identity->forceFill(['registered_domain' => $actualHost])->save();
+        }
+
         return view('license.status', [
             'identity' => $identity,
             'state' => $state,

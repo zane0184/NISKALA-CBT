@@ -1,4 +1,14 @@
 <div class="space-y-6">
+    @php
+        $sourceRombel = $rombels->firstWhere('id', $sourceRombelId);
+        $targetAcademicYearName = null;
+        if ($tab === 'promote' && preg_match('/^(\\d{4})\\/(\\d{4})$/', (string) ($sourceRombel->academic_year_name ?? ''), $yearParts)) {
+            $targetAcademicYearName = ((int) $yearParts[1] + 1).'/'.((int) $yearParts[2] + 1);
+        }
+        $targetRombels = $tab === 'promote'
+            ? $rombels->where('academic_year_name', $targetAcademicYearName)->values()
+            : $rombels;
+    @endphp
     <section class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm">
         <p class="text-xs font-bold uppercase tracking-wider text-emerald-700">Administrasi Akademik</p>
         <h1 class="mt-1 text-2xl font-bold text-navy-900">Kenaikan Kelas, Pindah Rombel &amp; Alumni</h1>
@@ -28,7 +38,12 @@
                     <label for="targetRombelId" class="mb-1 block text-xs font-bold text-navy-900">{{ $tab === 'promote' ? 'Rombel Tujuan (Tahun Ajaran Berikutnya)' : 'Rombel Tujuan' }}</label>
                     <select id="targetRombelId" wire:model="targetRombelId" class="w-full rounded-xl border border-cardBorder px-3 py-2.5 text-sm">
                         <option value="">Pilih rombel tujuan</option>
-                        @foreach($rombels as $rombel)
+                        @if($tab === 'promote' && !$sourceRombelId)
+                            <option value="" disabled>Pilih rombel asal terlebih dahulu</option>
+                        @elseif($tab === 'promote' && $targetRombels->isEmpty())
+                            <option value="" disabled>Belum ada rombel pada tahun ajaran {{ $targetAcademicYearName ?: 'berikutnya' }}</option>
+                        @endif
+                        @foreach($targetRombels as $rombel)
                             <option value="{{ $rombel->id }}">{{ $rombel->name }} — {{ $rombel->academic_year_name ?: 'Tahun ajaran —' }}</option>
                         @endforeach
                     </select>
