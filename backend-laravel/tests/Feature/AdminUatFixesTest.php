@@ -10,6 +10,7 @@ use App\Models\Permission;
 use App\Livewire\Admin\TenantProfileManagement;
 use App\Models\LocalInstallationIdentity;
 use App\Models\SchoolProfile;
+use App\Models\StudentProfile;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
@@ -496,6 +497,9 @@ class AdminUatFixesTest extends TestCase
         $studentRole = Role::query()->where('name', 'SISWA')->firstOrFail();
         $student = User::factory()->create(['tenant_id' => $this->tenant->id, 'is_active' => true]);
         $student->roles()->sync([$studentRole->id]);
+        StudentProfile::forceCreate(['tenant_id' => $this->tenant->id, 'user_id' => $student->id, 'nis' => 'UAT-SISWA-01', 'full_name' => $student->name, 'status' => 'ACTIVE']);
+        $this->actingAs($student)->get('/student/exams')->assertOk()->assertSee('id="student-sidebar-toggle"', false);
+        $this->actingAs($student)->get('/student/profile')->assertOk()->assertSee('id="student-sidebar-toggle"', false);
         $this->actingAs($student)->postJson('/api/v1/exams/999999/attempts')->assertNotFound();
     }
 
