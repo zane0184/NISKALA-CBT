@@ -1,5 +1,14 @@
 <div class="space-y-6">
-    @php($verificationLabel = static fn ($status) => match ($status) { 'ARTIFACT_CHECKSUM_VERIFIED' => 'Terverifikasi', 'METADATA_VERIFIED' => 'Metadata Tercatat', 'PENDING', 'SOURCE MISSING' => 'Menunggu Verifikasi', default => 'Perlu Pemeriksaan' })
+    @php
+        $verificationLabel = static function ($status): string {
+            return match ($status) {
+                'ARTIFACT_CHECKSUM_VERIFIED' => 'Terverifikasi',
+                'METADATA_VERIFIED' => 'Metadata Tercatat',
+                'PENDING', 'SOURCE MISSING' => 'Menunggu Verifikasi',
+                default => 'Perlu Pemeriksaan',
+            };
+        };
+    @endphp
 
     <section class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm">
         <div class="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
