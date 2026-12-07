@@ -1152,7 +1152,9 @@ class DocxQuestionParser
                 && ((count($active['options'] ?? []) >= 2)
                     || ($this->isTrueFalseGroupHint($active['hint'] ?? null)
                         && count($active['statements'] ?? []) >= 3));
-            if (!$isQuestionStart && $activeQuestionComplete && !$isOptionParagraph
+            $isTableOptionRow = $isTableRow && $active !== null
+                && $this->extractTableOptions($cells, $active['hint'] ?? null) !== [];
+            if (!$isQuestionStart && $activeQuestionComplete && !$isOptionParagraph && !$isTableOptionRow
                 && !$isReadingPrompt && !$isExplicitStimulusStart && !$isAnswerKeyLine
                 && !$isAnswerSectionHeading && !$answerSection) {
                 $rawQuestions[] = $active;
