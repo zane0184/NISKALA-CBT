@@ -314,6 +314,15 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $this->assertStringContainsString('a⁄b', $safeMath);
         $this->assertStringNotContainsString('<script', $safeMath);
         $this->assertStringNotContainsString('alert(1)', $safeMath);
+
+        $studentView = file_get_contents(resource_path('views/student/exams/show.blade.php'));
+        $this->assertIsString($studentView);
+        $this->assertStringContainsString('new DOMParser()', $studentView);
+        $this->assertStringContainsString("'sup'", $studentView);
+        $this->assertStringContainsString("'sub'", $studentView);
+        $this->assertStringContainsString('blockedTags', $studentView);
+        $this->assertStringContainsString('#question-stem sup', $studentView);
+        $this->assertStringContainsString('#question-stem sub', $studentView);
     }
 
 }
