@@ -9,23 +9,27 @@
             <div class="p-5 bg-emerald-50/70 border-b border-emerald-100 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
                 <div>
                     <h2 class="text-lg font-bold text-emerald-900">Kredensial awal {{ $importCredentialsLabel }} berhasil dibuat</h2>
-                    <p class="text-xs text-emerald-800 mt-1">Simpan atau unduh file Excel ini sekarang. Password hanya ditampilkan satu kali dan tidak dapat dipulihkan setelah daftar ini ditutup.</p>
-                    <p class="text-xs text-emerald-800 mt-1">Login menggunakan NIP untuk Guru PNS/PPPK, NIK untuk Guru Honorer, dan NISN untuk Siswa.</p>
+                    <p class="text-xs text-emerald-800 mt-1">Kredensial tersimpan terenkripsi selama 30 menit. Unduhan dapat diulang selama periode ini atau sampai daftar ditutup.</p>
+                    <p class="text-xs text-emerald-800 mt-1">Login Siswa menggunakan NISN. Simpan password awal melalui kanal yang aman.</p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <button type="button" wire:click="downloadImportCredentialsXlsx" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold">Unduh Daftar Akun (.xlsx)</button>
-                    <button type="button" wire:click="clearImportCredentials" wire:confirm="Tutup daftar password sekali tampil? Pastikan file Excel sudah disimpan." class="px-4 py-2.5 rounded-xl border border-emerald-300 bg-white text-emerald-900 text-sm font-semibold">Tutup & Hapus Tampilan</button>
+                    <button type="button" wire:click="downloadImportCredentialsXlsx" wire:loading.attr="disabled" wire:target="downloadImportCredentialsXlsx" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold">Unduh Kredensial (.xlsx)</button>
+                    <button type="button" onclick="window.niskalaDownloadImportCredentialsCsv()" class="px-4 py-2.5 rounded-xl border border-emerald-300 bg-white text-emerald-900 text-sm font-semibold">Unduh CSV (Browser)</button>
+                    <button type="button" onclick="window.niskalaCopyAllImportCredentials()" class="px-4 py-2.5 rounded-xl border border-blue-300 bg-white text-blue-900 text-sm font-semibold">Salin Semua</button>
+                    <button type="button" wire:click="clearImportCredentials" wire:confirm="Tutup daftar password sekali tampil dan hapus batch kredensial? Pastikan data sudah disimpan." class="px-4 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-800 text-sm font-semibold">Tutup & Hapus</button>
                 </div>
             </div>
             <div class="max-h-[480px] overflow-auto">
-                <table class="min-w-full text-sm">
-                    <thead class="sticky top-0 bg-gray-50 z-10"><tr><th class="px-4 py-3 text-left">Nama</th><th class="px-4 py-3 text-left">Identitas Login</th><th class="px-4 py-3 text-left">Jenis</th><th class="px-4 py-3 text-left">Password Awal</th></tr></thead>
+                <table id="import-credentials-table" class="min-w-full text-sm">
+                    <thead class="sticky top-0 bg-gray-50 z-10"><tr><th class="px-4 py-3 text-left">No</th><th class="px-4 py-3 text-left">Nama Lengkap</th><th class="px-4 py-3 text-left">NISN</th><th class="px-4 py-3 text-left">Kelas/Rombel</th><th class="px-4 py-3 text-left">Username</th><th class="px-4 py-3 text-left">Password Awal</th></tr></thead>
                     <tbody class="divide-y divide-cardBorder">
-                        @foreach($importCredentials as $credential)
+                        @foreach($importCredentials as $index => $credential)
                             <tr>
+                                <td class="px-4 py-3">{{ $credential['number'] ?? ($index + 1) }}</td>
                                 <td class="px-4 py-3 font-semibold">{{ $credential['name'] }}</td>
-                                <td class="px-4 py-3 font-mono">{{ $credential['login_identifier'] }}</td>
-                                <td class="px-4 py-3">{{ $credential['identifier_type'] }}</td>
+                                <td class="px-4 py-3 font-mono">{{ $credential['nisn'] ?? $credential['login_identifier'] ?? '' }}</td>
+                                <td class="px-4 py-3">{{ $credential['rombel'] ?? '—' }}</td>
+                                <td class="px-4 py-3 font-mono">{{ $credential['username'] ?? $credential['login_identifier'] ?? '' }}</td>
                                 <td class="px-4 py-3 font-mono select-all">{{ $credential['password'] }}</td>
                             </tr>
                         @endforeach
@@ -34,6 +38,57 @@
             </div>
             <div class="px-5 py-3 bg-amber-50 border-t border-amber-100 text-xs text-amber-900">Peringatan: jangan bagikan file atau password melalui grup publik. Berikan kredensial kepada pemilik akun melalui kanal yang aman.</div>
         </section>
+        @once
+            <script>
+                (() => {
+                    const rows = () => Array.from(document.querySelectorAll('#import-credentials-table tbody tr'))
+                        .map((row) => Array.from(row.querySelectorAll('td')).map((cell) => cell.textContent.trim()))
+                        .filter((row) => row.length === 6);
+                    const csvCell = (value) => {
+                        let text = String(value ?? '');
+                        if (/^[=+@\-\t\r]/.test(text)) text = "'" + text;
+                        return '"' + text.replace(/"/g, '""') + '"';
+                    };
+                    window.niskalaDownloadImportCredentialsCsv = () => {
+                        const data = rows();
+                        if (!data.length) return;
+                        const headers = ['No', 'Nama Lengkap', 'NISN', 'Kelas/Rombel', 'Username', 'Password Awal'];
+                        const csv = [headers, ...data].map((row) => row.map(csvCell).join(',')).join('\r\n');
+                        const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
+                        const url = URL.createObjectURL(blob);
+                        const link = document.createElement('a');
+                        link.href = url;
+                        link.download = 'kredensial-import-siswa.csv';
+                        document.body.appendChild(link);
+                        link.click();
+                        link.remove();
+                        URL.revokeObjectURL(url);
+                    };
+                    window.niskalaCopyAllImportCredentials = async () => {
+                        const text = rows().map((row) => [row[1], row[2], row[5]].join(' | ')).join('\n');
+                        if (!text) return;
+                        try {
+                            if (navigator.clipboard && window.isSecureContext) {
+                                await navigator.clipboard.writeText(text);
+                            } else {
+                                const input = document.createElement('textarea');
+                                input.value = text;
+                                input.style.position = 'fixed';
+                                input.style.opacity = '0';
+                                document.body.appendChild(input);
+                                input.select();
+                                const copied = document.execCommand('copy');
+                                input.remove();
+                                if (!copied) throw new Error('Clipboard tidak tersedia');
+                            }
+                            window.dispatchEvent(new CustomEvent('notify', { detail: { type: 'success', message: 'Seluruh kredensial berhasil disalin.' } }));
+                        } catch (error) {
+                            window.alert('Clipboard tidak tersedia. Silakan salin data dari tabel secara manual.');
+                        }
+                    };
+                })();
+            </script>
+        @endonce
     @endif
     <div class="bg-white border border-cardBorder rounded-2xl shadow-sm overflow-hidden">
         <div class="p-4 md:p-6 border-b border-cardBorder bg-gray-50/50 space-y-3">

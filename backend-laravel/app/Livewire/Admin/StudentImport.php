@@ -7,6 +7,9 @@ use App\Services\StudentImportService;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Str;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -23,6 +26,7 @@ class StudentImport extends Component
     public array $previewRows = [];
     public array $summary = [];
     public ?string $previewHash = null;
+    public ?string $credentialBatchToken = null;
 
     public function mount(): void
     {
@@ -125,12 +129,37 @@ class StudentImport extends Component
             $this->selectedRombelId !== '' ? $this->selectedRombelId : null
         );
 
+        $batchToken = (string) Str::uuid();
+        $this->credentialBatchToken = $batchToken;
+        $credentials = [];
+        foreach ($imported['credentials'] as $index => $credential) {
+            $nisn = (string) ($credential['login_identifier'] ?? '');
+            $credentials[] = [
+                'number' => $index + 1,
+                'name' => (string) ($credential['name'] ?? ''),
+                'nisn' => $nisn,
+                'rombel' => (string) $imported['rombel_name'],
+                'username' => $nisn,
+                'password' => (string) ($credential['password'] ?? ''),
+            ];
+        }
+
+        $payload = [
+            'batch_id' => (string) $imported['batch_id'],
+            'actor_id' => (string) auth()->id(),
+            'tenant_id' => (string) auth()->user()->tenant_id,
+            'label' => 'Siswa',
+            'credentials' => $credentials,
+        ];
+        Cache::put(
+            'student-import-credentials:' . $batchToken,
+            Crypt::encryptString(json_encode($payload, JSON_THROW_ON_ERROR)),
+            now()->addMinutes(30)
+        );
+
         $this->reset(['file', 'selectedRombelId', 'previewRows', 'summary', 'previewHash']);
-        session()->flash('import_credentials', $imported['credentials']);
-        session()->flash('import_credentials_label', 'Siswa');
-        session()->flash('import_batch_id', $imported['batch_id']);
-        session()->flash('message', $imported['imported'] . ' akun Siswa berhasil diimpor ke Rombel ' . $imported['rombel_name'] . '. Kredensial awal ditampilkan satu kali pada halaman daftar pengguna.');
-        return redirect('/admin/users');
+        session()->flash('message', $imported['imported'] . ' akun Siswa berhasil diimpor ke Rombel ' . $imported['rombel_name'] . '. Kredensial awal tersedia selama 30 menit untuk diunduh ulang.');
+        return redirect('/admin/users?credential_batch=' . $batchToken);
     }
 
     public function downloadXlsxTemplate()

@@ -10,6 +10,10 @@ use App\Services\AccountIdentityUniqueViolationMapper;
 use App\Services\AuditService;
 use App\Services\UserAccountService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Str;
+use Throwable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -43,21 +47,50 @@ class UserManagement extends Component
     public array $importCredentials = [];
     public ?string $importCredentialsLabel = null;
     public ?string $importBatchId = null;
+    public ?string $importCredentialCacheToken = null;
     public bool $showImportCredentials = false;
 
     public function mount(): void
     {
         $this->authorizeUserManagement();
-        $credentials = session()->pull('import_credentials', []);
-        if (is_array($credentials) && $credentials !== []) {
-            $this->importCredentials = $credentials;
-            $this->importCredentialsLabel = session()->pull('import_credentials_label', 'Akun');
-            $this->importBatchId = session()->pull('import_batch_id');
-            $this->roleFilter = $this->importCredentialsLabel === 'Guru' ? 'GURU' : 'SISWA';
-            $this->showImportCredentials = true;
-        } else {
-            session()->forget(['import_credentials_label', 'import_batch_id']);
+        $token = (string) request()->query('credential_batch', '');
+        if ($token !== '') {
+            $this->importCredentialCacheToken = $token;
+            $this->restoreImportCredentialsFromCache();
         }
+    }
+
+    private function restoreImportCredentialsFromCache(): void
+    {
+        if (!Str::isUuid((string) $this->importCredentialCacheToken)) {
+            return;
+        }
+
+        $encrypted = Cache::get('student-import-credentials:' . $this->importCredentialCacheToken);
+        if (!is_string($encrypted) || $encrypted === '') {
+            return;
+        }
+
+        try {
+            $payload = json_decode(Crypt::decryptString($encrypted), true, 512, JSON_THROW_ON_ERROR);
+        } catch (Throwable $exception) {
+            report($exception);
+            return;
+        }
+
+        if (!is_array($payload)
+            || (string) ($payload['actor_id'] ?? '') !== (string) auth()->id()
+            || (string) ($payload['tenant_id'] ?? '') !== (string) auth()->user()->tenant_id
+            || !is_array($payload['credentials'] ?? null)
+            || $payload['credentials'] === []) {
+            return;
+        }
+
+        $this->importCredentials = $payload['credentials'];
+        $this->importCredentialsLabel = (string) ($payload['label'] ?? 'Siswa');
+        $this->importBatchId = isset($payload['batch_id']) ? (string) $payload['batch_id'] : null;
+        $this->roleFilter = $this->importCredentialsLabel === 'Guru' ? 'GURU' : 'SISWA';
+        $this->showImportCredentials = true;
     }
 
     public function updatedEmploymentStatus($value): void
@@ -282,12 +315,13 @@ class UserManagement extends Component
     public function downloadImportCredentialsXlsx()
     {
         $this->authorizeUserManagement();
+        $this->restoreImportCredentialsFromCache();
         abort_unless($this->showImportCredentials && $this->importCredentials !== [], 404);
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Kredensial');
-        $headers = ['nama', 'identitas_login', 'jenis_identitas', 'password_awal'];
+        $headers = ['No', 'Nama Lengkap', 'NISN', 'Kelas/Rombel', 'Username', 'Password Awal'];
         foreach ($headers as $index => $header) {
             $sheet->setCellValue(Coordinate::stringFromColumnIndex($index + 1).'1', $header);
         }
@@ -295,9 +329,11 @@ class UserManagement extends Component
         foreach ($this->importCredentials as $index => $credential) {
             $row = $index + 2;
             $values = [
+                (string) ($credential['number'] ?? ($index + 1)),
                 (string) ($credential['name'] ?? ''),
-                (string) ($credential['login_identifier'] ?? ''),
-                (string) ($credential['identifier_type'] ?? ''),
+                (string) ($credential['nisn'] ?? $credential['login_identifier'] ?? ''),
+                (string) ($credential['rombel'] ?? ''),
+                (string) ($credential['username'] ?? $credential['login_identifier'] ?? ''),
                 (string) ($credential['password'] ?? ''),
             ];
             foreach ($values as $columnIndex => $value) {
@@ -307,29 +343,34 @@ class UserManagement extends Component
         }
 
         $lastRow = count($this->importCredentials) + 1;
-        $sheet->getStyle('A1:D1')->getFont()->setBold(true);
-        $sheet->getStyle('A1:D'.$lastRow)->getNumberFormat()->setFormatCode('@');
-        foreach (['A' => 30, 'B' => 24, 'C' => 20, 'D' => 28] as $column => $width) {
+        $sheet->getStyle('A1:F1')->getFont()->setBold(true);
+        $sheet->getStyle('A1:F'.$lastRow)->getNumberFormat()->setFormatCode('@');
+        foreach (['A' => 8, 'B' => 30, 'C' => 18, 'D' => 22, 'E' => 20, 'F' => 24] as $column => $width) {
             $sheet->getColumnDimension($column)->setWidth($width);
         }
         $sheet->freezePane('A2');
-        $sheet->setAutoFilter('A1:D'.$lastRow);
+        $sheet->setAutoFilter('A1:F'.$lastRow);
 
-        $label = strtolower((string) $this->importCredentialsLabel) === 'guru' ? 'guru' : 'siswa';
         return response()->streamDownload(function () use ($spreadsheet): void {
             (new Xlsx($spreadsheet))->save('php://output');
             $spreadsheet->disconnectWorksheets();
-        }, 'kredensial-import-'.$label.'.xlsx', [
+        }, 'kredensial-import-siswa.xlsx', [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'Pragma' => 'no-cache',
         ]);
     }
 
     public function clearImportCredentials(): void
     {
         $this->authorizeUserManagement();
+        if (Str::isUuid((string) $this->importCredentialCacheToken)) {
+            Cache::forget('student-import-credentials:' . $this->importCredentialCacheToken);
+        }
         $this->importCredentials = [];
         $this->importCredentialsLabel = null;
         $this->importBatchId = null;
+        $this->importCredentialCacheToken = null;
         $this->showImportCredentials = false;
     }
 
