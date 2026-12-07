@@ -1599,7 +1599,7 @@ class DocxQuestionParser
                         $stimulus['unsupported_features'] = array_merge($stimulus['unsupported_features'] ?? [], $blockUnsupportedFeatures);
                     }
                 }
-                continue;                continue;
+                continue;
             }
 
             if ($isTableRow) {
