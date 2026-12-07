@@ -4,6 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
+    @php($teacherAvatarUser = auth()->user())
+    @php($teacherAvatarUrl = $teacherAvatarUser?->avatar_url)
     @php($schoolProfileForTitle = app(\App\Services\TenantBrandingService::class)->currentSchoolProfile())
     @php($schoolProfile = (object) ['school_name' => data_get($schoolProfileForTitle, 'name') ?: 'NISKALA-CBT'])
     <title>{{ $title ?? $pageTitle ?? 'Dashboard' }} — {{ $schoolProfile->school_name ?? 'NISKALA-CBT' }}</title>
@@ -93,7 +95,8 @@
         .teacher-sidebar { width:18rem; transition:width .2s ease; }
         .teacher-layout-content { margin-left:18rem; transition:margin-left .2s ease; }
         body.teacher-sidebar-collapsed .teacher-layout-content { margin-left:5rem; }
-        .teacher-sidebar[data-collapsed="true"] { width:5rem; }
+        .teacher-sidebar[data-collapsed="true"] { width:5rem; min-width:5rem; max-width:5rem; flex-basis:5rem; overflow-x:hidden; }
+        .teacher-sidebar[data-collapsed="true"] .teacher-brand { justify-content:center; padding-left:.75rem; padding-right:.75rem; }
         .teacher-sidebar-group { margin:.35rem 0; }
         .teacher-sidebar-group > summary { cursor:pointer; padding:.65rem .8rem; color:#a8c8bb; font-size:.68rem; font-weight:800; letter-spacing:.12em; text-transform:uppercase; }
         .teacher-sidebar-group > summary::after { content:"⌄"; float:right; }
@@ -117,10 +120,10 @@
     <div class="min-h-screen md:flex">
         <aside id="teacher-sidebar" data-collapsed="false" class="teacher-sidebar portal-nav hidden shrink-0 flex-col md:fixed md:inset-y-0 md:flex">
             <div class="border-b border-white/10 px-6 py-5">
-                <div class="flex items-center gap-3 teacher-brand-copy">
-                    <div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-500 text-lg font-black text-white">C</div>
-                    <div>
-                        <p class="text-sm font-extrabold tracking-wide">{{ app(\App\Services\TenantBrandingService::class)->currentSchoolProfile()?->shortName ?: (app(\App\Services\TenantBrandingService::class)->currentSchoolProfile()?->name ?: 'NISKALA-CBT') }}</p>
+                <div class="flex items-center gap-3 teacher-brand">
+                    <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500 text-lg font-black text-white">C</div>
+                    <div class="teacher-brand-copy min-w-0">
+                        <p class="truncate text-sm font-extrabold tracking-wide">{{ app(\App\Services\TenantBrandingService::class)->currentSchoolProfile()?->shortName ?: (app(\App\Services\TenantBrandingService::class)->currentSchoolProfile()?->name ?: 'NISKALA-CBT') }}</p>
                         <p class="mt-1 text-xs text-emerald-100/70">Portal Guru</p>
                     </div>
                 </div>
@@ -170,6 +173,7 @@
                         @endif
                     </div>
                     <div class="flex items-center gap-2">
+                        <button type="button" id="teacher-sidebar-toggle" class="teacher-sidebar-toggle hidden md:inline-flex" aria-controls="teacher-sidebar" aria-expanded="true" aria-label="Minimize menu">☰</button>
                         <details class="relative md:hidden">
                             <summary class="cursor-pointer rounded-lg border portal-border px-3 py-2 text-sm font-semibold">☰ Menu</summary>
                             <div class="portal-card absolute right-0 mt-2 w-64 p-2 shadow-xl">
@@ -202,9 +206,10 @@
                             <p class="text-sm font-bold">{{ auth()->user()?->name ?? 'Guru' }}</p>
                             <p class="text-xs portal-muted">Akun Guru</p>
                         </div>
-                        <div class="flex h-9 w-9 items-center justify-center rounded-full font-bold" style="background:var(--surface-soft);color:var(--accent)">
-                            {{ strtoupper(substr(auth()->user()?->name ?? 'G', 0, 1)) }}
-                        </div>
+                        <a href="{{ route('teacher.profile') }}" data-user-avatar class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full font-bold" style="background:var(--surface-soft);color:var(--accent)" aria-label="Buka Profil Guru">
+                            <img data-avatar-image src="{{ $teacherAvatarUrl ? $teacherAvatarUrl . '?v=' . rawurlencode((string) ($teacherAvatarUser?->avatar_path ?? $teacherAvatarUser?->updated_at?->timestamp ?? '0')) : '' }}" alt="Foto profil {{ $teacherAvatarUser?->name ?? 'Guru' }}" class="h-full w-full object-cover" @if(!$teacherAvatarUrl) hidden @endif>
+                            <span data-avatar-fallback @if($teacherAvatarUrl) hidden @endif>{{ strtoupper(substr($teacherAvatarUser?->name ?? 'G', 0, 1)) }}</span>
+                        </a>
                     </div>
                 </div>
             </header>
@@ -245,6 +250,22 @@
             try { apply(localStorage.getItem(key) === '1'); } catch (_) { apply(false); }
             toggle.addEventListener('click', () => { const collapsed = sidebar.dataset.collapsed !== 'true'; apply(collapsed); try { localStorage.setItem(key, collapsed ? '1' : '0'); } catch (_) {} });
         })();
+        window.addEventListener('user-avatar-updated', event => {
+            const avatar = document.querySelector('[data-user-avatar]');
+            if (!avatar) return;
+            const image = avatar.querySelector('[data-avatar-image]');
+            const fallback = avatar.querySelector('[data-avatar-fallback]');
+            const url = event.detail?.url ?? null;
+            if (url) {
+                image.src = url + (url.includes('?') ? '&' : '?') + 'v=' + Date.now();
+                image.hidden = false;
+                fallback.hidden = true;
+            } else {
+                image.removeAttribute('src');
+                image.hidden = true;
+                fallback.hidden = false;
+            }
+        });
         window.addEventListener('notify', event => {
             const payload = Array.isArray(event.detail) ? event.detail[0] : event.detail;
             const toast = document.getElementById('teacher-toast');

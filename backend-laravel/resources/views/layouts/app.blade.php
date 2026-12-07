@@ -50,12 +50,14 @@
     </style>
     <style>
         #app-portal-sidebar { transition: width .2s ease, min-width .2s ease; }
-        body.sidebar-mini #app-portal-sidebar { width: 5rem; min-width: 5rem; }
+        body.sidebar-mini #app-portal-sidebar { width: 5rem; min-width: 5rem; max-width: 5rem; flex-basis: 5rem; overflow-x: hidden; }
         body.sidebar-mini #app-portal-sidebar .sidebar-brand-copy,
         body.sidebar-mini #app-portal-sidebar .sidebar-user-copy,
-        body.sidebar-mini #app-portal-sidebar .sidebar-link-label { display: none; }
-        body.sidebar-mini #app-portal-sidebar .sidebar-accordion { border-top: 1px solid rgba(255,255,255,.12); border-radius: 0; padding-top: .25rem; }
+        body.sidebar-mini #app-portal-sidebar .sidebar-link-label,
+        body.sidebar-mini #app-portal-sidebar .sidebar-accordion > summary { display: none !important; }
+        body.sidebar-mini #app-portal-sidebar .sidebar-accordion > div { display: block; }
         body.sidebar-mini #app-portal-sidebar .sidebar-accordion > summary { display: none; }
+        body.sidebar-mini #app-portal-sidebar .sidebar-accordion { border-top: 1px solid rgba(255,255,255,.12); border-radius: 0; padding-top: .25rem; }
         body.sidebar-mini #app-portal-sidebar nav a { font-size: 0; }
         body.sidebar-mini #app-portal-sidebar nav a > span[aria-hidden="true"] { display: inline-block; font-size: 1.1rem; line-height: 1; }
         body.sidebar-mini #app-portal-sidebar nav a > span.sidebar-link-label { display: none; }
@@ -73,6 +75,7 @@
 <body class="bg-contentBg text-textPrimary antialiased flex min-h-screen">
     @php
         $u = auth()->user();
+        $userAvatarUrl = $u?->avatar_url;
         $roles = $u ? $u->roles()->pluck('name')->all() : [];
         $isAdmin = count($roles) === 1 && $roles[0] === 'ADMIN_MADRASAH';
         $isGuru = count($roles) === 1 && $roles[0] === 'GURU';
@@ -98,9 +101,6 @@
             </div>
 
             <nav aria-label="Navigasi portal" class="space-y-2 p-3 text-sm font-medium">
-                @if($isAdmin || $isKamad || $isPengawas)
-                    <a href="{{ route('account.profile') }}" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->routeIs('account.profile') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}"><span aria-hidden="true">♙</span><span class="sidebar-link-label">Profil Akun Saya</span></a>
-                @endif
                 @if($isAdmin)
                     <a href="/admin/dashboard" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/dashboard') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}"><span aria-hidden="true">▦</span><span class="sidebar-link-label">Dashboard Admin</span></a>
                     <details class="sidebar-accordion rounded-lg" open>
@@ -163,7 +163,10 @@
                     <details class="sidebar-accordion rounded-lg" open><summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Jadwal & Ruang Proktor</summary><div class="mt-1 pl-2"><a href="/guru/penugasan" class="block rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800">Jadwal & Penugasan</a></div></details>
                     <details class="sidebar-accordion rounded-lg" open><summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Penilaian, Remedial & Analisis Butir Soal</summary><div class="mt-1 pl-2"><a href="/guru/asesmen" class="block rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800">Penilaian & Analisis</a></div></details>
                 @endif
-            </nav>      </nav>
+                @if($isAdmin || $isKamad || $isPengawas)
+                    <a href="{{ route('account.profile') }}" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->routeIs('account.profile') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}"><span aria-hidden="true">♙</span><span class="sidebar-link-label">Profil Akun Saya</span></a>
+                @endif
+            </nav>
         </div>
 
         <div class="border-t border-navy-800 p-4">
@@ -246,13 +249,15 @@
                     <h2 class="text-xs font-semibold text-textSecondary">{{ $isAdmin ? 'Panel Admin Madrasah' : ($isKamad ? 'Portal Kepala Madrasah' : ($isPengawas ? 'Portal Pengawas Madrasah' : ($isGuru ? 'Portal Guru' : 'CBT Madrasah'))) }}</h2>
                 </div>
             </div>
-            <div class="flex items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div data-user-avatar class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-cardBorder bg-emerald-50 text-sm font-bold text-emerald-800">
+                    <img data-avatar-image src="{{ $userAvatarUrl ? $userAvatarUrl . '?v=' . rawurlencode((string) ($u->avatar_path ?? $u->updated_at?->timestamp ?? '0')) : '' }}" alt="Foto profil {{ $u?->name ?? 'Pengguna' }}" class="h-full w-full object-cover" @if(!$userAvatarUrl) hidden @endif>
+                    <span data-avatar-fallback @if($userAvatarUrl) hidden @endif>{{ strtoupper(substr($u?->name ?? 'U', 0, 1)) }}</span>
+                </div>
                 @if($isAdmin || $isKamad || $isPengawas)
-                    <a href="{{ route('account.profile') }}" class="text-sm font-semibold text-textSecondary bg-gray-100 px-3 py-1.5 rounded-full border border-cardBorder hover:bg-emerald-50 hover:text-emerald-800" aria-label="Buka Profil Akun Saya">
-                        {{ auth()->user()->name ?? 'Pengguna' }}
-                    </a>
+                    <a href="{{ route('account.profile') }}" class="text-sm font-semibold text-textSecondary bg-gray-100 px-3 py-1.5 rounded-full border border-cardBorder hover:bg-emerald-50 hover:text-emerald-800" aria-label="Buka Profil Akun Saya">{{ $u?->name ?? 'Pengguna' }}</a>
                 @else
-                    <span class="text-sm font-semibold text-textSecondary bg-gray-100 px-3 py-1.5 rounded-full border border-cardBorder">{{ auth()->user()->name ?? 'Pengguna' }}</span>
+                    <span class="text-sm font-semibold text-textSecondary bg-gray-100 px-3 py-1.5 rounded-full border border-cardBorder">{{ $u?->name ?? 'Pengguna' }}</span>
                 @endif
                 <form action="/auth/logout" method="POST" class="inline">
                     @csrf
@@ -314,6 +319,22 @@
                 });
             });
         })();
+        window.addEventListener('user-avatar-updated', event => {
+            const avatar = document.querySelector('[data-user-avatar]');
+            if (!avatar) return;
+            const image = avatar.querySelector('[data-avatar-image]');
+            const fallback = avatar.querySelector('[data-avatar-fallback]');
+            const url = event.detail?.url ?? null;
+            if (url) {
+                image.src = url + (url.includes('?') ? '&' : '?') + 'v=' + Date.now();
+                image.hidden = false;
+                fallback.hidden = true;
+            } else {
+                image.removeAttribute('src');
+                image.hidden = true;
+                fallback.hidden = false;
+            }
+        });
         window.addEventListener('notify', event => {
             const payload = Array.isArray(event.detail) ? event.detail[0] : event.detail;
             const toast = document.getElementById('app-toast');

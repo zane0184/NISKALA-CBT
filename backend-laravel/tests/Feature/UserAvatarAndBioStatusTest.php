@@ -119,6 +119,67 @@ class UserAvatarAndBioStatusTest extends TestCase
         $this->assertSame(str_repeat('A', 160), $this->user->bio_status);
     }
 
+    public function test_admin_account_profile_link_is_last_item_in_desktop_sidebar_navigation(): void
+    {
+        $layout = file_get_contents(resource_path('views/layouts/app.blade.php'));
+        $navStart = strpos($layout, '<nav aria-label="Navigasi portal"');
+        $this->assertNotFalse($navStart);
+        $navEnd = strpos($layout, '</nav>', $navStart);
+        $this->assertNotFalse($navEnd);
+        $navigation = substr($layout, $navStart, $navEnd - $navStart);
+        $profileLink = strpos($navigation, "route('account.profile')");
+        $lastAccordion = strrpos($navigation, '</details>');
+
+        $this->assertNotFalse($profileLink);
+        $this->assertNotFalse($lastAccordion);
+        $this->assertGreaterThan($lastAccordion, $profileLink, 'Profil Akun Saya harus berada setelah seluruh grup menu.');
+    }
+
+    public function test_all_portal_topbars_render_avatar_and_support_live_avatar_refresh(): void
+    {
+        $layouts = [
+            'app' => 'views/layouts/app.blade.php',
+            'teacher' => 'views/layouts/teacher.blade.php',
+            'student' => 'views/layouts/student.blade.php',
+        ];
+
+        foreach ($layouts as $portal => $relativePath) {
+            $layout = file_get_contents(resource_path($relativePath));
+            $this->assertStringContainsString('data-user-avatar', $layout, "Portal {$portal} harus memiliki kontainer avatar topbar.");
+            $this->assertStringContainsString('data-avatar-image', $layout, "Portal {$portal} harus merender elemen foto.");
+            $this->assertStringContainsString('data-avatar-fallback', $layout, "Portal {$portal} harus memiliki fallback inisial.");
+            $this->assertStringContainsString('avatar_url', $layout, "Portal {$portal} harus menggunakan accessor URL avatar User.");
+            $this->assertStringContainsString("user-avatar-updated", $layout, "Portal {$portal} harus mendengarkan pembaruan avatar.");
+        }
+
+        $teacherProfile = file_get_contents(app_path('Livewire/Teacher/TeacherProfilePage.php'));
+        $studentProfile = file_get_contents(app_path('Livewire/Student/StudentProfilePage.php'));
+        $this->assertStringContainsString("dispatch('user-avatar-updated'", $teacherProfile);
+        $this->assertStringContainsString("dispatch('user-avatar-updated'", $studentProfile);
+    }
+
+    public function test_all_portal_sidebars_have_full_minimize_persistence_and_single_open_accordion(): void
+    {
+        $contracts = [
+            'app' => ['views/layouts/app.blade.php', 'sidebar-mini', 'niskala-app-sidebar-mini', 'sidebar-accordion'],
+            'teacher' => ['views/layouts/teacher.blade.php', 'teacher-sidebar-collapsed', 'niskala-teacher-sidebar-collapsed', 'teacher-sidebar-group'],
+            'student' => ['views/layouts/student.blade.php', 'student-sidebar-collapsed', 'niskala-student-sidebar-collapsed', 'student-nav-group'],
+        ];
+
+        foreach ($contracts as $portal => [$relativePath, $collapsedClass, $storageKey, $accordionClass]) {
+            $layout = file_get_contents(resource_path($relativePath));
+            $this->assertStringContainsString($collapsedClass, $layout, "Portal {$portal} harus memiliki state full-minimize.");
+            $this->assertStringContainsString('5rem', $layout, "Portal {$portal} harus menyediakan lebar icon rail.");
+            $this->assertStringContainsString($storageKey, $layout, "Portal {$portal} harus menyimpan preferensi sidebar.");
+            $this->assertStringContainsString($accordionClass, $layout);
+            $this->assertStringContainsString("addEventListener('toggle'", $layout, "Portal {$portal} harus menerapkan auto-collapse accordion.");
+            $this->assertStringContainsString('other.open = false', $layout, "Portal {$portal} harus menutup grup lain ketika satu grup dibuka.");
+        }
+
+        $teacher = file_get_contents(resource_path('views/layouts/teacher.blade.php'));
+        $this->assertStringContainsString('id="teacher-sidebar-toggle"', $teacher, 'Tombol minimize guru harus terhubung dengan handler JavaScript.');
+    }
+
     private function makePngUpload(int $width, int $height): UploadedFile
     {
         if (!function_exists('imagecreatetruecolor') || !function_exists('imagepng')) {

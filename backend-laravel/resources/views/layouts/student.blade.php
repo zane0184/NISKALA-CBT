@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#101b35">
+    @php($studentAvatarUser = auth()->user())
+    @php($studentAvatarUrl = $studentAvatarUser?->avatar_url)
     @php($schoolProfileForTitle = $schoolProfile ?? app(\App\Services\SchoolProfileResolver::class)->resolve())
     @php($schoolProfile = (object) ['school_name' => data_get($schoolProfileForTitle, 'name') ?: 'NISKALA-CBT', 'name' => data_get($schoolProfileForTitle, 'name'), 'shortName' => data_get($schoolProfileForTitle, 'shortName')])
     <title>{{ $title ?? $pageTitle ?? 'Dashboard' }} — {{ $schoolProfile->school_name ?? 'NISKALA-CBT' }}</title>
@@ -23,7 +25,7 @@
         .student-nav-link,.student-nav-logout{display:flex;align-items:center;gap:.7rem;padding:.75rem .8rem;border-radius:.65rem;color:#dce6f8;text-decoration:none;background:transparent;border:0;text-align:left}
         .student-nav-link.is-active{background:rgba(255,255,255,.14);color:#fff}
         .student-sidebar-toggle{order:-1;display:inline-flex;align-items:center;justify-content:center;width:2.65rem;height:2.65rem;border:1px solid rgba(255,255,255,.22);border-radius:.65rem;color:#fff;background:#20365c;cursor:pointer}.student-sidebar-toggle svg{width:1.25rem;height:1.25rem}.student-nav-icon svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-        body.student-sidebar-collapsed .student-nav{width:5rem}
+        body.student-sidebar-collapsed .student-nav{width:5rem;min-width:5rem;max-width:5rem;overflow-x:hidden}
         body.student-sidebar-collapsed .student-nav-group{border:0;border-top:1px solid rgba(255,255,255,.18);border-radius:0;padding:.25rem 0 0}
         .student-nav-label{display:inline-block}
         body.student-sidebar-collapsed .student-nav-group>summary{display:none!important}
@@ -56,6 +58,10 @@
                 <span class="student-brand-copy"><span class="student-brand-school">{{ ($schoolProfile ?? null)?->shortName ?: (($schoolProfile ?? null)?->name ?: 'CBT Madrasah') }}</span><strong>Portal Siswa</strong></span>
             </a>
             <button type="button" class="student-sidebar-toggle" id="student-sidebar-toggle" aria-controls="student-sidebar" aria-expanded="true" aria-label="Minimize atau tampilkan menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+            <a href="{{ route('student.profile') }}" data-user-avatar class="student-topbar-avatar" aria-label="Buka Profil Siswa">
+                <img data-avatar-image src="{{ $studentAvatarUrl ? $studentAvatarUrl . '?v=' . rawurlencode((string) ($studentAvatarUser?->avatar_path ?? $studentAvatarUser?->updated_at?->timestamp ?? '0')) : '' }}" alt="Foto profil {{ $studentAvatarUser?->name ?? 'Siswa' }}" @if(!$studentAvatarUrl) hidden @endif>
+                <span data-avatar-fallback @if($studentAvatarUrl) hidden @endif>{{ strtoupper(substr($studentAvatarUser?->name ?? 'S', 0, 1)) }}</span>
+            </a>
             <nav class="student-nav" id="student-sidebar" aria-label="Navigasi Siswa">
                 <details class="student-nav-group" open><summary>Belajar</summary><div>
                     <a href="{{ route('student.exams.index') }}" @class(['student-nav-link', 'is-active' => request()->routeIs('student.exams.index')])><span class="student-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10h-6v-7H9v7H3z"/></svg></span><span class="student-nav-label">Beranda</span></a>
@@ -87,7 +93,20 @@
             const sidebar = document.getElementById('student-sidebar');
             if (!sidebar) return;
             const toggle = document.getElementById('student-sidebar-toggle');
-            toggle?.addEventListener('click', () => { document.body.classList.toggle('student-sidebar-collapsed'); toggle.setAttribute('aria-expanded', String(!document.body.classList.contains('student-sidebar-collapsed'))); });
+            const key = 'niskala-student-sidebar-collapsed';
+            const apply = collapsed => {
+                document.body.classList.toggle('student-sidebar-collapsed', collapsed);
+                if (toggle) {
+                    toggle.setAttribute('aria-expanded', String(!collapsed));
+                    toggle.setAttribute('aria-label', collapsed ? 'Perlebar menu' : 'Perkecil menu');
+                }
+            };
+            try { apply(localStorage.getItem(key) === '1'); } catch (error) { apply(false); }
+            toggle?.addEventListener('click', () => {
+                const collapsed = !document.body.classList.contains('student-sidebar-collapsed');
+                apply(collapsed);
+                try { localStorage.setItem(key, collapsed ? '1' : '0'); } catch (error) {}
+            });
             const groups = [...sidebar.querySelectorAll('details.student-nav-group')];
             const activeGroup = groups.find(group => group.querySelector('a.is-active'));
             groups.forEach(group => {
@@ -98,6 +117,22 @@
             });
         })();
     </script>
+        window.addEventListener('user-avatar-updated', event => {
+            const avatar = document.querySelector('[data-user-avatar]');
+            if (!avatar) return;
+            const image = avatar.querySelector('[data-avatar-image]');
+            const fallback = avatar.querySelector('[data-avatar-fallback]');
+            const url = event.detail?.url ?? null;
+            if (url) {
+                image.src = url + (url.includes('?') ? '&' : '?') + 'v=' + Date.now();
+                image.hidden = false;
+                fallback.hidden = true;
+            } else {
+                image.removeAttribute('src');
+                image.hidden = true;
+                fallback.hidden = false;
+            }
+        });
     @livewireScripts
 </body>
 </html>

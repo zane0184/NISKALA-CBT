@@ -64,6 +64,8 @@ class StudentProfilePage extends Component
 
         try {
             $avatarService->storeAvatar(auth()->user(), $this->photo);
+            auth()->user()->refresh();
+            $this->dispatch('user-avatar-updated', url: auth()->user()->avatar_url);
             $this->reset('photo');
             session()->flash('status', 'Foto profil berhasil diperbarui.');
         } catch (\Throwable $exception) {
@@ -76,6 +78,8 @@ class StudentProfilePage extends Component
     {
         try {
             $avatarService->deleteAvatar(auth()->user());
+            auth()->user()->refresh();
+            $this->dispatch('user-avatar-updated', url: auth()->user()->avatar_url);
             $this->reset('photo');
             session()->flash('status', 'Foto profil berhasil dihapus.');
         } catch (\Throwable $exception) {

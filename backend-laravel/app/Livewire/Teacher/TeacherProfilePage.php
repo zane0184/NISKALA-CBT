@@ -37,6 +37,8 @@ class TeacherProfilePage extends TeacherPortalComponent
 
         try {
             $avatarService->storeAvatar(auth()->user(), $this->photo);
+            auth()->user()->refresh();
+            $this->dispatch('user-avatar-updated', url: auth()->user()->avatar_url);
             $this->reset('photo');
             session()->flash('message', 'Foto profil berhasil diperbarui.');
         } catch (\Throwable $exception) {
@@ -49,6 +51,8 @@ class TeacherProfilePage extends TeacherPortalComponent
     {
         try {
             $avatarService->deleteAvatar(auth()->user());
+            auth()->user()->refresh();
+            $this->dispatch('user-avatar-updated', url: auth()->user()->avatar_url);
             $this->reset('photo');
             session()->flash('message', 'Foto profil berhasil dihapus.');
         } catch (\Throwable $exception) {
