@@ -83,7 +83,7 @@ class AdminUatFixesTest extends TestCase
 
         $this->assertIsString($routes);
         $this->assertStringContainsString("view('announcements.manage'", $routes);
-        $this->assertStringContainsString("view('layouts.app', ['slot' => $content])", $routes);
+        $this->assertStringContainsString("view('layouts.app', ['slot' => \$content])", $routes);
         $this->assertStringContainsString("name('admin.student-attempt-recovery')", $routes);
 
         $this->assertIsString($layout);
