@@ -97,6 +97,7 @@
         .teacher-sidebar[data-collapsed="true"] .teacher-sidebar-group { border-top:1px solid rgba(255,255,255,.14); border-radius:0; padding-top:.25rem; }
         .teacher-sidebar[data-collapsed="true"] .teacher-sidebar-group > summary { overflow:hidden; height:1px; padding:0; font-size:0; }
         .teacher-sidebar[data-collapsed="true"] .teacher-sidebar-group > summary::after { display:none; }
+        .teacher-sidebar[data-collapsed="true"] nav > p, .teacher-sidebar[data-collapsed="true"] form { display:none; }
         .teacher-sidebar[data-collapsed="true"] .portal-nav-link { justify-content:center; font-size:0; padding:.8rem; }
         .teacher-sidebar[data-collapsed="true"] .portal-nav-link > span:first-child { font-size:1rem; }
         .teacher-sidebar[data-collapsed="true"] .portal-nav-link > span:not(:first-child) { display:none; }
