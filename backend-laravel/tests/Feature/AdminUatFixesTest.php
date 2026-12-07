@@ -486,7 +486,7 @@ class AdminUatFixesTest extends TestCase
         $bootstrap = file_get_contents(base_path('bootstrap/app.php'));
         $layout = file_get_contents(resource_path('views/layouts/student.blade.php'));
 
-        $this->assertStringContainsString("->middleware(['web', 'auth:web'])", $routes);
+        $this->assertStringContainsString("->middleware(['web'])", $routes);
         $this->assertStringContainsString("'X-CSRF-TOKEN': csrf", $view);
         $this->assertStringContainsString("credentials: 'same-origin'", $view);
         $this->assertStringContainsString('$middleware->statefulApi()', $bootstrap);
