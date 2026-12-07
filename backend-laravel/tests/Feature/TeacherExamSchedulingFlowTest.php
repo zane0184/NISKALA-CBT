@@ -119,14 +119,15 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $this->assertStringNotContainsString("'selectedOutcomeIds' => ['required'", $source);
     }
 
-    public function test_docx_import_ui_defers_cp_tp_atp_for_current_cbt_year(): void
+    public function test_docx_import_ui_uses_active_assignment_scope_for_current_cbt_year(): void
     {
         $view = file_get_contents(resource_path('views/livewire/teacher/question-docx-import.blade.php'));
         $component = file_get_contents(app_path('Livewire/Teacher/QuestionDocxImport.php'));
 
         $this->assertIsString($view);
         $this->assertIsString($component);
-        $this->assertStringContainsString('CP/TP/ATP ditunda untuk tahun berjalan', $view);
+        $this->assertStringContainsString('Soal yang diimpor langsung ditautkan ke Kelas & Mata Pelajaran aktif pada penugasan Anda.', $view);
+        $this->assertStringNotContainsString('ditunda', strtolower($view));
         $this->assertStringNotContainsString('wire:model="selectedCpIds"', $view);
         $this->assertStringNotContainsString('wire:model="selectedOutcomeIds"', $view);
         $this->assertStringNotContainsString('mapping_cp_ids', $view);
