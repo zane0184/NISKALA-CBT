@@ -141,7 +141,9 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () use ($a
     Route::get('/account/profile', function () use ($accountProfileUser) {
         $user = $accountProfileUser();
         $avatarUrl = $user->avatar_url;
+        $notice = session('status');
         $content = '<div class="mx-auto max-w-4xl space-y-6">'
+            .($notice ? '<div role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-800">'.e($notice).'</div>' : '')
             .'<section class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm"><p class="text-xs font-bold uppercase tracking-wider text-emerald-700">Pengaturan Akun</p><h1 class="mt-2 text-2xl font-bold text-navy-900">Profil Akun Saya</h1><p class="mt-1 text-sm text-textSecondary">Kelola identitas pribadi dan keamanan akun madrasah Anda.</p></section>'
             .'<section class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm"><div class="flex flex-wrap items-center gap-4">'
             .($avatarUrl ? '<img src="'.e($avatarUrl).'" alt="Foto profil" class="h-20 w-20 rounded-full object-cover">' : '<div class="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-50 text-2xl font-bold text-emerald-800">'.e(mb_strtoupper(mb_substr($user->name, 0, 1))).'</div>')
@@ -195,7 +197,8 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () use ($a
             'current_password' => ['required', 'string'],
             'password' => ['required', 'string', 'min:8', 'confirmed', 'different:current_password'],
         ]);
-        $role = $user->roles()->pluck('name')->firstOrFail();
+        $role = $user->roles()->value('name');
+        abort_unless(is_string($role), 403);
         app(\App\Services\AccountPasswordService::class)->change($user, $data['current_password'], $data['password'], $role);
 
         return redirect()->route('account.profile')->with('status', 'Password akun berhasil diperbarui.');
