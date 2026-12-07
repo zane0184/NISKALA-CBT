@@ -53,8 +53,8 @@ class TeacherLearningOutcomeService
                 ->where('teacher_profile_id', $profile->id)
                 ->whereKey($assignmentId)
                 ->where('status', 'ACTIVE')
-                ->whereDate('starts_at', '<=', now()->toDateString())
-                ->whereDate('ends_at', '>=', now()->toDateString())
+                ->where('starts_at', '<=', now())
+                ->where('ends_at', '>=', now())
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -177,8 +177,8 @@ class TeacherLearningOutcomeService
                 ->where('teacher_profile_id', $profile->id)
                 ->whereKey($assignmentId)
                 ->where('status', 'ACTIVE')
-                ->whereDate('starts_at', '<=', now()->toDateString())
-                ->whereDate('ends_at', '>=', now()->toDateString())
+                ->where('starts_at', '<=', now())
+                ->where('ends_at', '>=', now())
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -327,8 +327,8 @@ class TeacherLearningOutcomeService
                 ->where('teacher_profile_id', $profile->id)
                 ->whereKey($target->teacher_subject_assignment_id)
                 ->where('status', 'ACTIVE')
-                ->whereDate('starts_at', '<=', now()->toDateString())
-                ->whereDate('ends_at', '>=', now()->toDateString())
+                ->where('starts_at', '<=', now())
+                ->where('ends_at', '>=', now())
                 ->lockForUpdate()
                 ->firstOrFail();
 
