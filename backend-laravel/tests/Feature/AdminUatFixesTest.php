@@ -595,7 +595,7 @@ class AdminUatFixesTest extends TestCase
     private function createStudentExamFixture(): array
     {
         $studentRole = Role::query()->where('name', 'SISWA')->firstOrFail();
-        $student = User::factory()->create(['is_active' => true]);
+        $student = User::factory()->create(['tenant_id' => $this->tenant->id, 'is_active' => true]);
         $student->roles()->sync([$studentRole->id]);
         \App\Models\LocalInstallationIdentity::create([
             'tenant_id' => $this->tenant->id,
@@ -619,7 +619,7 @@ class AdminUatFixesTest extends TestCase
         ]);
 
         $teacherRole = Role::query()->where('name', 'GURU')->firstOrFail();
-        $teacher = User::factory()->create(['is_active' => true]);
+        $teacher = User::factory()->create(['tenant_id' => $this->tenant->id, 'is_active' => true]);
         $teacher->roles()->sync([$teacherRole->id]);
         $teacherProfile = \App\Models\TeacherProfile::create([
             'user_id' => $teacher->id,
