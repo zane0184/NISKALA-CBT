@@ -689,6 +689,9 @@ class InstallerService
                         if (!$inspection['success']) {
                             return ['success' => false, 'message' => $inspection['message'] ?? 'Database tidak dapat diverifikasi.'];
                         }
+                        if (!$inspection['is_empty'] && $state['state'] !== 'SCHEMA_FAILED') {
+                            return ['success' => false, 'message' => 'Database tidak lagi kosong setelah verifikasi. Operasi clean reset diblokir demi keamanan.'];
+                        }
                         $wipe = Artisan::call('db:wipe', ['--force' => true, '--drop-views' => true]);
                         if ($wipe !== 0) {
                             throw new RuntimeException('DATABASE_WIPE_EXIT_' . $wipe);
