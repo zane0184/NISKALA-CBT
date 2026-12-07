@@ -285,6 +285,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
 
         Livewire::test(ExamManagement::class)
             ->call('openEditModal', $exam->id)
+            ->assertSeeHtml('<option value="Try Out TKA">Try Out TKA</option>')
             ->call('saveExam')
             ->assertHasNoErrors()
             ->assertSet('previewQuestionCount', 2)
@@ -883,12 +884,12 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'female' => ['P', 'Perempuan'],
             'perempuan' => ['P', 'Perempuan'],
         ] as $storedValue => [$shortLabel, $fullLabel]) {
-            $this->assertSame($shortLabel, \\App\\Support\\GenderLabel::shortLabel($storedValue));
-            $this->assertSame($fullLabel, \\App\\Support\\GenderLabel::fullLabel($storedValue));
+            $this->assertSame($shortLabel, \App\Support\GenderLabel::shortLabel($storedValue));
+            $this->assertSame($fullLabel, \App\Support\GenderLabel::fullLabel($storedValue));
         }
 
-        $this->assertNull(\\App\\Support\\GenderLabel::fullLabel(null));
-        $this->assertNull(\\App\\Support\\GenderLabel::fullLabel('UNKNOWN'));
+        $this->assertNull(\App\Support\GenderLabel::fullLabel(null));
+        $this->assertNull(\App\Support\GenderLabel::fullLabel('UNKNOWN'));
 
         $teacherView = file_get_contents(resource_path('views/livewire/teacher/portal-profile.blade.php'));
         $studentView = file_get_contents(resource_path('views/livewire/student/profile.blade.php'));
@@ -896,7 +897,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $this->assertStringContainsString('GenderLabel::fullLabel($profile->gender)', $teacherView);
         $this->assertStringContainsString('GenderLabel::fullLabel($profile->gender)', $studentView);
         $this->assertStringNotContainsString('{{ $profile->gender ?: ', $teacherView);
-        $this->assertStringNotContainsString("{{ $profile->gender === 'M'", $studentView);
+        $this->assertStringNotContainsString('{{ $profile->gender === \'M\'', $studentView);
     }
 
 }
