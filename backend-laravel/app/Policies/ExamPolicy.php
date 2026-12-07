@@ -262,8 +262,19 @@ class ExamPolicy
             return $hasActiveProctorAssignment;
         }
 
-        // Daily/independent exams may be monitored by their assigned subject teacher.
-        return $hasActiveProctorAssignment || TeacherAccess::canViewExam($user, $exam);
+        // Daily/independent exams may be monitored by their creator or by
+        // the teacher holding the exact active subject/rombel assignment.
+        $profileIds = TeacherAccess::profileIds($user);
+        $isAssessmentCreator = (string) $assessment->created_by === (string) $user->id;
+        $isProfileOwner = isset($assessment->teacher_id)
+            && in_array((string) $assessment->teacher_id, array_map('strval', $profileIds), true);
+        $isExamCreator = (string) $exam->created_by === (string) $user->id;
+
+        return $hasActiveProctorAssignment
+            || $isExamCreator
+            || $isAssessmentCreator
+            || $isProfileOwner
+            || TeacherAccess::canManageAssessment($user, $assessment);
     }
 
     public function viewExamResults(User $user, Exam $exam): bool
