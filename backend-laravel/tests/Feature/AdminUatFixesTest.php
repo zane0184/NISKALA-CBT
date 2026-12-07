@@ -10,6 +10,7 @@ use App\Models\Permission;
 use App\Livewire\Admin\TenantProfileManagement;
 use App\Models\LocalInstallationIdentity;
 use App\Models\SchoolProfile;
+use App\Models\StudentProfile;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
@@ -134,7 +135,7 @@ class AdminUatFixesTest extends TestCase
         $this->assertStringContainsString('teacher-sidebar-group > summary::after { display:none; }', $teacherLayout);
         $this->assertStringContainsString('details.student-nav-group', $studentLayout);
         $this->assertStringContainsString('group.addEventListener(\'toggle\'', $studentLayout);
-        $this->assertStringContainsString('student-nav-group>summary{height:1px', $studentLayout);
+        $this->assertStringContainsString('student-nav-group>summary{display:none!important}', $studentLayout);
         $this->assertStringContainsString('$isPengawas', $layout);
         $this->assertStringContainsString('Pengawas Madrasah', $layout);
         $this->assertStringContainsString('Kepala Madrasah', $layout);
@@ -477,6 +478,29 @@ class AdminUatFixesTest extends TestCase
         }
 
         $this->assertCount(95, glob(database_path('migrations/*.php')) ?: []);
+    }
+
+    public function test_student_exam_runner_contract_uses_web_session_authentication(): void
+    {
+        $routes = file_get_contents(base_path('routes/api.php'));
+        $view = file_get_contents(resource_path('views/student/exams/show.blade.php'));
+        $bootstrap = file_get_contents(base_path('bootstrap/app.php'));
+        $layout = file_get_contents(resource_path('views/layouts/student.blade.php'));
+
+        $this->assertStringContainsString("->middleware(['web'])", $routes);
+        $this->assertStringContainsString("'X-CSRF-TOKEN': csrf", $view);
+        $this->assertStringContainsString("credentials: 'same-origin'", $view);
+        $this->assertStringContainsString('$middleware->statefulApi()', $bootstrap);
+        $this->assertStringContainsString('id="student-sidebar-toggle"', $layout);
+        $this->assertStringContainsString('student-nav-label{display:none!important}', $layout);
+        $this->assertStringContainsString("group.addEventListener('toggle'", $layout);
+        $studentRole = Role::query()->where('name', 'SISWA')->firstOrFail();
+        $student = User::factory()->create(['tenant_id' => $this->tenant->id, 'is_active' => true]);
+        $student->roles()->sync([$studentRole->id]);
+        StudentProfile::forceCreate(['tenant_id' => $this->tenant->id, 'user_id' => $student->id, 'nis' => 'UAT-SISWA-01', 'nisn' => '1234567890', 'full_name' => $student->name, 'status' => 'ACTIVE']);
+        $this->actingAs($student)->get('/student/exams')->assertOk()->assertSee('id="student-sidebar-toggle"', false);
+        $this->actingAs($student)->get('/student/profile')->assertOk()->assertSee('id="student-sidebar-toggle"', false);
+        $this->actingAs($student)->postJson('/api/v1/exams/999999/attempts')->assertNotFound();
     }
 
 }

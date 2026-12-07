@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#101b35">
-    <title>{{ $schoolProfile?->shortName ?: ($schoolProfile?->name ?: 'CBT Madrasah') }} - Portal Siswa</title>
+    <title>{{ ($schoolProfile ?? null)?->shortName ?: (($schoolProfile ?? null)?->name ?: 'CBT Madrasah') }} - Portal Siswa</title>
     <link rel="stylesheet" href="{{ asset('css/student-portal.css') . '?v=20261201-mobile-first' }}">
     @livewireStyles
     <style>
@@ -20,11 +20,13 @@
         .student-nav-group>div{display:grid;gap:.2rem}
         .student-nav-link,.student-nav-logout{display:flex;align-items:center;gap:.7rem;padding:.75rem .8rem;border-radius:.65rem;color:#dce6f8;text-decoration:none;background:transparent;border:0;text-align:left}
         .student-nav-link.is-active{background:rgba(255,255,255,.14);color:#fff}
-        .student-sidebar-toggle{border:1px solid rgba(255,255,255,.22);border-radius:.65rem;padding:.55rem .75rem;color:#fff;background:#20365c;font-size:.78rem;font-weight:700;cursor:pointer}
+        .student-sidebar-toggle{order:-1;display:inline-flex;align-items:center;justify-content:center;width:2.65rem;height:2.65rem;border:1px solid rgba(255,255,255,.22);border-radius:.65rem;color:#fff;background:#20365c;cursor:pointer}.student-sidebar-toggle svg{width:1.25rem;height:1.25rem}.student-nav-icon svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
         body.student-sidebar-collapsed .student-nav{width:5rem}
         body.student-sidebar-collapsed .student-nav-group{border:0;border-top:1px solid rgba(255,255,255,.18);border-radius:0;padding:.25rem 0 0}
-        body.student-sidebar-collapsed .student-nav-group>summary{height:1px;padding:0;font-size:0;overflow:hidden}
-        body.student-sidebar-collapsed .student-nav-link,body.student-sidebar-collapsed .student-nav-logout{font-size:0;justify-content:center}
+        .student-nav-label{display:inline-block}
+        body.student-sidebar-collapsed .student-nav-group>summary{display:none!important}
+        body.student-sidebar-collapsed .student-nav-label{display:none!important}
+        body.student-sidebar-collapsed .student-nav-link,body.student-sidebar-collapsed .student-nav-logout{font-size:0;justify-content:center;padding-inline:0}
         body.student-sidebar-collapsed .student-nav-link span,body.student-sidebar-collapsed .student-nav-logout span{font-size:1rem}
         body.student-sidebar-collapsed .student-nav-group>div form{display:none}
         .student-main{margin-left:17rem}
@@ -47,26 +49,26 @@
         <div class="student-topbar-inner">
             <a class="student-brand" href="{{ route('student.exams.index') }}" aria-label="Beranda Portal Siswa">
                 <span class="student-brand-mark">CM</span>
-                <span class="student-brand-copy"><span class="student-brand-school">{{ $schoolProfile?->shortName ?: ($schoolProfile?->name ?: 'CBT Madrasah') }}</span><strong>Portal Siswa</strong></span>
+                <span class="student-brand-copy"><span class="student-brand-school">{{ ($schoolProfile ?? null)?->shortName ?: (($schoolProfile ?? null)?->name ?: 'CBT Madrasah') }}</span><strong>Portal Siswa</strong></span>
             </a>
-            <button type="button" class="student-sidebar-toggle" id="student-sidebar-toggle" aria-controls="student-sidebar" aria-expanded="true">Minimize menu</button>
+            <button type="button" class="student-sidebar-toggle" id="student-sidebar-toggle" aria-controls="student-sidebar" aria-expanded="true" aria-label="Minimize atau tampilkan menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
             <nav class="student-nav" id="student-sidebar" aria-label="Navigasi Siswa">
                 <details class="student-nav-group" open><summary>Belajar</summary><div>
-                    <a href="{{ route('student.exams.index') }}" @class(['student-nav-link', 'is-active' => request()->routeIs('student.exams.index')])><span aria-hidden="true">⌂</span> Beranda</a>
-                    <a href="{{ route('student.classes.index') }}" @class(['student-nav-link', 'is-active' => request()->routeIs('student.classes.*')])><span aria-hidden="true">▦</span> Kelas Saya</a>
+                    <a href="{{ route('student.exams.index') }}" @class(['student-nav-link', 'is-active' => request()->routeIs('student.exams.index')])><span class="student-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10h-6v-7H9v7H3z"/></svg></span><span class="student-nav-label">Beranda</span></a>
+                    <a href="{{ route('student.classes.index') }}" @class(['student-nav-link', 'is-active' => request()->routeIs('student.classes.*')])><span class="student-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></span><span class="student-nav-label">Kelas Saya</span></a>
                 </div></details>
                 <details class="student-nav-group" open><summary>Asesmen</summary><div>
-                    <a href="{{ route('student.exams.index') }}" @class(['student-nav-link', 'is-active' => request()->routeIs('student.exams.*', 'student.results.*')])><span aria-hidden="true">✎</span> Ujian</a>
-                    <a href="{{ route('student.grades.index') }}" @class(['student-nav-link', 'is-active' => request()->routeIs('student.grades.*')])><span aria-hidden="true">▤</span> Rekap Nilai</a>
+                    <a href="{{ route('student.exams.index') }}" @class(['student-nav-link', 'is-active' => request()->routeIs('student.exams.*', 'student.results.*')])><span class="student-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m4 16 12-12 4 4L8 20l-4 1z"/></svg></span><span class="student-nav-label">Ujian</span></a>
+                    <a href="{{ route('student.grades.index') }}" @class(['student-nav-link', 'is-active' => request()->routeIs('student.grades.*')])><span class="student-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"/></svg></span><span class="student-nav-label">Rekap Nilai</span></a>
                 </div></details>
                 <details class="student-nav-group" open><summary>Akun</summary><div>
-                    <a href="{{ route('student.profile') }}" @class(['student-nav-link', 'student-nav-account', 'is-active' => request()->routeIs('student.profile')])><span aria-hidden="true">◎</span> Pengaturan Akun / Profil</a>
-                    <form method="POST" action="{{ route('logout') }}">@csrf<button class="student-nav-logout" type="submit"><span aria-hidden="true">↗</span> Keluar / Logout</button></form>
+                    <a href="{{ route('student.profile') }}" @class(['student-nav-link', 'student-nav-account', 'is-active' => request()->routeIs('student.profile')])><span class="student-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3"/><circle cx="12" cy="12" r="9"/><path d="M6 19c2-5 10-5 12 0"/></svg></span><span class="student-nav-label">Pengaturan Akun / Profil</span></a>
+                    <form method="POST" action="{{ route('logout') }}">@csrf<button class="student-nav-logout" type="submit"><span class="student-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 17 21 6M12 6h9v9M19 13v6H5V5h6"/></svg></span><span class="student-nav-label">Keluar / Logout</span></button></form>
                 </div></details>
             </nav>
         </div>
     </header>
-    <main class="student-main">{{ $slot }}</main>
+    <div class="student-main">{{ $slot }}</div>
     <nav class="student-mobile-nav" aria-label="Navigasi Siswa Mobile">
         <a href="{{ route('student.exams.index') }}" @class(['is-active' => request()->routeIs('student.exams.index')])><span aria-hidden="true">⌂</span><span>Beranda</span></a>
         <a href="{{ route('student.classes.index') }}" @class(['is-active' => request()->routeIs('student.classes.*')])><span aria-hidden="true">▦</span><span>Kelas Saya</span></a>
@@ -80,6 +82,8 @@
         (() => {
             const sidebar = document.getElementById('student-sidebar');
             if (!sidebar) return;
+            const toggle = document.getElementById('student-sidebar-toggle');
+            toggle?.addEventListener('click', () => { document.body.classList.toggle('student-sidebar-collapsed'); toggle.setAttribute('aria-expanded', String(!document.body.classList.contains('student-sidebar-collapsed'))); });
             const groups = [...sidebar.querySelectorAll('details.student-nav-group')];
             const activeGroup = groups.find(group => group.querySelector('a.is-active'));
             groups.forEach(group => {
