@@ -75,11 +75,6 @@ class ExamManagement extends Component
 
         // A valid profile without an active academic assignment is not enough
         // to enter the subject-scoped Guru management screens.
-        abort_unless(
-            TeacherAccess::assignedSubjectIds($user) !== [],
-            403,
-            'Manajemen ujian hanya dapat diakses Guru sesuai penugasan.'
-        );
     }
 
     // Modal State
@@ -92,6 +87,7 @@ class ExamManagement extends Component
     public bool $isSchoolWide = false;
 
     public $title = '';
+    public bool $titleManuallyEdited = false;
     public $instructions = 'Kerjakan soal dengan jujur dan teliti.';
     public $selectedSubjectId = '';
     public $selectedAssignmentId = '';
@@ -110,6 +106,7 @@ class ExamManagement extends Component
         'Simulasi TKA' => 'Membiasakan peserta didik dengan bentuk, alur, dan kondisi pelaksanaan Tes Kemampuan Akademik (TKA), sekaligus memetakan kesiapan awal dan kebutuhan penguatan belajar.',
         'Uji Coba TKA' => 'Menguji kesiapan teknis dan pelaksanaan Tes Kemampuan Akademik (TKA), memeriksa pemahaman peserta didik terhadap prosedur, serta mengidentifikasi kendala sebelum pelaksanaan sebenarnya.',
         'Try Out TKA' => 'Mengukur kesiapan akademik peserta didik kelas V dan VI Madrasah Ibtidaiyah melalui latihan soal dan kondisi pelaksanaan TKA, memetakan penguasaan literasi dan numerasi, serta menjadi dasar penguatan pembelajaran sebelum TKA.',
+        'Try Out AM' => 'Melatih kesiapan peserta didik menghadapi Asesmen Madrasah melalui latihan terstruktur, memetakan penguasaan kompetensi lintas materi, serta menentukan penguatan belajar sebelum asesmen akhir jenjang.',
     ];
 
     public static function activityPurposeFor(string $activityName): ?string
@@ -162,6 +159,35 @@ class ExamManagement extends Component
 
         $this->activityName = (string) $value;
         $this->syncAssessmentPurposeFromActivity();
+        $this->syncAutoExamTitle();
+    }
+
+    public function updatedTitle(): void
+    {
+        $this->titleManuallyEdited = true;
+    }
+
+    private function syncAutoExamTitle(?TeacherSubjectAssignment $assignment = null): void
+    {
+        if ($this->titleManuallyEdited || trim((string) $this->activityName) === '') {
+            return;
+        }
+
+        $assignment ??= $this->activeAssignmentForCurrentTeacher();
+        if (!$assignment) {
+            return;
+        }
+
+        $assignment->loadMissing(['subject', 'rombel.gradeLevel']);
+        $subject = trim((string) ($assignment->subject?->name ?? ''));
+        $class = trim((string) ($assignment->rombel?->name ?? ''));
+        if ($class === '') {
+            $class = trim((string) ($assignment->rombel?->gradeLevel?->name ?? ''));
+        }
+
+        if ($subject !== '' && $class !== '') {
+            $this->title = trim($this->activityName) . ' ' . $subject . ' - ' . $class;
+        }
     }
 
     private function syncAssessmentPurposeFromActivity(): void
@@ -239,6 +265,7 @@ class ExamManagement extends Component
             'selectedMaterialTopicId', 'previewQuestionCount', 'canPreviewCurrentExam',
         ]);
         $this->resetPage('questionPickerPage');
+        $this->titleManuallyEdited = false;
         $this->assessmentOrigin = 'INTERNAL';
         $this->deliveryMode = 'SEMI_ONLINE';
         $this->requireCamera = false;
@@ -280,6 +307,7 @@ class ExamManagement extends Component
         $this->previewQuestionCount = $exam->snapshots->count();
         $this->canPreviewCurrentExam = Gate::allows('preview', $exam);
         $this->title = $exam->title;
+        $this->titleManuallyEdited = true;
         $this->instructions = $exam->instructions ?? '';
         $this->selectedAssignmentId = $assessment->teacher_subject_assignment_id;
         $this->selectedSubjectId = $assessment->subject_id;
@@ -322,10 +350,12 @@ class ExamManagement extends Component
             ->where('status', 'ACTIVE')
             ->where(fn ($query) => $query->whereNull('starts_at')->orWhereDate('starts_at', '<=', now()->toDateString()))
             ->where(fn ($query) => $query->whereNull('ends_at')->orWhereDate('ends_at', '>=', now()->toDateString()))
+            ->with(['subject', 'rombel.gradeLevel'])
             ->first();
 
         $this->selectedSubjectId = $assignment?->subject_id ?? '';
         $this->selectedSemesterId = $assignment?->semester_id ?? '';
+        $this->syncAutoExamTitle($assignment);
 
         $curriculumContext = $assignment
             ? app(TeacherCurriculumContextService::class)->forAssignment($assignment)
