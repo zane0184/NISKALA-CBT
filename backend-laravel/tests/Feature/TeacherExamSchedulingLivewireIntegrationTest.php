@@ -394,7 +394,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
-        
+
         $this->actingAs($student)
             ->get(route('teacher.exams.export.docx', $exam->id))
             ->assertForbidden();
