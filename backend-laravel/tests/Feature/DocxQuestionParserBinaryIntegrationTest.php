@@ -448,7 +448,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $stimulusGroups = [
             [0, 1, ['Mengenal Hutan Mangrove', 'Akar mangrove menahan lumpur']],
             [2, 3, ['Bacalah paragraf berikut', 'Pasar Tradisional', 'tawar-menawar']],
-            [4, 4, ['Bacalah teks berikut', 'Pentingnya Sarapan', 'menu sarapan']],
+            [4, 4, ['Bacalah teks berikut', 'Pentingnya Sarapan', 'Menu sarapan']],
             [5, 7, ['Bacalah cerita fabel', 'Kancil dan Kura-Kura', 'tidak sombong']],
             [8, 9, ['Bacalah cerpen berikut', 'Sepeda Baru', 'merawat sepeda']],
             [10, 11, ['Bacalah kutipan teks', 'Air bersih sangat penting']],
