@@ -254,4 +254,54 @@ class InstallerFlowTest extends TestCase
         $this->assertFalse($result['success']);
         $this->assertStringContainsString('Database parsial', $result['message']);
     }
+
+    public function test_chunked_migration_endpoint_reports_progress_and_preserves_the_95_migration_five_role_contract(): void
+    {
+        $migrationFiles = glob(database_path('migrations/*.php')) ?: [];
+        $this->assertCount(95, $migrationFiles);
+        $this->assertSame(95, (int) \Illuminate\Support\Facades\DB::table('migrations')->count());
+
+        $service = Mockery::mock(InstallerService::class);
+        $service->shouldReceive('runMigrationBatch')->once()->with(0)->andReturn([
+            'success' => true,
+            'completed' => false,
+            'processed_count' => 0,
+            'total_count' => 95,
+            'percentage' => 0,
+            'next_batch' => 1,
+            'message' => 'Database siap.',
+        ]);
+        $service->shouldReceive('runMigrationBatch')->once()->with(1)->andReturn([
+            'success' => true,
+            'completed' => true,
+            'processed_count' => 95,
+            'total_count' => 95,
+            'percentage' => 100,
+            'next_batch' => null,
+            'redirect_url' => route('installer.admin'),
+            'message' => 'Migrasi selesai.',
+        ]);
+        $this->app->instance(InstallerService::class, $service);
+
+        $this->withoutMiddleware()
+            ->postJson('/install/migrations/batch', ['batch' => 0])
+            ->assertOk()
+            ->assertJsonPath('completed', false)
+            ->assertJsonPath('percentage', 0)
+            ->assertJsonPath('next_batch', 1);
+
+        $this->postJson('/install/migrations/batch', ['batch' => 1])
+            ->assertOk()
+            ->assertJsonPath('completed', true)
+            ->assertJsonPath('processed_count', 95)
+            ->assertJsonPath('total_count', 95)
+            ->assertJsonPath('percentage', 100)
+            ->assertJsonPath('redirect_url', route('installer.admin'));
+
+        app(RolePermissionBootstrapper::class)->bootstrap();
+        $this->assertSame(
+            ['ADMIN_MADRASAH', 'GURU', 'KAMAD', 'PENGAWAS_MADRASAH', 'SISWA'],
+            \App\Models\Role::query()->pluck('name')->sort()->values()->all()
+        );
+    }
 }
