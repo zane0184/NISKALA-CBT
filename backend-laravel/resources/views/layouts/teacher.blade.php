@@ -4,7 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
-    <title>{{ config('app.name', 'CBT Madrasah') }} — Portal Guru</title>
+    @php($schoolProfileForTitle = app(\App\Services\TenantBrandingService::class)->currentSchoolProfile())
+    @php($schoolProfile = (object) ['school_name' => $schoolProfileForTitle?->name ?: 'NISKALA-CBT'])
+    <title>{{ $title ?? $pageTitle ?? 'Dashboard' }} — {{ $schoolProfile->school_name ?? 'NISKALA-CBT' }}</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -137,9 +139,8 @@
                 <details class="teacher-sidebar-group" open><summary>Ruang Kerja Guru</summary><div class="space-y-1">
                     <a href="{{ route('teacher.dashboard') }}" class="portal-nav-link {{ request()->routeIs('teacher.dashboard') ? 'active' : '' }}"><span>▦</span> Dashboard</a>
                     <a href="{{ route('teacher.assignments') }}" class="portal-nav-link {{ request()->routeIs('teacher.assignments') ? 'active' : '' }}"><span>▤</span> Kelas Saya</a>
-                    <a href="{{ route('teacher.learning') }}" class="portal-nav-link {{ request()->routeIs('teacher.learning') ? 'active' : '' }}"><span>▤</span> Pembelajaran</a>
-                    <a href="{{ route('teacher.curriculum') }}#kurikulum" class="portal-nav-link {{ request()->routeIs('teacher.curriculum') ? 'active' : '' }}"><span>◈</span> Kurikulum & Akademik</a>
-                    <a href="{{ route('teacher.materials') }}" class="portal-nav-link {{ request()->routeIs('teacher.materials') ? 'active' : '' }}"><span>▤</span> Materi Pembelajaran</a>
+                    <a href="{{ route('teacher.curriculum') }}#kurikulum" class="portal-nav-link {{ request()->routeIs('teacher.curriculum', 'teacher.learning') ? 'active' : '' }}"><span>◈</span> Perangkat Kurikulum (CP, TP & ATP)</a>
+                    <a href="{{ route('teacher.materials') }}" class="portal-nav-link {{ request()->routeIs('teacher.materials') ? 'active' : '' }}"><span>▤</span> Materi & Topik Pembelajaran</a>
                 </div></details>
                 <details class="teacher-sidebar-group" open><summary>Perangkat Asesmen</summary><div class="space-y-1">
                     <a href="{{ route('teacher.questions.index') }}" class="portal-nav-link {{ request()->routeIs('teacher.questions.index') ? 'active' : '' }}"><span>▧</span> Bank Soal</a>
@@ -184,8 +185,7 @@
                             <div class="portal-card absolute right-0 mt-2 w-64 p-2 shadow-xl">
                                 <a href="{{ route('teacher.dashboard') }}" class="block rounded-lg px-3 py-2 text-sm">Dashboard</a>
                                 <a href="{{ route('teacher.assignments') }}" class="block rounded-lg px-3 py-2 text-sm">Kelas Saya</a>
-                                <a href="{{ route('teacher.learning') }}" class="block rounded-lg px-3 py-2 text-sm">Pembelajaran</a>
-                                <a href="{{ route('teacher.curriculum') }}#kurikulum" class="block rounded-lg px-3 py-2 text-sm">Kurikulum & Akademik</a>
+                                <a href="{{ route('teacher.curriculum') }}#kurikulum" class="block rounded-lg px-3 py-2 text-sm">Perangkat Kurikulum (CP, TP & ATP)</a>
                                 <a href="{{ route('teacher.materials') }}" class="block rounded-lg px-3 py-2 text-sm">Materi Pembelajaran</a>
                                 <div class="my-2 border-t portal-border"></div>
                                 <p class="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider portal-muted">Modul existing — menunggu gate akses</p>
