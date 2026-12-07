@@ -45,7 +45,7 @@ class AcademicManagement extends Component
                     ->first();
 
                 if ($year?->trashed()) {
-                    throw new \\RuntimeException("Tahun ajaran {$name} pernah diarsipkan; pemulihan otomatis dibatalkan.");
+                    throw new \RuntimeException("Tahun ajaran {$name} pernah diarsipkan; pemulihan otomatis dibatalkan.");
                 }
 
                 if (!$year) {
@@ -63,7 +63,7 @@ class AcademicManagement extends Component
                         ->first();
 
                     if ($semester?->trashed()) {
-                        throw new \\RuntimeException("Semester {$term} {$name} pernah diarsipkan; pemulihan otomatis dibatalkan.");
+                        throw new \RuntimeException("Semester {$term} {$name} pernah diarsipkan; pemulihan otomatis dibatalkan.");
                     }
 
                     if (!$semester) {
@@ -86,7 +86,7 @@ class AcademicManagement extends Component
                 || (($activeYears->isNotEmpty()) !== ($activeSemesters->isNotEmpty()))
                 || ($activeYears->isNotEmpty()
                     && (string) $activeYears->first()->id !== (string) $activeSemesters->first()->academic_year_id)) {
-                throw new \\RuntimeException('Periode akademik aktif tidak konsisten; periksa data sebelum melanjutkan.');
+                throw new \RuntimeException('Periode akademik aktif tidak konsisten; periksa data sebelum melanjutkan.');
             }
 
             if ($activeYears->isEmpty() && $activeSemesters->isEmpty()) {
