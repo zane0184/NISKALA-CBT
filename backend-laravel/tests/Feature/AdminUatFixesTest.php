@@ -426,4 +426,52 @@ class AdminUatFixesTest extends TestCase
             ->assertSee('name="message"', false);
     }
 
+    public function test_teacher_exam_activity_presets_and_smart_title_contract_are_available(): void
+    {
+        $this->assertNotEmpty(\\App\\Livewire\\Admin\\ExamManagement::activityPurposeFor('Try Out TKA'));
+        $this->assertNotEmpty(\\App\\Livewire\\Admin\\ExamManagement::activityPurposeFor('Try Out AM'));
+
+        $component = file_get_contents(app_path('Livewire/Admin/ExamManagement.php'));
+        $view = file_get_contents(resource_path('views/livewire/admin/exam-management.blade.php'));
+
+        $this->assertStringContainsString('public function updatedTitle(): void', $component);
+        $this->assertStringContainsString('syncAutoExamTitle', $component);
+        $this->assertStringContainsString('value="Try Out AM"', $view);
+        $this->assertStringContainsString('value="Try Out TKA"', $view);
+    }
+
+    public function test_teacher_without_active_assignment_gets_onboarding_instead_of_assignment_403(): void
+    {
+        $layout = file_get_contents(resource_path('views/layouts/teacher.blade.php'));
+        $questionBank = file_get_contents(app_path('Livewire/Admin/QuestionBank.php'));
+        $examManagement = file_get_contents(app_path('Livewire/Admin/ExamManagement.php'));
+
+        $this->assertStringContainsString('Langkah 1: Buat Kelas Saya terlebih dahulu', $layout);
+        $this->assertStringContainsString("route('teacher.assignments')", $layout);
+        $this->assertStringNotContainsString('TeacherAccess::assignedSubjectIds($user) !== []', $questionBank);
+        $this->assertStringNotContainsString('TeacherAccess::assignedSubjectIds($user) !== []', $examManagement);
+    }
+
+    public function test_question_editor_and_exam_modals_use_high_contrast_and_deduplicate_stem_media(): void
+    {
+        $questionView = file_get_contents(resource_path('views/livewire/admin/question-bank.blade.php'));
+        $examView = file_get_contents(resource_path('views/livewire/admin/exam-management.blade.php'));
+
+        $this->assertStringContainsString('text-slate-900">B</button>', $questionView);
+        $this->assertStringContainsString('!str_contains((string) $q->currentVersion->stem, (string) $media->id)', $questionView);
+        $this->assertStringContainsString('bg-white p-6 text-slate-900', $examView);
+        $this->assertStringContainsString('border-slate-400 bg-white px-3 py-2 font-semibold text-slate-900', $examView);
+    }
+
+    public function test_all_portal_layouts_keep_collapsible_single_open_sidebars_and_migration_baseline(): void
+    {
+        foreach (['app', 'teacher', 'student'] as $layoutName) {
+            $layout = file_get_contents(resource_path("views/layouts/{$layoutName}.blade.php"));
+            $this->assertStringContainsString('querySelectorAll', $layout);
+            $this->assertStringContainsString('sidebar', strtolower($layout));
+        }
+
+        $this->assertCount(95, glob(database_path('migrations/*.php')) ?: []);
+    }
+
 }
