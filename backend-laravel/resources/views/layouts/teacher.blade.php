@@ -186,7 +186,7 @@
                                 <a href="{{ route('teacher.dashboard') }}" class="block rounded-lg px-3 py-2 text-sm">Dashboard</a>
                                 <a href="{{ route('teacher.assignments') }}" class="block rounded-lg px-3 py-2 text-sm">Kelas Saya</a>
                                 <a href="{{ route('teacher.curriculum') }}#kurikulum" class="block rounded-lg px-3 py-2 text-sm">Perangkat Kurikulum (CP, TP & ATP)</a>
-                                <a href="{{ route('teacher.materials') }}" class="block rounded-lg px-3 py-2 text-sm">Materi Pembelajaran</a>
+                                <a href="{{ route('teacher.materials') }}" class="block rounded-lg px-3 py-2 text-sm">Materi & Topik Pembelajaran</a>
                                 <div class="my-2 border-t portal-border"></div>
                                 <p class="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider portal-muted">Modul existing — menunggu gate akses</p>
                                 <a href="{{ route('teacher.questions.index') }}" class="block rounded-lg px-3 py-2 text-sm">Bank Soal</a>
