@@ -18,6 +18,23 @@ class TeacherCurriculumContextService
             && in_array($source->verification_status, ['METADATA_VERIFIED', 'ARTIFACT_CHECKSUM_VERIFIED'], true);
     }
 
+    public function normalizeOfficialCode(string $code): string
+    {
+        return preg_replace('/[^A-Z0-9]/', '', strtoupper(trim($code))) ?? '';
+    }
+
+    private function statusLabel(string $status): string
+    {
+        return match ($status) {
+            'READY' => 'Kurikulum Terpetakan',
+            'READY_LOCAL_MULOK' => 'Kurikulum Mulok Terpetakan',
+            'CP_REGISTRY_PENDING' => 'Menunggu Pemetaan Kurikulum',
+            'NOT_REGISTERED' => 'Kurikulum Belum Terdaftar',
+            'CURRICULUM_OPTIONAL' => 'Pemetaan Kurikulum Belum Diperlukan',
+            default => 'Status Kurikulum Perlu Ditinjau',
+        };
+    }
+
     private function outcomeArtifactVerified(MultiLearningOutcome $outcome): bool
     {
         $source = $outcome->source;
@@ -105,6 +122,9 @@ class TeacherCurriculumContextService
             'status' => $registrations->isEmpty()
                 ? 'NOT_REGISTERED'
                 : ($verifiedCp->isEmpty() ? 'CP_REGISTRY_PENDING' : 'READY'),
+            'status_label' => $this->statusLabel($registrations->isEmpty()
+                ? 'NOT_REGISTERED'
+                : ($verifiedCp->isEmpty() ? 'CP_REGISTRY_PENDING' : 'READY')),
             'has_registered_reference' => $registrations->isNotEmpty(),
             'versions' => $registrations->map(fn ($registration) => [
                 'registration_id' => $registration->id,
@@ -132,7 +152,7 @@ class TeacherCurriculumContextService
                 'pm_framework' => $pmFramework->count(),
                 'graduate_dimension' => $graduateDimensions->count(),
             ],
-            'official_cp_verified' => $officialOutcomes->isNotEmpty() && $verifiedCp->count() === $officialOutcomes->count(),
+            'official_cp_verified' => $verifiedCp->isNotEmpty(),
             'panca_cinta_available' => $pancaCinta->count() === 5,
             'deep_learning_available' => $pmPrinciples->count() === 4 && $pmOlah->count() === 4 && $pmFramework->count() === 4,
             'graduate_dimensions_available' => $graduateDimensions->count() === 8,
@@ -172,8 +192,8 @@ class TeacherCurriculumContextService
         ]);
 
         $snapshot = $assignment->curriculum_context_snapshot ?? [];
-        $phaseCode = strtoupper((string) ($snapshot['phase']['code'] ?? $assignment->rombel?->gradeLevel?->phase?->code ?? ''));
-        $phaseCode = str_replace('FASE_', '', $phaseCode);
+        $phaseCode = $this->normalizeOfficialCode((string) ($snapshot['phase']['code'] ?? $assignment->rombel?->gradeLevel?->phase?->code ?? ''));
+        $phaseCode = preg_replace('/^FASE/', '', $phaseCode) ?? $phaseCode;
         $gradeNumber = (int) ($snapshot['grade']['level'] ?? $assignment->rombel?->gradeLevel?->level ?? 0);
         $versionId = $assignment->multi_curriculum_version_id
             ?: data_get($snapshot, 'curriculum_version_id')
@@ -185,7 +205,7 @@ class TeacherCurriculumContextService
         // registration or filtering records by a cross-install tenant owner.
         $phaseNode = MultiCurriculumStructure::query()
             ->where('node_type', 'PHASE')
-            ->whereIn('code', array_values(array_unique(array_filter([$phaseCode, 'FASE_'.$phaseCode]))))
+            ->whereRaw("REPLACE(REPLACE(REPLACE(UPPER(code), '_', ''), '-', ''), ' ', '') IN (?, ?)", [$phaseCode, 'FASE'.$phaseCode])
             ->where('status', 'ACTIVE')
             ->where('is_official', true)
             ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
@@ -202,7 +222,7 @@ class TeacherCurriculumContextService
             ->with('source')
             ->first();
 
-        $subjectCode = strtoupper(trim((string) ($assignment->subject?->code ?? '')));
+        $subjectCode = $this->normalizeOfficialCode((string) ($assignment->subject?->code ?? ''));
         $subjectNodeId = data_get($snapshot, 'subject.official_structure_id')
             ?: data_get($snapshot, 'subject_node.id');
         $subjectNode = $subjectNodeId
@@ -230,7 +250,7 @@ class TeacherCurriculumContextService
         if (!$subjectNode && $subjectCode !== '') {
             $subjectNode = MultiCurriculumStructure::query()
                 ->where('node_type', 'SUBJECT')
-                ->whereRaw('UPPER(code) = ?', [$subjectCode])
+                ->whereRaw("REPLACE(REPLACE(REPLACE(UPPER(code), '_', ''), '-', ''), ' ', '') = ?", [$subjectCode])
                 ->where('status', 'ACTIVE')
                 ->where('is_official', true)
                 ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
@@ -330,9 +350,12 @@ class TeacherCurriculumContextService
         $pmFramework = $structures->get('PM_FRAMEWORK', collect())->filter(fn ($node) => $this->sourceMetadataVerified($node->source))->values();
         $graduateDimensions = $structures->get('DIMENSI_PROFIL_LULUSAN', collect())->filter(fn ($node) => $this->sourceMetadataVerified($node->source))->values();
 
+        $status = $cpOutcomes->isEmpty() && $tenantOutcomes->isEmpty() ? ($localCpOptions !== [] ? 'READY_LOCAL_MULOK' : 'CURRICULUM_OPTIONAL')
+            : ($cpOutcomes->isEmpty() ? 'CP_REGISTRY_PENDING' : 'READY');
+
         return [
-            'status' => $cpOutcomes->isEmpty() && $tenantOutcomes->isEmpty() ? ($localCpOptions !== [] ? 'READY_LOCAL_MULOK' : 'CURRICULUM_OPTIONAL')
-                : ($cpOutcomes->isEmpty() ? 'CP_REGISTRY_PENDING' : 'READY'),
+            'status' => $status,
+            'status_label' => $this->statusLabel($status),
             'assignment' => [
                 'id' => $assignment->id,
                 'subject' => $assignment->subject?->name,
