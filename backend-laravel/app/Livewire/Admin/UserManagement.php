@@ -78,7 +78,11 @@ class UserManagement extends Component
             return;
         }
 
-        if (!is_array($payload) || !is_array($payload['credentials'] ?? null) || $payload['credentials'] === []) {
+        if (!is_array($payload)
+            || (string) ($payload['actor_id'] ?? '') !== (string) auth()->id()
+            || (string) ($payload['tenant_id'] ?? '') !== (string) auth()->user()->tenant_id
+            || !is_array($payload['credentials'] ?? null)
+            || $payload['credentials'] === []) {
             return;
         }
 
