@@ -231,8 +231,8 @@ class MonitoringRouteProctorAssignmentTest extends TestCase
             $admin,
             $centralExam,
             (string) $teacher->id,
-            now()->subMinute(),
-            now()->addMinutes(30),
+            now()->addMinutes(5),
+            now()->addHours(2),
             'Penugasan eksplisit ruang ujian serentak'
         );
 
