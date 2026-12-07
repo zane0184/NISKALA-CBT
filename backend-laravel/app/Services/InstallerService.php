@@ -725,11 +725,24 @@ class InstallerService
 
                     if ($pending !== []) {
                         $paths = array_slice($pending, 0, 5);
-                        $exitCode = Artisan::call('migrate', [
-                            '--force' => true,
-                            '--path' => $paths,
-                            '--realpath' => true,
-                        ]);
+                        $batchDirectory = storage_path('app/private/installer-migrations/batch-' . $batch);
+                        File::deleteDirectory($batchDirectory);
+                        File::ensureDirectoryExists($batchDirectory, 0700, true);
+                        foreach ($paths as $migrationPath) {
+                            if (!File::copy($migrationPath, $batchDirectory . DIRECTORY_SEPARATOR . basename($migrationPath))) {
+                                throw new RuntimeException('MIGRATION_BATCH_STAGING_FAILED');
+                            }
+                        }
+
+                        try {
+                            $exitCode = Artisan::call('migrate', [
+                                '--force' => true,
+                                '--path' => [$batchDirectory],
+                                '--realpath' => true,
+                            ]);
+                        } finally {
+                            File::deleteDirectory($batchDirectory);
+                        }
                         if ($exitCode !== 0) {
                             throw new RuntimeException('MIGRATION_BATCH_EXIT_' . $exitCode);
                         }
