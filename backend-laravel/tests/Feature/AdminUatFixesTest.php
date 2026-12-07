@@ -400,7 +400,11 @@ class AdminUatFixesTest extends TestCase
         $scriptResponse = $this->get('/livewire/livewire.js');
         $scriptResponse->assertOk();
         $this->assertStringContainsString('javascript', strtolower((string) $scriptResponse->headers->get('content-type')));
-        $this->assertStringContainsString('Livewire', $scriptResponse->getContent());
+        $scriptFile = $scriptResponse->baseResponse->getFile();
+        $this->assertFileExists($scriptFile->getPathname());
+        $scriptContents = file_get_contents($scriptFile->getPathname());
+        $this->assertIsString($scriptContents);
+        $this->assertStringContainsString('Livewire', $scriptContents);
 
         Livewire::test(AcademicManagement::class)
             ->call('openCreateRombelModal')
