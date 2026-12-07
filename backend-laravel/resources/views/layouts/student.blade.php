@@ -5,7 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#101b35">
-    <title>{{ ($schoolProfile ?? null)?->shortName ?: (($schoolProfile ?? null)?->name ?: 'CBT Madrasah') }} - Portal Siswa</title>
+    @php($schoolProfileForTitle = $schoolProfile ?? app(\App\Services\SchoolProfileResolver::class)->resolve())
+    @php($schoolProfile = (object) ['school_name' => data_get($schoolProfileForTitle, 'name') ?: 'NISKALA-CBT', 'name' => data_get($schoolProfileForTitle, 'name'), 'shortName' => data_get($schoolProfileForTitle, 'shortName')])
+    <title>{{ $title ?? $pageTitle ?? 'Dashboard' }} — {{ $schoolProfile->school_name ?? 'NISKALA-CBT' }}</title>
     <link rel="stylesheet" href="{{ asset('css/student-portal.css') . '?v=20261201-mobile-first' }}">
     @livewireStyles
     <style>
