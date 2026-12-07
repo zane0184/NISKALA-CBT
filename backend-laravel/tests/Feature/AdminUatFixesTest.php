@@ -759,11 +759,11 @@ class AdminUatFixesTest extends TestCase
     {
         Livewire::actingAs($this->admin)->test(AcademicManagement::class)->assertOk();
 
-        $this->assertSame(9, \\App\\Models\\AcademicYear::query()->count());
-        $this->assertSame(18, \\App\\Models\\Semester::query()->count());
+        $this->assertSame(9, \App\\Models\\AcademicYear::query()->count());
+        $this->assertSame(18, \App\\Models\\Semester::query()->count());
 
-        $activeYear = \\App\\Models\\AcademicYear::query()->where('is_active', true)->firstOrFail();
-        $activeSemester = \\App\\Models\\Semester::query()->where('is_active', true)->firstOrFail();
+        $activeYear = \App\\Models\\AcademicYear::query()->where('is_active', true)->firstOrFail();
+        $activeSemester = \App\\Models\\Semester::query()->where('is_active', true)->firstOrFail();
 
         $this->assertSame('2026/2027', $activeYear->name);
         $this->assertSame((string) $activeYear->id, (string) $activeSemester->academic_year_id);
@@ -774,28 +774,28 @@ class AdminUatFixesTest extends TestCase
 
     public function test_mass_promotion_target_dropdown_only_lists_the_next_academic_year(): void
     {
-        $sourceYear = \\App\\Models\\AcademicYear::create(['name' => '2026/2027', 'is_active' => false]);
-        $nextYear = \\App\\Models\\AcademicYear::create(['name' => '2027/2028', 'is_active' => false]);
-        $grade = \\App\\Models\\GradeLevel::factory()->create();
+        $sourceYear = \App\\Models\\AcademicYear::create(['name' => '2026/2027', 'is_active' => false]);
+        $nextYear = \App\\Models\\AcademicYear::create(['name' => '2027/2028', 'is_active' => false]);
+        $grade = \App\\Models\\GradeLevel::factory()->create();
 
-        $source = \\App\\Models\\Rombel::factory()->create([
+        $source = \App\\Models\\Rombel::factory()->create([
             'name' => 'UAT-SOURCE-2026',
             'academic_year_id' => $sourceYear->id,
             'grade_level_id' => $grade->id,
         ]);
-        \\App\\Models\\Rombel::factory()->create([
+        \App\\Models\\Rombel::factory()->create([
             'name' => 'UAT-SAME-YEAR-2026',
             'academic_year_id' => $sourceYear->id,
             'grade_level_id' => $grade->id,
         ]);
-        \\App\\Models\\Rombel::factory()->create([
+        \App\\Models\\Rombel::factory()->create([
             'name' => 'UAT-NEXT-YEAR-2027',
             'academic_year_id' => $nextYear->id,
             'grade_level_id' => $grade->id,
         ]);
 
         Livewire::actingAs($this->admin)
-            ->test(\\App\\Livewire\\Admin\\StudentLifecycleManager::class)
+            ->test(\App\\Livewire\\Admin\\StudentLifecycleManager::class)
             ->call('setTab', 'promote')
             ->set('sourceRombelId', $source->id)
             ->assertSeeIn('#targetRombelId', 'UAT-NEXT-YEAR-2027')
@@ -806,7 +806,7 @@ class AdminUatFixesTest extends TestCase
     {
         $identity = LocalInstallationIdentity::create([
             'tenant_id' => $this->tenant->id,
-            'installation_id' => (string) \\Illuminate\\Support\\Str::uuid(),
+            'installation_id' => (string) \Illuminate\\Support\\Str::uuid(),
             'key_id' => 'uat-license-domain-key',
             'public_key' => 'uat-license-domain-public',
             'encrypted_private_key' => 'uat-license-domain-encrypted',
@@ -832,7 +832,7 @@ class AdminUatFixesTest extends TestCase
 
     public function test_teacher_curriculum_codes_and_statuses_are_normalized_for_teacher_facing_views(): void
     {
-        $service = app(\\App\\Services\\TeacherPortal\\TeacherCurriculumContextService::class);
+        $service = app(\App\\Services\\TeacherPortal\\TeacherCurriculumContextService::class);
 
         $this->assertSame(
             $service->normalizeOfficialCode('ALQURAN_HADIS'),
