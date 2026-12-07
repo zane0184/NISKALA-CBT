@@ -33,7 +33,7 @@
     @if(($curriculum['status'] ?? '') === 'NOT_REGISTERED')
         <section class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
             <p class="font-semibold">Versi kurikulum belum didaftarkan</p>
-            <p class="mt-1">Hubungi Admin Madrasah untuk mendaftarkan versi resmi dan memetakan mata pelajaran lokal. Guru tidak dapat mengganti registry atau mengubah CP induk.</p>
+            <p class="mt-1">Hubungi Admin Madrasah untuk mendaftarkan versi resmi dan memetakan mata pelajaran lokal. Guru tidak dapat mengubah daftar kurikulum resmi atau CP induk.</p>
         </section>
     @endif
 
