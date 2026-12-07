@@ -138,15 +138,15 @@ class TeacherPortalDataService
             return 'Nonaktif';
         }
 
-        $today = Carbon::today()->toDateString();
-        $startsAt = $assignment->starts_at?->toDateString();
-        $endsAt = $assignment->ends_at?->toDateString();
+        $now = Carbon::now();
+        $startsAt = $assignment->starts_at;
+        $endsAt = $assignment->ends_at;
 
-        if ($startsAt && $startsAt > $today) {
+        if ($startsAt && $startsAt->isAfter($now)) {
             return 'Belum Berlaku';
         }
 
-        if ($endsAt && $endsAt < $today) {
+        if ($endsAt && $endsAt->isBefore($now)) {
             return 'Masa Berlaku Berakhir';
         }
 

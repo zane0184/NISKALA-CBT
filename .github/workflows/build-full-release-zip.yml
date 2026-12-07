@@ -83,6 +83,25 @@ jobs:
           rm -f release-package/.env release-package/bootstrap/cache/config.php
           rm -rf release-package/tests release-package/node_modules release-package/.git
 
+          cat > release-package/.htaccess <<'HTACCESS'
+          Options -Indexes
+          <IfModule mod_rewrite.c>
+              RewriteEngine On
+              RewriteRule "(^|/)\.(?!well-known(?:/|$))" - [F,L,NC]
+          </IfModule>
+          <IfModule mod_authz_core.c>
+              <FilesMatch "^\.env(?:\..*)?$">
+                  Require all denied
+              </FilesMatch>
+          </IfModule>
+          <IfModule !mod_authz_core.c>
+              <FilesMatch "^\.env(?:\..*)?$">
+                  Order allow,deny
+                  Deny from all
+              </FilesMatch>
+          </IfModule>
+          HTACCESS
+
           mkdir -p \
             release-package/storage/app/private \
             release-package/storage/app/public \
@@ -116,6 +135,9 @@ jobs:
           test -f config/view.php
           test -d storage/framework/views
           test -f public/index.php
+          test -f .htaccess
+          grep -Fq 'RewriteRule' .htaccess
+          grep -Fq 'FilesMatch "^\.env' .htaccess
 
           if [[ -e .env || -e bootstrap/cache/config.php || -e tests || -e node_modules || -e .git ]]; then
             echo "::error::Release staging contains a forbidden environment, config cache, test, dependency, or Git directory."
@@ -129,8 +151,8 @@ jobs:
           fi
 
           migration_count=$(find database/migrations -maxdepth 1 -type f -name '*.php' | wc -l)
-          if (( migration_count < 94 )); then
-            echo "::error::Expected at least 94 migration files in release staging; found ${migration_count}."
+          if (( migration_count < 95 )); then
+            echo "::error::Expected at least 95 migration files in release staging; found ${migration_count}."
             exit 1
           fi
 

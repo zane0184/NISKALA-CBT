@@ -216,7 +216,7 @@ class AdminUatFixesTest extends TestCase
             ->assertHasErrors(['localSubjectCode']);
 
         $this->assertSame($migrationCountBefore, count(glob(database_path('migrations/*.php')) ?: []));
-        $this->assertSame(94, $migrationCountBefore);
+        $this->assertSame(95, $migrationCountBefore);
         $this->assertSame(1, DB::table('subjects')->where('tenant_id', $this->tenant->id)->count());
         $this->assertSame(1, DB::table('audit_logs')->where('tenant_id', $this->tenant->id)->count());
     }

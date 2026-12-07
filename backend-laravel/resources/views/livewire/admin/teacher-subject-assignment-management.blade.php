@@ -101,13 +101,13 @@
 
             <div class="grid gap-4 sm:grid-cols-2">
                 <div>
-                    <label for="starts-at" class="mb-1 block text-sm font-semibold text-navy-900">Tanggal Mulai <span class="font-normal text-textSecondary">(opsional)</span></label>
-                    <input id="starts-at" type="date" wire:model="startsAt" class="w-full rounded-xl border border-cardBorder px-3 py-2.5 text-sm">
+                    <label for="starts-at" class="mb-1 block text-sm font-semibold text-navy-900">Mulai Berlaku <span class="font-normal text-textSecondary">(opsional)</span></label>
+                    <input id="starts-at" type="datetime-local" step="60" wire:model="startsAt" class="w-full rounded-xl border border-cardBorder px-3 py-2.5 text-sm">
                     @error('startsAt') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                 </div>
                 <div>
-                    <label for="ends-at" class="mb-1 block text-sm font-semibold text-navy-900">Tanggal Selesai <span class="font-normal text-textSecondary">(opsional)</span></label>
-                    <input id="ends-at" type="date" wire:model="endsAt" class="w-full rounded-xl border border-cardBorder px-3 py-2.5 text-sm">
+                    <label for="ends-at" class="mb-1 block text-sm font-semibold text-navy-900">Berakhir Pada <span class="font-normal text-textSecondary">(opsional)</span></label>
+                    <input id="ends-at" type="datetime-local" step="60" wire:model="endsAt" class="w-full rounded-xl border border-cardBorder px-3 py-2.5 text-sm">
                     @error('endsAt') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                 </div>
             </div>

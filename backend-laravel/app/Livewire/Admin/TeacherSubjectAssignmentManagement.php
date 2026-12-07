@@ -63,8 +63,8 @@ class TeacherSubjectAssignmentManagement extends Component
     public function mount(): void
     {
         $this->authorizeAcademicManagement();
-        $this->startsAt = now()->toDateString();
-        $this->endsAt = now()->addMonths(6)->toDateString();
+        $this->startsAt = now()->format('Y-m-d\\TH:i');
+        $this->endsAt = now()->addMonths(6)->format('Y-m-d\\TH:i');
 
         if ($this->isTeacherUser()) {
             $this->selectedTeacherProfileId = (string) $this->authenticatedTeacherProfile()->id;
