@@ -28,6 +28,11 @@ class TeacherLearningOutcomeService
         array $pmFrameworkIds,
         array $graduateDimensionIds
     ): TenantLearningOutcome {
+        if (MultiLearningOutcome::query()->whereKey($parentCpId)->where('metadata->is_local_mulok_anchor', true)->exists()) {
+            return app(\App\Services\TeacherPortal\LocalMulokCurriculumService::class)
+                ->createTp($assignmentId, $parentCpId, $code, $title, $description);
+        }
+
         $user = auth()->user();
         $this->assertCurriculumPermission($user);
         $profile = app(TeacherPortalAccess::class)->profile($user);
@@ -156,6 +161,11 @@ class TeacherLearningOutcomeService
         string $description,
         int $sequenceNumber
     ): TenantLearningOutcome {
+        if (TenantLearningOutcome::query()->whereKey($parentTpId)->where('metadata->is_local_mulok_outcome', true)->exists()) {
+            return app(\App\Services\TeacherPortal\LocalMulokCurriculumService::class)
+                ->createAtp($assignmentId, $parentTpId, $code, $title, $description, $sequenceNumber);
+        }
+
         $user = auth()->user();
         $this->assertCurriculumPermission($user);
         $profile = app(TeacherPortalAccess::class)->profile($user);
@@ -309,6 +319,10 @@ class TeacherLearningOutcomeService
 
     public function publish(string $outcomeId): TenantLearningOutcome
     {
+        if (TenantLearningOutcome::query()->whereKey($outcomeId)->where('metadata->is_local_mulok_outcome', true)->exists()) {
+            return app(\App\Services\TeacherPortal\LocalMulokCurriculumService::class)->publish($outcomeId);
+        }
+
         $user = auth()->user();
         $this->assertCurriculumPermission($user);
         $profile = app(TeacherPortalAccess::class)->profile($user);
