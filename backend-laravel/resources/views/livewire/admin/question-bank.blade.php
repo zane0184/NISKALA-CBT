@@ -798,7 +798,7 @@
             ['≤', '≤'], ['≥', '≥'], ['·', '·'], ['∗', '∗'], ['%', '%'], ['‰', '‰']
         ]},
         { label: 'Pecahan, Pangkat & Akar', items: [
-            ['Pecahan a/b', '\\frac{a}{b}'], ['Campuran c a/b', 'c\\frac{a}{b}'],
+            ['Pecahan a/b', '\\frac{a}{b}'], ['Campuran c a/b', 'c \\frac{a}{b}'],
             ['Pangkat x²', 'x^{2}'], ['Pangkat x³', 'x^{3}'], ['Pangkat xⁿ', 'x^{n}'],
             ['Indeks x₁', 'x_{1}'], ['Indeks xₙ', 'x_{n}'], ['Akar √x', '\\sqrt{x}'],
             ['Akar ke-n', '\\sqrt[n]{x}']
