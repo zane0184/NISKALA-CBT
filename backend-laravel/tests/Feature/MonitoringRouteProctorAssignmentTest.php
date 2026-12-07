@@ -179,6 +179,17 @@ class MonitoringRouteProctorAssignmentTest extends TestCase
         $this->assertArrayNotHasKey('tenant_id', $renewedEvent->new_values);
     }
 
+    public function test_teacher_dashboard_right_cards_are_constrained_at_medium_breakpoints(): void
+    {
+        $source = file_get_contents(resource_path('views/livewire/teacher/portal-dashboard.blade.php'));
+
+        $this->assertStringContainsString('grid min-w-0 grid-cols-1 gap-4 overflow-x-hidden xl:grid-cols-12', $source);
+        $this->assertStringContainsString('min-w-0 overflow-hidden xl:col-span-5 p-5', $source);
+        $this->assertStringContainsString('Agenda & Notifikasi', $source);
+        $this->assertStringContainsString('Periode Akademik', $source);
+        $this->assertStringNotContainsString('lg:grid-cols-[1.3fr_1fr]', $source);
+    }
+
     public function test_teacher_sidebar_separates_daily_monitoring_and_assigned_centralized_supervision(): void
     {
         $source = file_get_contents(resource_path('views/layouts/teacher.blade.php'));
