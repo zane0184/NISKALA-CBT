@@ -86,7 +86,7 @@
         .portal-table th { color:var(--muted); font-size:.72rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
         .portal-table th, .portal-table td { border-bottom:1px solid var(--border); padding:.85rem .75rem; text-align:left; vertical-align:top; }
         summary { list-style:none; }
-        .teacher-sidebar { width:18rem; transition:width .2s ease; }
+        .teacher-sidebar { width:18rem; transition:width .2s ease; }\n        .teacher-layout-content { margin-left:18rem; transition:margin-left .2s ease; }\n        body.teacher-sidebar-collapsed .teacher-layout-content { margin-left:5rem; }
         .teacher-sidebar[data-collapsed="true"] { width:5rem; }
         .teacher-sidebar-group { margin:.35rem 0; }
         .teacher-sidebar-group > summary { cursor:pointer; padding:.65rem .8rem; color:#a8c8bb; font-size:.68rem; font-weight:800; letter-spacing:.12em; text-transform:uppercase; }
@@ -145,7 +145,7 @@
                     <div class="portal-disabled" aria-disabled="true"><span>Pengaturan · Tahap berikutnya</span></div>
                 </div></details>
                 <p class="px-3 py-2 text-[11px] leading-relaxed text-emerald-100/60">Penugasan proktor bersifat sementara dan hanya membuka monitoring sesuai lingkup serta jendela waktu tugas.</p>
-            </nav>>
+            </nav>
             <div class="border-t border-white/10 p-4">
                 <div class="rounded-xl bg-white/10 p-3 teacher-account">
                     <p class="truncate text-sm font-bold">{{ $currentUser->name ?? 'Guru' }}</p>
@@ -158,7 +158,7 @@
             </div>
         </aside>
 
-        <div class="min-w-0 flex-1 md:ml-72">
+        <div class="min-w-0 flex-1 teacher-layout-content md:ml-72">
             <header class="sticky top-0 z-20 border-b portal-border" style="background:var(--surface)">
                 <div class="flex items-center justify-between gap-3 px-4 py-3 md:px-8">
                     <div>
@@ -222,7 +222,7 @@
     <div id="teacher-toast" role="status" aria-live="polite" hidden class="fixed bottom-5 right-5 z-50 max-w-sm rounded-xl border border-emerald-200 bg-white px-4 py-3 text-sm font-semibold text-navy-900 shadow-xl transition duration-200"></div>
     @livewireScripts
     <script>
-        (() => {\n            const sidebar = document.getElementById('teacher-sidebar');\n            const toggle = document.getElementById('teacher-sidebar-toggle');\n            if (!sidebar || !toggle) return;\n            const key = 'niskala-teacher-sidebar-collapsed';\n            const apply = collapsed => { sidebar.dataset.collapsed = String(collapsed); toggle.textContent = collapsed ? 'Maximize menu' : 'Minimize menu'; toggle.setAttribute('aria-expanded', String(!collapsed)); };\n            try { apply(localStorage.getItem(key) === '1'); } catch (_) { apply(false); }\n            toggle.addEventListener('click', () => { const collapsed = sidebar.dataset.collapsed !== 'true'; apply(collapsed); try { localStorage.setItem(key, collapsed ? '1' : '0'); } catch (_) {} });\n        })();\n        window.addEventListener('notify', event => {
+        (() => {\n            const sidebar = document.getElementById('teacher-sidebar');\n            const toggle = document.getElementById('teacher-sidebar-toggle');\n            if (!sidebar || !toggle) return;\n            const key = 'niskala-teacher-sidebar-collapsed';\n            const apply = collapsed => { sidebar.dataset.collapsed = String(collapsed); document.body.classList.toggle("teacher-sidebar-collapsed", collapsed); toggle.textContent = collapsed ? 'Maximize menu' : 'Minimize menu'; toggle.setAttribute('aria-expanded', String(!collapsed)); };\n            try { apply(localStorage.getItem(key) === '1'); } catch (_) { apply(false); }\n            toggle.addEventListener('click', () => { const collapsed = sidebar.dataset.collapsed !== 'true'; apply(collapsed); try { localStorage.setItem(key, collapsed ? '1' : '0'); } catch (_) {} });\n        })();\n        window.addEventListener('notify', event => {
             const payload = Array.isArray(event.detail) ? event.detail[0] : event.detail;
             const toast = document.getElementById('teacher-toast');
             if (!toast || !payload?.message) return;
