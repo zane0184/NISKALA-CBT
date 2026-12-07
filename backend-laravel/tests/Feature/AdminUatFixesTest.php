@@ -493,6 +493,10 @@ class AdminUatFixesTest extends TestCase
         $this->assertStringContainsString('id="student-sidebar-toggle"', $layout);
         $this->assertStringContainsString('student-nav-label{display:none!important}', $layout);
         $this->assertStringContainsString("group.addEventListener('toggle'", $layout);
+        $studentRole = Role::query()->where('name', 'SISWA')->firstOrFail();
+        $student = User::factory()->create(['tenant_id' => $this->tenant->id, 'is_active' => true]);
+        $student->roles()->sync([$studentRole->id]);
+        $this->actingAs($student)->postJson('/api/v1/exams/999999/attempts')->assertNotFound();
     }
 
 }
