@@ -134,7 +134,7 @@ class AdminUatFixesTest extends TestCase
         $this->assertStringContainsString('teacher-sidebar-group > summary::after { display:none; }', $teacherLayout);
         $this->assertStringContainsString('details.student-nav-group', $studentLayout);
         $this->assertStringContainsString('group.addEventListener(\'toggle\'', $studentLayout);
-        $this->assertStringContainsString('student-nav-group>summary{height:1px', $studentLayout);
+        $this->assertStringContainsString('student-nav-group>summary{display:none!important}', $studentLayout);
         $this->assertStringContainsString('$isPengawas', $layout);
         $this->assertStringContainsString('Pengawas Madrasah', $layout);
         $this->assertStringContainsString('Kepala Madrasah', $layout);
@@ -477,6 +477,22 @@ class AdminUatFixesTest extends TestCase
         }
 
         $this->assertCount(95, glob(database_path('migrations/*.php')) ?: []);
+    }
+
+    public function test_student_exam_runner_contract_uses_web_session_authentication(): void
+    {
+        $routes = file_get_contents(base_path('routes/api.php'));
+        $view = file_get_contents(resource_path('views/student/exams/show.blade.php'));
+        $bootstrap = file_get_contents(base_path('bootstrap/app.php'));
+        $layout = file_get_contents(resource_path('views/layouts/student.blade.php'));
+
+        $this->assertStringContainsString("->middleware(['web', 'auth:web'])", $routes);
+        $this->assertStringContainsString("'X-CSRF-TOKEN': csrf", $view);
+        $this->assertStringContainsString("credentials: 'same-origin'", $view);
+        $this->assertStringContainsString('$middleware->statefulApi()', $bootstrap);
+        $this->assertStringContainsString('id="student-sidebar-toggle"', $layout);
+        $this->assertStringContainsString('student-nav-label{display:none!important}', $layout);
+        $this->assertStringContainsString("group.addEventListener('toggle'", $layout);
     }
 
 }
