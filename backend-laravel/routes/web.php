@@ -165,7 +165,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () use ($a
         $user = $accountProfileUser();
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', \Illuminate\Validation\Rule::unique('users', 'email')->where('tenant_id', $user->tenant_id)->ignore($user->id)],
+            'email' => ['required', 'email', 'max:255', \Illuminate\Validation\Rule::unique('users', 'email')->ignore($user->id)],
             'bio_status' => ['nullable', 'string', 'max:160'],
         ]);
         $user->forceFill([
