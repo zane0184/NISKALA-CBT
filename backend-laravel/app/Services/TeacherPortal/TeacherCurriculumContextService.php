@@ -264,6 +264,28 @@ class TeacherCurriculumContextService
             'selectable' => true,
         ])->all();
 
+        $localCpOptions = MultiLearningOutcome::query()
+            ->where('outcome_type', 'CP')
+            ->where('status', 'ACTIVE')
+            ->where('is_official', false)
+            ->where('is_editable', true)
+            ->where('metadata->is_local_mulok_anchor', true)
+            ->where('metadata->subject_id', $assignment->subject_id)
+            ->where('metadata->grade_level', $gradeNumber)
+            ->orderBy('code')
+            ->get()
+            ->filter(fn (MultiLearningOutcome $outcome): bool => (string) $outcome->tenant_id === (string) $assignment->tenant_id)
+            ->map(fn (MultiLearningOutcome $outcome) => [
+                'id' => $outcome->id,
+                'code' => $outcome->code,
+                'title' => data_get($outcome->metadata, 'title') ?: $outcome->code,
+                'description' => $outcome->description,
+                'selectable' => true,
+                'is_local_mulok' => true,
+                'source_document' => 'Dokumen lokal madrasah',
+                'source_verification_status' => 'LOCAL_AUTHORED',
+            ])->values()->all();
+
         $tenantOutcomes = TenantLearningOutcome::query()
             ->where(function ($query) use ($assignment, $gradeNumber): void {
                 $query->where('teacher_subject_assignment_id', $assignment->id)
@@ -325,6 +347,7 @@ class TeacherCurriculumContextService
             'grade' => $gradeNode ? $this->nodePayload($gradeNode) : null,
             'subject_node' => $subjectNode ? $this->nodePayload($subjectNode) : null,
             'cp_options' => $cpOptions,
+            'local_cp_options' => $localCpOptions,
             'official_cp_verified' => $cpOutcomes->isNotEmpty() && $verifiedCp->count() === $cpOutcomes->count(),
             'teacher_outcomes' => $tenantOutcomes->map(fn (TenantLearningOutcome $outcome) => [
                 'id' => $outcome->id,
