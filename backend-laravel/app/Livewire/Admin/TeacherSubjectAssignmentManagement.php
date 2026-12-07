@@ -63,8 +63,8 @@ class TeacherSubjectAssignmentManagement extends Component
     public function mount(): void
     {
         $this->authorizeAcademicManagement();
-        $this->startsAt = now()->toDateString();
-        $this->endsAt = now()->addMonths(6)->toDateString();
+        $this->startsAt = now()->format('Y-m-d\\TH:i');
+        $this->endsAt = now()->addMonths(6)->format('Y-m-d\\TH:i');
 
         if ($this->isTeacherUser()) {
             $this->selectedTeacherProfileId = (string) $this->authenticatedTeacherProfile()->id;
@@ -136,8 +136,8 @@ class TeacherSubjectAssignmentManagement extends Component
             'selectedAcademicYearId' => ['required', 'uuid', Rule::exists('academic_years', 'id')],
             'selectedRombelId' => ['required', 'uuid', Rule::exists('rombels', 'id')],
             'selectedSemesterId' => ['required', 'uuid', Rule::exists('semesters', 'id')],
-            'startsAt' => ['nullable', 'date'],
-            'endsAt' => ['nullable', 'date', 'after_or_equal:startsAt'],
+            'startsAt' => ['nullable', 'date_format:Y-m-d\\TH:i'],
+            'endsAt' => ['nullable', 'date_format:Y-m-d\\TH:i', 'after_or_equal:startsAt'],
         ]);
 
         $teacherId = $this->selectedTeacherProfileId;
