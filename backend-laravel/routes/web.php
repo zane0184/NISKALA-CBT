@@ -113,6 +113,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
         ->name('teacher.')
         ->group(function (): void {
             Route::get('/exams/{exam}/preview', \App\Http\Controllers\Teacher\ExamPreviewController::class)->name('exams.preview');
+            Route::get('/exams/{exam}/export/docx', [\App\Http\Controllers\Teacher\ExamPreviewController::class, 'export'])->name('exams.export.docx');
             Route::get('/exams/{exam}/results', ResultList::class)->name('exams.results');
             Route::get('/exams/{exam}/results/{attempt}', ResultDetail::class)->name('exams.results.detail');
             Route::get('/exams/{exam}/export/excel', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportExcel'])->name('exams.export.excel');

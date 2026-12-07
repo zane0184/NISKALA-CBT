@@ -338,9 +338,40 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             $version->update(['is_current' => true]);
         }
 
-        // Exercise the actual Guru preview endpoint after the button becomes enabled.
+        // Exercise the actual Guru preview endpoint and protected DOCX archive export.
         config(['license.testing_bypass' => true]);
-        $this->get(route('teacher.exams.preview', $exam->id))->assertOk();
+        $previewResponse = $this->get(route('teacher.exams.preview', $exam->id));
+        $previewResponse->assertOk()->assertSee('Export Word (.docx)');
+        $docxResponse = $this->get(route('teacher.exams.export.docx', $exam->id));
+        $docxResponse->assertOk()
+            ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+            ->assertHeader('Content-Disposition', 'attachment; filename="Arsip-Soal-ujian-integrasi-tanpa-cp-tp-atp.docx"');
+        $docxPath = tempnam(sys_get_temp_dir(), 'niskala-test-docx-');
+        $this->assertNotFalse($docxPath);
+        file_put_contents($docxPath, $docxResponse->getContent());
+        $docxZip = new \ZipArchive();
+        $this->assertTrue($docxZip->open($docxPath) === true);
+        $documentXml = $docxZip->getFromName('word/document.xml');
+        $docxZip->close();
+        @unlink($docxPath);
+        $this->assertIsString($documentXml);
+        $this->assertStringContainsString('Berapakah 2 + 2?', $documentXml);
+        $this->assertStringContainsString('Empat', $documentXml);
+        $this->assertStringContainsString('[KUNCI JAWABAN', $documentXml);
+        $this->assertStringContainsString('ARSIP GURU', $documentXml);
+        $otherTeacher = User::factory()->create(['is_active' => true]);
+        $otherTeacher->roles()->attach($role->id);
+        TeacherProfile::create([
+            'user_id' => $otherTeacher->id,
+            'employment_status' => 'HONORER',
+            'nik' => '3174010101900099',
+            'employee_identifier' => '3174010101900099',
+            'full_name' => 'Guru Tidak Berwenang',
+        ]);
+        $this->actingAs($otherTeacher)
+            ->get(route('teacher.exams.export.docx', $exam->id))
+            ->assertForbidden();
+        $this->actingAs($user);
 
         // Enroll one real student in the assigned rombel, then publish through the Guru action.
         $student = User::factory()->create([
@@ -363,6 +394,11 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+
+        $this->actingAs($student)
+            ->get(route('teacher.exams.export.docx', $exam->id))
+            ->assertForbidden();
+        $this->actingAs($user);
 
         $publishComponent = Livewire::test(ExamManagement::class)
             ->call('lockExam', $exam->id);
