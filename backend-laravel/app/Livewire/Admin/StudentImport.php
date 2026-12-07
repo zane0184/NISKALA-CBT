@@ -26,6 +26,7 @@ class StudentImport extends Component
     public array $previewRows = [];
     public array $summary = [];
     public ?string $previewHash = null;
+    public ?string $credentialBatchToken = null;
 
     public function mount(): void
     {
@@ -129,6 +130,7 @@ class StudentImport extends Component
         );
 
         $batchToken = (string) Str::uuid();
+        $this->credentialBatchToken = $batchToken;
         $credentials = [];
         foreach ($imported['credentials'] as $index => $credential) {
             $nisn = (string) ($credential['login_identifier'] ?? '');
