@@ -49,7 +49,7 @@
             <span class="text-xs font-semibold text-textSecondary">{{ $officialCps->total() }} CP resmi</span>
         </div>
         @forelse($officialCps as $cp)
-            <article class="border border-cardBorder rounded-xl p-4 space-y-2">
+            <article data-curriculum-row data-phase="{{ strtolower((string) ($cp->structure?->parent?->title ?? $cp->structure?->title ?? '')) }}" class="border border-cardBorder rounded-xl p-4 space-y-2">
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="text-xs font-semibold rounded-md bg-navy-50 text-navy-800 px-2.5 py-1">CP Resmi</span>
                     <span class="text-xs font-semibold text-emerald-800">{{ $cp->version?->version_code }}</span>
@@ -111,7 +111,6 @@
             <article data-curriculum-row data-phase="{{ strtolower((string) ($outcome->parentCp?->structure?->parent?->title ?? $outcome->parentCp?->structure?->title ?? '')) }}" data-subject="{{ strtolower((string) ($outcome->subject?->name ?? '')) }}" class="border border-cardBorder rounded-xl p-4 space-y-2">
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="text-xs font-semibold rounded-md bg-emerald-50 text-emerald-800 px-2.5 py-1">{{ $outcome->outcome_type === 'ATP' ? 'Alur Tujuan Pembelajaran' : 'Tujuan Pembelajaran' }}</span>
-                    <span class="text-xs font-semibold rounded-md border border-cardBorder px-2 py-1">{{ $outcome->outcome_type === 'ATP' ? 'Alur Tujuan Pembelajaran' : 'Tujuan Pembelajaran' }}</span>
                     <span class="text-xs text-textSecondary">{{ $outcome->subject?->name ?? 'Mapel tidak tersedia' }}</span>
                 </div>
                 <h3 class="font-semibold text-sm text-navy-900">{{ $outcome->title }}</h3>
@@ -148,7 +147,7 @@
         <h2 class="font-bold text-navy-900">Referensi Kurikulum Legacy</h2>
         <p class="text-xs text-textSecondary">Bagian ini dipertahankan untuk membaca data lama dan tidak dianggap sebagai CP resmi terverifikasi.</p>
         @forelse($legacyOutcomes as $outcome)
-            <article class="border border-cardBorder rounded-xl p-4 space-y-2">
+            <article data-curriculum-row data-phase="{{ strtolower((string) ($outcome->phase?->name ?? '')) }}" class="border border-cardBorder rounded-xl p-4 space-y-2">
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="text-xs font-semibold rounded-md bg-gray-100 text-gray-700 px-2.5 py-1">Data Kurikulum Legacy</span>
                     <span class="text-xs text-textSecondary">{{ $outcome->subject?->name ?? '-' }} · {{ $outcome->phase?->name ?? '-' }}</span>
