@@ -71,6 +71,45 @@ class StudentDualLoginProtectionTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_web_session_student_can_start_attempt_through_session_authenticated_endpoint(): void
+    {
+        $exam = Exam::factory()->create([
+            'status' => 'PUBLISHED',
+            'locked_at' => now(),
+            'start_at' => now()->subMinutes(5),
+            'end_at' => now()->addHour(),
+            'duration_seconds' => 3600,
+            'require_token' => false,
+        ]);
+        ExamParticipant::factory()->create([
+            'exam_id' => $exam->id,
+            'user_id' => $this->student->id,
+            'status' => 'ASSIGNED',
+        ]);
+
+        $roster = Mockery::mock(ExamRosterService::class);
+        $roster->shouldReceive('isCurrentMember')->andReturn(true);
+        $this->app->instance(ExamRosterService::class, $roster);
+
+        $response = $this->withSession(['_token' => 'wave7-csrf-token'])
+            ->actingAs($this->student, 'web')
+            ->withHeaders([
+                'Accept' => 'application/json',
+                'X-Requested-With' => 'XMLHttpRequest',
+                'X-CSRF-TOKEN' => 'wave7-csrf-token',
+                'X-Device-Binding-ID' => 'wave7-web-session-device',
+            ])
+            ->postJson('/api/v1/exams/'.$exam->id.'/attempts');
+
+        $response->assertCreated()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.status', 'IN_PROGRESS')
+            ->assertJsonMissing(['message' => 'Unauthenticated.']);
+
+        $this->assertSame(1, ExamAttempt::query()->where('exam_id', $exam->id)->count());
+        $this->assertSame('WEB_SESSION', ExamAttempt::query()->where('exam_id', $exam->id)->value('auth_session_type'));
+    }
+
     public function test_api_login_is_rejected_while_student_has_an_active_attempt(): void
     {
         $this->createActiveAttempt();

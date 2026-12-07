@@ -107,6 +107,7 @@
         </div>
     </header>
     <main class="student-exam-main" id="exam-app"
+        data-login-url="{{ route('login') }}"
         data-exam-id="{{ $exam->id }}"
         data-student-id="{{ $student->id }}"
         data-device-binding="{{ $deviceBindingId }}"
@@ -171,6 +172,19 @@
                     <button id="check-lock-status" type="button" class="mt-4 rounded-xl bg-red-800 px-4 py-3 font-bold text-white">Cek Status Kunci</button>
                     <p id="lock-status-feedback" class="mt-2 text-sm" aria-live="polite"></p>
                 </div>
+            <section id="exam-preparation-guidance" class="mt-6 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950" aria-labelledby="exam-preparation-title">
+                <h3 id="exam-preparation-title" class="text-base font-extrabold">Petunjuk Persiapan Ujian</h3>
+                @if ($deliveryMode === 'SEMI_ONLINE')
+                    <ol class="mt-3 list-decimal space-y-2 pl-5">
+                        <li><strong>Langkah 1 (Internet Aktif):</strong> Pastikan internet/Wi-Fi masih menyala saat menekan tombol Mulai Ujian agar paket soal terunduh ke perangkat.</li>
+                        <li><strong>Langkah 2 (Aktifkan Mode Pesawat):</strong> Setelah seluruh soal tampil di layar, aktifkan Mode Pesawat agar ujian berjalan lancar tanpa gangguan sinyal.</li>
+                        <li><strong>Langkah 3 (Kirim Jawaban):</strong> Setelah selesai mengerjakan semua soal, matikan Mode Pesawat terlebih dahulu sebelum menekan tombol Selesai / Kumpulkan untuk mengirim jawaban ke server.</li>
+                    </ol>
+                @else
+                    <p class="mt-2">Pastikan koneksi internet aktif dan stabil selama ujian berlangsung. Jangan menutup halaman ujian sebelum menekan tombol Selesai / Kumpulkan.</p>
+                @endif
+            </section>
+            <div id="offline-start-warning" class="mt-4 hidden rounded-xl border border-amber-400 bg-amber-100 p-4 text-sm font-bold text-amber-950" role="alert" aria-live="assertive">Perangkat dalam keadaan Offline / Mode Pesawat. Matikan Mode Pesawat terlebih dahulu agar sistem dapat memuat soal ujian.</div>
             <div class="mt-6 flex flex-wrap items-center gap-3">
                 <button id="start-button" type="button" {{ ($attemptStatus === 'LOCKED' || (!$activeAttempt && !$canStart)) ? 'disabled' : '' }} class="rounded-xl bg-blue-700 px-6 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300">{{ $attemptStatus === 'LOCKED' ? 'Ujian Terkunci' : ($activeAttempt ? 'Lanjutkan Ujian' : 'Mulai Ujian') }}</button>
                 <span id="start-status" class="text-sm text-slate-500" aria-live="polite">{{ $activeAttempt ? 'Attempt aktif ditemukan. Jawaban akan dipulihkan dari server.' : 'Ujian hanya dapat dimulai sesuai jadwal server.' }}</span>
@@ -258,14 +272,25 @@
             ...(options.headers || {})
         };
         if (attemptScoped && state.attemptId) headers['X-CBT-Fence-Generation'] = String(state.fenceGeneration);
-        const response = await fetch(`${apiBase}${path}`, {
-            credentials: 'same-origin',
-            ...options,
-            headers
-        });
+        let response;
+        try {
+            response = await fetch(`${apiBase}${path}`, {
+                ...options,
+                credentials: 'same-origin',
+                headers
+            });
+        } catch (networkError) {
+            if (networkError instanceof TypeError || /NetworkError|Failed to fetch/i.test(String(networkError?.message || ''))) {
+                throw new Error('Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.');
+            }
+            throw networkError;
+        }
         const body = await response.json().catch(() => ({}));
         if (!response.ok || body.success === false) {
-            const error = new Error(body.message || body.error || `Permintaan gagal (${response.status})`);
+            const message = response.status === 401 || response.status === 419
+                ? 'Sesi login Anda telah berakhir. Silakan login kembali untuk memulai ujian.'
+                : (body.message || body.error || `Permintaan gagal (${response.status})`);
+            const error = new Error(message);
             error.status = response.status; error.body = body; throw error;
         }
         await applyFenceFromResponse(body);
@@ -747,6 +772,13 @@
 
     async function startOrResume() {
         if (state.attemptLocked) return;
+        if (!navigator.onLine) {
+            const message = 'Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.';
+            el('start-status').textContent = message;
+            showError(message);
+            updateStartConnectivity();
+            return;
+        }
         if (deliveryMode === 'ONLINE' && requireCamera && !await startOnlineCameraGuard()) return;
         el('start-button').disabled = true;
         el('start-status').textContent = 'Memeriksa penyimpanan perangkat…';
@@ -828,10 +860,34 @@
             await loadExecution();
         } catch (error) {
             el('start-button').disabled = false;
-            el('start-status').textContent = error.message;
-            if (error.status === 409) showError('Attempt sedang aktif pada browser/perangkat lain. Jangan membuka ujian pada perangkat berbeda. Hubungi Guru atau Admin jika perangkat sebelumnya rusak.');
+            const sessionExpired = error.status === 401 || error.status === 419;
+            const rawMessage = String(error.message || '');
+            const message = sessionExpired
+                ? 'Sesi login Anda telah berakhir. Silakan login kembali untuk memulai ujian.'
+                : ((!navigator.onLine || /NetworkError|Failed to fetch|Unauthenticated\./i.test(rawMessage))
+                    ? 'Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.'
+                    : rawMessage);
+            el('start-status').textContent = message;
+            showError(message);
+            if (sessionExpired) {
+                window.setTimeout(() => window.location.assign(app.dataset.loginUrl), 1200);
+            } else if (error.status === 409) {
+                showError('Attempt sedang aktif pada browser/perangkat lain. Jangan membuka ujian pada perangkat berbeda. Hubungi Guru atau Admin jika perangkat sebelumnya rusak.');
+            }
         }
     }
+
+    function updateStartConnectivity() {
+        const warning = el('offline-start-warning');
+        if (!warning) return;
+        const offline = navigator.onLine !== true;
+        warning.classList.toggle('hidden', !offline);
+        if (offline) warning.textContent = 'Perangkat dalam keadaan Offline / Mode Pesawat. Matikan Mode Pesawat terlebih dahulu agar sistem dapat memuat soal ujian.';
+    }
+
+    window.addEventListener('online', updateStartConnectivity);
+    window.addEventListener('offline', updateStartConnectivity);
+    updateStartConnectivity();
 
     async function loadExecution(executionResponse = null, expectedAttemptId = null) {
         const execution = executionResponse || await api('/execution', { method: 'GET' });

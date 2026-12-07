@@ -23,6 +23,18 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('exam-mobile-actionbar', $source);
         $this->assertStringContainsString('position:fixed', $source);
         $this->assertStringContainsString('id="doubt-button"', $source);
+        $this->assertStringContainsString('Petunjuk Persiapan Ujian', $source);
+        $this->assertStringContainsString('Langkah 1 (Internet Aktif)', $source);
+        $this->assertStringContainsString('Langkah 2 (Aktifkan Mode Pesawat)', $source);
+        $this->assertStringContainsString('Langkah 3 (Kirim Jawaban)', $source);
+        $this->assertStringContainsString('Pastikan koneksi internet aktif dan stabil selama ujian berlangsung', $source);
+        $this->assertStringContainsString('navigator.onLine', $source);
+        $this->assertStringContainsString("window.addEventListener('online'", $source);
+        $this->assertStringContainsString("window.addEventListener('offline'", $source);
+        $this->assertStringContainsString('Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet)', $source);
+        $this->assertStringContainsString('Sesi login Anda telah berakhir. Silakan login kembali untuk memulai ujian.', $source);
+        $this->assertStringContainsString("credentials: 'same-origin'", $source);
+        $this->assertStringContainsString("'X-CSRF-TOKEN': csrf", $source);
         $this->assertStringContainsString('id="exam-image-lightbox"', $source);
         $this->assertStringContainsString('#question-stem img, #question-input img', $source);
         $this->assertNotSame('', $compiled);
