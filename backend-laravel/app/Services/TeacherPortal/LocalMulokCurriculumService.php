@@ -7,6 +7,7 @@ use App\Models\MultiCurriculumStructure;
 use App\Models\MultiCurriculumVersion;
 use App\Models\MultiLearningOutcome;
 use App\Models\TeacherSubjectAssignment;
+use App\Models\TenantCurriculumRegistration;
 use App\Models\TenantLearningOutcome;
 use App\Services\AuditService;
 use App\Support\Security\TeacherPortalAccess;
@@ -219,6 +220,26 @@ class LocalMulokCurriculumService
             throw ValidationException::withMessages(['assignment' => 'Owner versi kurikulum lokal tidak cocok dengan instalasi madrasah.']);
         }
 
+        $registrations = TenantCurriculumRegistration::query()
+            ->withoutGlobalScope('tenant')
+            ->where('multi_curriculum_version_id', $version->id)
+            ->where('curriculum_owner_id', $tenantId)
+            ->limit(2)
+            ->get();
+        if ($registrations->count() > 1) {
+            throw ValidationException::withMessages(['assignment' => 'Registrasi versi kurikulum lokal Muatan Lokal ambigu.']);
+        }
+        $registration = $registrations->first() ?: TenantCurriculumRegistration::query()->create([
+            'tenant_id' => $tenantId,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $tenantId,
+            'status' => 'ACTIVE',
+            'registered_at' => now(),
+        ]);
+        if ((string) $registration->tenant_id !== $tenantId || (string) $registration->curriculum_owner_id !== $tenantId) {
+            throw ValidationException::withMessages(['assignment' => 'Registrasi kurikulum lokal tidak cocok dengan instalasi madrasah.']);
+        }
+
         $subjectCode = strtoupper((string) ($assignment->subject?->code ?: substr((string) $assignment->subject_id, 0, 8)));
         $structureCode = 'MULOK_' . substr(preg_replace('/[^A-Z0-9_]/', '_', $subjectCode), 0, 40);
         $structures = MultiCurriculumStructure::query()
@@ -284,7 +305,7 @@ class LocalMulokCurriculumService
     ): TenantLearningOutcome {
         $outcome = TenantLearningOutcome::query()->withoutGlobalScope('tenant')->create([
             'tenant_id' => $user->tenant_id,
-            'tenant_curriculum_registration_id' => null,
+            'tenant_curriculum_registration_id' => TenantCurriculumRegistration::query()->withoutGlobalScope('tenant')->where('multi_curriculum_version_id', $cp->multi_curriculum_version_id)->where('curriculum_owner_id', $user->tenant_id)->value('id'),
             'multi_curriculum_version_id' => $cp->multi_curriculum_version_id,
             'curriculum_owner_id' => $user->tenant_id,
             'subject_id' => $assignment->subject_id,
