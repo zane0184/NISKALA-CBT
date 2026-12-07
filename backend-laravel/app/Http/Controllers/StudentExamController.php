@@ -43,17 +43,30 @@ class StudentExamController extends Controller
                         });
                     });
                 if ($tab === 'history') {
-                    $query->where(function ($nested) use ($now) {
+                    $query->where(function ($nested) use ($now, $user) {
                         $nested->where('status', 'CLOSED')
-                            ->orWhere('end_at', '<=', $now)
-                            ->orWhereHas('participants.attempts', fn ($attempt) => $attempt->whereIn('status', ['SUBMITTED', 'EXPIRED']));
+                            ->orWhere(function ($expired) use ($now, $user) {
+                                $expired->where('end_at', '<=', $now)
+                                    ->whereDoesntHave('participants', fn ($participant) => $participant
+                                        ->where('user_id', $user->id)
+                                        ->where('eligible_until', '>=', $now));
+                            })
+                            ->orWhereHas('participants', fn ($participant) => $participant
+                                ->where('user_id', $user->id)
+                                ->whereHas('attempts', fn ($attempt) => $attempt->whereIn('status', ['SUBMITTED', 'EXPIRED'])));
                     });
                 } else {
                     $query->where('status', 'PUBLISHED')
-                        ->where(function ($nested) use ($now) {
-                            $nested->whereNull('end_at')->orWhere('end_at', '>', $now);
+                        ->where(function ($nested) use ($now, $user) {
+                            $nested->whereNull('end_at')
+                                ->orWhere('end_at', '>', $now)
+                                ->orWhereHas('participants', fn ($participant) => $participant
+                                    ->where('user_id', $user->id)
+                                    ->where('eligible_until', '>=', $now));
                         })
-                        ->whereDoesntHave('participants.attempts', fn ($attempt) => $attempt->whereIn('status', ['SUBMITTED', 'EXPIRED']));
+                        ->whereDoesntHave('participants', fn ($participant) => $participant
+                            ->where('user_id', $user->id)
+                            ->whereHas('attempts', fn ($attempt) => $attempt->whereIn('status', ['SUBMITTED', 'EXPIRED'])));
                 }
             })
             ->with(['exam.assessment.subject', 'attempts']);
