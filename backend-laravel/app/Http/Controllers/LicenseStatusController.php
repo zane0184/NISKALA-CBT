@@ -39,7 +39,7 @@ class LicenseStatusController extends Controller
         // Replace only an empty/example binding; never overwrite a real licensed domain.
         $actualHost = strtolower(trim((string) $request->getHost()));
         $appUrlHost = parse_url((string) config('app.url'), PHP_URL_HOST);
-        if (in_array($actualHost, ['', 'localhost', '127.0.0.1'], true)
+        if (in_array($actualHost, ['', 'localhost', '127.0.0.1', 'domain-madrasah-anda.sch.id'], true)
             && is_string($appUrlHost)
             && $appUrlHost !== ''
             && !in_array(strtolower($appUrlHost), ['domain-madrasah-anda.sch.id', 'localhost', '127.0.0.1'], true)) {
