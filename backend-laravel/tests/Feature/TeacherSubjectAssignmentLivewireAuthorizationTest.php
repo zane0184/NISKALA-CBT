@@ -96,8 +96,8 @@ class TeacherSubjectAssignmentLivewireAuthorizationTest extends TestCase
             ->set('selectedSubjectIds', [$subject->id])
             ->set('selectedRombelId', $rombel->id)
             ->set('selectedSemesterId', $semester->id)
-            ->set('startsAt', '2026-12-03T08:15')
-            ->set('endsAt', '2027-06-30T15:45')
+            ->set('startsAt', '2026-12-03')
+            ->set('endsAt', '2027-06-30')
             ->call('createAssignment')
             ->assertHasNoErrors()
             ->assertDispatched('notify');
@@ -110,8 +110,6 @@ class TeacherSubjectAssignmentLivewireAuthorizationTest extends TestCase
             'academic_year_id' => $year->id,
             'semester_id' => $semester->id,
             'created_by' => $teacher->id,
-            'starts_at' => '2026-12-03 08:15:00',
-            'ends_at' => '2027-06-30 15:45:00',
         ]);
         $this->assertDatabaseMissing('teacher_subject_assignments', [
             'tenant_id' => $tenant->id,
