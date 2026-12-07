@@ -7,6 +7,18 @@ use Tests\TestCase;
 
 class StudentExamMobileUxMarkupTest extends TestCase
 {
+    public function test_student_portal_main_has_symmetric_mobile_content_gutters(): void
+    {
+        $source = file_get_contents(resource_path('views/layouts/student.blade.php'));
+
+        $this->assertIsString($source);
+        $this->assertStringContainsString('.student-main{', $source);
+        $this->assertStringContainsString('padding:0 1rem calc(5.6rem + env(safe-area-inset-bottom))', $source);
+        $this->assertStringContainsString('width:100%', $source);
+        $this->assertStringContainsString('overflow-x:hidden', $source);
+        $this->assertStringContainsString('.student-main>*{max-width:100%;min-width:0;margin-left:0;margin-right:0}', $source);
+    }
+
     public function test_student_exam_view_compiles_and_contains_mobile_exam_controls(): void
     {
         $viewPath = resource_path('views/student/exams/show.blade.php');
