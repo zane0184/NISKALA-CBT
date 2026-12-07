@@ -540,10 +540,10 @@ class AdminUatFixesTest extends TestCase
             ->assertSee('Ujian Aktif &amp; Terjadwal', false)
             ->assertSee('Riwayat &amp; Selesai', false)
             ->assertDontSee('UAT Riwayat Selesai');
-        $this->assertSame(10, substr_count($activePage->getContent(), 'class="student-exam-card"'));
+        $this->assertSame(10, substr_count($activePage->getContent(), '<article class="student-exam-card">'));
 
         $secondPage = $this->get('/student/exams?page=2')->assertOk();
-        $this->assertSame(1, substr_count($secondPage->getContent(), 'class="student-exam-card"'));
+        $this->assertSame(1, substr_count($secondPage->getContent(), '<article class="student-exam-card">'));
 
         $this->get('/student/exams?tab=history')
             ->assertOk()
@@ -571,7 +571,7 @@ class AdminUatFixesTest extends TestCase
             ->get('/student/exams')
             ->assertOk()
             ->assertSee('Siap mengikuti asesmen hari ini.')
-            ->assertSee('avatars/student-uat.jpg');
+            ->assertSee($avatarPath);
 
         $this->get('/student/profile')
             ->assertOk()
@@ -589,6 +589,18 @@ class AdminUatFixesTest extends TestCase
         $studentRole = Role::query()->where('name', 'SISWA')->firstOrFail();
         $student = User::factory()->create(['is_active' => true]);
         $student->roles()->sync([$studentRole->id]);
+        \\App\\Models\\LocalInstallationIdentity::create([
+            'tenant_id' => $this->tenant->id,
+            'installation_id' => (string) \\Illuminate\\Support\\Str::uuid(),
+            'key_id' => 'uat-installation-key',
+            'public_key' => 'uat-public-key',
+            'encrypted_private_key' => 'uat-encrypted-private-key',
+            'key_fingerprint' => hash('sha256', 'uat-public-key'),
+            'registered_domain' => 'cbt.test',
+            'product_code' => (string) config('license.product_code', 'CBT-MADRASAH'),
+            'product_version' => 'test',
+        ]);
+
         $studentProfile = StudentProfile::forceCreate([
             'tenant_id' => $this->tenant->id,
             'user_id' => $student->id,
@@ -650,11 +662,9 @@ class AdminUatFixesTest extends TestCase
             'academic_year_id' => $year->id,
             'semester_id' => $semester->id,
             'subject_id' => $subject->id,
-            'teacher_subject_assignment_id' => $assignment->id,
             'title' => 'Asesmen Integrasi UAT',
             'assessment_type' => 'SUMMATIVE',
             'status' => 'PUBLISHED',
-            'weight' => 100,
             'created_by' => $teacher->id,
         ]);
         $assignmentSnapshot = [
