@@ -1086,7 +1086,7 @@ class DocxQuestionParser
             $isExplicitQuestionStart = !$isTableRow && preg_match($questionPattern, $primaryText, $questionMatch) === 1;
             $taggedQuestionMatch = [];
             $isTaggedQuestionStart = !$isTableRow
-                && preg_match('/^\s*(?:\((?:PGK|PG|B\s*\/\s*S|BENAR\s*\/\s*SALAH|ESSAY|URAIAN)\b[^)]*\)|\[(?:PGK|PG|B\s*\/\s*S|BENAR\s*\/\s*SALAH|ESSAY|URAIAN)\b[^]]*\])\s*\S/iu', $primaryText, $taggedQuestionMatch) === 1;
+                && preg_match('/^\s*(?:\((?:PGK|PG|B\s*\/\s*S|BENAR\s*\/\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\s+SINGKAT)?|SHORT\s+ANSWER)\b[^)]*\)|\[(?:PGK|PG|B\s*\/\s*S|BENAR\s*\/\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\s+SINGKAT)?|SHORT\s+ANSWER)\b[^]]*\])\s*\S/iu', $primaryText, $taggedQuestionMatch) === 1;
             if (!$isExplicitQuestionStart && $isTaggedQuestionStart) {
                 $questionMatch = ['', '', (string) ($lastDetectedQuestionNumber + 1), $primaryText];
                 $isExplicitQuestionStart = true;
@@ -1284,7 +1284,8 @@ class DocxQuestionParser
                 continue;
             }
             if (preg_match('/^([a-c])\s*[.)=:]\s*(.+)$/iu', $text, $statementMatch)
-                && $this->isTrueFalseGroupHint($active['hint'])) {
+                && $active !== null
+                && $this->isTrueFalseGroupHint($active['hint'] ?? null)) {
                 $active['statements'][] = [
                     'id' => 's' . strtolower($statementMatch[1]),
                     'text' => trim($statementMatch[2]),
@@ -1293,7 +1294,8 @@ class DocxQuestionParser
                 continue;
             }
             if (preg_match('/^[☐□☑✓]\s*(.+)$/u', $text, $checkboxMatch)
-                && ($this->isMultipleResponseHint($active['hint']) || empty($active['hint']))) {
+                && $active !== null
+                && ($this->isMultipleResponseHint($active['hint'] ?? null) || empty($active['hint']))) {
                 if (empty($active['hint'])) {
                     $active['hint'] = 'PGK';
                     $active['inferred_type'] = true;
