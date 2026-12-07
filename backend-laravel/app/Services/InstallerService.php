@@ -651,7 +651,7 @@ class InstallerService
 
         try {
             return $this->stateStore->synchronized(function (array $state) use ($batch): array {
-                if (!in_array($state['state'], ['DB_CONFIG_VERIFIED', 'SCHEMA_FAILED', 'SCHEMA_MIGRATING'], true)) {
+                if (!in_array($state['state'], ['DB_CONFIG_VERIFIED', 'SCHEMA_FAILED', 'SCHEMA_MIGRATING', 'SCHEMA_READY'], true)) {
                     return ['success' => false, 'message' => 'Tahap instalasi tidak mengizinkan batch migrasi.'];
                 }
                 if ($state['state'] === 'SCHEMA_READY' && $batch === (int) ($state['migration_batch'] ?? -1)) {
