@@ -1978,7 +1978,7 @@ class DocxQuestionParser
     private function extractQuestionTypeHint(string $header): array
     {
         $hint = null;
-        if (preg_match('/\\[([A-Z0-9_ \/.:-]{2,80})\\]|\\(((?:PGK|PG|B\\s*\\/\\s*S|BENAR\\s*\\/\\s*SALAH|ESSAY|URAIAN)\\b[^)]*)\\)/iu', $header, $match) === 1) {
+        if (preg_match('/\\[([A-Z0-9_ \/.:-]{2,80})\\]|\\(((?:PGK|PG|B\\s*\\/\\s*S|BENAR\\s*\\/\\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\\s+SINGKAT)?|SHORT\\s+ANSWER)\\b[^)]*)\\)/iu', $header, $match) === 1) {
             $marker = $match[1] !== '' ? $match[1] : ($match[2] ?? '');
             $hint = strtoupper(preg_replace('/\\s+/', ' ', trim($marker)));
             $header = trim(str_replace($match[0], '', $header));
