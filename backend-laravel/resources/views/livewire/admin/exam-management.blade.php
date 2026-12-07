@@ -126,6 +126,7 @@
                 background: rgba(0,0,0,.62); backdrop-filter: blur(4px); overflow: hidden;
             }
             .exam-create-dialog {
+                color: #0f172a;
                 width: 96vw; max-width: 1500px; height: 90vh; max-height: 900px;
                 min-height: 0; display: flex; flex-direction: column; overflow: hidden;
                 background: #fff; border: 1px solid #e5e7eb; border-radius: 16px;
@@ -159,7 +160,7 @@
                     <h3 class="text-lg font-bold text-navy-900">
                         {{ $editingExamId ? 'Edit Ujian' : 'Buat Ujian Baru' }}
                     </h3>
-                    <button wire:click="$set('showModal', false)" class="text-gray-400 hover:text-gray-600 font-bold text-lg">✕</button>
+                    <button wire:click="$set('showModal', false)" class="text-slate-900 hover:text-slate-600 font-bold text-lg" aria-label="Tutup">✕</button>
                 </div>
 
                 <form wire:submit.prevent="saveExam" class="exam-create-form">
