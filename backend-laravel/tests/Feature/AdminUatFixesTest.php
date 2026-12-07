@@ -560,10 +560,12 @@ class AdminUatFixesTest extends TestCase
     public function test_student_exam_banner_and_profile_show_avatar_bio_status_and_contrasted_remove_button(): void
     {
         $fixture = $this->createStudentExamFixture();
-        \Illuminate\Support\Facades\Storage::fake('public');
-        \Illuminate\Support\Facades\Storage::disk('public')->put('avatars/student-uat.jpg', 'fake-image-content');
+        $avatarPath = 'tenants/'.$this->tenant->id.'/avatars/'.\Illuminate\Support\Str::uuid().'.jpg';
+        $avatarFile = app()->storagePath('app/public/'.$avatarPath);
+        if (!is_dir(dirname($avatarFile))) mkdir(dirname($avatarFile), 0750, true);
+        file_put_contents($avatarFile, base64_decode('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCdABmX/9k='));
         $fixture['student']->forceFill([
-            'avatar_path' => 'avatars/student-uat.jpg',
+            'avatar_path' => $avatarPath,
             'bio_status' => 'Siap mengikuti asesmen hari ini.',
         ])->save();
 
@@ -576,8 +578,14 @@ class AdminUatFixesTest extends TestCase
         $this->get('/student/profile')
             ->assertOk()
             ->assertSee('Siap mengikuti asesmen hari ini.')
+            ->assertSee('storage/'.$avatarPath)
             ->assertSee('Hapus foto profil')
             ->assertSee('bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700 border border-rose-200 hover:bg-rose-100', false);
+
+        @unlink($avatarFile);
+        @rmdir(dirname($avatarFile));
+        @rmdir(dirname(dirname($avatarFile)));
+        @rmdir(dirname(dirname(dirname($avatarFile))));
     }
 
     /**
@@ -589,9 +597,9 @@ class AdminUatFixesTest extends TestCase
         $studentRole = Role::query()->where('name', 'SISWA')->firstOrFail();
         $student = User::factory()->create(['is_active' => true]);
         $student->roles()->sync([$studentRole->id]);
-        \\App\\Models\\LocalInstallationIdentity::create([
+        \App\Models\LocalInstallationIdentity::create([
             'tenant_id' => $this->tenant->id,
-            'installation_id' => (string) \\Illuminate\\Support\\Str::uuid(),
+            'installation_id' => (string) \Illuminate\Support\Str::uuid(),
             'key_id' => 'uat-installation-key',
             'public_key' => 'uat-public-key',
             'encrypted_private_key' => 'uat-encrypted-private-key',
