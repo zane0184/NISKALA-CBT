@@ -17,6 +17,8 @@
         #exam-app { --exam-font-scale:1; }
         #question-stem, #question-stimulus, #question-math, #question-tables, #question-input { font-size:calc(1em * var(--exam-font-scale)); }
         #question-stem *, #question-stimulus *, #question-math *, #question-tables *, #question-input * { font-size:inherit !important; }
+        #question-stem sup { font-size:.75em !important; vertical-align:super; }
+        #question-stem sub { font-size:.75em !important; vertical-align:sub; }
         #question-input input, #question-input select, #question-input textarea, #question-input button { font-size:16px !important; }
         .exam-mobile-actionbar { display:none; }
         .exam-lightbox { position:fixed; inset:0; z-index:100; display:none; align-items:center; justify-content:center; padding:1rem; background:rgb(2 6 23 / 94%); }
@@ -1134,8 +1136,6 @@
             return;
         }
         const mediaById = new Map((mediaItems || []).filter(item => item && item.id).map(item => [String(item.id), item]));
-        container.replaceChildren();
-
         container.replaceChildren();
         const parsedStem = new DOMParser().parseFromString(String(plainText || ''), 'text/html');
         const allowedTags = new Set(['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'ul', 'ol', 'li', 'blockquote', 'h2', 'h3', 'sub', 'sup', 'span', 'div', 'table', 'thead', 'tbody', 'tr', 'td', 'th']);
