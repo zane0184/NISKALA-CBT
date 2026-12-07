@@ -170,8 +170,10 @@
                         </tr>
                     @empty
                         <tr><td colspan="{{ $isTeacher ? 5 : 5 }}" class="px-4 py-10 text-center text-sm text-textSecondary">
-                            @if($isTeacher)Belum ada kelas. Pilih rombel dan mata pelajaran yang Anda ampu di formulir di atas.
-                            @elseBelum ada kelas yang dibuat Guru.
+                            @if($isTeacher)
+                                Belum ada kelas. Pilih rombel dan mata pelajaran yang Anda ampu di formulir di atas.
+                            @else
+                                Belum ada kelas yang dibuat Guru.
                             @endif
                         </td></tr>
                     @endforelse
