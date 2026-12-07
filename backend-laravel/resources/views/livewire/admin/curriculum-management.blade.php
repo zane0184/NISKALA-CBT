@@ -111,7 +111,7 @@
             <article data-curriculum-row data-phase="{{ strtolower((string) ($outcome->parentCp?->structure?->parent?->title ?? $outcome->parentCp?->structure?->title ?? '')) }}" data-subject="{{ strtolower((string) ($outcome->subject?->name ?? '')) }}" class="border border-cardBorder rounded-xl p-4 space-y-2">
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="text-xs font-semibold rounded-md bg-emerald-50 text-emerald-800 px-2.5 py-1">{{ $outcome->outcome_type === 'ATP' ? 'Alur Tujuan Pembelajaran' : 'Tujuan Pembelajaran' }}</span>
-                    <span class="text-xs font-semibold rounded-md border border-cardBorder px-2 py-1">{{ $outcome->outcome_type }}</span>
+                    <span class="text-xs font-semibold rounded-md border border-cardBorder px-2 py-1">{{ $outcome->outcome_type === 'ATP' ? 'Alur Tujuan Pembelajaran' : 'Tujuan Pembelajaran' }}</span>
                     <span class="text-xs text-textSecondary">{{ $outcome->subject?->name ?? 'Mapel tidak tersedia' }}</span>
                 </div>
                 <h3 class="font-semibold text-sm text-navy-900">{{ $outcome->title }}</h3>
@@ -157,7 +157,7 @@
                     <p class="text-sm">{{ $outcome->currentVersion->title ?? $outcome->currentVersion->description }}</p>
                 @endif
                 @foreach($outcome->objectives as $tp)
-                    <p class="text-xs text-textSecondary">{{ $tp->code }} · {{ $tp->title }}</p>
+                    <p class="text-xs text-textSecondary">{{ $tp->title }}</p>
                 @endforeach
             </article>
         @empty
