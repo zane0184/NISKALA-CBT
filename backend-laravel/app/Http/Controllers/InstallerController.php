@@ -149,6 +149,16 @@ class InstallerController extends Controller
         return view('installer.migrations', compact('hasTables', 'canRunMigrations', 'databaseStatus'));
     }
 
+    public function migrationBatch(Request $request)
+    {
+        $validated = $request->validate(['batch' => ['required', 'integer', 'min:0', 'max:1000']]);
+        $result = $this->installerService->runMigrationBatch((int) $validated['batch']);
+
+        return response()->json($result, $result['success'] ? 200 : 422, [
+            'Cache-Control' => 'no-store, private',
+        ]);
+    }
+
     public function runMigrations()
     {
         $result = $this->installerService->runMigrations();
