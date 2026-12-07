@@ -69,6 +69,8 @@
         }
         html, body { min-height: 100%; }
         body { margin: 0; background: var(--page); color: var(--text); font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+        .teacher-layout-content .bg-white { color: #0f172a; }
+        .teacher-layout-content .bg-white :where(h1,h2,h3,h4,p,label,li,dt,dd,th,td) { color: inherit; }
         .portal-card { background: var(--surface); border: 1px solid var(--border); border-radius: 1rem; }
         .portal-soft { background: var(--surface-soft); }
         .portal-muted { color: var(--muted); }
@@ -112,6 +114,10 @@
 <body>
     @php
         $currentUser = auth()->user();
+        $schoolProfile = app(\App\Services\TenantBrandingService::class)->currentSchoolProfile();
+        $hasActiveTeacherAssignment = $currentUser && app(\App\Services\TeacherPortal\TeacherPortalDataService::class)->assignmentOptions($currentUser) !== [];
+        $showAssignmentOnboarding = request()->routeIs('teacher.questions.index', 'teacher.exams.index', 'teacher.materials', 'teacher.learning') && !$hasActiveTeacherAssignment;
+        $canAccessProctorPortal = $currentUser && $currentUser->hasPermission('exam.monitor');
         $hasTemporaryProctorDuty = $currentUser && \App\Models\ExamProctorAssignment::query()
             ->where('status', 'ACTIVE')->whereNull('revoked_at')->where('expires_at', '>', now())
             ->where('tenant_id', $currentUser->tenant_id)->where('proctor_user_id', $currentUser->id)->exists();
@@ -122,7 +128,7 @@
                 <div class="flex items-center gap-3 teacher-brand-copy">
                     <div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-500 text-lg font-black text-white">C</div>
                     <div>
-                        <p class="text-sm font-extrabold tracking-wide">CBT MADRASAH</p>
+                        <p class="text-sm font-extrabold tracking-wide">{{ $schoolProfile?->shortName ?: ($schoolProfile?->name ?: 'NISKALA-CBT') }}</p>
                         <p class="mt-1 text-xs text-emerald-100/70">Portal Guru</p>
                     </div>
                 </div>
@@ -138,16 +144,15 @@
                 <details class="teacher-sidebar-group" open><summary>Perangkat Asesmen</summary><div class="space-y-1">
                     <a href="{{ route('teacher.questions.index') }}" class="portal-nav-link {{ request()->routeIs('teacher.questions.index') ? 'active' : '' }}"><span>▧</span> Bank Soal</a>
                     <a href="{{ route('teacher.exams.index') }}" class="portal-nav-link {{ request()->routeIs('teacher.exams.index') ? 'active' : '' }}"><span>▣</span> Asesmen & Ujian</a>
-                    @if($hasTemporaryProctorDuty)<a href="{{ route('teacher.proctor') }}" class="portal-nav-link {{ request()->routeIs('teacher.proctor') ? 'active' : '' }}"><span>◉</span> Ruang Pengawas (Proktor) · AKTIF</a>@endif
+                    @if($canAccessProctorPortal)<a href="{{ route('teacher.proctor') }}" class="portal-nav-link {{ request()->routeIs('teacher.proctor') ? 'active' : '' }}"><span>◉</span> Ruang Pengawas (Proktor)</a>@endif
                 </div></details>
                 <details class="teacher-sidebar-group" open><summary>Hasil dan Analitik</summary><div class="space-y-1">
-                    @if($hasTemporaryProctorDuty)<a href="{{ route('teacher.proctor') }}" class="portal-nav-link {{ request()->routeIs('teacher.proctor') ? 'active' : '' }}"><span>◉</span> Monitoring & Pengawasan</a>@else<div class="portal-disabled" aria-disabled="true"><span>Monitoring Ujian</span></div>@endif
+                    @if($canAccessProctorPortal)<a href="{{ route('teacher.proctor') }}" class="portal-nav-link {{ request()->routeIs('teacher.proctor') ? 'active' : '' }}"><span>◉</span> Monitoring Ujian / Ruang Proktor</a>@else<div class="portal-disabled" aria-disabled="true"><span>Monitoring Ujian · Hubungi Admin untuk akses</span></div>@endif
                     <a href="{{ route('teacher.exams.index') }}" class="portal-nav-link"><span>📊</span> Penilaian & Hasil · Pilih ujian</a>
                     <a href="{{ route('teacher.exams.index') }}" class="portal-nav-link"><span>📈</span> Analytics & Ekspor · Pilih ujian</a>
                 </div></details>
                 <details class="teacher-sidebar-group" open><summary>Akun</summary><div class="space-y-1">
                     <a href="{{ route('teacher.profile') }}" class="portal-nav-link {{ request()->routeIs('teacher.profile') ? 'active' : '' }}"><span>♙</span> Profil Guru</a>
-                    <div class="portal-disabled" aria-disabled="true"><span>Pengaturan · Tahap berikutnya</span></div>
                 </div></details>
                 <p class="px-3 py-2 text-[11px] leading-relaxed text-emerald-100/60">Penugasan proktor bersifat sementara dan hanya membuka monitoring sesuai lingkup serta jendela waktu tugas.</p>
             </nav>
@@ -167,7 +172,7 @@
             <header class="sticky top-0 z-20 border-b portal-border" style="background:var(--surface)">
                 <div class="flex items-center justify-between gap-3 px-4 py-3 md:px-8">
                     <div>
-                        <p class="text-xs font-semibold uppercase tracking-wider portal-muted">CBT Madrasah</p>
+                        <p class="text-xs font-semibold uppercase tracking-wider portal-muted">{{ $schoolProfile?->shortName ?: ($schoolProfile?->name ?: 'NISKALA-CBT') }}</p>
                         <p class="text-sm font-bold">Ruang Kerja Guru</p>
                         @if($hasTemporaryProctorDuty)
                             <span class="mt-1 inline-flex rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900">Tugas pengawas sementara aktif</span>
@@ -186,17 +191,16 @@
                                 <p class="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider portal-muted">Modul existing — menunggu gate akses</p>
                                 <a href="{{ route('teacher.questions.index') }}" class="block rounded-lg px-3 py-2 text-sm">Bank Soal</a>
                                 <a href="{{ route('teacher.exams.index') }}" class="block rounded-lg px-3 py-2 text-sm">Asesmen & Ujian</a>
-                                @if($hasTemporaryProctorDuty)
-                                    <a href="{{ route('teacher.proctor') }}" class="block rounded-lg px-3 py-2 text-sm font-bold text-amber-800 bg-amber-50">◉ Ruang Pengawas (Proktor) · AKTIF</a>
+                                @if($canAccessProctorPortal)
+                                    <a href="{{ route('teacher.proctor') }}" class="block rounded-lg px-3 py-2 text-sm font-bold text-amber-800 bg-amber-50">◉ Ruang Pengawas / Monitoring Ujian</a>
                                 @endif
                                 <div class="my-2 border-t portal-border"></div>
                                 <p class="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider portal-muted">Hasil dan Analitik</p>
-                                <a href="{{ route('teacher.proctor') }}" class="block rounded-lg px-3 py-2 text-sm font-semibold">Monitoring & Pengawasan</a>
+                                @if($canAccessProctorPortal)<a href="{{ route('teacher.proctor') }}" class="block rounded-lg px-3 py-2 text-sm font-semibold">Monitoring Ujian / Ruang Proktor</a>@else<p class="px-3 py-2 text-xs portal-muted">Belum ditugaskan sebagai proktor? Hubungi Admin Madrasah untuk memperoleh akses.</p>@endif
                                 <a href="{{ route('teacher.exams.index') }}" class="block rounded-lg px-3 py-2 text-sm">Penilaian & Hasil · Pilih ujian</a>
                                 <a href="{{ route('teacher.exams.index') }}" class="block rounded-lg px-3 py-2 text-sm">Analytics & Ekspor · Pilih ujian</a>
                                 <p class="px-3 py-2 text-[11px] leading-relaxed portal-muted">Ruang Pengawas menampilkan daftar ujian yang ditugaskan. Layar monitoring terbuka sesuai jendela waktu penugasan.</p>
                                 <a href="{{ route('teacher.profile') }}" class="block rounded-lg px-3 py-2 text-sm">Profil Guru</a>
-                                <span class="block rounded-lg px-3 py-2 text-sm portal-muted" aria-disabled="true">Pengaturan · Tahap berikutnya</span>
                                 <div class="my-2 border-t portal-border"></div>
                                 <form method="POST" action="{{ route('logout') }}" class="p-2">
                                     @csrf
@@ -219,6 +223,13 @@
                 <style>@keyframes ticker { from { transform: translateX(100%); } to { transform: translateX(-100%); } }</style>
             @endif
             <main class="mx-auto w-full max-w-7xl px-4 py-6 md:px-8 md:py-8">
+                @if($showAssignmentOnboarding)
+                    <section class="mb-6 rounded-2xl border border-amber-300 bg-amber-50 p-5 text-slate-900 shadow-sm" role="status">
+                        <h2 class="text-base font-extrabold text-amber-950">Langkah 1: Buat Kelas Saya terlebih dahulu</h2>
+                        <p class="mt-1 text-sm text-amber-950">Menu ini membutuhkan penugasan mapel dan rombel yang aktif. Silakan lengkapi Kelas Saya; setelah disimpan, Bank Soal, Asesmen &amp; Ujian, Materi, dan Pembelajaran akan terbuka otomatis.</p>
+                        <a href="{{ route('teacher.assignments') }}" class="mt-3 inline-flex rounded-lg bg-amber-800 px-4 py-2 text-sm font-bold text-white hover:bg-amber-900">Buka Kelas Saya</a>
+                    </section>
+                @endif
                 {{ $slot }}
             </main>
             <footer class="px-4 pb-6 text-center text-xs portal-muted md:px-8">CBT Madrasah · Portal Guru</footer>

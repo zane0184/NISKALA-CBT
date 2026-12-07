@@ -303,7 +303,7 @@ class TeacherExamCardsTest extends TestCase
         $this->assertSame('CANCELLED', $exam->fresh()->card_status);
     }
 
-    public function test_teacher_without_assignment_is_denied_access_to_exam_management(): void
+    public function test_teacher_without_assignment_can_open_exam_management_onboarding(): void
     {
         $other = User::factory()->create(['is_active' => true]);
         $guru = Role::query()->where('name', 'GURU')->firstOrFail();
@@ -318,7 +318,7 @@ class TeacherExamCardsTest extends TestCase
 
         $component = Livewire::actingAs($other)->test(ExamManagement::class);
 
-        $component->assertForbidden();
+        $component->assertOk();
     }
 
     public function test_model_card_statuses_cover_legacy_archived_and_cancelled_values(): void

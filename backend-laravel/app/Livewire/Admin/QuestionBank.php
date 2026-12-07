@@ -64,11 +64,6 @@ class QuestionBank extends Component
 
         // A valid profile without an active academic assignment is not enough
         // to enter the subject-scoped Guru management screens.
-        abort_unless(
-            TeacherAccess::assignedSubjectIds($user) !== [],
-            403,
-            'Bank soal hanya dapat diakses Guru sesuai penugasan.'
-        );
     }
 
     // Modal Form State
