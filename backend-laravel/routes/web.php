@@ -58,6 +58,7 @@ Route::middleware(['prevent_reinstall', 'installer_bootstrap'])->prefix('install
     Route::post('/database/save', [\App\Http\Controllers\InstallerController::class, 'saveDatabase'])->name('database.save');
     Route::get('/migrations', [\App\Http\Controllers\InstallerController::class, 'migrations'])->name('migrations');
     Route::post('/migrations/run', [\App\Http\Controllers\InstallerController::class, 'runMigrations'])->name('migrations.run');
+    Route::post('/migrations/batch', [\App\Http\Controllers\InstallerController::class, 'migrationBatch'])->middleware('throttle:60,1')->name('migrations.batch');
     Route::get('/admin', [\App\Http\Controllers\InstallerController::class, 'admin'])->name('admin');
     Route::post('/admin/save', [\App\Http\Controllers\InstallerController::class, 'saveAdmin'])->name('admin.save');
     Route::get('/license', [\App\Http\Controllers\InstallerController::class, 'license'])->name('license');
