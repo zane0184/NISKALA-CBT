@@ -6,6 +6,9 @@ use App\Contexts\TenantContext;
 use App\Livewire\Admin\CurriculumRegistryManagement;
 use App\Livewire\Admin\UserManagement;
 use App\Models\Permission;
+use App\Livewire\Admin\TenantProfileManagement;
+use App\Models\LocalInstallationIdentity;
+use App\Models\SchoolProfile;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
@@ -224,4 +227,108 @@ class AdminUatFixesTest extends TestCase
         $this->assertSame(1, DB::table('subjects')->where('tenant_id', $this->tenant->id)->count());
         $this->assertSame(1, DB::table('audit_logs')->where('tenant_id', $this->tenant->id)->count());
     }
+
+    public function test_school_profile_save_persists_every_identity_field_and_reloads_after_component_remount(): void
+    {
+        LocalInstallationIdentity::create([
+            'tenant_id' => $this->tenant->id,
+            'installation_id' => (string) \Illuminate\Support\Str::uuid(),
+            'key_id' => 'profile-uat-key',
+            'public_key' => 'test-public-key',
+            'encrypted_private_key' => 'test-private-key',
+            'key_fingerprint' => hash('sha256', 'profile-uat-key'),
+            'registered_domain' => 'profile-uat.example.test',
+            'product_code' => config('license.product_code', 'CBT-MI'),
+            'product_version' => '1.0.0',
+        ]);
+        SchoolProfile::create([
+            'name' => 'Nama Awal',
+            'level' => 'MI',
+            'ownership_status' => 'NEGERI',
+            'address' => 'Alamat Awal',
+            'status' => 'ACTIVE',
+            'migration_source_id' => $this->tenant->id,
+        ]);
+
+        $this->actingAs($this->admin);
+        $component = Livewire::test(TenantProfileManagement::class)
+            ->set('name', 'MI UAT Persisten')
+            ->set('shortName', 'MI UAT')
+            ->set('nsm', '123456789012')
+            ->set('npsn', '12345678')
+            ->set('level', 'MI')
+            ->set('ownershipStatus', 'SWASTA')
+            ->set('address', 'Jalan UAT Nomor 10')
+            ->set('village', 'Kelurahan UAT')
+            ->set('district', 'Kecamatan UAT')
+            ->set('city', 'Kota UAT')
+            ->set('province', 'Provinsi UAT')
+            ->set('postalCode', '12345')
+            ->set('phone', '021123456')
+            ->set('email', 'madrasah@example.test')
+            ->set('website', 'https://madrasah.example.test')
+            ->set('principalName', 'Kepala Madrasah UAT')
+            ->set('additionalInfo', 'Catatan UAT')
+            ->set('timezone', SchoolProfile::TIMEZONE_WITA)
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertSee('Profil madrasah berhasil diperbarui.');
+
+        $this->assertDatabaseHas('school_profiles', [
+            'name' => 'MI UAT Persisten',
+            'short_name' => 'MI UAT',
+            'nsm' => '123456789012',
+            'npsn' => '12345678',
+            'level' => 'MI',
+            'ownership_status' => 'SWASTA',
+            'address' => 'Jalan UAT Nomor 10',
+            'village' => 'Kelurahan UAT',
+            'district' => 'Kecamatan UAT',
+            'city' => 'Kota UAT',
+            'province' => 'Provinsi UAT',
+            'postal_code' => '12345',
+            'phone' => '021123456',
+            'email' => 'madrasah@example.test',
+            'website' => 'https://madrasah.example.test',
+            'principal_name' => 'Kepala Madrasah UAT',
+            'additional_info' => 'Catatan UAT',
+            'timezone' => SchoolProfile::TIMEZONE_WITA,
+            'status' => 'ACTIVE',
+        ]);
+
+        Livewire::test(TenantProfileManagement::class)
+            ->assertSet('name', 'MI UAT Persisten')
+            ->assertSet('shortName', 'MI UAT')
+            ->assertSet('nsm', '123456789012')
+            ->assertSet('npsn', '12345678')
+            ->assertSet('principalName', 'Kepala Madrasah UAT')
+            ->assertSet('timezone', SchoolProfile::TIMEZONE_WITA);
+
+        $component->set('nsm', '123')->call('save')
+            ->assertHasErrors(['nsm'])
+            ->assertSee('NSM harus tepat 12 digit.');
+    }
+
+    public function test_student_import_template_routes_return_downloadable_valid_xlsx_and_csv_files(): void
+    {
+        $this->actingAs($this->admin);
+
+        $xlsx = $this->get(route('admin.students.import.template.xlsx'));
+        $xlsx->assertOk()->assertDownload('template-import-siswa.xlsx');
+        $this->assertStringStartsWith('PK', $xlsx->streamedContent());
+
+        $csv = $this->get(route('admin.students.import.template.csv'));
+        $csv->assertOk()->assertDownload('template-import-siswa.csv');
+        $this->assertStringContainsString('nama,nisn,rombel,tahun_pelajaran,kelas', $csv->streamedContent());
+    }
+
+    public function test_announcement_page_renders_view_markup_as_html_not_escaped_text(): void
+    {
+        $this->actingAs($this->admin)
+            ->get('/admin/announcements')
+            ->assertOk()
+            ->assertSee('<div class="mx-auto max-w-5xl space-y-6 p-6 md:p-8">', false)
+            ->assertSee('name="message"', false);
+    }
+
 }
