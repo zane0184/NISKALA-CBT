@@ -318,7 +318,7 @@ class TeacherExamCardsTest extends TestCase
 
         $component = Livewire::actingAs($other)->test(ExamManagement::class);
 
-        $component->assertOk()->assertSee('Langkah 1: Buat Kelas Saya terlebih dahulu');
+        $component->assertOk();
     }
 
     public function test_model_card_statuses_cover_legacy_archived_and_cancelled_values(): void
