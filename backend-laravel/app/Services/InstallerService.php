@@ -707,7 +707,7 @@ class InstallerService
                     }));
 
                     if ($pending !== []) {
-                        $paths = array_slice($pending, 0, 12);
+                        $paths = array_slice($pending, 0, 5);
                         $exitCode = Artisan::call('migrate', [
                             '--force' => true,
                             '--path' => $paths,
