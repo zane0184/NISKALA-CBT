@@ -225,6 +225,7 @@
         <!-- Top Navbar -->
         <header class="mt-14 flex items-center justify-between border-b border-cardBorder bg-white px-6 py-4 shadow-sm md:mt-0">
             <div class="flex min-w-0 items-center gap-3">
+                <button id="app-sidebar-toggle" type="button" class="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-cardBorder text-navy-900 transition hover:bg-contentBg md:inline-flex" aria-label="Perkecil atau perlebar sidebar" aria-expanded="true" aria-controls="app-portal-sidebar"><span aria-hidden="true">☰</span></button>
                 @if($tenantLogoUrl)
                     <img src="{{ $tenantLogoUrl }}" alt="Logo {{ $tenantBranding?->name ?: 'Madrasah' }}" class="h-9 w-9 rounded-lg border border-cardBorder bg-white p-1 object-contain">
                 @endif
