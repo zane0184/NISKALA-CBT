@@ -117,6 +117,7 @@
         $schoolProfile = app(\App\Services\TenantBrandingService::class)->currentSchoolProfile();
         $hasActiveTeacherAssignment = $currentUser && app(\App\Services\TeacherPortal\TeacherPortalDataService::class)->assignmentOptions($currentUser) !== [];
         $showAssignmentOnboarding = request()->routeIs('teacher.questions.index', 'teacher.exams.index', 'teacher.materials', 'teacher.learning') && !$hasActiveTeacherAssignment;
+        $canAccessProctorPortal = $currentUser && $currentUser->hasPermission('exam.monitor');
         $hasTemporaryProctorDuty = $currentUser && \App\Models\ExamProctorAssignment::query()
             ->where('status', 'ACTIVE')->whereNull('revoked_at')->where('expires_at', '>', now())
             ->where('tenant_id', $currentUser->tenant_id)->where('proctor_user_id', $currentUser->id)->exists();
