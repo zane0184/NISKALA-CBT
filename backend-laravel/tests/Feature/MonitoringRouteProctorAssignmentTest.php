@@ -239,6 +239,10 @@ class MonitoringRouteProctorAssignmentTest extends TestCase
             'Penugasan eksplisit ruang ujian serentak'
         );
 
+        // The assignment intentionally starts in five minutes; advance the test clock
+        // so the policy evaluates it inside its valid monitoring window.
+        $this->travel(6)->minutes();
+
         $this->assertTrue(Gate::forUser($teacher)->allows('monitor', $centralExam));
     }
 
