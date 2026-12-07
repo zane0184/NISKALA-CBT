@@ -387,6 +387,12 @@ class AdminUatFixesTest extends TestCase
             ->assertSee('wire:click="openCreateModal"', false)
             ->assertSee('livewire/livewire.js');
 
+        $updateRoute = collect(app('router')->getRoutes())->first(
+            static fn ($route) => $route->uri() === 'livewire/update' && in_array('POST', $route->methods(), true)
+        );
+        $this->assertNotNull($updateRoute, 'Livewire update endpoint must be registered.');
+        $this->assertContains('web', $updateRoute->getAction('middleware') ?? []);
+
         $scriptResponse = $this->get('/livewire/livewire.js');
         $scriptResponse->assertOk();
         $this->assertStringContainsString('javascript', strtolower((string) $scriptResponse->headers->get('content-type')));
