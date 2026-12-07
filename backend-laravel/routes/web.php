@@ -126,11 +126,13 @@ $announcementManager = static function (): void {
 };
 $announcementIndex = static function () use ($announcementManager) {
     $announcementManager();
-    return view('announcements.manage', [
+    $content = view('announcements.manage', [
         'announcements' => \App\Models\Announcement::query()->latest()->get(),
         'isKamad' => auth()->user()->hasExactRole('KAMAD'),
         'portalTitle' => auth()->user()->hasExactRole('PENGAWAS_MADRASAH') ? 'Pengawas Madrasah' : 'Kepala Madrasah',
     ]);
+
+    return view('layouts.app', ['slot' => $content]);
 };
 $announcementStore = static function (\Illuminate\Http\Request $request) use ($announcementManager) {
     $announcementManager();

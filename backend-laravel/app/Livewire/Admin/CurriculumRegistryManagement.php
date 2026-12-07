@@ -19,6 +19,9 @@ class CurriculumRegistryManagement extends Component
     public string $selectedRegistrationId = '';
     public string $selectedSubjectId = '';
     public string $selectedStructureId = '';
+    public string $localSubjectCode = '';
+    public string $localSubjectName = '';
+    public string $localSubjectShortName = '';
 
     private function authorizeRegistry(): void
     {
@@ -370,6 +373,61 @@ class CurriculumRegistryManagement extends Component
             'KODING_AI' => 'Koding & AI',
             default => mb_substr($title, 0, 30),
         };
+    }
+
+    public function createLocalMulok(): void
+    {
+        $this->authorizeRegistry();
+
+        $data = $this->validate([
+            'localSubjectCode' => ['required', 'string', 'max:50', 'regex:/^[A-Za-z0-9_-]+$/'],
+            'localSubjectName' => ['required', 'string', 'max:150'],
+            'localSubjectShortName' => ['nullable', 'string', 'max:50'],
+        ], [
+            'localSubjectCode.regex' => 'Kode Mulok hanya boleh berisi huruf, angka, tanda hubung, dan garis bawah.',
+        ]);
+
+        $tenantId = (string) auth()->user()->tenant_id;
+        $code = strtoupper(trim($data['localSubjectCode']));
+        $name = trim($data['localSubjectName']);
+
+        $subject = DB::transaction(function () use ($tenantId, $code, $name, $data): Subject {
+            $duplicate = Subject::query()
+                ->where('tenant_id', $tenantId)
+                ->where(function ($query) use ($code, $name): void {
+                    $query->where('code', $code)->orWhereRaw('LOWER(name) = ?', [mb_strtolower($name)]);
+                })
+                ->lockForUpdate()
+                ->exists();
+
+            if ($duplicate) {
+                throw ValidationException::withMessages([
+                    'localSubjectCode' => 'Kode atau nama mata pelajaran sudah digunakan pada instalasi ini.',
+                ]);
+            }
+
+            $subject = Subject::query()->create([
+                'code' => $code,
+                'name' => $name,
+                'short_name' => filled($data['localSubjectShortName'] ?? null) ? trim($data['localSubjectShortName']) : null,
+                'subject_category' => 'MULOK',
+                'status' => 'ACTIVE',
+            ]);
+
+            app(AuditService::class)->log(
+                'LOCAL_MULOK_SUBJECT_CREATED',
+                'Subject',
+                $subject->id,
+                null,
+                ['tenant_id' => $tenantId, 'code' => $code, 'name' => $name, 'subject_category' => 'MULOK']
+            );
+
+            return $subject;
+        }, 3);
+
+        $this->selectedSubjectId = (string) $subject->id;
+        $this->reset(['localSubjectCode', 'localSubjectName', 'localSubjectShortName']);
+        $this->dispatch('notify', ['type' => 'success', 'message' => 'Mata pelajaran Muatan Lokal berhasil ditambahkan ke katalog instalasi ini.']);
     }
 
     public function mapSubject(): void

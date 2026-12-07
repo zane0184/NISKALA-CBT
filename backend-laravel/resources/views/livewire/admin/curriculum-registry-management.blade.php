@@ -56,6 +56,33 @@
         </div>
     </section>
 
+    <section class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm space-y-3">
+        <div>
+            <h2 class="text-lg font-bold text-navy-900">Tambah Mata Pelajaran Muatan Lokal</h2>
+            <p class="mt-1 text-xs text-textSecondary">Tambahkan mapel lokal untuk instalasi madrasah ini. Data disimpan pada tabel subjects yang sudah tersedia, tanpa mengubah registry kurikulum resmi.</p>
+        </div>
+        <form wire:submit.prevent="createLocalMulok" class="grid gap-3 md:grid-cols-4">
+            <div>
+                <label class="mb-1 block text-xs font-bold text-navy-900">Kode Mulok</label>
+                <input wire:model="localSubjectCode" type="text" maxlength="50" required placeholder="Contoh: BAHASA_DAERAH" class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm">
+                @error('localSubjectCode') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+            </div>
+            <div>
+                <label class="mb-1 block text-xs font-bold text-navy-900">Nama Mata Pelajaran</label>
+                <input wire:model="localSubjectName" type="text" maxlength="150" required placeholder="Contoh: Bahasa Daerah" class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm">
+                @error('localSubjectName') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+            </div>
+            <div>
+                <label class="mb-1 block text-xs font-bold text-navy-900">Nama Singkat (opsional)</label>
+                <input wire:model="localSubjectShortName" type="text" maxlength="50" placeholder="Contoh: B. Daerah" class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm">
+                @error('localSubjectShortName') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+            </div>
+            <div class="flex items-end">
+                <button type="submit" wire:loading.attr="disabled" class="w-full rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50">Tambah Mulok</button>
+            </div>
+        </form>
+    </section>
+
     <section class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm space-y-4">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>

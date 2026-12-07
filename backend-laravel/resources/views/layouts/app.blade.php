@@ -61,7 +61,7 @@
     @endphp
 
     <!-- Desktop portal sidebar -->
-    <aside class="hidden h-screen w-64 shrink-0 flex-col justify-between overflow-y-auto border-r border-navy-800 bg-navy-900 text-white md:sticky md:top-0 md:flex">
+    <aside class="hidden h-screen w-64 min-w-64 max-w-[80vw] shrink-0 flex-col justify-between overflow-y-auto border-r border-navy-800 bg-navy-900 text-white md:sticky md:top-0 md:flex">
         <div>
             <div class="flex items-center gap-3 border-b border-navy-800 px-6 py-5">
                 @if($tenantLogoUrl)
@@ -117,6 +117,11 @@
                     @if($u->hasPermission('curriculum.registry.manage'))
                         <a href="/admin/curriculum/registry" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/curriculum/registry*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
                             <span aria-hidden="true">▧</span><span>Registry Kurikulum</span>
+                        </a>
+                    @endif
+                    @if($u->hasPermission('exam.attempt.recover'))
+                        <a href="/admin/student-attempt-recovery" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/student-attempt-recovery*') ? 'border-l-4 border-amber-500 bg-navy-800 font-bold text-white' : '' }}">
+                            <span aria-hidden="true">↻</span><span>Pemulihan Attempt</span>
                         </a>
                     @endif
                     @if($u->hasPermission('exam.proctor.assign'))
@@ -202,6 +207,9 @@
                     @if($u->hasPermission('curriculum.registry.manage'))
                         <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/curriculum/registry">Registry Kurikulum</a>
                     @endif
+                    @if($u->hasPermission('exam.attempt.recover'))
+                        <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/student-attempt-recovery">Pemulihan Attempt</a>
+                    @endif
                     @if($u->hasPermission('exam.proctor.assign'))
                         <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/proctor-assignments">Penugasan Guru Pengawas</a>
                     @endif
@@ -254,7 +262,7 @@
             <style>@keyframes ticker { from { transform: translateX(100%); } to { transform: translateX(-100%); } }</style>
         @endif
         <!-- Page Content -->
-        <main class="flex-1 p-6 md:p-8 overflow-y-auto">
+        <main class="min-w-0 max-w-full flex-1 overflow-x-hidden overflow-y-auto p-6 md:p-8">
             {{ $slot }}
         </main>
         </div>
