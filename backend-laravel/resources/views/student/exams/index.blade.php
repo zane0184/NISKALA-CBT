@@ -3,7 +3,7 @@
         <div class="student-announcement" role="status" aria-label="Pengumuman madrasah"><strong>INFORMASI</strong><div class="student-announcement-track"><div class="student-announcement-text">@foreach($tickerMessages as $tickerMessage)<span>{{ $tickerMessage }}</span>@endforeach</div></div></div>
         <style>.student-announcement{display:flex;align-items:center;gap:14px;padding:12px max(20px,calc((100% - 1180px)/2));background:#e8f8ef;color:#123b2b;border-bottom:1px solid #c8ead6;font-size:14px;overflow:hidden}.student-announcement>strong{flex:none;border-radius:999px;background:#16794b;color:#fff;padding:6px 10px;font-size:10px;letter-spacing:.08em}.student-announcement-track{min-width:0;overflow:hidden;flex:1}.student-announcement-text{display:flex;width:max-content;gap:48px;white-space:nowrap;animation:student-ticker 30s linear infinite}.student-announcement-text span{display:block}.student-announcement:hover .student-announcement-text{animation-play-state:paused}@keyframes student-ticker{from{transform:translateX(100%)}to{transform:translateX(-100%)}}</style>
     @endif
-    <div class="student-exams-content space-y-6">
+    <main class="student-main student-exams-content">
         <section class="student-welcome">
             <div class="student-welcome-copy"><span class="student-eyebrow">RUANG BELAJAR DIGITAL</span><h1>Selamat datang, <span dir="auto">{{ $student->name }}</span></h1><p>Semua ujian yang ditugaskan kepadamu ada di sini. Perhatikan jadwal dan pastikan koneksi siap sebelum memulai.</p></div>
             <div class="student-welcome-avatar" aria-hidden="true">{{ strtoupper(substr($student->name, 0, 1)) }}</div>
@@ -29,7 +29,7 @@
                             <div><span>Selesai</span><strong>{{ optional($row['exam']->end_at)->format('d M Y · H:i') }} WIB</strong></div>
                             <div><span>Durasi</span><strong>{{ ceil($row['exam']->duration_seconds / 60) }} menit</strong></div>
                             <div><span>Percobaan</span><strong>{{ $row['attemptCount'] }} / {{ $row['attemptLimit'] }}</strong></div>
-                        </div>
+                        </main>
                         @if ($row['exam']->isLocked() && $row['exam']->require_token)
                             <div class="student-token-panel" aria-label="Token ujian"><div class="student-token-heading"><span aria-hidden="true">▣</span> TOKEN UJIAN</div>
                                 @if (filled($row['exam']->token))
