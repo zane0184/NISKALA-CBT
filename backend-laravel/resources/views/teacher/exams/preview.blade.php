@@ -31,7 +31,10 @@
                 <h1>{{ $exam->title }}</h1>
                 <div class="muted">Menampilkan salinan soal yang tersimpan pada snapshot ujian. Perubahan Bank Soal tidak mengubah snapshot ini.</div>
             </div>
-            <a class="back" href="{{ route('teacher.exams.index') }}">Kembali ke daftar ujian</a>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+                <a class="back" href="{{ route('teacher.exams.export.docx', ['exam' => $exam->id]) }}">Export Word (.docx)</a>
+                <a class="back" href="{{ route('teacher.exams.index') }}">Kembali ke daftar ujian</a>
+            </div>
         </div>
         @if($exam->instructions)
             <div class="instruction"><strong>Petunjuk Ujian</strong><br>{{ $exam->instructions }}</div>
