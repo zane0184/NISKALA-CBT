@@ -503,4 +503,255 @@ class AdminUatFixesTest extends TestCase
         $this->actingAs($student)->postJson('/api/v1/exams/999999/attempts')->assertNotFound();
     }
 
+
+    public function test_student_can_start_exam_with_real_assignment_roster_web_session_and_device_binding(): void
+    {
+        $fixture = $this->createStudentExamFixture();
+        $this->actingAs($fixture['student'], 'web')
+            ->withSession(['_token' => str_repeat('a', 40)])
+            ->withHeader('X-Device-Binding-ID', (string) \Illuminate\Support\Str::uuid())
+            ->postJson('/api/v1/exams/'.$fixture['exam']->id.'/attempts')
+            ->assertCreated()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.status', 'IN_PROGRESS');
+
+        $attempt = \App\Models\ExamAttempt::query()->where('exam_id', $fixture['exam']->id)->firstOrFail();
+        $this->assertSame('WEB_SESSION', $attempt->auth_session_type);
+        $this->assertNotEmpty($attempt->auth_session_hash);
+        $this->assertNotEmpty($attempt->device_fingerprint);
+        $this->assertDatabaseHas('device_leases', [
+            'tenant_id' => $this->tenant->id,
+            'exam_attempt_id' => $attempt->id,
+            'status' => 'ACTIVE',
+        ]);
+    }
+
+    public function test_student_exam_tabs_filter_and_database_pagination_are_available(): void
+    {
+        $fixture = $this->createStudentExamFixture();
+        for ($index = 1; $index <= 10; $index++) {
+            $this->createExamForStudent($fixture, 'UAT Ujian Aktif '.$index, 'PUBLISHED');
+        }
+        $history = $this->createExamForStudent($fixture, 'UAT Riwayat Selesai', 'CLOSED');
+
+        $activePage = $this->actingAs($fixture['student'], 'web')
+            ->get('/student/exams')
+            ->assertOk()
+            ->assertSee('Ujian Aktif &amp; Terjadwal', false)
+            ->assertSee('Riwayat &amp; Selesai', false)
+            ->assertDontSee('UAT Riwayat Selesai');
+        $this->assertSame(10, substr_count($activePage->getContent(), '<article class="student-exam-card">'));
+
+        $secondPage = $this->get('/student/exams?page=2')->assertOk();
+        $this->assertSame(1, substr_count($secondPage->getContent(), '<article class="student-exam-card">'));
+
+        $this->get('/student/exams?tab=history')
+            ->assertOk()
+            ->assertSee('UAT Riwayat Selesai')
+            ->assertDontSee('UAT Ujian Aktif 1');
+
+        $this->assertSame(95, count(glob(database_path('migrations/*.php')) ?: []));
+        $this->assertDatabaseHas('exam_participants', [
+            'exam_id' => $history->id,
+            'user_id' => $fixture['student']->id,
+        ]);
+    }
+
+    public function test_student_exam_banner_and_profile_show_avatar_bio_status_and_contrasted_remove_button(): void
+    {
+        $fixture = $this->createStudentExamFixture();
+        $avatarPath = 'tenants/'.$this->tenant->id.'/avatars/'.\Illuminate\Support\Str::uuid().'.jpg';
+        $avatarFile = app()->storagePath('app/public/'.$avatarPath);
+        if (!is_dir(dirname($avatarFile))) mkdir(dirname($avatarFile), 0750, true);
+        file_put_contents($avatarFile, base64_decode('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCdABmX/9k='));
+        $fixture['student']->forceFill([
+            'avatar_path' => $avatarPath,
+            'bio_status' => 'Siap mengikuti asesmen hari ini.',
+        ])->save();
+
+        $this->actingAs($fixture['student'], 'web')
+            ->get('/student/exams')
+            ->assertOk()
+            ->assertSee('Siap mengikuti asesmen hari ini.')
+            ->assertSee($avatarPath);
+
+        $this->get('/student/profile')
+            ->assertOk()
+            ->assertSee('Siap mengikuti asesmen hari ini.')
+            ->assertSee('storage/'.$avatarPath)
+            ->assertSee('Hapus foto profil')
+            ->assertSee('bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700 border border-rose-200 hover:bg-rose-100', false);
+
+        @unlink($avatarFile);
+        @rmdir(dirname($avatarFile));
+        @rmdir(dirname(dirname($avatarFile)));
+        @rmdir(dirname(dirname(dirname($avatarFile))));
+    }
+
+    /**
+     * Complete tenant-local assignment fixture with immutable exam context.
+     * Roster membership is a real rombel_student row; no roster mock is used.
+     */
+    private function createStudentExamFixture(): array
+    {
+        $studentRole = Role::query()->where('name', 'SISWA')->firstOrFail();
+        $student = User::factory()->create(['tenant_id' => $this->tenant->id, 'is_active' => true]);
+        $student->roles()->sync([$studentRole->id]);
+        \App\Models\LocalInstallationIdentity::create([
+            'tenant_id' => $this->tenant->id,
+            'installation_id' => (string) \Illuminate\Support\Str::uuid(),
+            'key_id' => 'uat-installation-key',
+            'public_key' => 'uat-public-key',
+            'encrypted_private_key' => 'uat-encrypted-private-key',
+            'key_fingerprint' => hash('sha256', 'uat-public-key'),
+            'registered_domain' => 'cbt.test',
+            'product_code' => (string) config('license.product_code', 'CBT-MADRASAH'),
+            'product_version' => 'test',
+        ]);
+
+        $studentProfile = StudentProfile::forceCreate([
+            'tenant_id' => $this->tenant->id,
+            'user_id' => $student->id,
+            'nis' => 'UAT-SISWA-'.\Illuminate\Support\Str::upper(\Illuminate\Support\Str::random(5)),
+            'nisn' => '1234567890',
+            'full_name' => $student->name,
+            'status' => 'ACTIVE',
+        ]);
+
+        $teacherRole = Role::query()->where('name', 'GURU')->firstOrFail();
+        $teacher = User::factory()->create(['tenant_id' => $this->tenant->id, 'is_active' => true]);
+        $teacher->roles()->sync([$teacherRole->id]);
+        $teacherNik = '317401010190'.str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
+        $teacherProfile = \App\Models\TeacherProfile::create([
+            'user_id' => $teacher->id,
+            'employment_status' => 'HONORER',
+            'nik' => $teacherNik,
+            'employee_identifier' => $teacherNik,
+            'full_name' => 'Guru Integrasi UAT',
+        ]);
+
+        $curriculum = \App\Models\Curriculum::factory()->create();
+        $phase = \App\Models\Phase::factory()->create(['curriculum_id' => $curriculum->id]);
+        $grade = \App\Models\GradeLevel::factory()->create(['phase_id' => $phase->id, 'level' => 5]);
+        $year = \App\Models\AcademicYear::factory()->create(['name' => '2026/2027']);
+        $semester = \App\Models\Semester::create([
+            'academic_year_id' => $year->id,
+            'term' => 'GANJIL',
+            'is_active' => true,
+        ]);
+        $subject = \App\Models\Subject::factory()->create(['name' => 'Matematika UAT']);
+        $rombel = \App\Models\Rombel::factory()->create([
+            'academic_year_id' => $year->id,
+            'grade_level_id' => $grade->id,
+            'name' => 'V-A-UAT-'.\Illuminate\Support\Str::upper(\Illuminate\Support\Str::random(4)),
+        ]);
+        $assignment = \App\Models\TeacherSubjectAssignment::create([
+            'teacher_profile_id' => $teacherProfile->id,
+            'subject_id' => $subject->id,
+            'rombel_id' => $rombel->id,
+            'academic_year_id' => $year->id,
+            'semester_id' => $semester->id,
+            'status' => 'ACTIVE',
+            'starts_at' => now()->subDay()->toDateString(),
+            'ends_at' => now()->addMonth()->toDateString(),
+            'created_by' => $teacher->id,
+        ]);
+
+        DB::table('rombel_student')->insert([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'tenant_id' => $this->tenant->id,
+            'rombel_id' => $rombel->id,
+            'student_id' => $studentProfile->id,
+            'membership_status' => 'ACTIVE',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $assessment = \App\Models\Assessment::create([
+            'academic_year_id' => $year->id,
+            'semester_id' => $semester->id,
+            'subject_id' => $subject->id,
+            'title' => 'Asesmen Integrasi UAT',
+            'assessment_type' => 'SUMMATIVE',
+            'status' => 'PUBLISHED',
+            'created_by' => $teacher->id,
+        ]);
+        $assignmentSnapshot = [
+            'id' => (string) $assignment->id,
+            'subject_id' => (string) $subject->id,
+            'academic_year_id' => (string) $year->id,
+            'semester_id' => (string) $semester->id,
+            'rombel_id' => (string) $rombel->id,
+            'rombel_name' => $rombel->name,
+            'grade' => ['level' => (int) $grade->level],
+            'phase' => ['code' => (string) $phase->code],
+        ];
+        $exam = \App\Models\Exam::create([
+            'assessment_id' => $assessment->id,
+            'title' => 'UAT Exam '.\Illuminate\Support\Str::upper(\Illuminate\Support\Str::random(6)),
+            'instructions' => 'Kerjakan dengan tertib.',
+            'status' => 'PUBLISHED',
+            'duration_seconds' => 3600,
+            'start_at' => now()->subMinutes(5),
+            'end_at' => now()->addHour(),
+            'timezone' => 'Asia/Jakarta',
+            'attempt_limit' => 1,
+            'require_token' => false,
+            'created_by' => $teacher->id,
+            'published_at' => now()->subMinutes(5),
+            'locked_at' => now()->subMinutes(5),
+            'assessment_context_snapshot' => [
+                'assignment' => $assignmentSnapshot,
+                'captured_at' => now()->toIso8601String(),
+            ],
+        ]);
+        $participant = \App\Models\ExamParticipant::create([
+            'exam_id' => $exam->id,
+            'user_id' => $student->id,
+            'status' => 'ELIGIBLE',
+            'roster_snapshot' => [
+                'rombel_id' => (string) $rombel->id,
+                'rombel_name' => $rombel->name,
+                'academic_year_id' => (string) $year->id,
+                'captured_at' => now()->toIso8601String(),
+                'source' => 'EXAM_ASSIGNMENT_SNAPSHOT',
+            ],
+        ]);
+
+        return compact('student', 'studentProfile', 'teacher', 'teacherProfile', 'curriculum', 'phase', 'grade', 'year', 'semester', 'subject', 'rombel', 'assignment', 'assessment', 'exam', 'participant');
+    }
+
+    private function createExamForStudent(array $fixture, string $title, string $status): \App\Models\Exam
+    {
+        $exam = \App\Models\Exam::create([
+            'assessment_id' => $fixture['assessment']->id,
+            'title' => $title,
+            'instructions' => 'Ujian UAT.',
+            'status' => $status,
+            'duration_seconds' => 1800,
+            'start_at' => now()->subMinutes(5),
+            'end_at' => $status === 'CLOSED' ? now()->subMinute() : now()->addHour(),
+            'timezone' => 'Asia/Jakarta',
+            'attempt_limit' => 1,
+            'require_token' => false,
+            'created_by' => $fixture['teacher']->id,
+            'published_at' => now()->subMinutes(5),
+            'locked_at' => now()->subMinutes(5),
+            'assessment_context_snapshot' => $fixture['exam']->assessment_context_snapshot,
+        ]);
+        \App\Models\ExamParticipant::create([
+            'exam_id' => $exam->id,
+            'user_id' => $fixture['student']->id,
+            'status' => 'ELIGIBLE',
+            'roster_snapshot' => [
+                'rombel_id' => (string) $fixture['rombel']->id,
+                'rombel_name' => $fixture['rombel']->name,
+                'academic_year_id' => (string) $fixture['year']->id,
+                'source' => 'EXAM_ASSIGNMENT_SNAPSHOT',
+            ],
+        ]);
+
+        return $exam;
+    }
+
 }

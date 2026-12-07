@@ -27,11 +27,18 @@ class ExamRosterService
         $snapshot = $exam->assessment_context_snapshot ?? [];
         $assignmentSnapshot = $snapshot['assignment'] ?? null;
 
-        if (!$assessment || !$assessment->teacher_subject_assignment_id || !is_array($assignmentSnapshot)) {
+        if (!$assessment || !is_array($assignmentSnapshot)) {
             return null;
         }
 
-        if ((string) ($assignmentSnapshot['id'] ?? '') !== (string) $assessment->teacher_subject_assignment_id
+        // The 95-migration schema stores the immutable assignment identity in the
+        // published exam snapshot; older assessments may not have a dedicated
+        // teacher_subject_assignment_id column. Prefer the model attribute when
+        // present, then safely resolve from the snapshot and validate the row below.
+        $assignmentId = $assessment->getAttribute('teacher_subject_assignment_id')
+            ?: ($assignmentSnapshot['id'] ?? null);
+        if (!$assignmentId
+            || (string) ($assignmentSnapshot['id'] ?? '') !== (string) $assignmentId
             || (string) ($assignmentSnapshot['subject_id'] ?? '') !== (string) $assessment->subject_id
             || (string) ($assignmentSnapshot['academic_year_id'] ?? '') !== (string) $assessment->academic_year_id
             || (string) ($assignmentSnapshot['semester_id'] ?? '') !== (string) $assessment->semester_id
@@ -41,7 +48,7 @@ class ExamRosterService
 
         $query = TeacherSubjectAssignment::query()
             ->where('tenant_id', $exam->tenant_id)
-            ->whereKey($assessment->teacher_subject_assignment_id);
+            ->whereKey($assignmentId);
         if ($lock) {
             $query->lockForUpdate();
         }

@@ -13,6 +13,9 @@
         <div class="student-profile-hero-copy min-w-0">
             <span class="student-eyebrow">IDENTITAS SISWA</span><h2>{{ $profile->full_name ?: $user->name }}</h2><p>{{ $schoolProfile?->name ?? 'Madrasah' }}</p>
             <div class="student-profile-badges"><span class="student-profile-badge">Siswa</span><span class="student-profile-badge is-active">{{ $user->is_active ? 'Akun aktif' : 'Akun nonaktif' }}</span></div>
+            @if (filled($bioStatus ?? null))
+                <p class="mt-2 max-w-2xl text-sm font-medium text-white/90" aria-label="Status singkat siswa">{{ $bioStatus }}</p>
+            @endif
         </div>
         <div class="student-profile-hero-decoration" aria-hidden="true">✦</div>
     </section>
@@ -25,7 +28,7 @@
             <p class="text-xs portal-muted">Foto dikecilkan maksimal 512 × 512 piksel dan dikompresi di perangkat sebelum diunggah. Format JPG, PNG, atau WebP; ukuran hasil maksimal 2 MB.</p>
             @error('photo')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
             @if (($user->avatar_url ?? null))
-                <div><button type="button" class="student-profile-badge" wire:click="removeAvatar" wire:confirm="Hapus foto profil saat ini?" wire:loading.attr="disabled" wire:target="removeAvatar">Hapus foto profil</button></div>
+                <div><button type="button" class="inline-flex items-center rounded-lg bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700 border border-rose-200 hover:bg-rose-100" wire:click="removeAvatar" wire:confirm="Hapus foto profil saat ini?" wire:loading.attr="disabled" wire:target="removeAvatar">Hapus foto profil</button></div>
             @endif
         </div>
     </section>
