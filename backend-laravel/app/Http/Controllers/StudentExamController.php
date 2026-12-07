@@ -22,103 +22,127 @@ class StudentExamController extends Controller
         abort_unless($user && $user->hasExactRole('SISWA') && $user->tenant_id, 403);
 
         $now = now();
-        $participants = ExamParticipant::query()
+        $tab = $request->string('tab')->toString() === 'history' ? 'history' : 'active';
+        $yearId = $request->input('academic_year');
+        $semesterId = $request->input('semester');
+        $search = trim((string) $request->input('q', ''));
+
+        $participantQuery = ExamParticipant::query()
             ->where('tenant_id', $user->tenant_id)
             ->where('user_id', $user->id)
             ->whereIn('status', ['ELIGIBLE', 'ASSIGNED', 'STARTED', 'COMPLETED'])
-            ->with(['exam.assessment.subject', 'attempts'])
-            ->get()
-            ->filter(function (ExamParticipant $participant) use ($user): bool {
-                if (!$participant->exam
-                    || !in_array($participant->exam->status, ['PUBLISHED', 'CLOSED'], true)
-                    || $participant->exam->locked_at === null) {
-                    return false;
-                }
-
-                $roster = app(\App\Services\TeacherPortal\ExamRosterService::class);
-                return $roster->isCurrentMember($participant->exam, $user)
-                    || $roster->hasActiveAttempt($participant->exam, $user)
-                    || $participant->attempts->isNotEmpty();
-            })
-            ->map(function (ExamParticipant $participant) use ($now, $user) {
-                $exam = $participant->exam;
-                $attempts = $participant->attempts;
-                $countedAttempts = $attempts->where('status', '!=', 'RESET');
-                $eligible = (!$participant->eligible_from || $now->gte($participant->eligible_from))
-                    && (!$participant->eligible_until || $now->lte($participant->eligible_until));
-                $makeupWindow = $participant->eligible_until !== null
-                    && $exam->status === 'PUBLISHED'
-                    && $eligible
-                    && $now->lte($participant->eligible_until);
-                $scheduleAllowsStart = $exam->status === 'PUBLISHED'
-                    && ($makeupWindow || $exam->canStartAttempt());
-                $activeAttempt = $eligible ? $attempts->first(function ($attempt) use ($now) {
-                    return $attempt->status === 'IN_PROGRESS'
-                        && $attempt->expires_at
-                        && $attempt->expires_at->gt($now);
-                }) : null;
-                $latestAttempt = $countedAttempts->sortByDesc('attempt_number')->first();
-                if ($latestAttempt) {
-                    $latestAttempt->loadMissing('scoreCurrentPointer.currentScore');
-                }
-                $currentScore = $latestAttempt?->resolvedCurrentScore();
-                $resultAvailable = (bool) ($exam->show_result
-                    && $latestAttempt
-                    && in_array($latestAttempt->status, ['SUBMITTED', 'EXPIRED'], true)
-                    && $currentScore
-                    && in_array($currentScore->grading_status, ['AUTO_SCORED', 'FINALIZED'], true));
-                $limit = $participant->attempt_limit_override ?? $exam->attempt_limit;
-                $limitAvailable = $countedAttempts->count() < $limit;
-
-                if ($activeAttempt) {
-                    $statusLabel = 'Sedang dikerjakan';
-                } elseif ($latestAttempt && $latestAttempt->status === 'SUBMITTED') {
-                    $statusLabel = 'Selesai';
-                } elseif ($exam->status === 'CLOSED') {
-                    $statusLabel = 'Ditutup';
-                } elseif (!$exam->isLocked()) {
-                    $statusLabel = 'Belum diterbitkan';
-                } elseif (!$eligible) {
-                    $statusLabel = 'Di luar waktu akses';
-                } elseif ((!$exam->start_at || !$exam->end_at) && !$makeupWindow) {
-                    $statusLabel = 'Jadwal belum lengkap';
-                } elseif (!$makeupWindow && $now->lt($exam->start_at)) {
-                    $statusLabel = 'Terjadwal';
-                } elseif (!$makeupWindow && $now->gte($exam->end_at)) {
-                    $statusLabel = 'Ditutup';
-                } elseif (!$limitAvailable) {
-                    $statusLabel = 'Batas percobaan habis';
+            ->whereHas('exam', function ($query) use ($tab, $yearId, $semesterId, $search, $now) {
+                $query->whereIn('status', ['PUBLISHED', 'CLOSED'])
+                    ->whereNotNull('locked_at')
+                    ->when($yearId, fn ($q) => $q->whereHas('assessment', fn ($a) => $a->where('academic_year_id', $yearId)))
+                    ->when($semesterId, fn ($q) => $q->whereHas('assessment', fn ($a) => $a->where('semester_id', $semesterId)))
+                    ->when($search !== '', function ($q) use ($search) {
+                        $q->where(function ($nested) use ($search) {
+                            $nested->where('title', 'like', '%' . $search . '%')
+                                ->orWhereHas('assessment.subject', fn ($subject) => $subject->where('name', 'like', '%' . $search . '%'));
+                        });
+                    });
+                if ($tab === 'history') {
+                    $query->where(function ($nested) use ($now) {
+                        $nested->where('status', 'CLOSED')
+                            ->orWhere('end_at', '<=', $now)
+                            ->orWhereHas('participants.attempts', fn ($attempt) => $attempt->whereIn('status', ['SUBMITTED', 'EXPIRED']));
+                    });
                 } else {
-                    $statusLabel = 'Siap dikerjakan';
+                    $query->where('status', 'PUBLISHED')
+                        ->where(function ($nested) use ($now) {
+                            $nested->whereNull('end_at')->orWhere('end_at', '>', $now);
+                        })
+                        ->whereDoesntHave('participants.attempts', fn ($attempt) => $attempt->whereIn('status', ['SUBMITTED', 'EXPIRED']));
                 }
-
-                $isCurrentMember = app(\App\Services\TeacherPortal\ExamRosterService::class)
-                    ->isCurrentMember($exam, $user);
-
-                return [
-                    'participant' => $participant,
-                    'exam' => $exam,
-                    'activeAttempt' => $activeAttempt,
-                    'latestAttempt' => $latestAttempt,
-                    'attemptCount' => $countedAttempts->count(),
-                    'attemptLimit' => $limit,
-                    'eligible' => $eligible,
-                    'eligibleFrom' => $participant->eligible_from?->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i'),
-                    'eligibleUntil' => $participant->eligible_until?->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i'),
-                    'statusLabel' => $statusLabel,
-                    'resultAvailable' => $resultAvailable,
-                    'canOpen' => (bool) $activeAttempt || ($isCurrentMember && $scheduleAllowsStart && $eligible && $limitAvailable),
-                ];
             })
-            ->sortBy(fn ($row) => $row['exam']->start_at)
-            ->values();
+            ->with(['exam.assessment.subject', 'attempts']);
 
+        $yearOptions = \App\Models\AcademicYear::query()
+            ->whereIn('id', function ($query) use ($user) {
+                $query->select('assessments.academic_year_id')
+                    ->from('assessments')
+                    ->join('exams', 'exams.assessment_id', '=', 'assessments.id')
+                    ->join('exam_participants', 'exam_participants.exam_id', '=', 'exams.id')
+                    ->where('exam_participants.tenant_id', $user->tenant_id)
+                    ->where('exam_participants.user_id', $user->id)
+                    ->whereNotNull('assessments.academic_year_id')
+                    ->distinct();
+            })->orderByDesc('name')->get(['id', 'name']);
+        $semesterOptions = \App\Models\Semester::query()
+            ->whereIn('id', function ($query) use ($user) {
+                $query->select('assessments.semester_id')
+                    ->from('assessments')
+                    ->join('exams', 'exams.assessment_id', '=', 'assessments.id')
+                    ->join('exam_participants', 'exam_participants.exam_id', '=', 'exams.id')
+                    ->where('exam_participants.tenant_id', $user->tenant_id)
+                    ->where('exam_participants.user_id', $user->id)
+                    ->whereNotNull('assessments.semester_id')
+                    ->distinct();
+            })->orderBy('term')->get(['id', 'term']);
+
+        $participants = $participantQuery
+            ->orderBy('exam_id')
+            ->paginate(10)
+            ->withQueryString();
+
+        $participants->getCollection()->transform(function (ExamParticipant $participant) use ($user, $now) {
+            $exam = $participant->exam;
+            $attempts = $participant->attempts;
+            $roster = app(\\App\\Services\\TeacherPortal\\ExamRosterService::class);
+            if (!$roster->isCurrentMember($exam, $user)
+                && !$roster->hasActiveAttempt($exam, $user)
+                && $attempts->isEmpty()) {
+                return null;
+            }
+
+            $countedAttempts = $attempts->where('status', '!=', 'RESET');
+            $eligible = (!$participant->eligible_from || $now->gte($participant->eligible_from))
+                && (!$participant->eligible_until || $now->lte($participant->eligible_until));
+            $makeupWindow = $participant->eligible_until !== null
+                && $exam->status === 'PUBLISHED' && $eligible && $now->lte($participant->eligible_until);
+            $scheduleAllowsStart = $exam->status === 'PUBLISHED' && ($makeupWindow || $exam->canStartAttempt());
+            $activeAttempt = $eligible ? $attempts->first(fn ($attempt) =>
+                $attempt->status === 'IN_PROGRESS' && $attempt->expires_at && $attempt->expires_at->gt($now)) : null;
+            $latestAttempt = $countedAttempts->sortByDesc('attempt_number')->first();
+            $latestAttempt?->loadMissing('scoreCurrentPointer.currentScore');
+            $currentScore = $latestAttempt?->resolvedCurrentScore();
+            $resultAvailable = (bool) ($exam->show_result && $latestAttempt
+                && in_array($latestAttempt->status, ['SUBMITTED', 'EXPIRED'], true)
+                && $currentScore && in_array($currentScore->grading_status, ['AUTO_SCORED', 'FINALIZED'], true));
+            $limit = $participant->attempt_limit_override ?? $exam->attempt_limit;
+            $limitAvailable = $countedAttempts->count() < $limit;
+
+            if ($activeAttempt) $statusLabel = 'Sedang dikerjakan';
+            elseif ($latestAttempt && $latestAttempt->status === 'SUBMITTED') $statusLabel = 'Selesai';
+            elseif ($exam->status === 'CLOSED') $statusLabel = 'Ditutup';
+            elseif (!$exam->isLocked()) $statusLabel = 'Belum diterbitkan';
+            elseif (!$eligible) $statusLabel = 'Di luar waktu akses';
+            elseif ((!$exam->start_at || !$exam->end_at) && !$makeupWindow) $statusLabel = 'Jadwal belum lengkap';
+            elseif (!$makeupWindow && $now->lt($exam->start_at)) $statusLabel = 'Terjadwal';
+            elseif (!$makeupWindow && $now->gte($exam->end_at)) $statusLabel = 'Ditutup';
+            elseif (!$limitAvailable) $statusLabel = 'Batas percobaan habis';
+            else $statusLabel = 'Siap dikerjakan';
+
+            return [
+                'participant' => $participant, 'exam' => $exam, 'activeAttempt' => $activeAttempt,
+                'latestAttempt' => $latestAttempt, 'attemptCount' => $countedAttempts->count(),
+                'attemptLimit' => $limit, 'eligible' => $eligible,
+                'eligibleFrom' => $participant->eligible_from?->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i'),
+                'eligibleUntil' => $participant->eligible_until?->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i'),
+                'statusLabel' => $statusLabel, 'resultAvailable' => $resultAvailable,
+                'canOpen' => (bool) $activeAttempt || ($roster->isCurrentMember($exam, $user)
+                    && $scheduleAllowsStart && $eligible && $limitAvailable),
+            ];
+        });
+        $participants->setCollection($participants->getCollection()->filter()->values());
+        $examRows = $participants;
         $content = view('student.exams.index', [
             'student' => $user,
-            'examRows' => $participants,
+            'examRows' => $examRows,
         ])->render();
 
-        return view('layouts.student', ['slot' => new HtmlString($content), 'examRows' => $participants]);
+        return view('layouts.student', ['slot' => new HtmlString($content), 'examRows' => $examRows]);
     }
 
     public function show(Request $request, Exam $exam)
