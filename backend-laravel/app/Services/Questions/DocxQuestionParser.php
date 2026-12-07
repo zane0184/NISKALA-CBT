@@ -1158,18 +1158,18 @@ class DocxQuestionParser
                 $active = null;
                 $stimulus = [
                     'id' => 'STIMULUS-' . ($locator['sequence'] ?? (count($rawQuestions) + 1)),
-                    'content' => $isTableRow ? $text : $primaryText,
+                    'content' => '',
                     'source' => $locator,
                     'scope' => 'SHARED',
                     'first_question_pending' => true,
-                    'unsupported_blocks' => $blockUnsupported,
-                    'unsupported_features' => $blockUnsupportedFeatures,
-                    'source_fragments' => $blockSourceFragments,
-                    'source_warnings' => $blockWarnings,
-                    'table_rows' => $isTableRow ? [$cells] : [],
+                    'unsupported_blocks' => [],
+                    'unsupported_features' => [],
+                    'source_fragments' => [],
+                    'source_warnings' => [],
+                    'table_rows' => [],
                     'question_numbers' => $this->extractStimulusQuestionRange($primaryText),
                     'quote_boxes' => [],
-                    'has_table_content' => $isTableRow,
+                    'has_table_content' => false,
                 ];
             }
 
@@ -1335,6 +1335,7 @@ class DocxQuestionParser
                     'content' => trim($stimulusMatch[2] ?? ''),
                     'source' => $locator,
                     'scope' => 'SHARED',
+                    'first_question_pending' => true,
                     'unsupported_blocks' => $blockUnsupported,
                     'unsupported_features' => $blockUnsupportedFeatures,
                     'source_fragments' => $blockSourceFragments,
@@ -1400,6 +1401,7 @@ class DocxQuestionParser
                     'content' => $primaryText,
                     'source' => $locator,
                     'scope' => $isSingleQuestionPrompt ? 'ONE_QUESTION' : 'SHARED',
+                    'first_question_pending' => true,
                     'unsupported_blocks' => $blockUnsupported,
                     'unsupported_features' => $blockUnsupportedFeatures,
                     'source_fragments' => $blockSourceFragments,
@@ -1449,7 +1451,9 @@ class DocxQuestionParser
 
                 $active = [
                     'number' => $number,
-                    'number_source' => $isAutomaticQuestionStart ? 'WORD_AUTOMATIC_NUMBERING' : 'EXPLICIT_TEXT',
+                    'number_source' => $isAutomaticQuestionStart
+                        ? 'WORD_AUTOMATIC_NUMBERING'
+                        : ($isTaggedQuestionStart ? 'SEQUENTIAL_TYPE_TAG' : 'EXPLICIT_TEXT'),
                     'numbering_num_id' => $isAutomaticQuestionStart ? (string) ($automaticNumber['num_id'] ?? '') : null,
                     'stem_parts' => $header !== '' ? [$header] : [],
                     'options' => $initialOptions,
