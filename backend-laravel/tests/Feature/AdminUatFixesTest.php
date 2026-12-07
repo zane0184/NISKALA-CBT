@@ -358,9 +358,13 @@ class AdminUatFixesTest extends TestCase
         config([
             'app.env' => 'production',
             'app.debug' => false,
-            'livewire.asset_url' => null,
-            'livewire.app_url' => null,
+            'livewire.inject_assets' => true,
         ]);
+
+        $livewireConfig = require config_path('livewire.php');
+        $this->assertArrayNotHasKey('asset_url', $livewireConfig);
+        $this->assertArrayNotHasKey('app_url', $livewireConfig);
+        $this->assertTrue($livewireConfig['inject_assets']);
 
         $layouts = [
             resource_path('views/layouts/app.blade.php'),
