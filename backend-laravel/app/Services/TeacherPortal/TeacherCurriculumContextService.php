@@ -286,7 +286,7 @@ class TeacherCurriculumContextService
                 'source_verification_status' => 'LOCAL_AUTHORED',
             ])->values()->all();
 
-        $tenantOutcomes = TenantLearningOutcome::query()
+        $tenantOutcomes = TenantLearningOutcome::query()->withoutGlobalScope('tenant')
             ->where(function ($query) use ($assignment, $gradeNumber): void {
                 $query->where('teacher_subject_assignment_id', $assignment->id)
                     ->orWhere(function ($masterQuery) use ($assignment, $gradeNumber): void {
