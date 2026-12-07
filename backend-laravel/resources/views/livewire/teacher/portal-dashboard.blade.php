@@ -12,8 +12,8 @@
         <div class="portal-card p-4 text-sm font-semibold">{{ session('message') }}</div>
     @endif
 
-    <section class="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
-        <div class="portal-card flex items-center gap-4 p-5">
+    <section class="grid min-w-0 grid-cols-1 gap-4 overflow-x-hidden xl:grid-cols-12">
+        <div class="portal-card min-w-0 xl:col-span-7 flex items-center gap-4 p-5">
             <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-xl font-extrabold" style="background:var(--surface-soft);color:var(--accent)">
                 {{ strtoupper(substr($profile->full_name ?: $user->name, 0, 1)) }}
             </div>
@@ -28,17 +28,17 @@
                 </div>
             </div>
         </div>
-        <div class="portal-card p-5">
-            <div class="flex items-center justify-between gap-2">
+        <div class="portal-card min-w-0 overflow-hidden xl:col-span-5 p-5">
+            <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
                 <h2 class="font-bold">Periode Akademik</h2>
                 <span class="portal-badge">{{ $period['status'] }}</span>
             </div>
             <div class="mt-4 grid grid-cols-2 gap-3">
-                <div class="portal-soft rounded-xl p-3">
+                <div class="portal-soft min-w-0 rounded-xl p-3">
                     <p class="text-xs portal-muted">Tahun Pelajaran</p>
                     <p class="mt-1 font-bold">{{ $period['academic_year']?->name ?? 'Belum Ditetapkan' }}</p>
                 </div>
-                <div class="portal-soft rounded-xl p-3">
+                <div class="portal-soft min-w-0 rounded-xl p-3">
                     <p class="text-xs portal-muted">Semester</p>
                     <p class="mt-1 font-bold">{{ $period['semester']?->term ?? 'Belum Ditetapkan' }}</p>
                 </div>
@@ -64,8 +64,8 @@
         @endforeach
     </section>
 
-    <section class="grid gap-4 md:grid-cols-2">
-        <div class="portal-card p-5">
+    <section class="grid min-w-0 grid-cols-1 gap-4 overflow-x-hidden xl:grid-cols-12">
+        <div class="portal-card min-w-0 xl:col-span-7 p-5">
             <h2 class="font-bold">Aktivitas Asesmen & Ujian</h2>
             <p class="mt-1 text-xs portal-muted">Dihitung dari asesmen yang dibuat Guru pada lingkup penugasan aktif.</p>
             <div class="mt-4 grid grid-cols-2 gap-3">
@@ -79,11 +79,11 @@
                 </div>
             </div>
         </div>
-        <div class="portal-card p-5">
+        <div class="portal-card min-w-0 overflow-hidden xl:col-span-5 p-5">
             <h2 class="font-bold">Agenda & Notifikasi</h2>
             <div class="mt-4 rounded-xl border border-dashed portal-border p-5 text-center">
                 <p class="font-semibold">Belum ada agenda terhubung</p>
-                <p class="mt-1 text-sm portal-muted">Jadwal pembelajaran, asesmen, ujian, dan penugasan Proktor akan ditampilkan setelah modul terkait tersedia.</p>
+                <p class="mt-1 text-sm portal-muted">Jadwal pembelajaran, asesmen, ujian, dan penugasan pengawasan akan ditampilkan setelah modul terkait tersedia.</p>
             </div>
         </div>
     </section>

@@ -230,21 +230,51 @@ class ExamPolicy
             return false;
         }
 
-        $hasTeachingScope = $exam->locked_at !== null
-            && in_array($exam->status, ['PUBLISHED', 'CLOSED'], true)
-            && TeacherAccess::canViewExam($user, $exam);
-        $hasActiveProctorAssignment = $user->hasExactRole('GURU')
-            && $exam->locked_at !== null
-            && in_array($exam->status, ['PUBLISHED', 'CLOSED'], true)
-            && ExamProctorAssignment::query()
+        if ($exam->locked_at === null || !in_array($exam->status, ['PUBLISHED', 'CLOSED'], true)) {
+            return false;
+        }
+
+        $assessment = $exam->assessment;
+        if (!$assessment) {
+            return false;
+        }
+
+        $scopeCode = $assessment->assessmentScopeOption?->code;
+        $scopeLabel = mb_strtolower((string) ($assessment->assessmentScopeOption?->label ?? ''));
+        $activity = mb_strtolower((string) ($assessment->activity_name ?? ''));
+        $title = mb_strtolower((string) $exam->title);
+        $isCentralizedExam = (bool) $exam->is_school_wide
+            || in_array($scopeCode, ['AKHIR_SEMESTER', 'AKHIR_TAHUN_AJARAN', 'AKHIR_JENJANG'], true)
+            || str_contains($scopeLabel, 'akhir semester')
+            || str_contains($scopeLabel, 'akhir tahun')
+            || str_contains($scopeLabel, 'akhir jenjang')
+            || preg_match('/\\b(asts|asas|asat|am|try\\s*out\\s*tka|try\\s*out\\s*am)\\b/u', $activity . ' ' . $title) === 1;
+
+        $hasActiveProctorAssignment = ExamProctorAssignment::query()
             ->activeNow()
             ->where('exam_id', $exam->id)
             ->where('proctor_user_id', $user->id)
             ->exists();
 
-        // The assignment grants monitoring for this exam only, during its active window.
-        // It does not grant grading, publishing, question, token, or participant-management rights.
-        return $hasTeachingScope || $hasActiveProctorAssignment;
+        if ($isCentralizedExam) {
+            // Centralized/simultaneous sessions are monitorable by teachers only
+            // when an administrator has explicitly assigned that room to them.
+            return $hasActiveProctorAssignment;
+        }
+
+        // Daily/independent exams may be monitored by their creator or by
+        // the teacher holding the exact active subject/rombel assignment.
+        $profileIds = TeacherAccess::profileIds($user);
+        $isAssessmentCreator = (string) $assessment->created_by === (string) $user->id;
+        $isProfileOwner = isset($assessment->teacher_id)
+            && in_array((string) $assessment->teacher_id, array_map('strval', $profileIds), true);
+        $isExamCreator = (string) $exam->created_by === (string) $user->id;
+
+        return $hasActiveProctorAssignment
+            || $isExamCreator
+            || $isAssessmentCreator
+            || $isProfileOwner
+            || TeacherAccess::canManageAssessment($user, $assessment);
     }
 
     public function viewExamResults(User $user, Exam $exam): bool

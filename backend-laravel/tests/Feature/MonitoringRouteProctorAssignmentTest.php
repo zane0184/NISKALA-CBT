@@ -179,6 +179,73 @@ class MonitoringRouteProctorAssignmentTest extends TestCase
         $this->assertArrayNotHasKey('tenant_id', $renewedEvent->new_values);
     }
 
+    public function test_teacher_dashboard_right_cards_are_constrained_at_medium_breakpoints(): void
+    {
+        $source = file_get_contents(resource_path('views/livewire/teacher/portal-dashboard.blade.php'));
+
+        $this->assertStringContainsString('grid min-w-0 grid-cols-1 gap-4 overflow-x-hidden xl:grid-cols-12', $source);
+        $this->assertStringContainsString('min-w-0 overflow-hidden xl:col-span-5 p-5', $source);
+        $this->assertStringContainsString('Agenda & Notifikasi', $source);
+        $this->assertStringContainsString('Periode Akademik', $source);
+        $this->assertStringNotContainsString('lg:grid-cols-[1.3fr_1fr]', $source);
+    }
+
+    public function test_teacher_sidebar_separates_daily_monitoring_and_assigned_centralized_supervision(): void
+    {
+        $source = file_get_contents(resource_path('views/layouts/teacher.blade.php'));
+        $assessmentMenu = substr(
+            $source,
+            strpos($source, '<summary>Perangkat Asesmen</summary>'),
+            strpos($source, '<summary>Hasil dan Analitik</summary>') - strpos($source, '<summary>Perangkat Asesmen</summary>')
+        );
+
+        $this->assertStringContainsString('Bank Soal', $assessmentMenu);
+        $this->assertStringContainsString('Asesmen & Ujian', $assessmentMenu);
+        $this->assertStringContainsString('Monitoring Ujian Harian', $assessmentMenu);
+        $this->assertStringContainsString('Tugas Mengawas (Ujian Serentak)', $assessmentMenu);
+        $this->assertStringNotContainsString('Proktor', $source);
+        $this->assertStringNotContainsString('Monitoring Ujian / Ruang', $source);
+    }
+
+    public function test_daily_exam_allows_owning_teacher_but_centralized_exam_requires_explicit_assignment(): void
+    {
+        $tenant = $this->createTenant();
+        $admin = $this->createUserWithRole($tenant, 'ADMIN_MADRASAH', ['exam.proctor.assign']);
+        $teacher = $this->createUserWithRole($tenant, 'GURU', ['exam.monitor']);
+        $this->createTeacherProfile($teacher);
+        $dailyExam = $this->createPublishedLockedExam($admin);
+        $dailyExam->update(['created_by' => $teacher->id]);
+        $dailyExam->assessment->update([
+            'assessment_type' => 'DAILY',
+            'activity_name' => 'Ulangan Harian',
+        ]);
+
+        $this->assertTrue(Gate::forUser($teacher)->allows('monitor', $dailyExam));
+
+        $centralExam = $this->createPublishedLockedExam($admin);
+        $centralExam->update([
+            'is_school_wide' => true,
+            'end_at' => now()->addHours(3),
+        ]);
+        $this->assertFalse(Gate::forUser($teacher)->allows('monitor', $centralExam));
+
+        $this->actingAs($admin, 'sanctum');
+        app(ExamProctorAssignmentService::class)->assign(
+            $admin,
+            $centralExam,
+            (string) $teacher->id,
+            now()->addMinutes(5),
+            now()->addHours(2),
+            'Penugasan eksplisit ruang ujian serentak'
+        );
+
+        // The assignment intentionally starts in five minutes; advance the test clock
+        // so the policy evaluates it inside its valid monitoring window.
+        $this->travel(6)->minutes();
+
+        $this->assertTrue(Gate::forUser($teacher)->allows('monitor', $centralExam));
+    }
+
     public function test_guru_without_temporary_assignment_cannot_access_monitoring_route(): void
     {
         $tenant = $this->createTenant();
