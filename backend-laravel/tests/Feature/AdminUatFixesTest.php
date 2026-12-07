@@ -754,4 +754,106 @@ class AdminUatFixesTest extends TestCase
         return $exam;
     }
 
+
+    public function test_academic_management_bootstraps_default_year_catalog_and_initial_ganjil_period(): void
+    {
+        Livewire::actingAs($this->admin)->test(AcademicManagement::class)->assertOk();
+
+        $this->assertSame(9, \\App\\Models\\AcademicYear::query()->count());
+        $this->assertSame(18, \\App\\Models\\Semester::query()->count());
+
+        $activeYear = \\App\\Models\\AcademicYear::query()->where('is_active', true)->firstOrFail();
+        $activeSemester = \\App\\Models\\Semester::query()->where('is_active', true)->firstOrFail();
+
+        $this->assertSame('2026/2027', $activeYear->name);
+        $this->assertSame((string) $activeYear->id, (string) $activeSemester->academic_year_id);
+        $this->assertSame('GANJIL', $activeSemester->term);
+        $this->assertDatabaseHas('academic_years', ['name' => '2034/2035']);
+        $this->assertDatabaseHas('semesters', ['academic_year_id' => $activeYear->id, 'term' => 'GENAP']);
+    }
+
+    public function test_mass_promotion_target_dropdown_only_lists_the_next_academic_year(): void
+    {
+        $sourceYear = \\App\\Models\\AcademicYear::create(['name' => '2026/2027', 'is_active' => false]);
+        $nextYear = \\App\\Models\\AcademicYear::create(['name' => '2027/2028', 'is_active' => false]);
+        $grade = \\App\\Models\\GradeLevel::factory()->create();
+
+        $source = \\App\\Models\\Rombel::factory()->create([
+            'name' => 'UAT-SOURCE-2026',
+            'academic_year_id' => $sourceYear->id,
+            'grade_level_id' => $grade->id,
+        ]);
+        \\App\\Models\\Rombel::factory()->create([
+            'name' => 'UAT-SAME-YEAR-2026',
+            'academic_year_id' => $sourceYear->id,
+            'grade_level_id' => $grade->id,
+        ]);
+        \\App\\Models\\Rombel::factory()->create([
+            'name' => 'UAT-NEXT-YEAR-2027',
+            'academic_year_id' => $nextYear->id,
+            'grade_level_id' => $grade->id,
+        ]);
+
+        Livewire::actingAs($this->admin)
+            ->test(\\App\\Livewire\\Admin\\StudentLifecycleManager::class)
+            ->call('setTab', 'promote')
+            ->set('sourceRombelId', $source->id)
+            ->assertSeeIn('#targetRombelId', 'UAT-NEXT-YEAR-2027')
+            ->assertDontSeeIn('#targetRombelId', 'UAT-SAME-YEAR-2026');
+    }
+
+    public function test_license_status_replaces_example_registered_domain_with_actual_request_host(): void
+    {
+        $identity = LocalInstallationIdentity::create([
+            'tenant_id' => $this->tenant->id,
+            'installation_id' => (string) \\Illuminate\\Support\\Str::uuid(),
+            'key_id' => 'uat-license-domain-key',
+            'public_key' => 'uat-license-domain-public',
+            'encrypted_private_key' => 'uat-license-domain-encrypted',
+            'key_fingerprint' => hash('sha256', 'uat-license-domain-public'),
+            'registered_domain' => 'domain-madrasah-anda.sch.id',
+            'product_code' => (string) config('license.product_code', 'CBT-MADRASAH'),
+            'product_version' => 'test',
+        ]);
+
+        $this->withServerVariables([
+            'HTTP_HOST' => 'madrasah-uat.example.test',
+            'SERVER_NAME' => 'madrasah-uat.example.test',
+        ])->actingAs($this->admin)
+            ->get('/license/status')
+            ->assertOk()
+            ->assertSee('madrasah-uat.example.test');
+
+        $this->assertDatabaseHas('local_installation_identities', [
+            'id' => $identity->id,
+            'registered_domain' => 'madrasah-uat.example.test',
+        ]);
+    }
+
+    public function test_teacher_curriculum_codes_and_statuses_are_normalized_for_teacher_facing_views(): void
+    {
+        $service = app(\\App\\Services\\TeacherPortal\\TeacherCurriculumContextService::class);
+
+        $this->assertSame(
+            $service->normalizeOfficialCode('ALQURAN_HADIS'),
+            $service->normalizeOfficialCode('AL_QURAN_HADIS')
+        );
+        $this->assertSame('Kurikulum Terpetakan', $service->statusLabel('READY'));
+        $this->assertSame('Menunggu Pemetaan Kurikulum', $service->statusLabel('CP_REGISTRY_PENDING'));
+
+        $learningView = file_get_contents(resource_path('views/livewire/teacher/portal-learning.blade.php'));
+        $materialView = file_get_contents(resource_path('views/livewire/teacher/teacher-material-management.blade.php'));
+
+        $this->assertIsString($learningView);
+        $this->assertIsString($materialView);
+        $this->assertStringNotContainsString('CP_REGISTRY_PENDING', $learningView);
+        $this->assertStringNotContainsString('CP_REGISTRY_PENDING', $materialView);
+        $this->assertStringContainsString('status_label', $learningView);
+        $this->assertStringContainsString('status_label', $materialView);
+        $this->assertStringContainsString('bg-white', $learningView);
+        $this->assertStringContainsString('text-slate-900', $learningView);
+        $this->assertStringContainsString('bg-white', $materialView);
+        $this->assertStringContainsString('text-slate-900', $materialView);
+    }
+
 }
