@@ -1387,9 +1387,28 @@ class QuestionBank extends Component
             });
     }
 
+    private function bulkCopyAssignmentRows(): \Illuminate\Support\Collection
+    {
+        $profile = app(TeacherPortalAccess::class)->profile(auth()->user());
+
+        return TeacherSubjectAssignment::withoutGlobalScopes()
+            ->where('teacher_profile_id', $profile->id)
+            ->with([
+                'subject' => fn ($query) => $query->withoutGlobalScopes(),
+                'rombel' => fn ($query) => $query->withoutGlobalScopes()->with([
+                    'gradeLevel' => fn ($gradeQuery) => $gradeQuery->withoutGlobalScopes(),
+                ]),
+                'academicYear' => fn ($query) => $query->withoutGlobalScopes(),
+                'semester' => fn ($query) => $query->withoutGlobalScopes(),
+            ])
+            ->get()
+            ->map(fn (TeacherSubjectAssignment $assignment): array => ['assignment' => $assignment])
+            ->values();
+    }
+
     private function bulkCopySourceRows(): \Illuminate\Support\Collection
     {
-        return collect(app(TeacherPortalDataService::class)->assignmentOptions(auth()->user()))
+        return $this->bulkCopyAssignmentRows()
             ->filter(fn (array $row): bool => $this->bulkCopyQuestionsQuery((string) $row['assignment']->id)->exists())
             ->values();
     }
@@ -1401,9 +1420,13 @@ class QuestionBank extends Component
         abort_unless($sourceRows->isNotEmpty(), 422, 'Belum ada penugasan milik Anda yang memiliki soal untuk disalin.');
 
         $this->bulkCopySourceAssignmentId = (string) $sourceRows->first()['assignment']->id;
-        $targetRows = collect(app(TeacherPortalDataService::class)->assignmentOptions(auth()->user()));
-        $this->bulkCopyTargetAssignmentId = $targetRows
-            ->first(fn (array $row): bool => (string) $row['assignment']->id !== $this->bulkCopySourceAssignmentId)['assignment']->id ?? null;
+        $targetRows = $this->bulkCopyAssignmentRows()->filter(fn (array $row): bool =>
+            (string) $row['assignment']->id !== $this->bulkCopySourceAssignmentId
+            && $row['assignment']->status === 'ACTIVE'
+            && (!$row['assignment']->starts_at || $row['assignment']->starts_at->toDateString() <= now()->toDateString())
+            && (!$row['assignment']->ends_at || $row['assignment']->ends_at->toDateString() >= now()->toDateString())
+        );
+        $this->bulkCopyTargetAssignmentId = $targetRows->first()['assignment']->id ?? null;
         $this->bulkCopyFilter = 'ALL';
         $this->resetValidation();
         $this->showBulkCopyModal = true;
@@ -1442,9 +1465,15 @@ class QuestionBank extends Component
         $user = auth()->user();
         $profile = app(TeacherPortalAccess::class)->profile($user);
         $copiedCount = DB::transaction(function () use ($user, $profile): int {
-            $activeAssignment = fn (string $assignmentId) => TeacherSubjectAssignment::withoutGlobalScopes()
+            $sourceAssignment = TeacherSubjectAssignment::withoutGlobalScopes()
                 ->where('teacher_profile_id', $profile->id)
-                ->whereKey($assignmentId)
+                ->whereKey($this->bulkCopySourceAssignmentId)
+                ->with(['subject' => fn ($query) => $query->withoutGlobalScopes()])
+                ->lockForUpdate()
+                ->first();
+            $targetAssignment = TeacherSubjectAssignment::withoutGlobalScopes()
+                ->where('teacher_profile_id', $profile->id)
+                ->whereKey($this->bulkCopyTargetAssignmentId)
                 ->where('status', 'ACTIVE')
                 ->where(fn ($query) => $query->whereNull('starts_at')->orWhereDate('starts_at', '<=', now()->toDateString()))
                 ->where(fn ($query) => $query->whereNull('ends_at')->orWhereDate('ends_at', '>=', now()->toDateString()))
@@ -1459,8 +1488,6 @@ class QuestionBank extends Component
                 ->lockForUpdate()
                 ->first();
 
-            $sourceAssignment = $activeAssignment((string) $this->bulkCopySourceAssignmentId);
-            $targetAssignment = $activeAssignment((string) $this->bulkCopyTargetAssignmentId);
             if (!$sourceAssignment || !$targetAssignment || (string) $sourceAssignment->id === (string) $targetAssignment->id
                 || !$targetAssignment->rombel?->gradeLevel || !$targetAssignment->academicYear || !$targetAssignment->semester
                 || (string) $targetAssignment->semester->academic_year_id !== (string) $targetAssignment->academic_year_id) {
@@ -1816,8 +1843,11 @@ class QuestionBank extends Component
         ];
 
         $bulkCopySourceAssignments = $this->showBulkCopyModal ? $this->bulkCopySourceRows() : collect();
-        $bulkCopyTargetAssignments = collect($assignmentRows)->filter(
+        $bulkCopyTargetAssignments = $this->bulkCopyAssignmentRows()->filter(
             fn (array $row): bool => (string) $row['assignment']->id !== (string) $this->bulkCopySourceAssignmentId
+                && $row['assignment']->status === 'ACTIVE'
+                && (!$row['assignment']->starts_at || $row['assignment']->starts_at->toDateString() <= now()->toDateString())
+                && (!$row['assignment']->ends_at || $row['assignment']->ends_at->toDateString() >= now()->toDateString())
         )->values();
         $bulkCopyCount = $this->showBulkCopyModal ? $this->bulkCopyPreviewCount() : 0;
 
