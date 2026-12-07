@@ -146,6 +146,8 @@ class StudentImport extends Component
 
         $payload = [
             'batch_id' => (string) $imported['batch_id'],
+            'actor_id' => (string) auth()->id(),
+            'tenant_id' => (string) auth()->user()->tenant_id,
             'label' => 'Siswa',
             'credentials' => $credentials,
         ];
