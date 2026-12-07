@@ -247,9 +247,13 @@
                 </div>
             </div>
             <div class="flex items-center gap-4">
-                <a href="{{ route('account.profile') }}" class="text-sm font-semibold text-textSecondary bg-gray-100 px-3 py-1.5 rounded-full border border-cardBorder hover:bg-emerald-50 hover:text-emerald-800" aria-label="Buka Profil Akun Saya">
-                    {{ auth()->user()->name ?? 'Pengguna' }}
-                </a>
+                @if($isAdmin || $isKamad || $isPengawas)
+                    <a href="{{ route('account.profile') }}" class="text-sm font-semibold text-textSecondary bg-gray-100 px-3 py-1.5 rounded-full border border-cardBorder hover:bg-emerald-50 hover:text-emerald-800" aria-label="Buka Profil Akun Saya">
+                        {{ auth()->user()->name ?? 'Pengguna' }}
+                    </a>
+                @else
+                    <span class="text-sm font-semibold text-textSecondary bg-gray-100 px-3 py-1.5 rounded-full border border-cardBorder">{{ auth()->user()->name ?? 'Pengguna' }}</span>
+                @endif
                 <form action="/auth/logout" method="POST" class="inline">
                     @csrf
                     <button type="submit" class="text-sm font-semibold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-lg border border-red-200 transition">
