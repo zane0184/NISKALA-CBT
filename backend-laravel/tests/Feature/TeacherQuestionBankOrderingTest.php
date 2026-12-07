@@ -295,7 +295,7 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $this->assertStringContainsString('fx Rumus', $view);
         $this->assertStringContainsString('Editor & Palet Rumus Matematika', $view);
         $this->assertStringContainsString('data-math-open="stem"', $view);
-        $this->assertSame(8, substr_count($view, 'data-math-input-target='));
+        $this->assertSame(8, substr_count($view, 'data-math-input-target="option'));
         $this->assertStringContainsString('Dasar & Operasi', $view);
         $this->assertStringContainsString('Pecahan, Pangkat & Akar', $view);
         $this->assertStringContainsString('Geometri & Trigonometri', $view);
