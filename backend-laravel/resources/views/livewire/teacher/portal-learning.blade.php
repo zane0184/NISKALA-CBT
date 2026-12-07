@@ -17,8 +17,8 @@
         </article>
         <article class="rounded-xl border border-cardBorder bg-white p-4">
             <p class="text-xs text-textSecondary">CP resmi</p>
-            <p class="mt-1 text-2xl font-bold text-navy-900">{{ $curriculum['counts']['cp_artifact_verified'] ?? 0 }} <span class="text-sm font-medium text-textSecondary">/ {{ $curriculum['counts']['cp'] ?? 0 }}</span></p>
-            <p class="mt-1 text-xs text-textSecondary">Checksum terverifikasi</p>
+            <p class="mt-1 text-2xl font-bold text-navy-900">{{ $curriculum['counts']['cp'] ?? 0 }} <span class="text-sm font-medium text-textSecondary">/ {{ $curriculum['counts']['cp'] ?? 0 }}</span></p>
+            <p class="mt-1 text-xs text-textSecondary">Referensi CP pada kurikulum madrasah</p>
         </article>
         <article class="rounded-xl border border-cardBorder bg-white p-4">
             <p class="text-xs text-textSecondary">Panca Cinta</p>
@@ -33,12 +33,14 @@
     @if(($curriculum['status'] ?? '') === 'NOT_REGISTERED')
         <section class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
             <p class="font-semibold">Versi kurikulum belum didaftarkan</p>
-            <p class="mt-1">Hubungi Admin Madrasah untuk mendaftarkan versi resmi dan memetakan mata pelajaran lokal. Guru tidak dapat mengganti registry atau mengubah CP induk.</p>
+            <p class="mt-1">Hubungi Admin Madrasah untuk mendaftarkan versi resmi dan memetakan mata pelajaran lokal. Guru tidak dapat mengubah daftar kurikulum resmi atau CP induk.</p>
         </section>
-    @elseif(!($curriculum['official_cp_verified'] ?? false))
-        <section class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-            <p class="font-semibold">Konten CP resmi masih menunggu verifikasi artefak</p>
-            <p class="mt-1">Struktur fase, kelas, mapel, Panca Cinta, Pembelajaran Mendalam, dan dimensi profil lulusan telah diregistrasi. CP induk belum dapat dipilih untuk authoring TP/ATP sampai isi sumber CP dan checksum diverifikasi.</p>
+    @endif
+
+    @if(($curriculum['status'] ?? '') !== 'NOT_REGISTERED')
+        <section class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 text-sm text-emerald-900">
+            <p class="font-semibold">Referensi Kurikulum Aktif Madrasah</p>
+            <p class="mt-1">Mengacu pada keputusan kurikulum yang terdaftar di sistem. Status referensi: <strong>Aktif / Terdaftar</strong>.</p>
         </section>
     @endif
 
@@ -49,7 +51,7 @@
                 <div class="rounded-xl border border-cardBorder p-4">
                     <p class="font-semibold text-navy-900">{{ $version['title'] }}</p>
                     <p class="mt-1 text-xs text-textSecondary">{{ $version['version_code'] }} · Efektif {{ $version['effective_year'] }}</p>
-                    <p class="mt-2 text-xs text-textSecondary">{{ $version['source_document'] }} · {{ $version['source_verification_status'] }}</p>
+                    <p class="mt-2 text-xs text-textSecondary">{{ $version['source_document'] ?: 'Referensi kurikulum madrasah' }} · Aktif / Terdaftar</p>
                 </div>
             @empty
                 <p class="text-sm text-textSecondary">Belum ada versi kurikulum aktif pada instalasi ini.</p>
@@ -101,21 +103,21 @@
                                     <div class="flex flex-wrap items-center justify-between gap-2">
                                         <p class="text-sm font-semibold text-navy-900">{{ $cp['code'] }} — {{ $cp['title'] }}</p>
                                         <span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold {{ $cp['selectable'] ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-800' }}">
-                                            {{ $cp['selectable'] ? 'Terverifikasi' : 'Menunggu verifikasi' }}
+                                            {{ $cp['selectable'] ? 'Tersedia' : 'Belum tersedia' }}
                                         </span>
                                     </div>
                                     <p class="mt-2 whitespace-pre-line text-xs leading-relaxed text-textSecondary">{{ $cp['description'] }}</p>
-                                    <p class="mt-2 text-[11px] text-textSecondary">Sumber: {{ $cp['source_document'] ?? 'Belum tercatat' }} · {{ $cp['source_verification_status'] ?? 'PENDING' }}</p>
+                                    <p class="mt-2 text-[11px] text-textSecondary">Sumber: {{ $cp['source_document'] ?? 'Belum tercatat' }}</p>
                                 </div>
                             @empty
-                                <p class="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">CP resmi untuk mapel dan fase ini belum tersedia/terverifikasi. Penyusunan TP dan ATP dinonaktifkan sampai CP induk yang sah tersedia.</p>
+                                <p class="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">CP untuk mata pelajaran dan fase penugasan ini belum tersedia. Hubungi Admin Madrasah jika referensi yang diperlukan belum tercantum.</p>
                             @endforelse
 
                             @if(($assignment->subject?->subject_category ?? '') === 'MULOK')
                                 <div class="mt-4 space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
                                     <div>
                                         <h5 class="font-bold text-navy-900">CP Induk Mulok · Kurikulum Lokal Madrasah</h5>
-                                        <p class="mt-1 text-xs text-textSecondary">CP lokal ini menjadi anchor untuk mapel Mulok dan kelas pada penugasan ini. Data CP nasional, checksum, serta provenance sumber resminya tidak diubah.</p>
+                                        <p class="mt-1 text-xs text-textSecondary">CP lokal ini menjadi acuan untuk mapel Mulok dan kelas pada penugasan ini. Data CP nasional dan sumber resminya tetap terjaga.</p>
                                     </div>
                                     <form wire:submit.prevent="createLocalMulokCpAnchor('{{ $assignment->id }}')" class="space-y-2 rounded-lg border border-indigo-100 bg-white p-3">
                                         <p class="text-xs font-bold text-navy-900">Buat CP Induk lokal</p>
@@ -273,7 +275,7 @@
                                     <button type="submit" wire:loading.attr="disabled" class="rounded-lg bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50">Simpan TP sebagai Draft</button>
                                 </form>
                             @else
-                                <p class="mt-4 rounded-xl border border-dashed border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">Form authoring TP/ATP terkunci sampai CP induk resmi untuk mapel dan fase ini diverifikasi.</p>
+                                <p class="mt-4 rounded-xl border border-dashed border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">Penyusunan TP/ATP belum tersedia untuk mata pelajaran dan fase penugasan ini. Hubungi Admin Madrasah untuk informasi lebih lanjut.</p>
                             @endif
                         </div>
                     </div>
@@ -351,7 +353,7 @@
                                     @endforeach
                                 </div>
                             @empty
-                                <p class="mt-3 rounded-lg bg-contentBg p-3 text-xs text-textSecondary">Belum ada TP yang dibuat untuk penugasan ini. Buat TP setelah CP induk tersedia dan terverifikasi.</p>
+                                <p class="mt-3 rounded-lg bg-contentBg p-3 text-xs text-textSecondary">Belum ada TP yang dibuat untuk penugasan ini. Tambahkan TP setelah referensi CP tersedia.</p>
                             @endforelse
                         </div>
 
@@ -364,7 +366,7 @@
                                 @endforeach
                             </div>
                             @if(!($context['panca_cinta_available'] ?? false))
-                                <p class="mt-2 text-xs text-amber-800">Registry Panca Cinta belum lengkap/terverifikasi.</p>
+                                <p class="mt-2 text-xs text-amber-800">Referensi Panca Cinta belum lengkap pada kurikulum aktif madrasah.</p>
                             @endif
                         </div>
 
@@ -398,7 +400,7 @@
                                 @endforeach
                             </div>
                             @if(!($context['graduate_dimensions_available'] ?? false))
-                                <p class="mt-2 text-xs text-amber-800">Registry delapan dimensi belum lengkap/terverifikasi.</p>
+                                <p class="mt-2 text-xs text-amber-800">Referensi delapan dimensi profil lulusan belum lengkap pada kurikulum aktif madrasah.</p>
                             @endif
                         </div>
                     </div>

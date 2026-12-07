@@ -17,6 +17,8 @@
         #exam-app { --exam-font-scale:1; }
         #question-stem, #question-stimulus, #question-math, #question-tables, #question-input { font-size:calc(1em * var(--exam-font-scale)); }
         #question-stem *, #question-stimulus *, #question-math *, #question-tables *, #question-input * { font-size:inherit !important; }
+        #question-stem sup { font-size:.75em !important; vertical-align:super; }
+        #question-stem sub { font-size:.75em !important; vertical-align:sub; }
         #question-input input, #question-input select, #question-input textarea, #question-input button { font-size:16px !important; }
         .exam-mobile-actionbar { display:none; }
         .exam-lightbox { position:fixed; inset:0; z-index:100; display:none; align-items:center; justify-content:center; padding:1rem; background:rgb(2 6 23 / 94%); }
@@ -1135,12 +1137,39 @@
         }
         const mediaById = new Map((mediaItems || []).filter(item => item && item.id).map(item => [String(item.id), item]));
         container.replaceChildren();
-
-        const paragraph = document.createElement('p');
-        paragraph.className = 'whitespace-pre-wrap leading-7';
-        paragraph.dir = 'auto';
-        paragraph.textContent = String(plainText || '');
-        container.appendChild(paragraph);
+        const parsedStem = new DOMParser().parseFromString(String(plainText || ''), 'text/html');
+        const allowedTags = new Set(['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'ul', 'ol', 'li', 'blockquote', 'h2', 'h3', 'sub', 'sup', 'span', 'div', 'table', 'thead', 'tbody', 'tr', 'td', 'th']);
+        const blockedTags = new Set(['script', 'style', 'iframe', 'object', 'embed', 'svg', 'math', 'form', 'input', 'button']);
+        const copySafeNode = (source, target) => {
+            if (source.nodeType === Node.TEXT_NODE) {
+                target.appendChild(document.createTextNode(source.nodeValue || ''));
+                return;
+            }
+            if (source.nodeType !== Node.ELEMENT_NODE) return;
+            const tag = source.tagName.toLowerCase();
+            if (blockedTags.has(tag) || tag === 'img') return;
+            if (!allowedTags.has(tag)) {
+                source.childNodes.forEach(child => copySafeNode(child, target));
+                return;
+            }
+            const safeElement = document.createElement(tag);
+            const direction = source.getAttribute('dir');
+            const alignment = source.getAttribute('align');
+            if (['ltr', 'rtl', 'auto'].includes(direction)) safeElement.setAttribute('dir', direction);
+            if (['left', 'center', 'right'].includes(alignment)) safeElement.setAttribute('align', alignment);
+            source.childNodes.forEach(child => copySafeNode(child, safeElement));
+            target.appendChild(safeElement);
+        };
+        const richRoot = document.createElement('div');
+        richRoot.className = 'whitespace-pre-wrap leading-7';
+        parsedStem.body.childNodes.forEach(node => copySafeNode(node, richRoot));
+        if (!richRoot.hasChildNodes()) {
+            const paragraph = document.createElement('p');
+            paragraph.className = 'whitespace-pre-wrap leading-7';
+            paragraph.textContent = String(plainText || '');
+            richRoot.appendChild(paragraph);
+        }
+        container.appendChild(richRoot);
 
         for (const rawId of inlineImageIds || []) {
             const id = String(rawId || '');
