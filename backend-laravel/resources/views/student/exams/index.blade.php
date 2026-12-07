@@ -15,7 +15,7 @@
             <article class="student-stat-card"><span class="student-stat-icon is-green">✓</span><span class="student-stat-label">Selesai</span><strong>{{ $examRows->where('statusLabel', 'Selesai')->count() }}</strong><small>Attempt sudah dikirim</small></article>
         </section>
         @if (session('status'))<div class="student-alert student-alert-success" role="status">{{ session('status') }}</div>@endif
-        <div class="student-section-heading"><div><span class="student-eyebrow">AKADEMIK</span><h2>Daftar Ujian</h2><p>Pilih ujian untuk melihat petunjuk, token, dan jadwal pelaksanaan.</p></div><span class="student-count-pill">{{ $examRows->count() }} ujian</span></div>
+        <div class="student-section-heading"><div><span class="student-eyebrow">UJIAN SAYA</span><h2>Daftar Ujian</h2><p>Pilih ujian untuk melihat petunjuk, token, dan jadwal pelaksanaan.</p></div><span class="student-count-pill">{{ $examRows->count() }} ujian</span></div>
         @if ($examRows->isEmpty())
             <section class="student-empty-state"><div class="student-empty-icon">▤</div><h3>Belum ada ujian yang ditugaskan</h3><p>Jika menurut Guru kamu sudah mendapat tugas ujian, silakan hubungi Guru atau Admin Madrasah.</p></section>
         @else
