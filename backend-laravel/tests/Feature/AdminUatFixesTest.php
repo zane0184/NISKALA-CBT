@@ -799,9 +799,16 @@ class AdminUatFixesTest extends TestCase
             ->call('setTab', 'promote')
             ->set('sourceRombelId', $source->id);
 
-        $component->assertSee('UAT-NEXT-YEAR-2027')
-            ->assertSeeHtml('<option value="'.$nextYearTarget->id.'"')
-            ->assertDontSeeHtml('<option value="'.$sameYearTarget->id.'"');
+        $html = $component->html();
+        $targetStart = strpos($html, 'id="targetRombelId"');
+        $this->assertNotFalse($targetStart, 'Promotion target dropdown must be rendered.');
+
+        $targetEnd = strpos($html, '</select>', $targetStart);
+        $this->assertNotFalse($targetEnd, 'Promotion target dropdown must be closed.');
+        $targetSelect = substr($html, $targetStart, $targetEnd - $targetStart);
+
+        $this->assertStringContainsString('UAT-NEXT-YEAR-2027', $targetSelect);
+        $this->assertStringNotContainsString('UAT-SAME-YEAR-2026', $targetSelect);
     }
 
     public function test_license_status_replaces_example_registered_domain_with_actual_request_host(): void
