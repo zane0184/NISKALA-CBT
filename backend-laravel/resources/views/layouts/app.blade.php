@@ -91,95 +91,70 @@
                 </div>
             </div>
 
-            <nav aria-label="Navigasi portal" class="space-y-1.5 p-4 text-sm font-medium">
+            <nav aria-label="Navigasi portal" class="space-y-2 p-3 text-sm font-medium">
                 @if($isAdmin)
-                    <p class="px-4 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">Administrasi</p>
-                    <a href="/admin/dashboard" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/dashboard') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
-                        <span aria-hidden="true">▦</span><span>Dashboard Admin</span>
-                    </a>
-                    @if($u->hasPermission('tenant.manage'))
-                        <a href="/admin/school-profile" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/school-profile*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
-                            <span aria-hidden="true">⌂</span><span>Profil Madrasah</span>
-                        </a>
-                        <a href="/admin/branding-assets" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/branding-assets*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
-                            <span aria-hidden="true">◈</span><span>Logo & Favicon</span>
-                        </a>
-                    @endif
-                    @if($u->hasPermission('academic.manage'))
-                        <a href="/admin/academic" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/academic*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
-                            <span aria-hidden="true">▤</span><span>Data Akademik & Rombel</span>
-                        </a>
-                        <a href="/admin/teacher-assignments" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/teacher-assignments*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
-                            <span aria-hidden="true">♧</span><span>Monitoring Kelas</span>
-                        </a>
-                        <a href="/admin/rombel-students" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/rombel-students*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
-                            <span aria-hidden="true">♧</span><span>Keanggotaan Rombel</span>
-                        </a>
-                        <a href="/admin/student-lifecycle" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/student-lifecycle*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
-                            <span aria-hidden="true">⇧</span><span>Kenaikan Kelas & Mutasi</span>
-                        </a>
-                    @endif
-                    <a href="/admin/announcements" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/announcements*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}"><span aria-hidden="true">▤</span><span>Pengumuman Running Text</span></a>
-                    @if($u->hasPermission('user.manage'))
-                        <a href="/admin/users" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/users*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
-                            <span aria-hidden="true">♙</span><span>Pengguna & Akun</span>
-                        </a>
-                    @endif
-                    @if($u->hasPermission('curriculum.view'))
-                        <a href="/admin/curriculum" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/curriculum') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
-                            <span aria-hidden="true">▧</span><span>CP & TP Kurikulum</span>
-                        </a>
-                    @endif
-                    @if($u->hasPermission('curriculum.registry.manage'))
-                        <a href="/admin/curriculum/registry" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/curriculum/registry*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
-                            <span aria-hidden="true">▧</span><span>Registry Kurikulum</span>
-                        </a>
-                    @endif
-                    @if($u->hasPermission('exam.attempt.recover'))
-                        <a href="/admin/student-attempt-recovery" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/student-attempt-recovery*') ? 'border-l-4 border-amber-500 bg-navy-800 font-bold text-white' : '' }}">
-                            <span aria-hidden="true">↻</span><span>Pemulihan Attempt</span>
-                        </a>
-                    @endif
-                    @if($u->hasPermission('exam.proctor.assign'))
-                        <a href="/admin/proctor-assignments" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/proctor-assignments*') ? 'border-l-4 border-amber-500 bg-navy-800 font-bold text-white' : '' }}">
-                            <span aria-hidden="true">◷</span><span>Penugasan Guru Pengawas</span>
-                        </a>
-                    @endif
-                    <a href="{{ route('license.status') }}" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->routeIs('license.*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
-                        <span aria-hidden="true">◉</span><span>Status Lisensi</span>
-                    </a>
-                @elseif($isKamad || $isPengawas)
-                    <p class="px-4 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">{{ $isPengawas ? 'Pengawas Madrasah' : 'Kepala Madrasah' }}</p>
-                    <a href="/kamad/dashboard" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('kamad/dashboard') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}"><span aria-hidden="true">▦</span><span>{{ $isPengawas ? 'Dashboard Pengawas Madrasah' : 'Dashboard Kepala Madrasah' }}</span></a>
-                    <a href="/kamad/announcements" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('kamad/announcements*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}"><span aria-hidden="true">▤</span><span>Pengumuman Running Text</span></a>
-                @elseif($isGuru)
-                    <p class="px-4 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">Pembelajaran & Asesmen</p>
-                    <a href="/guru/dashboard" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('guru/dashboard') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
-                        <span aria-hidden="true">▦</span><span>Dashboard Guru</span>
-                    </a>
-                    <a href="/guru/penugasan" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('guru/penugasan*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
-                        <span aria-hidden="true">▤</span><span>Penugasan Mengajar</span>
-                    </a>
-                    <a href="/guru/pembelajaran" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('guru/pembelajaran*') || request()->is('guru/kurikulum*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
-                        <span aria-hidden="true">◫</span><span>Pembelajaran & Kurikulum</span>
-                    </a>
-                    <a href="/guru/bank-soal" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('guru/bank-soal*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
-                        <span aria-hidden="true">▧</span><span>Bank Soal</span>
-                    </a>
-                    <a href="/guru/asesmen" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('guru/asesmen*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
-                        <span aria-hidden="true">◷</span><span>Asesmen & Ujian</span>
-                    </a>
-                    @if($hasTemporaryProctorDuty)
-                        <div class="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-100" role="status">
-                            <p class="font-bold">Tugas pengawas sementara aktif</p>
-                            <p class="mt-1 text-amber-100/80">Tugas operasional berada di dalam penugasan Guru. Tidak ada portal Proktor permanen.</p>
+                    <a href="/admin/dashboard" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/dashboard') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}"><span aria-hidden="true">▦</span><span class="sidebar-link-label">Dashboard Admin</span></a>
+                    <details class="sidebar-accordion rounded-lg" open>
+                        <summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Profil & Identitas Madrasah</summary>
+                        <div class="mt-1 space-y-1 pl-2">
+                            @if($u->hasPermission('tenant.manage'))
+                                <a href="/admin/school-profile" class="flex items-center gap-3 rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">⌂</span><span class="sidebar-link-label">Profil Madrasah</span></a>
+                                <a href="/admin/branding-assets" class="flex items-center gap-3 rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">◈</span><span class="sidebar-link-label">Logo & Favicon</span></a>
+                            @endif
+                            <a href="/admin/announcements" class="flex items-center gap-3 rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">▤</span><span class="sidebar-link-label">Pengumuman Running Text</span></a>
                         </div>
+                    </details>
+                    <details class="sidebar-accordion rounded-lg" open>
+                        <summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Manajemen Pengguna</summary>
+                        <div class="mt-1 space-y-1 pl-2">
+                            @if($u->hasPermission('user.manage'))
+                                <a href="/admin/users" class="flex items-center gap-3 rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">♙</span><span class="sidebar-link-label">Pengguna & Akun</span></a>
+                            @endif
+                            @if($u->hasPermission('exam.proctor.assign'))
+                                <a href="/admin/proctor-assignments" class="flex items-center gap-3 rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">◷</span><span class="sidebar-link-label">Penugasan Guru Pengawas</span></a>
+                            @endif
+                        </div>
+                    </details>
+                    <details class="sidebar-accordion rounded-lg" open>
+                        <summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Data Akademik & Kurikulum</summary>
+                        <div class="mt-1 space-y-1 pl-2">
+                            @if($u->hasPermission('academic.manage'))
+                                <a href="/admin/academic" class="flex items-center gap-3 rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">▤</span><span class="sidebar-link-label">Data Akademik & Rombel</span></a>
+                                <a href="/admin/rombel-students" class="flex items-center gap-3 rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">♧</span><span class="sidebar-link-label">Keanggotaan Rombel</span></a>
+                                <a href="/admin/student-lifecycle" class="flex items-center gap-3 rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">⇧</span><span class="sidebar-link-label">Kenaikan Kelas & Mutasi</span></a>
+                                <a href="/admin/teacher-assignments" class="flex items-center gap-3 rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">♧</span><span class="sidebar-link-label">Monitoring Kelas</span></a>
+                            @endif
+                            @if($u->hasPermission('curriculum.view'))
+                                <a href="/admin/curriculum" class="flex items-center gap-3 rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">▧</span><span class="sidebar-link-label">CP & TP Kurikulum</span></a>
+                            @endif
+                            @if($u->hasPermission('curriculum.registry.manage'))
+                                <a href="/admin/curriculum/registry" class="flex items-center gap-3 rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">▧</span><span class="sidebar-link-label">Registry Kurikulum & Mulok</span></a>
+                            @endif
+                        </div>
+                    </details>
+                    @if($u->hasPermission('exam.attempt.recover'))
+                        <details class="sidebar-accordion rounded-lg" open>
+                            <summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Operasional & Keamanan Ujian</summary>
+                            <div class="mt-1 pl-2"><a href="/admin/student-attempt-recovery" class="flex items-center gap-3 rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">↻</span><span class="sidebar-link-label">Pemulihan Attempt Siswa</span></a></div>
+                        </details>
                     @endif
-                    <a href="/guru/profil" class="mt-3 flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('guru/profil*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
-                        <span aria-hidden="true">♙</span><span>Profil Guru</span>
-                    </a>
+                    <details class="sidebar-accordion rounded-lg" open>
+                        <summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Sistem & Lisensi</summary>
+                        <div class="mt-1 pl-2"><a href="{{ route('license.status') }}" class="flex items-center gap-3 rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">◉</span><span class="sidebar-link-label">Status Lisensi</span></a></div>
+                    </details>
+                @elseif($isKamad || $isPengawas)
+                    <a href="/kamad/dashboard" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">▦</span><span class="sidebar-link-label">Dashboard Utama</span></a>
+                    <details class="sidebar-accordion rounded-lg" open><summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Monitoring & Supervisi Ujian</summary><div class="mt-1 pl-2"><a href="/kamad/dashboard" class="block rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800">Ringkasan Monitoring</a></div></details>
+                    <details class="sidebar-accordion rounded-lg" open><summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Laporan & Analisis Hasil</summary><div class="mt-1 pl-2"><a href="/kamad/dashboard" class="block rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800">Ringkasan Hasil</a></div></details>
+                    <details class="sidebar-accordion rounded-lg" open><summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Pengumuman & Profil</summary><div class="mt-1 pl-2"><a href="/kamad/announcements" class="block rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800">Pengumuman Running Text</a></div></details>
+                @elseif($isGuru)
+                    <a href="/guru/dashboard" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">▦</span><span class="sidebar-link-label">Dashboard Guru</span></a>
+                    <details class="sidebar-accordion rounded-lg" open><summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Perangkat Kurikulum (CP, TP, ATP & Mulok)</summary><div class="mt-1 pl-2"><a href="/guru/pembelajaran" class="block rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800">Pembelajaran & Kurikulum</a></div></details>
+                    <details class="sidebar-accordion rounded-lg" open><summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Bank Soal & Paket Ujian</summary><div class="mt-1 pl-2"><a href="/guru/bank-soal" class="block rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800">Bank Soal</a><a href="/guru/asesmen" class="block rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800">Asesmen & Ujian</a></div></details>
+                    <details class="sidebar-accordion rounded-lg" open><summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Jadwal & Ruang Proktor</summary><div class="mt-1 pl-2"><a href="/guru/penugasan" class="block rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800">Jadwal & Penugasan</a></div></details>
+                    <details class="sidebar-accordion rounded-lg" open><summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Penilaian, Remedial & Analisis Butir Soal</summary><div class="mt-1 pl-2"><a href="/guru/asesmen" class="block rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800">Penilaian & Analisis</a></div></details>
                 @endif
-            </nav>
+            </nav>      </nav>
         </div>
 
         <div class="border-t border-navy-800 p-4">
