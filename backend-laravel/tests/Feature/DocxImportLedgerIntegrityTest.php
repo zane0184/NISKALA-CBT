@@ -431,6 +431,80 @@ class DocxImportLedgerIntegrityTest extends TestCase
         $this->assertSame(3, DB::table('question_docx_import_items')->where('batch_id', $batch->id)->count());
     }
 
+    public function test_shared_docx_stimulus_is_persisted_on_each_imported_question_version(): void
+    {
+        $this->requireMySql8();
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+
+        $stimulus = [
+            'id' => 'STIMULUS-MANGROVE',
+            'content' => 'Mengenal Hutan Mangrove dan Perannya bagi Pesisir' . "\n"
+                . 'Hutan mangrove tumbuh di wilayah pantai.' . "\n"
+                . 'Akar mangrove membantu melindungi pesisir.',
+            'scope' => 'SHARED',
+            'source' => ['sequence' => 1, 'kind' => 'paragraph'],
+        ];
+        $questions = [];
+        foreach ([1, 2] as $sequence) {
+            $questions[] = [
+                'source_number' => $sequence,
+                'source_locator' => ['sequence' => $sequence + 3, 'kind' => 'paragraph'],
+                'question_type' => 'MULTIPLE_CHOICE',
+                'stem' => $sequence === 1
+                    ? 'Ide pokok pada teks tersebut adalah ....'
+                    : 'Apa manfaat akar mangrove pada bacaan tersebut?',
+                'difficulty' => 'MEDIUM',
+                'options' => [
+                    ['option_key' => 'A', 'content' => 'Melindungi pesisir', 'is_correct' => true],
+                    ['option_key' => 'B', 'content' => 'Membuat hujan', 'is_correct' => false],
+                ],
+                'statements' => [],
+                'stimulus' => $stimulus,
+                'default_points' => 50,
+                'explanation' => null,
+                'answer_key_confirmed' => true,
+                'source_review_required' => false,
+                'source_review_reasons' => [],
+                'blocked_features' => [],
+                'import_action' => 'DRAFT',
+                'included' => true,
+            ];
+        }
+
+        $result = app(DocxQuestionDraftImporter::class)->import(
+            $questions,
+            str_repeat('d', 64),
+            (string) $fixture['assignment']->id,
+            [],
+            [],
+            null,
+            null,
+            null,
+            []
+        );
+
+        $this->assertSame(2, $result['imported']);
+        $this->assertSame(2, $result['question_count']);
+        $versions = QuestionVersion::query()
+            ->whereIn('question_id', Question::query()->pluck('id'))
+            ->orderBy('question_id')
+            ->get();
+
+        $this->assertCount(2, $versions);
+        $sharedStimuli = $versions->map(fn (QuestionVersion $version): array => data_get($version->metadata, 'shared_stimulus', []));
+        foreach ($sharedStimuli as $savedStimulus) {
+            $this->assertSame('STIMULUS-MANGROVE', $savedStimulus['source_group_key'] ?? null);
+            $this->assertSame($stimulus['content'], $savedStimulus['content'] ?? null);
+            $this->assertSame(hash('sha256', $stimulus['content']), $savedStimulus['content_sha256'] ?? null);
+        }
+        $this->assertSame(
+            $sharedStimuli->first()['group_id'] ?? null,
+            $sharedStimuli->last()['group_id'] ?? null,
+            'Questions in one reading group must persist the same shared-stimulus identity.'
+        );
+    }
+
     private function assertMigrationDownBlocked(string $filename, string $message): void
     {
         $migration = require database_path('migrations/' . $filename);
