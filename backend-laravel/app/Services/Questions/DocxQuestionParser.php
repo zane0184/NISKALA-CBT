@@ -1281,7 +1281,7 @@ class DocxQuestionParser
                 continue;
             }
 
-            if (preg_match('/^(?:KUNCI|JAWABAN)\s*[:=]\s*.+$/iu', $text)) {
+            if (preg_match('/^(?:KUNCI(?:\s+JAWABAN)?|JAWABAN)\s*[:=]\s*.+$/iu', $text)) {
                 continue;
             }
             if (preg_match('/^([a-c])\s*[.)=:]\s*(.+)$/iu', $text, $statementMatch)
