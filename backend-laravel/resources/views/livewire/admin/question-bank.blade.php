@@ -361,10 +361,11 @@
                                 <button type="button" data-editor-command="strikeThrough" title="Coret" class="rounded-lg border border-cardBorder bg-white px-3 py-2 text-sm line-through text-slate-900">S</button>
                                 <span class="mx-1 h-7 border-l border-slate-300"></span>
                                 <button type="button" data-editor-command="justifyLeft" title="Rata kiri" class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs text-slate-900">Rata kiri</button>
-                                <button type="button" data-editor-command="justifyCenter" title="Rata tengah" class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs">Tengah</button>
+                                <button type="button" data-editor-command="justifyCenter" title="Rata tengah" class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs text-slate-900">Tengah</button>
                                 <button type="button" data-editor-command="justifyRight" title="Rata kanan" class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs text-slate-900">Rata kanan</button>
-                                <button type="button" data-editor-command="insertUnorderedList" title="Daftar bullet" class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs">• Daftar</button>
-                                <button type="button" data-editor-command="insertOrderedList" title="Daftar nomor" class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs">1. Daftar</button>
+                                <button type="button" data-editor-command="insertUnorderedList" title="Daftar bullet" class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs text-slate-900">• Daftar</button>
+                                <button type="button" data-editor-command="insertOrderedList" title="Daftar nomor" class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs text-slate-900">1. Daftar</button>
+                                <button type="button" data-editor-direction="rtl" class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs font-semibold text-slate-900">RTL Arab</button>
                                 <span class="mx-1 h-7 border-l border-slate-300"></span>
                                 <button type="button" data-editor-insert-table class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs text-slate-900">▦ Tabel 2×2</button>
                                 <button type="button" data-editor-insert-image {{ $editingQuestionId && $editingQuestionVersionId && $editingQuestionVersionStatus === 'DRAFT' ? '' : 'disabled' }} class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-2 text-xs font-bold text-indigo-800 disabled:cursor-not-allowed disabled:opacity-40">▧ Insert Gambar</button>
@@ -747,6 +748,14 @@
             document.execCommand(button.dataset.editorCommand, false, null);
             sync();
         });
+    });
+
+    editor.querySelector('[data-editor-direction]')?.addEventListener('mousedown', event => event.preventDefault());
+    editor.querySelector('[data-editor-direction]')?.addEventListener('click', () => {
+        surface.focus();
+        surface.setAttribute('dir', 'rtl');
+        surface.style.textAlign = 'right';
+        sync();
     });
 
     editor.querySelector('[data-editor-insert-table]')?.addEventListener('mousedown', event => event.preventDefault());
