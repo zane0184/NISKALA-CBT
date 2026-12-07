@@ -161,7 +161,7 @@ class TeacherLearningOutcomeService
         string $description,
         int $sequenceNumber
     ): TenantLearningOutcome {
-        if (TenantLearningOutcome::query()->whereKey($parentTpId)->where('metadata->is_local_mulok_outcome', true)->exists()) {
+        if (TenantLearningOutcome::query()->withoutGlobalScope('tenant')->whereKey($parentTpId)->where('metadata->is_local_mulok_outcome', true)->exists()) {
             return app(\App\Services\TeacherPortal\LocalMulokCurriculumService::class)
                 ->createAtp($assignmentId, $parentTpId, $code, $title, $description, $sequenceNumber);
         }
@@ -319,7 +319,7 @@ class TeacherLearningOutcomeService
 
     public function publish(string $outcomeId): TenantLearningOutcome
     {
-        if (TenantLearningOutcome::query()->whereKey($outcomeId)->where('metadata->is_local_mulok_outcome', true)->exists()) {
+        if (TenantLearningOutcome::query()->withoutGlobalScope('tenant')->whereKey($outcomeId)->where('metadata->is_local_mulok_outcome', true)->exists()) {
             return app(\App\Services\TeacherPortal\LocalMulokCurriculumService::class)->publish($outcomeId);
         }
 
