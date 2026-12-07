@@ -274,7 +274,6 @@ class TeacherCurriculumContextService
             ->where('metadata->grade_level', $gradeNumber)
             ->orderBy('code')
             ->get()
-            ->filter(fn (MultiLearningOutcome $outcome): bool => (string) $outcome->tenant_id === (string) $assignment->tenant_id)
             ->map(fn (MultiLearningOutcome $outcome) => [
                 'id' => $outcome->id,
                 'code' => $outcome->code,
