@@ -182,7 +182,7 @@ class ExamManagement extends Component
         $subject = trim((string) ($assignment->subject?->name ?? ''));
         $rombelName = trim((string) ($assignment->rombel?->name ?? ''));
         $gradeName = trim((string) ($assignment->rombel?->gradeLevel?->name ?? ''));
-        if (preg_match('/^(?:kelas\\s*)?(\\d+)\\s*[- ]?\\s*([a-z])$/iu', $rombelName, $classMatch) === 1) {
+        if (preg_match('/^(?:kelas[[:space:]]*)?([0-9]+)[[:space:]]*[- ]?[[:space:]]*([a-z])$/iu', $rombelName, $classMatch) === 1) {
             $class = 'Kelas ' . $classMatch[1] . '-' . strtoupper($classMatch[2]);
         } elseif ($gradeName !== '' && $rombelName !== '' && stripos($rombelName, $gradeName) === false) {
             $class = rtrim($gradeName) . '-' . $rombelName;
