@@ -101,6 +101,20 @@ class AdminUatFixesTest extends TestCase
         $this->assertTrue(request()->isSecure(), 'Forwarded HTTPS must be trusted for the current proxy request.');
     }
 
+    public function test_shared_portal_layout_exposes_responsive_sidebar_toggle_and_official_executive_labels(): void
+    {
+        $layout = file_get_contents(resource_path('views/layouts/app.blade.php'));
+
+        $this->assertIsString($layout);
+        $this->assertStringContainsString('id="app-portal-sidebar"', $layout);
+        $this->assertStringContainsString('id="app-sidebar-toggle"', $layout);
+        $this->assertStringContainsString('niskala-app-sidebar-mini', $layout);
+        $this->assertStringContainsString('localStorage.setItem', $layout);
+        $this->assertStringContainsString('$isPengawas', $layout);
+        $this->assertStringContainsString('Pengawas Madrasah', $layout);
+        $this->assertStringContainsString('Kepala Madrasah', $layout);
+    }
+
     public function test_user_management_creates_and_filters_all_five_official_roles_with_public_labels(): void
     {
         $component = Livewire::actingAs($this->admin)->test(UserManagement::class);
