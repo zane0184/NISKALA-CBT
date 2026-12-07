@@ -979,6 +979,7 @@ class DocxQuestionParser
         $excluded = [];
         $warnings = array_values(array_unique($sanitizationWarnings));
         $currentSection = null;
+        $lastDetectedQuestionNumber = 0;
 
         // Word uses automatic decimal lists for both question numbers and
         // numbered statements inside a question. Only the dominant level-0
@@ -1030,7 +1031,9 @@ class DocxQuestionParser
             }
             $optionLabelMatch = [];
             $isOptionParagraph = !$isTableRow && $active !== null
-                && preg_match('/^([A-E])\\s*[.)=:]\\s*(.*)$/iu', $primaryText, $optionLabelMatch) === 1;
+                && (preg_match('/^([A-E])\\s*[.)=:]\\s*(.*)$/iu', $primaryText, $optionLabelMatch) === 1
+                    || (($this->isMultipleResponseHint($active['hint'] ?? null) || empty($active['hint']))
+                        && preg_match('/^[☐□☑✓]\\s*(?:[A-E]\\s*[.)=:]\\s*)?.+$/u', $primaryText) === 1));
             $blockSourceFragments = array_values($block['source_fragments'] ?? []);
             $blockImageFragments = array_values(array_filter(
                 $blockSourceFragments,
@@ -1078,9 +1081,16 @@ class DocxQuestionParser
                 $blockWarnings[] = 'Preview meratakan teks sel; struktur tabel bersarang asli tetap tersimpan pada metadata versi soal.';
             }
 
-            $questionPattern = '/^(?:(?:SOAL|NOMOR)\s+)?(?:\((\d{1,3})\)|(\d{1,3})\s*[.):=-])\s*(.*)$/iu';
+            $questionPattern = '/^(?:(?:SOAL|NOMOR)\\s+)?(?:\\((\\d{1,3})\\)|(\\d{1,3})\\s*[.):=-])\\s*(.*)$/iu';
             $questionMatch = [];
             $isExplicitQuestionStart = !$isTableRow && preg_match($questionPattern, $primaryText, $questionMatch) === 1;
+            $taggedQuestionMatch = [];
+            $isTaggedQuestionStart = !$isTableRow
+                && preg_match('/^\\s*(?:\\((?:PGK|PG|B\\s*\\/\\s*S|BENAR\\s*\\/\\s*SALAH|ESSAY|URAIAN)\\b[^)]*\\)|\\[(?:PGK|PG|B\\s*\\/\\s*S|BENAR\\s*\\/\\s*SALAH|ESSAY|URAIAN)\\b[^]]*\\])\\s*\\S/iu', $primaryText, $taggedQuestionMatch) === 1;
+            if (!$isExplicitQuestionStart && $isTaggedQuestionStart) {
+                $questionMatch = ['', '', (string) ($lastDetectedQuestionNumber + 1), $primaryText];
+                $isExplicitQuestionStart = true;
+            }
 
             // Parenthesized numeric lines inside an active question are commonly
             // enumerated statements (e.g. (1) ..., (2) ...), not new questions.
@@ -1130,7 +1140,39 @@ class DocxQuestionParser
                 preg_match($questionPattern, $primaryText, $questionMatch);
             }
 
-            $isExplicitStimulusStart = preg_match('/^STIMULUS(?:\s*\[[A-Z0-9_-]+\])?\s*:/iu', $primaryText) === 1;
+            $isExplicitStimulusStart = preg_match('/^STIMULUS(?:\\s*\\[[A-Z0-9_-]+\\])?\\s*:/iu', $primaryText) === 1;
+            $isReadingPrompt = !$isQuestionStart
+                && preg_match('/^(?:BACA(?:LAH)?|CERMATI|SIMAK|PERHATIKAN)\\b/iu', $primaryText) === 1;
+            $isAnswerKeyLine = preg_match('/^(?:KUNCI(?:\\s+JAWABAN)?|JAWABAN)\\s*[:=]/iu', $primaryText) === 1;
+
+            // A paragraph or table after the final option/statement starts the
+            // next reading stimulus; it must not be appended to the prior stem.
+            $activeQuestionComplete = $active !== null
+                && ((count($active['options'] ?? []) >= 2)
+                    || ($this->isTrueFalseGroupHint($active['hint'] ?? null)
+                        && count($active['statements'] ?? []) >= 3));
+            if (!$isQuestionStart && $activeQuestionComplete && !$isOptionParagraph
+                && !$isReadingPrompt && !$isExplicitStimulusStart && !$isAnswerKeyLine
+                && !$answerSection) {
+                $rawQuestions[] = $active;
+                $active = null;
+                $stimulus = [
+                    'id' => 'STIMULUS-' . ($locator['sequence'] ?? (count($rawQuestions) + 1)),
+                    'content' => $isTableRow ? $text : $primaryText,
+                    'source' => $locator,
+                    'scope' => 'SHARED',
+                    'first_question_pending' => true,
+                    'unsupported_blocks' => $blockUnsupported,
+                    'unsupported_features' => $blockUnsupportedFeatures,
+                    'source_fragments' => $blockSourceFragments,
+                    'source_warnings' => $blockWarnings,
+                    'table_rows' => $isTableRow ? [$cells] : [],
+                    'question_numbers' => $this->extractStimulusQuestionRange($primaryText),
+                    'quote_boxes' => [],
+                    'has_table_content' => $isTableRow,
+                ];
+            }
+
             if ($isTableRow) {
                 if ($active !== null) {
                     $active['has_table_content'] = true;
@@ -1374,9 +1416,23 @@ class DocxQuestionParser
                     $rawQuestions[] = $active;
                 }
                 $number = (int) (($questionMatch[1] ?? '') !== '' ? $questionMatch[1] : ($questionMatch[2] ?? 0));
-                if ($stimulus !== null && is_array($stimulus['question_numbers'] ?? null)
-                    && !in_array($number, $stimulus['question_numbers'], true)) {
-                    $stimulus = null;
+                if ($number < 1) {
+                    $number = $lastDetectedQuestionNumber + 1;
+                }
+                $lastDetectedQuestionNumber = max($lastDetectedQuestionNumber, $number);
+                if ($stimulus !== null) {
+                    $stimulusNumbers = $stimulus['question_numbers'] ?? null;
+                    $isInExplicitStimulusRange = is_array($stimulusNumbers)
+                        && in_array($number, $stimulusNumbers, true);
+                    $firstQuestionPending = !empty($stimulus['first_question_pending']);
+                    $headerForStimulusCheck = trim($questionMatch[3] ?? '');
+                    $referencesStimulus = preg_match('/\\b(?:teks|bacaan|paragraf|cerita|cerpen|kutipan|wacana|isi|informasi)\\b/iu', $headerForStimulusCheck) === 1;
+                    if ((is_array($stimulusNumbers) && !$isInExplicitStimulusRange)
+                        || (!is_array($stimulusNumbers) && !$firstQuestionPending && !$referencesStimulus)) {
+                        $stimulus = null;
+                    } elseif (!is_array($stimulusNumbers)) {
+                        $stimulus['first_question_pending'] = false;
+                    }
                 }
                 $header = trim($questionMatch[3] ?? '');
                 $marker = $this->extractQuestionTypeHint($header);
@@ -1509,10 +1565,36 @@ class DocxQuestionParser
                     $stimulus['content'] = trim(($stimulus['content'] ?? '') . "\n" . $text);
                     continue;
                 }
-                if (preg_match('/^(?:KISI[- ]KISI|IDENTITAS PENYUSUN|LEMBAR PENGESAHAN|CAPAIAN PEMBELAJARAN|TUJUAN PEMBELAJARAN)\b/iu', $primaryText)) {
+                if (preg_match('/^(?:KISI[- ]KISI|IDENTITAS PENYUSUN|LEMBAR PENGESAHAN|CAPAIAN PEMBELAJARAN|TUJUAN PEMBELAJARAN)\\b/iu', $primaryText)) {
                     $excluded[] = ['text' => mb_substr($primaryText, 0, 180), 'locator' => $locator, 'reason' => 'Konten administrasi/kisi-kisi tidak diimpor sebagai soal.'];
+                } elseif ($primaryText !== '' && !$answerSection
+                    && preg_match('/^(?:[A-E]\\s*[.)=:]|KUNCI|JAWABAN)\\b/iu', $primaryText) !== 1) {
+                    // Capture unprompted title and reading paragraphs before the
+                    // first question as a pending shared stimulus.
+                    if ($stimulus === null) {
+                        $stimulus = [
+                            'id' => 'STIMULUS-' . ($locator['sequence'] ?? (count($rawQuestions) + 1)),
+                            'content' => $primaryText,
+                            'source' => $locator,
+                            'scope' => 'SHARED',
+                            'first_question_pending' => true,
+                            'unsupported_blocks' => $blockUnsupported,
+                            'unsupported_features' => $blockUnsupportedFeatures,
+                            'source_fragments' => $blockSourceFragments,
+                            'source_warnings' => $blockWarnings,
+                            'table_rows' => [],
+                            'question_numbers' => $this->extractStimulusQuestionRange($primaryText),
+                            'quote_boxes' => [],
+                        ];
+                    } else {
+                        $stimulus['content'] = trim(($stimulus['content'] ?? '') . "\n" . $primaryText);
+                        $stimulus['source_fragments'] = array_merge($stimulus['source_fragments'] ?? [], $blockSourceFragments);
+                        $stimulus['source_warnings'] = array_merge($stimulus['source_warnings'] ?? [], $blockWarnings);
+                        $stimulus['unsupported_blocks'] = array_merge($stimulus['unsupported_blocks'] ?? [], $blockUnsupported);
+                        $stimulus['unsupported_features'] = array_merge($stimulus['unsupported_features'] ?? [], $blockUnsupportedFeatures);
+                    }
                 }
-                continue;
+                continue;                continue;
             }
 
             if ($isTableRow) {
@@ -1907,7 +1989,7 @@ class DocxQuestionParser
 
     private function extractStimulusQuestionRange(string $text): ?array
     {
-        if (preg_match('/untuk\\s+menjawab\\s+soal\\s+nomor\\s+(.+?)(?:[!?]|$)/iu', $text, $match) !== 1) {
+        if (preg_match('/untuk\\s+menjawab\\s+(?:soal|pertanyaan)\\s+nomor\\s+(.+?)(?:[!?]|$)/iu', $text, $match) !== 1) {
             return null;
         }
         preg_match_all('/\\d{1,3}/u', $match[1], $numberMatches);
