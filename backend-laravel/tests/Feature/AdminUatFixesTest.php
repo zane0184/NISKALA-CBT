@@ -383,7 +383,7 @@ class AdminUatFixesTest extends TestCase
         $this->actingAs($this->admin);
         $this->get('/admin/academic')
             ->assertOk()
-            ->assertSee('Data Akademik & Rombel')
+            ->assertSee('Data Akademik & Rombel', false)
             ->assertSee('wire:click="openCreateRombelModal"', false)
             ->assertSee('livewire/livewire.js');
         $this->get('/admin/users')
