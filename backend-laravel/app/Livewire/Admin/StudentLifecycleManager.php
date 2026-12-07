@@ -55,6 +55,7 @@ class StudentLifecycleManager extends Component
     public function updatedSourceRombelId(): void
     {
         $this->selectedStudentProfileIds = [];
+        $this->targetRombelId = '';
         $this->resetPage();
     }
 
