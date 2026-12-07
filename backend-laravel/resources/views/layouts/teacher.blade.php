@@ -69,6 +69,8 @@
         }
         html, body { min-height: 100%; }
         body { margin: 0; background: var(--page); color: var(--text); font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+        .teacher-layout-content .bg-white { color: #0f172a; }
+        .teacher-layout-content .bg-white :where(h1,h2,h3,h4,p,label,li,dt,dd,th,td) { color: inherit; }
         .portal-card { background: var(--surface); border: 1px solid var(--border); border-radius: 1rem; }
         .portal-soft { background: var(--surface-soft); }
         .portal-muted { color: var(--muted); }
@@ -113,6 +115,8 @@
     @php
         $currentUser = auth()->user();
         $schoolProfile = app(\App\Services\TenantBrandingService::class)->currentSchoolProfile();
+        $hasActiveTeacherAssignment = $currentUser && app(\App\Services\TeacherPortal\TeacherPortalDataService::class)->assignmentOptions($currentUser) !== [];
+        $showAssignmentOnboarding = request()->routeIs('teacher.questions.index', 'teacher.exams.index', 'teacher.materials', 'teacher.learning') && !$hasActiveTeacherAssignment;
         $hasTemporaryProctorDuty = $currentUser && \App\Models\ExamProctorAssignment::query()
             ->where('status', 'ACTIVE')->whereNull('revoked_at')->where('expires_at', '>', now())
             ->where('tenant_id', $currentUser->tenant_id)->where('proctor_user_id', $currentUser->id)->exists();
@@ -148,7 +152,6 @@
                 </div></details>
                 <details class="teacher-sidebar-group" open><summary>Akun</summary><div class="space-y-1">
                     <a href="{{ route('teacher.profile') }}" class="portal-nav-link {{ request()->routeIs('teacher.profile') ? 'active' : '' }}"><span>♙</span> Profil Guru</a>
-                    <div class="portal-disabled" aria-disabled="true"><span>Pengaturan · Tahap berikutnya</span></div>
                 </div></details>
                 <p class="px-3 py-2 text-[11px] leading-relaxed text-emerald-100/60">Penugasan proktor bersifat sementara dan hanya membuka monitoring sesuai lingkup serta jendela waktu tugas.</p>
             </nav>
@@ -168,7 +171,7 @@
             <header class="sticky top-0 z-20 border-b portal-border" style="background:var(--surface)">
                 <div class="flex items-center justify-between gap-3 px-4 py-3 md:px-8">
                     <div>
-                        <p class="text-xs font-semibold uppercase tracking-wider portal-muted">CBT Madrasah</p>
+                        <p class="text-xs font-semibold uppercase tracking-wider portal-muted">{{ $schoolProfile?->shortName ?: ($schoolProfile?->name ?: 'NISKALA-CBT') }}</p>
                         <p class="text-sm font-bold">Ruang Kerja Guru</p>
                         @if($hasTemporaryProctorDuty)
                             <span class="mt-1 inline-flex rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900">Tugas pengawas sementara aktif</span>
@@ -219,6 +222,13 @@
                 <style>@keyframes ticker { from { transform: translateX(100%); } to { transform: translateX(-100%); } }</style>
             @endif
             <main class="mx-auto w-full max-w-7xl px-4 py-6 md:px-8 md:py-8">
+                @if($showAssignmentOnboarding)
+                    <section class="mb-6 rounded-2xl border border-amber-300 bg-amber-50 p-5 text-slate-900 shadow-sm" role="status">
+                        <h2 class="text-base font-extrabold text-amber-950">Langkah 1: Buat Kelas Saya terlebih dahulu</h2>
+                        <p class="mt-1 text-sm text-amber-950">Menu ini membutuhkan penugasan mapel dan rombel yang aktif. Silakan lengkapi Kelas Saya; setelah disimpan, Bank Soal, Asesmen &amp; Ujian, Materi, dan Pembelajaran akan terbuka otomatis.</p>
+                        <a href="{{ route('teacher.assignments') }}" class="mt-3 inline-flex rounded-lg bg-amber-800 px-4 py-2 text-sm font-bold text-white hover:bg-amber-900">Buka Kelas Saya</a>
+                    </section>
+                @endif
                 {{ $slot }}
             </main>
             <footer class="px-4 pb-6 text-center text-xs portal-muted md:px-8">CBT Madrasah · Portal Guru</footer>
