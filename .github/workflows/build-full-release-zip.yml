@@ -36,6 +36,13 @@ jobs:
         working-directory: backend-laravel
         run: composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
 
+      - name: Publish Livewire v3 static assets
+        working-directory: backend-laravel
+        run: |
+          php artisan livewire:publish --assets
+          test -s public/vendor/livewire/livewire.min.js
+          test -s public/vendor/livewire/manifest.json
+
       - name: Build frontend assets when configured
         working-directory: backend-laravel
         shell: bash
