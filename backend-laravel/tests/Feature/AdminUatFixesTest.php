@@ -456,11 +456,13 @@ class AdminUatFixesTest extends TestCase
     {
         $questionView = file_get_contents(resource_path('views/livewire/admin/question-bank.blade.php'));
         $examView = file_get_contents(resource_path('views/livewire/admin/exam-management.blade.php'));
+        $previewView = file_get_contents(resource_path('views/livewire/teacher/exam-preview.blade.php'));
 
         $this->assertStringContainsString('text-slate-900">B</button>', $questionView);
         $this->assertStringContainsString('!str_contains((string) $q->currentVersion->stem, (string) $media->id)', $questionView);
         $this->assertStringContainsString('bg-white p-6 text-slate-900', $examView);
         $this->assertStringContainsString('border-slate-400 bg-white px-3 py-2 font-semibold text-slate-900', $examView);
+        $this->assertStringContainsString('!in_array($mediaId, $inlineIds, true)', $previewView);
     }
 
     public function test_all_portal_layouts_keep_collapsible_single_open_sidebars_and_migration_baseline(): void
