@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
     @php($schoolProfileForTitle = app(\App\Services\TenantBrandingService::class)->currentSchoolProfile())
-    @php($schoolProfileForTitle = $schoolProfileForTitle ?? app(\App\Services\TenantBrandingService::class)->currentSchoolProfile())
-    <title>{{ $title ?? $pageTitle ?? 'Dashboard' }} — {{ data_get($schoolProfileForTitle, 'name') ?: 'NISKALA-CBT' }}</title>
+    @php($schoolProfile = (object) ['school_name' => data_get($schoolProfileForTitle, 'name') ?: 'NISKALA-CBT'])
+    <title>{{ $title ?? $pageTitle ?? 'Dashboard' }} — {{ $schoolProfile->school_name ?? 'NISKALA-CBT' }}</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -172,7 +172,7 @@
             <header class="sticky top-0 z-20 border-b portal-border" style="background:var(--surface)">
                 <div class="flex items-center justify-between gap-3 px-4 py-3 md:px-8">
                     <div>
-                        <p class="text-xs font-semibold uppercase tracking-wider portal-muted">{{ $schoolProfile?->shortName ?: ($schoolProfile?->name ?: 'NISKALA-CBT') }}</p>
+                        <p class="text-xs font-semibold uppercase tracking-wider portal-muted">{{ $schoolProfileForTitle?->shortName ?: ($schoolProfileForTitle?->name ?: 'NISKALA-CBT') }}</p>
                         <p class="text-sm font-bold">Ruang Kerja Guru</p>
                         @if($hasTemporaryProctorDuty)
                             <span class="mt-1 inline-flex rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900">Tugas pengawas sementara aktif</span>
