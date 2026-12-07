@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#101b35">
-    <title>{{ $schoolProfile?->shortName ?: ($schoolProfile?->name ?: 'CBT Madrasah') }} - Portal Siswa</title>
+    <title>{{ ($schoolProfile ?? null)?->shortName ?: (($schoolProfile ?? null)?->name ?: 'CBT Madrasah') }} - Portal Siswa</title>
     <link rel="stylesheet" href="{{ asset('css/student-portal.css') . '?v=20261201-mobile-first' }}">
     @livewireStyles
     <style>
@@ -49,7 +49,7 @@
         <div class="student-topbar-inner">
             <a class="student-brand" href="{{ route('student.exams.index') }}" aria-label="Beranda Portal Siswa">
                 <span class="student-brand-mark">CM</span>
-                <span class="student-brand-copy"><span class="student-brand-school">{{ $schoolProfile?->shortName ?: ($schoolProfile?->name ?: 'CBT Madrasah') }}</span><strong>Portal Siswa</strong></span>
+                <span class="student-brand-copy"><span class="student-brand-school">{{ ($schoolProfile ?? null)?->shortName ?: (($schoolProfile ?? null)?->name ?: 'CBT Madrasah') }}</span><strong>Portal Siswa</strong></span>
             </a>
             <button type="button" class="student-sidebar-toggle" id="student-sidebar-toggle" aria-controls="student-sidebar" aria-expanded="true" aria-label="Minimize atau tampilkan menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
             <nav class="student-nav" id="student-sidebar" aria-label="Navigasi Siswa">
