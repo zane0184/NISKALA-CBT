@@ -267,4 +267,53 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $this->assertSame(1, Question::query()->where('subject_id', $math->id)->where('grade_level_id', $grade4->id)->where('id', '!=', $source->id)->count());
     }
 
+
+    public function test_teacher_curriculum_and_question_form_use_educator_friendly_copy(): void
+    {
+        $curriculumView = file_get_contents(resource_path('views/livewire/teacher/portal-learning.blade.php'));
+        $questionView = file_get_contents(resource_path('views/livewire/admin/question-bank.blade.php'));
+
+        $this->assertIsString($curriculumView);
+        $this->assertIsString($questionView);
+        $this->assertStringContainsString('Referensi Kurikulum Aktif Madrasah', $curriculumView);
+        $this->assertStringContainsString('Aktif / Terdaftar', $curriculumView);
+        $this->assertStringContainsString('Pemetaan CP / TP (Opsional)', $questionView);
+
+        foreach (['verifikasi artefak', 'METADATA_VERIFIED', 'DITANGGUHKAN', 'authoring TP/ATP', 'checksum', 'provenance', 'registry'] as $internalTerm) {
+            $this->assertStringNotContainsString(strtolower($internalTerm), strtolower($curriculumView));
+            $this->assertStringNotContainsString(strtolower($internalTerm), strtolower($questionView));
+        }
+
+        $this->assertStringNotContainsString('source_verification_status', $curriculumView);
+    }
+
+    public function test_teacher_question_editor_exposes_safe_math_palette_for_stem_and_answer_options(): void
+    {
+        $view = file_get_contents(resource_path('views/livewire/admin/question-bank.blade.php'));
+
+        $this->assertIsString($view);
+        $this->assertStringContainsString('fx Rumus', $view);
+        $this->assertStringContainsString('Editor &amp; Palet Rumus Matematika', $view);
+        $this->assertStringContainsString('data-math-open="stem"', $view);
+        $this->assertSame(8, substr_count($view, 'data-math-input-target='));
+        $this->assertStringContainsString('Dasar & Operasi', $view);
+        $this->assertStringContainsString('Pecahan, Pangkat & Akar', $view);
+        $this->assertStringContainsString('Geometri & Trigonometri', $view);
+        $this->assertStringContainsString('Kalkulus, Logaritma & Himpunan', $view);
+        $this->assertStringContainsString('Live Preview', $view);
+        $this->assertStringContainsString('Sisipkan ke Soal / Jawaban', $view);
+        $this->assertStringContainsString('parseMath', $view);
+        $this->assertStringContainsString('escapeMathText', $view);
+
+        $safeMath = app(\\App\\Support\\RichQuestionContent::class)->sanitize(
+            '<p>x<sup>2</sup> + y<sub>1</sub> + a⁄b</p><script>alert(1)</script>'
+        );
+
+        $this->assertStringContainsString('<sup>2</sup>', $safeMath);
+        $this->assertStringContainsString('<sub>1</sub>', $safeMath);
+        $this->assertStringContainsString('a⁄b', $safeMath);
+        $this->assertStringNotContainsString('<script', $safeMath);
+        $this->assertStringNotContainsString('alert(1)', $safeMath);
+    }
+
 }
