@@ -75,7 +75,7 @@
             <div>
                 <div class="mb-1 text-xs font-bold uppercase tracking-wider text-indigo-600">Langkah 2</div>
                 <h2 class="text-lg font-bold text-slate-900">Ruang lingkup CBT</h2>
-                <p class="mt-1 text-sm leading-5 text-slate-600">CP/TP/ATP ditunda untuk tahun berjalan dan tidak perlu dipilih saat impor atau publikasi soal. Sistem mengikat soal ke penugasan aktif Guru: mapel, kelas/rombel, tahun ajaran, dan semester. Data kurikulum historis tetap dipertahankan untuk penggunaan tahun berikutnya.</p>
+                <p class="mt-1 text-sm leading-5 text-slate-600">Soal yang diimpor langsung ditautkan ke Kelas & Mata Pelajaran aktif pada penugasan Anda. Penautan tersebut mencakup rombel, tahun ajaran, dan semester.</p>
             </div>
 
             @if($selectedAssignment)
