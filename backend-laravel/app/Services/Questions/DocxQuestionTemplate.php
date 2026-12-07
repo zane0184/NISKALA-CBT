@@ -101,7 +101,7 @@ class DocxQuestionTemplate
             $this->paragraph('(URAIAN) 6. Jelaskan dua manfaat memilah sampah bagi lingkungan.'),
             $this->paragraph('Pedoman Jawaban: Mengurangi pencemaran dan memudahkan pengolahan atau daur ulang sampah.'),
             $this->paragraph('Akhir contoh. Hapus atau ganti teks contoh sebelum mengimpor dokumen Anda.'),
-        );
+        ];
 
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<w:document xmlns:w="' . self::WORD_NS . '"><w:body>'
