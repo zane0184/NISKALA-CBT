@@ -38,6 +38,7 @@
         <!-- Header -->
         <header class="bg-white border border-cardBorder rounded-2xl p-6 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
+                <a href="{{ url()->previous() }}" class="mb-3 inline-flex items-center gap-2 rounded-lg border border-cardBorder bg-white px-3 py-2 text-sm font-bold text-navy-900 hover:bg-gray-50" aria-label="Kembali ke halaman sebelumnya">← Kembali</a>
                 <div class="inline-flex items-center gap-2 px-3 py-1 bg-emerald-50 text-emerald-600 rounded-full text-xs font-bold border border-emerald-100 mb-2">
                     <span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span> Monitoring Realtime
                 </div>
@@ -45,7 +46,7 @@
                 <p class="text-sm text-textSecondary" id="exam-status">Status: -</p>
             </div>
             <div class="flex flex-wrap items-center gap-3">
-                <div class="flex flex-wrap items-center gap-2"><label for="print-room-filter" class="sr-only">Filter ruang Berita Acara</label><select id="print-room-filter" aria-label="Filter ruang Berita Acara" class="rounded-xl border border-cardBorder bg-white px-3 py-3 text-sm font-semibold"><option value="">Semua Ruang</option><option value="__UNASSIGNED__">Belum Diatur Ruang</option></select><a id="print-berita-acara" href="#" target="_blank" rel="noopener" class="inline-flex items-center rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 hover:bg-emerald-100">Cetak Berita Acara</a><button id="open-login-cards" type="button" class="inline-flex items-center rounded-xl bg-navy-900 px-4 py-3 text-sm font-bold text-white hover:bg-slate-800">Cetak Kartu Login</button></div>
+                <div class="flex flex-wrap items-center gap-2"><label for="print-room-filter" class="sr-only">Filter ruang Berita Acara</label><select id="print-room-filter" aria-label="Filter ruang Berita Acara" class="rounded-xl border border-cardBorder bg-white px-3 py-3 text-sm font-semibold"><option value="">Semua Ruang</option><option value="__UNASSIGNED__">Belum Diatur Ruang</option></select><a id="print-berita-acara" href="#" target="_blank" rel="noopener" class="inline-flex items-center rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 hover:bg-emerald-100">Cetak Berita Acara</a></div>
                 <div class="bg-navy-900 text-white px-5 py-3 rounded-xl shadow-md text-right">
                     <p class="text-xs font-medium text-gray-300 uppercase tracking-wider">Waktu Server</p>
                     <p class="text-xl font-bold text-emerald-400 font-mono" id="server-time">00:00:00</p>
@@ -53,7 +54,7 @@
             </div>
         </header>
 
-        <section class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"><strong>Token ujian dikelola oleh Guru Pembuat Soal/Pengelola Ujian yang memiliki izin.</strong> Proktor dapat meminta token melalui pengelola ujian; token tidak ditampilkan pada ruang monitoring.</section>
+        <section class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"><strong>Token ujian dikelola oleh Guru Pembuat Soal/Pengelola Ujian yang memiliki izin.</strong> Pengawas / Guru Pengawas dapat meminta token melalui pengelola ujian; token tidak ditampilkan pada ruang monitoring.</section>
 
         <!-- Summary Cards Grid -->
         <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4" id="summary-cards">
@@ -102,7 +103,7 @@
                 <!-- Pagination injected via JS -->
             </div>
         </div>
-        <section class="overflow-hidden rounded-2xl border border-cardBorder bg-white shadow-sm"><div class="flex flex-wrap items-center justify-between gap-2 border-b border-cardBorder bg-gray-50/70 p-5"><div><h2 class="font-bold text-navy-900">Log Aktivitas Ruang Ujian</h2><p class="mt-1 text-xs text-textSecondary">Riwayat aktivitas yang aman ditampilkan untuk pemantauan proktor.</p></div><span id="event-log-updated" class="text-xs text-textSecondary">Memuat aktivitas…</span></div><ol id="room-event-list" class="max-h-96 space-y-3 overflow-y-auto p-5" aria-live="polite"><li class="text-sm text-textSecondary">Memuat log aktivitas…</li></ol></section>
+        <section class="overflow-hidden rounded-2xl border border-cardBorder bg-white shadow-sm"><div class="flex flex-wrap items-center justify-between gap-2 border-b border-cardBorder bg-gray-50/70 p-5"><div><h2 class="font-bold text-navy-900">Log Aktivitas Ruang Ujian</h2><p class="mt-1 text-xs text-textSecondary">Riwayat aktivitas yang aman ditampilkan untuk pemantauan Pengawas / Guru Pengawas.</p></div><span id="event-log-updated" class="text-xs text-textSecondary">Memuat aktivitas…</span></div><ol id="room-event-list" class="max-h-96 space-y-3 overflow-y-auto p-5" aria-live="polite"><li class="text-sm text-textSecondary">Memuat log aktivitas…</li></ol></section>
     </div>
 
     <div id="monitoring-error" class="hidden mx-auto mt-4 max-w-7xl rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-800" role="alert" aria-live="polite"></div>
@@ -198,7 +199,7 @@
         async function fetchMonitoringJson(url) {
             const response = await fetch(url, {
                 credentials: 'same-origin',
-                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '', 'X-Requested-With': 'XMLHttpRequest' },
                 cache: 'no-store'
             });
             const result = await response.json().catch(() => ({}));
@@ -758,7 +759,7 @@
             loginCardsFeedback.classList.add('hidden');
             refreshLoginCardsTarget();
         }
-        document.getElementById('open-login-cards').addEventListener('click', () => {
+        document.getElementById('open-login-cards')?.addEventListener('click', () => {
             refreshLoginCardsTarget();
             loginCardsModal.classList.remove('hidden');
         });
@@ -796,7 +797,7 @@
             try {
                 const response = await fetch(apiBase + '/login-cards/pdf', {
                     method: 'POST', credentials: 'same-origin',
-                    headers: { 'Accept': 'application/pdf, application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' },
+                    headers: { 'Accept': 'application/json, application/pdf', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' },
                     body: JSON.stringify(payload)
                 });
                 if (!response.ok) {
