@@ -1136,11 +1136,37 @@
         const mediaById = new Map((mediaItems || []).filter(item => item && item.id).map(item => [String(item.id), item]));
         container.replaceChildren();
 
-        const paragraph = document.createElement('p');
-        paragraph.className = 'whitespace-pre-wrap leading-7';
-        paragraph.dir = 'auto';
-        paragraph.textContent = String(plainText || '');
-        container.appendChild(paragraph);
+        container.replaceChildren();
+        const parsedStem = new DOMParser().parseFromString(String(plainText || ''), 'text/html');
+        const allowedTags = new Set(['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'ul', 'ol', 'li', 'blockquote', 'h2', 'h3', 'sub', 'sup', 'span', 'div', 'table', 'thead', 'tbody', 'tr', 'td', 'th']);
+        const blockedTags = new Set(['script', 'style', 'iframe', 'object', 'embed', 'svg', 'math', 'form', 'input', 'button']);
+        const copySafeNode = (source, target) => {
+            if (source.nodeType === Node.TEXT_NODE) {
+                target.appendChild(document.createTextNode(source.nodeValue || ''));
+                return;
+            }
+            if (source.nodeType !== Node.ELEMENT_NODE) return;
+            const tag = source.tagName.toLowerCase();
+            if (blockedTags.has(tag) || tag === 'img') return;
+            if (!allowedTags.has(tag)) {
+                source.childNodes.forEach(child => copySafeNode(child, target));
+                return;
+            }
+            const safeElement = document.createElement(tag);
+            const direction = source.getAttribute('dir');
+            const alignment = source.getAttribute('align');
+            if (['ltr', 'rtl', 'auto'].includes(direction)) safeElement.setAttribute('dir', direction);
+            if (['left', 'center', 'right'].includes(alignment)) safeElement.setAttribute('align', alignment);
+            source.childNodes.forEach(child => copySafeNode(child, safeElement));
+            target.appendChild(safeElement);
+        };
+        parsedStem.body.childNodes.forEach(node => copySafeNode(node, container));
+        if (!container.hasChildNodes()) {
+            const paragraph = document.createElement('p');
+            paragraph.className = 'whitespace-pre-wrap leading-7';
+            paragraph.textContent = String(plainText || '');
+            container.appendChild(paragraph);
+        }
 
         for (const rawId of inlineImageIds || []) {
             const id = String(rawId || '');
