@@ -428,8 +428,8 @@ class AdminUatFixesTest extends TestCase
 
     public function test_teacher_exam_activity_presets_and_smart_title_contract_are_available(): void
     {
-        $this->assertNotEmpty(\App\Livewire\\Admin\\ExamManagement::activityPurposeFor('Try Out TKA'));
-        $this->assertNotEmpty(\App\Livewire\\Admin\\ExamManagement::activityPurposeFor('Try Out AM'));
+        $this->assertNotEmpty(\App\Livewire\Admin\ExamManagement::activityPurposeFor('Try Out TKA'));
+        $this->assertNotEmpty(\App\Livewire\Admin\ExamManagement::activityPurposeFor('Try Out AM'));
 
         $component = file_get_contents(app_path('Livewire/Admin/ExamManagement.php'));
         $view = file_get_contents(resource_path('views/livewire/admin/exam-management.blade.php'));
