@@ -169,7 +169,7 @@ class ExamManagement extends Component
 
     private function syncAutoExamTitle(?TeacherSubjectAssignment $assignment = null): void
     {
-        if ($this->titleManuallyEdited || trim((string) $this->activityName) === '') {
+        if ($this->titleManuallyEdited || trim((string) $this->activityName) === '' || ($assignment === null && trim((string) $this->selectedAssignmentId) === '')) {
             return;
         }
 
