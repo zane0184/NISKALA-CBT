@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
     @php($schoolProfileForTitle = app(\App\Services\TenantBrandingService::class)->currentSchoolProfile())
-    @php($schoolProfile = (object) ['school_name' => $schoolProfileForTitle?->name ?: 'NISKALA-CBT'])
-    <title>{{ $title ?? $pageTitle ?? 'Dashboard' }} — {{ $schoolProfile->school_name ?? 'NISKALA-CBT' }}</title>
+    @php($schoolProfileForTitle = $schoolProfileForTitle ?? app(\App\Services\TenantBrandingService::class)->currentSchoolProfile())
+    <title>{{ $title ?? $pageTitle ?? 'Dashboard' }} — {{ data_get($schoolProfileForTitle, 'name') ?: 'NISKALA-CBT' }}</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -116,7 +116,6 @@
 <body>
     @php
         $currentUser = auth()->user();
-        $schoolProfile = app(\App\Services\TenantBrandingService::class)->currentSchoolProfile();
         $hasActiveTeacherAssignment = $currentUser && app(\App\Services\TeacherPortal\TeacherPortalDataService::class)->assignmentOptions($currentUser) !== [];
         $showAssignmentOnboarding = request()->routeIs('teacher.questions.index', 'teacher.exams.index', 'teacher.materials', 'teacher.learning') && !$hasActiveTeacherAssignment;
         $canAccessProctorPortal = $currentUser && $currentUser->hasPermission('exam.monitor');
@@ -130,7 +129,7 @@
                 <div class="flex items-center gap-3 teacher-brand-copy">
                     <div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-500 text-lg font-black text-white">C</div>
                     <div>
-                        <p class="text-sm font-extrabold tracking-wide">{{ $schoolProfile?->shortName ?: ($schoolProfile?->name ?: 'NISKALA-CBT') }}</p>
+                        <p class="text-sm font-extrabold tracking-wide">{{ $schoolProfileForTitle?->shortName ?: ($schoolProfileForTitle?->name ?: 'NISKALA-CBT') }}</p>
                         <p class="mt-1 text-xs text-emerald-100/70">Portal Guru</p>
                     </div>
                 </div>
