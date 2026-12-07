@@ -761,6 +761,13 @@ class InstallerService
                             }
                             if ($seedIndex === 0) {
                                 $this->permissionBootstrapper->bootstrap();
+                                foreach ([
+                                    'tenant.view' => 'Lihat Madrasah',
+                                    'user.view' => 'Lihat Akun Pengguna',
+                                    'exam.close' => 'Guru menutup ujian sesuai kewenangan dan audit',
+                                ] as $name => $label) {
+                                    \\App\\Models\\Permission::firstOrCreate(['name' => $name], ['label' => $label]);
+                                }
                             }
                         });
                         $state = array_merge($state, [
