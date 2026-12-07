@@ -264,7 +264,28 @@ class TeacherCurriculumContextService
             'selectable' => true,
         ])->all();
 
-        $tenantOutcomes = TenantLearningOutcome::query()
+        $localCpOptions = MultiLearningOutcome::query()
+            ->where('outcome_type', 'CP')
+            ->where('status', 'ACTIVE')
+            ->where('is_official', false)
+            ->where('is_editable', true)
+            ->where('metadata->is_local_mulok_anchor', true)
+            ->where('metadata->subject_id', $assignment->subject_id)
+            ->where('metadata->grade_level', $gradeNumber)
+            ->orderBy('code')
+            ->get()
+            ->map(fn (MultiLearningOutcome $outcome) => [
+                'id' => $outcome->id,
+                'code' => $outcome->code,
+                'title' => data_get($outcome->metadata, 'title') ?: $outcome->code,
+                'description' => $outcome->description,
+                'selectable' => true,
+                'is_local_mulok' => true,
+                'source_document' => 'Dokumen lokal madrasah',
+                'source_verification_status' => 'LOCAL_AUTHORED',
+            ])->values()->all();
+
+        $tenantOutcomes = TenantLearningOutcome::query()->withoutGlobalScope('tenant')
             ->where(function ($query) use ($assignment, $gradeNumber): void {
                 $query->where('teacher_subject_assignment_id', $assignment->id)
                     ->orWhere(function ($masterQuery) use ($assignment, $gradeNumber): void {
@@ -274,8 +295,14 @@ class TeacherCurriculumContextService
                             ->where('subject_id', $assignment->subject_id);
                     });
             })
-            ->when($subjectNode, fn ($query) => $query->where('multi_curriculum_structure_id', $subjectNode->id))
-            ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
+            ->when($subjectNode, fn ($query) => $query->where(function ($scope) use ($subjectNode, $assignment): void {
+                $scope->where('multi_curriculum_structure_id', $subjectNode->id)
+                    ->orWhere(fn ($local) => $local->where('teacher_subject_assignment_id', $assignment->id)->where('metadata->is_local_mulok_outcome', true));
+            }))
+            ->when($versionId, fn ($query) => $query->where(function ($scope) use ($versionId, $assignment): void {
+                $scope->where('multi_curriculum_version_id', $versionId)
+                    ->orWhere(fn ($local) => $local->where('teacher_subject_assignment_id', $assignment->id)->where('metadata->is_local_mulok_outcome', true));
+            }))
             ->where('status', '!=', 'ARCHIVED')
             ->whereIn('outcome_type', ['TP', 'ATP'])
             ->with([
@@ -304,7 +331,7 @@ class TeacherCurriculumContextService
         $graduateDimensions = $structures->get('DIMENSI_PROFIL_LULUSAN', collect())->filter(fn ($node) => $this->sourceMetadataVerified($node->source))->values();
 
         return [
-            'status' => $cpOutcomes->isEmpty() && $tenantOutcomes->isEmpty() ? 'CURRICULUM_OPTIONAL'
+            'status' => $cpOutcomes->isEmpty() && $tenantOutcomes->isEmpty() ? ($localCpOptions !== [] ? 'READY_LOCAL_MULOK' : 'CURRICULUM_OPTIONAL')
                 : ($cpOutcomes->isEmpty() ? 'CP_REGISTRY_PENDING' : 'READY'),
             'assignment' => [
                 'id' => $assignment->id,
@@ -325,6 +352,7 @@ class TeacherCurriculumContextService
             'grade' => $gradeNode ? $this->nodePayload($gradeNode) : null,
             'subject_node' => $subjectNode ? $this->nodePayload($subjectNode) : null,
             'cp_options' => $cpOptions,
+            'local_cp_options' => $localCpOptions,
             'official_cp_verified' => $cpOutcomes->isNotEmpty() && $verifiedCp->count() === $cpOutcomes->count(),
             'teacher_outcomes' => $tenantOutcomes->map(fn (TenantLearningOutcome $outcome) => [
                 'id' => $outcome->id,
@@ -356,7 +384,7 @@ class TeacherCurriculumContextService
             'deep_learning_available' => $pmPrinciples->count() === 4 && $pmOlah->count() === 4 && $pmFramework->count() === 4,
             'graduate_dimensions_available' => $graduateDimensions->count() === 8,
             'notice' => $cpOutcomes->isEmpty() && $tenantOutcomes->isEmpty()
-                ? 'CP, TP, dan ATP belum tersedia untuk penugasan ini. Jadwal ujian tetap dapat disimpan tanpa pemetaan kurikulum.'
+                ? ($localCpOptions !== [] ? 'CP Induk Mulok lokal tersedia untuk mapel dan tingkat kelas ini.' : 'CP, TP, dan ATP belum tersedia untuk penugasan ini. Jadwal ujian tetap dapat disimpan tanpa pemetaan kurikulum.')
                 : ($cpOutcomes->isEmpty()
                     ? 'CP untuk mapel dan kelas ini belum tersedia. Jadwal ujian tetap dapat disimpan tanpa pemetaan CP.'
                     : null),

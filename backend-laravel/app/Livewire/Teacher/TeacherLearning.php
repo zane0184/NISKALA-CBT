@@ -7,9 +7,54 @@ use App\Services\TeacherPortal\TeacherPortalDataService;
 
 class TeacherLearning extends TeacherPortalComponent
 {
+    public array $localCpForms = [];
+
+    public array $localTpForms = [];
+
     public array $tpForms = [];
 
     public array $atpForms = [];
+
+    public function createLocalMulokCpAnchor(string $assignmentId): void
+    {
+        $this->validate([
+            "localCpForms.{$assignmentId}.code" => ['required', 'string', 'max:100', 'regex:/^[A-Za-z0-9._-]+$/'],
+            "localCpForms.{$assignmentId}.title" => ['required', 'string', 'max:255'],
+            "localCpForms.{$assignmentId}.description" => ['required', 'string', 'min:20', 'max:12000'],
+        ]);
+
+        $form = $this->localCpForms[$assignmentId];
+        app(\App\Services\TeacherPortal\LocalMulokCurriculumService::class)->createCpAnchor(
+            $assignmentId,
+            $form['code'],
+            $form['title'],
+            $form['description']
+        );
+
+        unset($this->localCpForms[$assignmentId]);
+        $this->dispatch('notify', ['type' => 'success', 'message' => 'CP Induk Mulok lokal berhasil disimpan. CP nasional tidak diubah.']);
+    }
+
+    public function createLocalMulokTp(string $assignmentId, string $parentCpId): void
+    {
+        $this->validate([
+            "localTpForms.{$parentCpId}.code" => ['required', 'string', 'max:100', 'regex:/^[A-Za-z0-9._-]+$/'],
+            "localTpForms.{$parentCpId}.title" => ['required', 'string', 'max:255'],
+            "localTpForms.{$parentCpId}.description" => ['required', 'string', 'min:20', 'max:12000'],
+        ]);
+
+        $form = $this->localTpForms[$parentCpId];
+        app(\App\Services\TeacherPortal\LocalMulokCurriculumService::class)->createTp(
+            $assignmentId,
+            $parentCpId,
+            $form['code'],
+            $form['title'],
+            $form['description']
+        );
+
+        unset($this->localTpForms[$parentCpId]);
+        $this->dispatch('notify', ['type' => 'success', 'message' => 'TP Mulok berhasil disimpan sebagai draft.']);
+    }
 
     public function createTp(string $assignmentId): void
     {

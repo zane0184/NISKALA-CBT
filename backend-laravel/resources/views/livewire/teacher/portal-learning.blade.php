@@ -111,6 +111,68 @@
                                 <p class="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">CP resmi untuk mapel dan fase ini belum tersedia/terverifikasi. Penyusunan TP dan ATP dinonaktifkan sampai CP induk yang sah tersedia.</p>
                             @endforelse
 
+                            @if(($assignment->subject?->subject_category ?? '') === 'MULOK')
+                                <div class="mt-4 space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
+                                    <div>
+                                        <h5 class="font-bold text-navy-900">CP Induk Mulok · Kurikulum Lokal Madrasah</h5>
+                                        <p class="mt-1 text-xs text-textSecondary">CP lokal ini menjadi anchor untuk mapel Mulok dan kelas pada penugasan ini. Data CP nasional, checksum, serta provenance sumber resminya tidak diubah.</p>
+                                    </div>
+                                    <form wire:submit.prevent="createLocalMulokCpAnchor('{{ $assignment->id }}')" class="space-y-2 rounded-lg border border-indigo-100 bg-white p-3">
+                                        <p class="text-xs font-bold text-navy-900">Buat CP Induk lokal</p>
+                                        <div class="grid gap-2 sm:grid-cols-2">
+                                            <div>
+                                                <label class="mb-1 block text-xs font-semibold text-navy-900">Kode CP</label>
+                                                <input wire:model="localCpForms.{{ $assignment->id }}.code" maxlength="100" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-sm" placeholder="CP-MULOK-01">
+                                                @error('localCpForms.' . $assignment->id . '.code') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                                            </div>
+                                            <div>
+                                                <label class="mb-1 block text-xs font-semibold text-navy-900">Judul CP</label>
+                                                <input wire:model="localCpForms.{{ $assignment->id }}.title" maxlength="255" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-sm" placeholder="Capaian Muatan Lokal">
+                                                @error('localCpForms.' . $assignment->id . '.title') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label class="mb-1 block text-xs font-semibold text-navy-900">Deskripsi CP Induk</label>
+                                            <textarea wire:model="localCpForms.{{ $assignment->id }}.description" rows="3" maxlength="12000" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-sm" placeholder="Rumuskan capaian pembelajaran lokal yang sesuai karakteristik daerah..."></textarea>
+                                            @error('localCpForms.' . $assignment->id . '.description') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                                        </div>
+                                        <button type="submit" wire:loading.attr="disabled" class="rounded-lg bg-indigo-700 px-4 py-2 text-xs font-bold text-white">Simpan CP Induk Mulok</button>
+                                    </form>
+                                    @forelse(($context['local_cp_options'] ?? []) as $localCp)
+                                        <div class="rounded-lg border border-indigo-100 bg-white p-3">
+                                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                                <p class="text-sm font-semibold text-navy-900">{{ $localCp['code'] }} — {{ $localCp['title'] }}</p>
+                                                <span class="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-800">CP LOKAL</span>
+                                            </div>
+                                            <p class="mt-1 whitespace-pre-line text-xs text-textSecondary">{{ $localCp['description'] }}</p>
+                                            <form wire:submit.prevent="createLocalMulokTp('{{ $assignment->id }}', '{{ $localCp['id'] }}')" class="mt-3 space-y-2 border-t border-cardBorder pt-3">
+                                                <p class="text-xs font-bold text-navy-900">Susun TP dari CP Induk Mulok</p>
+                                                <div class="grid gap-2 sm:grid-cols-2">
+                                                    <div>
+                                                        <label class="mb-1 block text-xs font-semibold text-navy-900">Kode TP</label>
+                                                        <input wire:model="localTpForms.{{ $localCp['id'] }}.code" maxlength="100" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-sm" placeholder="TP-MULOK-01">
+                                                        @error('localTpForms.' . $localCp['id'] . '.code') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                                                    </div>
+                                                    <div>
+                                                        <label class="mb-1 block text-xs font-semibold text-navy-900">Judul TP</label>
+                                                        <input wire:model="localTpForms.{{ $localCp['id'] }}.title" maxlength="255" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-sm" placeholder="Tujuan pembelajaran lokal">
+                                                        @error('localTpForms.' . $localCp['id'] . '.title') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <label class="mb-1 block text-xs font-semibold text-navy-900">Deskripsi TP</label>
+                                                    <textarea wire:model="localTpForms.{{ $localCp['id'] }}.description" rows="2" maxlength="12000" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-sm"></textarea>
+                                                    @error('localTpForms.' . $localCp['id'] . '.description') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                                                </div>
+                                                <button type="submit" wire:loading.attr="disabled" class="rounded-lg bg-indigo-700 px-3 py-2 text-xs font-bold text-white">Simpan TP Mulok</button>
+                                            </form>
+                                        </div>
+                                    @empty
+                                        <p class="rounded-lg bg-white p-3 text-xs text-textSecondary">Belum ada CP Induk Mulok untuk mata pelajaran dan tingkat kelas ini.</p>
+                                    @endforelse
+                                </div>
+                            @endif
+
                             @if($context['official_cp_verified'] ?? false)
                                 <form wire:submit.prevent="createTp('{{ $assignment->id }}')" class="mt-4 space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
                                     <div>
