@@ -75,7 +75,7 @@ class LocalMulokCurriculumService
             $cp = $this->localCp($parentCpId, $assignment, (string) $user->tenant_id);
             $code = strtoupper(trim($code));
 
-            if (TenantLearningOutcome::query()->where('teacher_subject_assignment_id', $assignment->id)->where('parent_cp_id', $cp->id)->where('outcome_type', 'TP')->where('code', $code)->where('version_code', '1')->exists()) {
+            if (TenantLearningOutcome::query()->withoutGlobalScope('tenant')->where('teacher_subject_assignment_id', $assignment->id)->where('parent_cp_id', $cp->id)->where('outcome_type', 'TP')->where('code', $code)->where('version_code', '1')->exists()) {
                 throw ValidationException::withMessages(['code' => 'Kode TP sudah digunakan pada CP Induk Mulok ini.']);
             }
 
@@ -89,7 +89,7 @@ class LocalMulokCurriculumService
 
         return DB::transaction(function () use ($assignmentId, $parentTpId, $code, $title, $description, $sequenceNumber, $user, $profile): TenantLearningOutcome {
             $assignment = $this->assignment($assignmentId, $profile);
-            $parentTp = TenantLearningOutcome::query()
+            $parentTp = TenantLearningOutcome::query()->withoutGlobalScope('tenant')
                 ->whereKey($parentTpId)
                 ->where('teacher_subject_assignment_id', $assignment->id)
                 ->where('outcome_type', 'TP')
@@ -99,7 +99,7 @@ class LocalMulokCurriculumService
             $cp = $this->localCp((string) $parentTp->parent_cp_id, $assignment, (string) $user->tenant_id);
             $code = strtoupper(trim($code));
 
-            if (TenantLearningOutcome::query()->where('teacher_subject_assignment_id', $assignment->id)->where('parent_tp_id', $parentTp->id)->where('outcome_type', 'ATP')->where('code', $code)->where('version_code', '1')->exists()) {
+            if (TenantLearningOutcome::query()->withoutGlobalScope('tenant')->where('teacher_subject_assignment_id', $assignment->id)->where('parent_tp_id', $parentTp->id)->where('outcome_type', 'ATP')->where('code', $code)->where('version_code', '1')->exists()) {
                 throw ValidationException::withMessages(['code' => 'Kode ATP sudah digunakan pada TP Mulok ini.']);
             }
 
@@ -112,9 +112,9 @@ class LocalMulokCurriculumService
         [$user, $profile] = $this->actor();
 
         return DB::transaction(function () use ($outcomeId, $user, $profile): TenantLearningOutcome {
-            $target = TenantLearningOutcome::query()->whereKey($outcomeId)->where('metadata->is_local_mulok_outcome', true)->firstOrFail();
+            $target = TenantLearningOutcome::query()->withoutGlobalScope('tenant')->whereKey($outcomeId)->where('metadata->is_local_mulok_outcome', true)->firstOrFail();
             $assignment = $this->assignment((string) $target->teacher_subject_assignment_id, $profile);
-            $outcome = TenantLearningOutcome::query()
+            $outcome = TenantLearningOutcome::query()->withoutGlobalScope('tenant')
                 ->whereKey($outcomeId)
                 ->where('teacher_subject_assignment_id', $assignment->id)
                 ->where('metadata->is_local_mulok_outcome', true)
@@ -123,7 +123,7 @@ class LocalMulokCurriculumService
 
             $cp = $this->localCp((string) $outcome->parent_cp_id, $assignment, (string) $user->tenant_id);
             if ($outcome->outcome_type === 'ATP') {
-                $parentTp = TenantLearningOutcome::query()
+                $parentTp = TenantLearningOutcome::query()->withoutGlobalScope('tenant')
                     ->whereKey($outcome->parent_tp_id)
                     ->where('teacher_subject_assignment_id', $assignment->id)
                     ->where('parent_cp_id', $cp->id)
@@ -158,7 +158,7 @@ class LocalMulokCurriculumService
 
     private function assignment(string $assignmentId, $profile): TeacherSubjectAssignment
     {
-        $assignment = TeacherSubjectAssignment::query()
+        $assignment = TeacherSubjectAssignment::query()->withoutGlobalScope('tenant')
             ->where('teacher_profile_id', $profile->id)
             ->whereKey($assignmentId)
             ->where('status', 'ACTIVE')
@@ -282,7 +282,7 @@ class LocalMulokCurriculumService
         string $description,
         ?int $sequenceNumber
     ): TenantLearningOutcome {
-        $outcome = TenantLearningOutcome::query()->create([
+        $outcome = TenantLearningOutcome::query()->withoutGlobalScope('tenant')->create([
             'tenant_id' => $user->tenant_id,
             'tenant_curriculum_registration_id' => null,
             'multi_curriculum_version_id' => $cp->multi_curriculum_version_id,
