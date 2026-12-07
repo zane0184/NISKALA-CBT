@@ -89,7 +89,7 @@ class StudentExamController extends Controller
         $participants->getCollection()->transform(function (ExamParticipant $participant) use ($user, $now) {
             $exam = $participant->exam;
             $attempts = $participant->attempts;
-            $roster = app(\\App\\Services\\TeacherPortal\\ExamRosterService::class);
+            $roster = app(\App\Services\TeacherPortal\ExamRosterService::class);
             if (!$roster->isCurrentMember($exam, $user)
                 && !$roster->hasActiveAttempt($exam, $user)
                 && $attempts->isEmpty()) {
