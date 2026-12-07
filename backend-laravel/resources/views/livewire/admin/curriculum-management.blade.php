@@ -119,8 +119,8 @@
                     <p class="text-sm text-textSecondary whitespace-pre-line">{{ $outcome->description }}</p>
                 @endif
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs text-textSecondary">
-                    <p>CP induk: {{ $outcome->parentCp?->code ?? 'Belum terhubung' }}</p>
-                    <p>TP induk: {{ $outcome->parentTp?->code ?? '—' }}</p>
+                    <p>CP induk: {{ $outcome->parentCp ? 'Terhubung' : 'Belum terhubung' }}</p>
+                    <p>TP induk: {{ $outcome->parentTp ? 'Terhubung' : '—' }}</p>
                     <p>Penugasan/Rombel: {{ $outcome->assignment?->rombel?->name ?? '—' }}</p>
                     <p>Periode: {{ $outcome->academicYear?->name ?? '—' }} · Semester {{ $outcome->semester?->term === 'GANJIL' ? 'Ganjil' : ($outcome->semester?->term === 'GENAP' ? 'Genap' : '—') }}</p>
                 </div>
