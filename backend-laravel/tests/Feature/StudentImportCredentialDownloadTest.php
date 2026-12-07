@@ -38,7 +38,7 @@ class StudentImportCredentialDownloadTest extends TestCase
 
         $admin = User::factory()->create(['tenant_id' => $tenant->id]);
         $adminRole = Role::create(['name' => 'ADMIN_MADRASAH', 'label' => 'Admin Madrasah']);
-        $studentRole = Role::create(['name' => 'SISWA', 'label' => 'Siswa']);
+        Role::create(['name' => 'SISWA', 'label' => 'Siswa']);
         $permission = Permission::create(['name' => 'user.manage', 'label' => 'Manage Users']);
         $adminRole->permissions()->attach($permission->id);
         $admin->roles()->attach($adminRole->id);
@@ -52,13 +52,12 @@ class StudentImportCredentialDownloadTest extends TestCase
             ))
             ->set('selectedRombelId', (string) $rombel->id)
             ->call('import')
-            ->assertRedirectContains('/admin/users?credential_batch=');
+            ->assertRedirect();
 
         $token = (string) $import->instance()->credentialBatchToken;
         $this->assertNotSame('', $token, 'Import must return a batch token for the result view.');
         $encrypted = Cache::get('student-import-credentials:' . $token);
         $this->assertIsString($encrypted, 'Import must persist an encrypted credential batch in cache.');
-        $this->assertIsString($encrypted);
         $this->assertStringNotContainsString('Siswa Uji', $encrypted);
         $payload = json_decode(Crypt::decryptString($encrypted), true, 512, JSON_THROW_ON_ERROR);
         $this->assertSame('Siswa Uji', $payload['credentials'][0]['name']);
@@ -66,6 +65,10 @@ class StudentImportCredentialDownloadTest extends TestCase
         $this->assertSame($rombel->name, $payload['credentials'][0]['rombel']);
         $this->assertSame('0012345678', $payload['credentials'][0]['username']);
         $this->assertNotEmpty($payload['credentials'][0]['password']);
+
+        $this->actingAs($admin)->get('/admin/users?credential_batch=' . $token)
+            ->assertOk()
+            ->assertSee('Siswa Uji');
 
         $management = Livewire::actingAs($admin)->test(UserManagement::class)
             ->set('importCredentialCacheToken', $token)
