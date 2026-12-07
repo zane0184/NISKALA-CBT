@@ -1184,7 +1184,7 @@ class DocxQuestionParser
                 }
             }
 
-            if (($blockUnsupported !== [] || $blockWarnings !== []) && !$isQuestionStart && !$isExplicitStimulusStart) {
+            if (($blockUnsupported !== [] || $blockWarnings !== []) && !$isQuestionStart && !$isExplicitStimulusStart && !$isReadingPrompt) {
                 if ($active !== null) {
                     $active['unsupported_blocks'] = array_merge($active['unsupported_blocks'] ?? [], $blockUnsupported);
                     $active['unsupported_features'] = array_merge($active['unsupported_features'] ?? [], $blockUnsupportedFeatures);
@@ -1222,7 +1222,7 @@ class DocxQuestionParser
                 }
             }
 
-            if ($blockUnsupported === [] && $blockWarnings === [] && !$isQuestionStart && !$isExplicitStimulusStart) {
+            if ($blockUnsupported === [] && $blockWarnings === [] && !$isQuestionStart && !$isExplicitStimulusStart && !$isReadingPrompt) {
                 if ($active !== null && !$isOptionParagraph) {
                     $active['source_fragments'] = array_merge($active['source_fragments'] ?? [], $blockSourceFragments);
                 } elseif ($stimulus !== null && !$answerSection) {
