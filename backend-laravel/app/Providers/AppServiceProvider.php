@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Route;
+use Livewire\Livewire;
 use Illuminate\Auth\Events\Authenticated;
 use App\Policies\ReportPolicy;
 use App\Policies\QuestionPolicy;
@@ -28,6 +30,20 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Register both Livewire endpoints on Laravel's web stack. This preserves
+        // sessions/CSRF and lets trusted Cloudflare/Nginx proxy headers drive HTTPS.
+        Livewire::setScriptRoute(function ($handle) {
+            return Route::get('/livewire/livewire.js', $handle)
+                ->middleware(['web'])
+                ->name('livewire.asset');
+        });
+
+        Livewire::setUpdateRoute(function ($handle) {
+            return Route::post('/livewire/update', $handle)
+                ->middleware(['web'])
+                ->name('livewire.update');
+        });
+
         // LoadConfiguration has completed before providers boot. Resolve installer
         // secrets here as well as in register(), so cached config and PHP
         // variables_order settings cannot leave encryption/session middleware
