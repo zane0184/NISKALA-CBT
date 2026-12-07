@@ -766,7 +766,7 @@ class InstallerService
                                     'user.view' => 'Lihat Akun Pengguna',
                                     'exam.close' => 'Guru menutup ujian sesuai kewenangan dan audit',
                                 ] as $name => $label) {
-                                    \\App\\Models\\Permission::firstOrCreate(['name' => $name], ['label' => $label]);
+                                    \App\Models\Permission::firstOrCreate(['name' => $name], ['label' => $label]);
                                 }
                             }
                         });
