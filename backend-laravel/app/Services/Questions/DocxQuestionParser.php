@@ -1084,9 +1084,10 @@ class DocxQuestionParser
             $questionPattern = '/^(?:(?:SOAL|NOMOR)\s+)?(?:\((\d{1,3})\)|(\d{1,3})\s*[.):=-])\s*(.*)$/iu';
             $questionMatch = [];
             $isExplicitQuestionStart = !$isTableRow && preg_match($questionPattern, $primaryText, $questionMatch) === 1;
+            // Recognize the current AKM/TKA type tags before their optional question number.
             $taggedQuestionMatch = [];
             $isTaggedQuestionStart = !$isTableRow
-                && preg_match('/^\s*(?:\((?:PGK|PG|B\s*\/\s*S|BENAR\s*\/\s*SALAH|ESSAY|URAIAN)\b[^)]*\)|\[(?:PGK|PG|B\s*\/\s*S|BENAR\s*\/\s*SALAH|ESSAY|URAIAN)\b[^]]*\])\s*\S/iu', $primaryText, $taggedQuestionMatch) === 1;
+                && preg_match('/^\s*(?:\((?:PGK|PG|B\s*\/\s*S|BENAR\s*\/\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\s+SINGKAT)?|SHORT\s+ANSWER)\b[^)]*\)|\[(?:PGK|PG|B\s*\/\s*S|BENAR\s*\/\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\s+SINGKAT)?|SHORT\s+ANSWER)\b[^]]*\])\s*\S/iu', $primaryText, $taggedQuestionMatch) === 1;
             if (!$isExplicitQuestionStart && $isTaggedQuestionStart) {
                 $questionMatch = ['', '', (string) ($lastDetectedQuestionNumber + 1), $primaryText];
                 $isExplicitQuestionStart = true;
@@ -1099,7 +1100,7 @@ class DocxQuestionParser
             $isParenthesizedListItem = $active !== null
                 && ($questionMatch[1] ?? '') !== ''
                 && preg_match('/^(?:SOAL|NOMOR)\\s+/iu', $primaryText) !== 1
-                && preg_match('/\\[(?:PG|PGK|B\\s*\\/\\s*S|BENAR\\s*\\/\\s*SALAH|ESSAY|URAIAN)\\]|\\((?:PG|PGK|B\\s*\\/\\s*S|BENAR\\s*\\/\\s*SALAH|ESSAY|URAIAN)\\)/iu', $questionMatch[3] ?? '') !== 1;
+                && preg_match('/\\[(?:PG|PGK|B\\s*\\/\\s*S|BENAR\\s*\\/\\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\\s+SINGKAT)?|SHORT\\s+ANSWER)\\]|\\((?:PG|PGK|B\\s*\\/\\s*S|BENAR\\s*\\/\\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\\s+SINGKAT)?|SHORT\\s+ANSWER)\\)/iu', $questionMatch[3] ?? '') !== 1;
             if ($isParenthesizedListItem) {
                 $isExplicitQuestionStart = false;
                 $questionMatch = [];
@@ -1144,7 +1145,7 @@ class DocxQuestionParser
             $isReadingPrompt = !$isQuestionStart
                 && preg_match('/^(?:BACA(?:LAH)?|CERMATI|SIMAK|PERHATIKAN)\b/iu', $primaryText) === 1;
             $isAnswerKeyLine = preg_match('/^(?:KUNCI(?:\s+JAWABAN)?|JAWABAN)\s*[:=]/iu', $primaryText) === 1;
-            $isAnswerSectionHeading = preg_match('/^(?:[A-Z0-9][.)]\s*)?(?:KUNCI\s+JAWABAN\s+DAN\s+PEDOMAN\s+PENSKORAN|PEDOMAN\s+PENSKORAN|KUNCI(?:\s+JAWABAN)?|DAFTAR\s+JAWABAN|JAWABAN\s+SOAL|ANSWER\s+KEY)\b.*$/iu', $primaryText) === 1;
+            $isAnswerSectionHeading = !$isAnswerKeyLine && preg_match('/^(?:[A-Z0-9][.)]\s*)?(?:KUNCI\s+JAWABAN\s+DAN\s+PEDOMAN\s+PENSKORAN|PEDOMAN\s+PENSKORAN|KUNCI(?:\s+JAWABAN)?|DAFTAR\s+JAWABAN|JAWABAN\s+SOAL|ANSWER\s+KEY)\b.*$/iu', $primaryText) === 1;
 
             // A paragraph or table after the final option/statement starts the
             // next reading stimulus; it must not be appended to the prior stem.
@@ -1280,11 +1281,12 @@ class DocxQuestionParser
                 continue;
             }
 
-            if (preg_match('/^(?:KUNCI|JAWABAN)\s*[:=]\s*.+$/iu', $text)) {
+            if (preg_match('/^(?:KUNCI(?:\s+JAWABAN)?|JAWABAN)\s*[:=]\s*.+$/iu', $text)) {
                 continue;
             }
             if (preg_match('/^([a-c])\s*[.)=:]\s*(.+)$/iu', $text, $statementMatch)
-                && $this->isTrueFalseGroupHint($active['hint'])) {
+                && $active !== null
+                && $this->isTrueFalseGroupHint($active['hint'] ?? null)) {
                 $active['statements'][] = [
                     'id' => 's' . strtolower($statementMatch[1]),
                     'text' => trim($statementMatch[2]),
@@ -1293,7 +1295,8 @@ class DocxQuestionParser
                 continue;
             }
             if (preg_match('/^[☐□☑✓]\s*(.+)$/u', $text, $checkboxMatch)
-                && ($this->isMultipleResponseHint($active['hint']) || empty($active['hint']))) {
+                && $active !== null
+                && ($this->isMultipleResponseHint($active['hint'] ?? null) || empty($active['hint']))) {
                 if (empty($active['hint'])) {
                     $active['hint'] = 'PGK';
                     $active['inferred_type'] = true;
@@ -1978,7 +1981,7 @@ class DocxQuestionParser
     private function extractQuestionTypeHint(string $header): array
     {
         $hint = null;
-        if (preg_match('/\\[([A-Z0-9_ \/.:-]{2,80})\\]|\\(((?:PGK|PG|B\\s*\\/\\s*S|BENAR\\s*\\/\\s*SALAH|ESSAY|URAIAN)\\b[^)]*)\\)/iu', $header, $match) === 1) {
+        if (preg_match('/\\[([A-Z0-9_ \/.:-]{2,80})\\]|\\(((?:PGK|PG|B\\s*\\/\\s*S|BENAR\\s*\\/\\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\\s+SINGKAT)?|SHORT\\s+ANSWER)\\b[^)]*)\\)/iu', $header, $match) === 1) {
             $marker = $match[1] !== '' ? $match[1] : ($match[2] ?? '');
             $hint = strtoupper(preg_replace('/\\s+/', ' ', trim($marker)));
             $header = trim(str_replace($match[0], '', $header));
