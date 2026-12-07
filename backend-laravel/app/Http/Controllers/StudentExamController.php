@@ -31,7 +31,7 @@ class StudentExamController extends Controller
             ->where('tenant_id', $user->tenant_id)
             ->where('user_id', $user->id)
             ->whereIn('status', ['ELIGIBLE', 'ASSIGNED', 'STARTED', 'COMPLETED'])
-            ->whereHas('exam', function ($query) use ($tab, $yearId, $semesterId, $search, $now) {
+            ->whereHas('exam', function ($query) use ($tab, $yearId, $semesterId, $search, $now, $user) {
                 $query->whereIn('status', ['PUBLISHED', 'CLOSED'])
                     ->whereNotNull('locked_at')
                     ->when($yearId, fn ($q) => $q->whereHas('assessment', fn ($a) => $a->where('academic_year_id', $yearId)))
