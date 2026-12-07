@@ -179,6 +179,37 @@ class MonitoringRouteProctorAssignmentTest extends TestCase
         $this->assertArrayNotHasKey('tenant_id', $renewedEvent->new_values);
     }
 
+    public function test_daily_exam_allows_owning_teacher_but_centralized_exam_requires_explicit_assignment(): void
+    {
+        $tenant = $this->createTenant();
+        $admin = $this->createUserWithRole($tenant, 'ADMIN_MADRASAH', ['exam.proctor.assign']);
+        $teacher = $this->createUserWithRole($tenant, 'GURU', ['exam.monitor']);
+        $this->createTeacherProfile($teacher);
+        $dailyExam = $this->createPublishedLockedExam($admin);
+        $dailyExam->assessment->update([
+            'assessment_type' => 'DAILY',
+            'activity_name' => 'Ulangan Harian',
+        ]);
+
+        $this->assertTrue(Gate::forUser($teacher)->allows('monitor', $dailyExam));
+
+        $centralExam = $this->createPublishedLockedExam($admin);
+        $centralExam->update(['is_school_wide' => true]);
+        $this->assertFalse(Gate::forUser($teacher)->allows('monitor', $centralExam));
+
+        $this->actingAs($admin, 'sanctum');
+        app(ExamProctorAssignmentService::class)->assign(
+            $admin,
+            $centralExam,
+            (string) $teacher->id,
+            now()->subMinute(),
+            now()->addMinutes(30),
+            'Penugasan eksplisit ruang ujian serentak'
+        );
+
+        $this->assertTrue(Gate::forUser($teacher)->allows('monitor', $centralExam));
+    }
+
     public function test_guru_without_temporary_assignment_cannot_access_monitoring_route(): void
     {
         $tenant = $this->createTenant();
