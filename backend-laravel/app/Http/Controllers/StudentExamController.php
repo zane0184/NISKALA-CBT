@@ -118,7 +118,7 @@ class StudentExamController extends Controller
             'examRows' => $participants,
         ])->render();
 
-        return view('layouts.student', ['slot' => new HtmlString($content)]);
+        return view('layouts.student', ['slot' => new HtmlString($content), 'examRows' => $participants]);
     }
 
     public function show(Request $request, Exam $exam)
