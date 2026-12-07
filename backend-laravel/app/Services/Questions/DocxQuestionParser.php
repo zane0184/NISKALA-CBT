@@ -1084,6 +1084,7 @@ class DocxQuestionParser
             $questionPattern = '/^(?:(?:SOAL|NOMOR)\s+)?(?:\((\d{1,3})\)|(\d{1,3})\s*[.):=-])\s*(.*)$/iu';
             $questionMatch = [];
             $isExplicitQuestionStart = !$isTableRow && preg_match($questionPattern, $primaryText, $questionMatch) === 1;
+            // Recognize the current AKM/TKA type tags before their optional question number.
             $taggedQuestionMatch = [];
             $isTaggedQuestionStart = !$isTableRow
                 && preg_match('/^\s*(?:\((?:PGK|PG|B\s*\/\s*S|BENAR\s*\/\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\s+SINGKAT)?|SHORT\s+ANSWER)\b[^)]*\)|\[(?:PGK|PG|B\s*\/\s*S|BENAR\s*\/\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\s+SINGKAT)?|SHORT\s+ANSWER)\b[^]]*\])\s*\S/iu', $primaryText, $taggedQuestionMatch) === 1;
