@@ -320,9 +320,9 @@
                         </div>
                     </div>
 
-                    <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                        <h4 class="text-xs font-bold uppercase text-navy-900">Pemetaan kurikulum sementara ditangguhkan</h4>
-                        <p class="mt-1 text-xs text-textSecondary">Pemetaan CP/TP sementara tidak menjadi syarat CBT. Guru dapat menyimpan dan menerbitkan soal tanpa pemetaan; mapping lama tetap dipertahankan sebagai metadata dan histori, serta tidak divalidasi pada jalur CBT ini.</p>
+                    <div class="text-xs text-textSecondary">
+                        <h4 class="font-semibold text-navy-900">Pemetaan CP / TP (Opsional)</h4>
+                        <p class="mt-1">Pemetaan membantu mengelompokkan soal berdasarkan capaian dan tujuan pembelajaran. Soal tetap dapat disimpan tanpa memilih pemetaan.</p>
                     </div>
 
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -366,11 +366,37 @@
                                 <button type="button" data-editor-command="insertUnorderedList" title="Daftar bullet" class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs text-slate-900">• Daftar</button>
                                 <button type="button" data-editor-command="insertOrderedList" title="Daftar nomor" class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs text-slate-900">1. Daftar</button>
                                 <button type="button" data-editor-direction="rtl" class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs font-semibold text-slate-900">RTL Arab</button>
+                                <button type="button" data-math-open="stem" class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-2 text-xs font-extrabold text-indigo-800" title="Buka editor dan palet rumus matematika">fx Rumus</button>
                                 <span class="mx-1 h-7 border-l border-slate-300"></span>
                                 <button type="button" data-editor-insert-table class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs text-slate-900">▦ Tabel 2×2</button>
                                 <button type="button" data-editor-insert-image {{ $editingQuestionId && $editingQuestionVersionId && $editingQuestionVersionStatus === 'DRAFT' ? '' : 'disabled' }} class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-2 text-xs font-bold text-indigo-800 disabled:cursor-not-allowed disabled:opacity-40">▧ Insert Gambar</button>
                                 <input type="file" data-editor-image-input accept="image/jpeg,image/png,image/webp" class="hidden">
                             </div>
+                            <section data-math-panel hidden class="border-b border-indigo-100 bg-indigo-50/50 p-3 space-y-3" aria-label="Editor dan palet rumus matematika">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h3 class="text-sm font-bold text-indigo-950">Editor & Palet Rumus Matematika</h3>
+                                        <p class="text-[11px] text-indigo-800">Pilih simbol atau template, lalu sisipkan ke pertanyaan maupun opsi jawaban.</p>
+                                    </div>
+                                    <button type="button" data-math-close class="rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-800">Tutup</button>
+                                </div>
+                                <div data-math-tabs class="flex flex-wrap gap-1" role="tablist" aria-label="Kategori rumus"></div>
+                                <div data-math-palette class="grid grid-cols-3 gap-1.5 sm:grid-cols-5 lg:grid-cols-8"></div>
+                                <div class="grid gap-2 md:grid-cols-2">
+                                    <div>
+                                        <label class="mb-1 block text-xs font-semibold text-navy-900" for="question-math-input">Formula / LaTeX khusus</label>
+                                        <input id="question-math-input" data-math-input type="text" spellcheck="false" placeholder="Contoh: \\frac{a+b}{c} atau x^{2}+y_{1}" class="w-full rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm">
+                                    </div>
+                                    <div>
+                                        <span class="mb-1 block text-xs font-semibold text-navy-900">Live Preview</span>
+                                        <div data-math-preview aria-live="polite" class="flex min-h-10 items-center rounded-lg border border-indigo-200 bg-white px-3 py-2 text-base text-navy-900">Pratinjau rumus akan tampil di sini.</div>
+                                    </div>
+                                </div>
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <p class="text-[11px] text-textSecondary">Rumus disisipkan sebagai konten aman yang tetap terbaca pada pratinjau dan layar ujian.</p>
+                                    <button type="button" data-math-insert class="rounded-lg bg-indigo-700 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-800">Sisipkan ke Soal / Jawaban</button>
+                                </div>
+                            </section>
                             <div data-editor-content contenteditable="true" dir="auto" spellcheck="true"
                                  class="min-h-[190px] max-h-[520px] overflow-y-auto px-4 py-3 text-sm leading-7 text-slate-800 focus:outline-none [&_img]:my-3 [&_img]:max-h-72 [&_img]:max-w-full [&_img]:rounded-lg [&_img]:object-contain [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-slate-300 [&_td]:p-2"
                                  aria-label="Editor isi pertanyaan">{!! $safeStem !== '' ? $safeStem : '<p>Tuliskan butir soal di sini...</p>' !!}</div>
@@ -394,21 +420,33 @@
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
                                 <div>
                                     <span class="text-[10px] font-bold text-textSecondary uppercase">Opsi A</span>
-                                    <input dir="auto" wire:model="optionA" type="text" class="w-full border border-cardBorder rounded-lg px-3 py-1.5 text-sm">
+                                    <div class="flex gap-1">
+                                        <input dir="auto" data-math-input-target="optionA" wire:model="optionA" type="text" class="min-w-0 flex-1 border border-cardBorder rounded-lg px-3 py-1.5 text-sm">
+                                        <button type="button" data-math-open="optionA" title="Sisipkan rumus pada Opsi A" class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-extrabold text-indigo-800">fx</button>
+                                    </div>
                                     @error('optionA') <span class="text-red-500 text-xs block mt-0.5">{{ $message }}</span> @enderror
                                 </div>
                                 <div>
                                     <span class="text-[10px] font-bold text-textSecondary uppercase">Opsi B</span>
-                                    <input dir="auto" wire:model="optionB" type="text" class="w-full border border-cardBorder rounded-lg px-3 py-1.5 text-sm">
+                                    <div class="flex gap-1">
+                                        <input dir="auto" data-math-input-target="optionB" wire:model="optionB" type="text" class="min-w-0 flex-1 border border-cardBorder rounded-lg px-3 py-1.5 text-sm">
+                                        <button type="button" data-math-open="optionB" title="Sisipkan rumus pada Opsi B" class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-extrabold text-indigo-800">fx</button>
+                                    </div>
                                     @error('optionB') <span class="text-red-500 text-xs block mt-0.5">{{ $message }}</span> @enderror
                                 </div>
                                 <div>
                                     <span class="text-[10px] font-bold text-textSecondary uppercase">Opsi C (Opsional)</span>
-                                    <input dir="auto" wire:model="optionC" type="text" class="w-full border border-cardBorder rounded-lg px-3 py-1.5 text-sm">
+                                    <div class="flex gap-1">
+                                        <input dir="auto" data-math-input-target="optionC" wire:model="optionC" type="text" class="min-w-0 flex-1 border border-cardBorder rounded-lg px-3 py-1.5 text-sm">
+                                        <button type="button" data-math-open="optionC" title="Sisipkan rumus pada Opsi C" class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-extrabold text-indigo-800">fx</button>
+                                    </div>
                                 </div>
                                 <div>
                                     <span class="text-[10px] font-bold text-textSecondary uppercase">Opsi D (Opsional)</span>
-                                    <input dir="auto" wire:model="optionD" type="text" class="w-full border border-cardBorder rounded-lg px-3 py-1.5 text-sm">
+                                    <div class="flex gap-1">
+                                        <input dir="auto" data-math-input-target="optionD" wire:model="optionD" type="text" class="min-w-0 flex-1 border border-cardBorder rounded-lg px-3 py-1.5 text-sm">
+                                        <button type="button" data-math-open="optionD" title="Sisipkan rumus pada Opsi D" class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-extrabold text-indigo-800">fx</button>
+                                    </div>
                                 </div>
                             </div>
 
@@ -439,7 +477,10 @@
                                             Benar
                                         </label>
                                     </div>
-                                    <input dir="auto" wire:model="optionA" type="text" class="w-full border border-cardBorder rounded-lg px-3 py-1.5 text-sm">
+                                    <div class="flex gap-1">
+                                        <input dir="auto" data-math-input-target="optionA" wire:model="optionA" type="text" class="min-w-0 flex-1 border border-cardBorder rounded-lg px-3 py-1.5 text-sm">
+                                        <button type="button" data-math-open="optionA" title="Sisipkan rumus pada Opsi A" class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-extrabold text-indigo-800">fx</button>
+                                    </div>
                                     @error('optionA') <span class="text-red-500 text-xs block">{{ $message }}</span> @enderror
                                 </div>
 
@@ -451,7 +492,10 @@
                                             Benar
                                         </label>
                                     </div>
-                                    <input dir="auto" wire:model="optionB" type="text" class="w-full border border-cardBorder rounded-lg px-3 py-1.5 text-sm">
+                                    <div class="flex gap-1">
+                                        <input dir="auto" data-math-input-target="optionB" wire:model="optionB" type="text" class="min-w-0 flex-1 border border-cardBorder rounded-lg px-3 py-1.5 text-sm">
+                                        <button type="button" data-math-open="optionB" title="Sisipkan rumus pada Opsi B" class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-extrabold text-indigo-800">fx</button>
+                                    </div>
                                     @error('optionB') <span class="text-red-500 text-xs block">{{ $message }}</span> @enderror
                                 </div>
 
@@ -463,7 +507,10 @@
                                             Benar
                                         </label>
                                     </div>
-                                    <input dir="auto" wire:model="optionC" type="text" class="w-full border border-cardBorder rounded-lg px-3 py-1.5 text-sm">
+                                    <div class="flex gap-1">
+                                        <input dir="auto" data-math-input-target="optionC" wire:model="optionC" type="text" class="min-w-0 flex-1 border border-cardBorder rounded-lg px-3 py-1.5 text-sm">
+                                        <button type="button" data-math-open="optionC" title="Sisipkan rumus pada Opsi C" class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-extrabold text-indigo-800">fx</button>
+                                    </div>
                                 </div>
 
                                 <div class="bg-white p-3 rounded-xl border border-cardBorder space-y-1">
@@ -474,7 +521,10 @@
                                             Benar
                                         </label>
                                     </div>
-                                    <input dir="auto" wire:model="optionD" type="text" class="w-full border border-cardBorder rounded-lg px-3 py-1.5 text-sm">
+                                    <div class="flex gap-1">
+                                        <input dir="auto" data-math-input-target="optionD" wire:model="optionD" type="text" class="min-w-0 flex-1 border border-cardBorder rounded-lg px-3 py-1.5 text-sm">
+                                        <button type="button" data-math-open="optionD" title="Sisipkan rumus pada Opsi D" class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-extrabold text-indigo-800">fx</button>
+                                    </div>
                                 </div>
                             </div>
                             @error('correctOptions') <span class="text-red-500 text-xs block font-bold mt-1">{{ $message }}</span> @enderror
@@ -738,8 +788,270 @@
     };
     const setStatus = (message, bad = false) => {
         status.textContent = message;
-        status.className = `text-[11px] ${bad ? 'text-red-700' : 'text-slate-500'}`;
+        status.className = \`text-[11px] \${bad ? 'text-red-700' : 'text-slate-500'}\`;
     };
+
+    const mathCategories = [
+        { label: 'Dasar & Operasi', items: [
+            ['+', '+'], ['−', '−'], ['×', '×'], ['÷', '÷'], ['±', '±'], ['∓', '∓'],
+            ['=', '='], ['≠', '≠'], ['≈', '≈'], ['≡', '≡'], ['<', '<'], ['>', '>'],
+            ['≤', '≤'], ['≥', '≥'], ['·', '·'], ['∗', '∗'], ['%', '%'], ['‰', '‰']
+        ]},
+        { label: 'Pecahan, Pangkat & Akar', items: [
+            ['Pecahan a/b', '\\frac{a}{b}'], ['Campuran c a/b', 'c\\frac{a}{b}'],
+            ['Pangkat x²', 'x^{2}'], ['Pangkat x³', 'x^{3}'], ['Pangkat xⁿ', 'x^{n}'],
+            ['Indeks x₁', 'x_{1}'], ['Indeks xₙ', 'x_{n}'], ['Akar √x', '\\sqrt{x}'],
+            ['Akar ke-n', '\\sqrt[n]{x}']
+        ]},
+        { label: 'Geometri & Trigonometri', items: [
+            ['°', '°'], ['′', '′'], ['″', '″'], ['∠', '∠'], ['△', '△'], ['□', '□'],
+            ['○', '○'], ['⊥', '⊥'], ['∥', '∥'], ['≅', '≅'], ['∼', '∼'], ['π', '\\pi'],
+            ['θ', '\\theta'], ['α', '\\alpha'], ['β', '\\beta'], ['γ', '\\gamma'],
+            ['Δ', '\\Delta'], ['sin', '\\sin'], ['cos', '\\cos'], ['tan', '\\tan']
+        ]},
+        { label: 'Kalkulus, Logaritma & Himpunan', items: [
+            ['∑', '\\sum'], ['∏', '\\prod'], ['∫', '\\int'], ['∂', '\\partial'],
+            ['∇', '\\nabla'], ['lim', '\\lim'], ['∞', '\\infty'], ['log', '\\log'],
+            ['ln', '\\ln'], ['∈', '\\in'], ['∉', '\\notin'], ['⊂', '\\subset'],
+            ['⊆', '\\subseteq'], ['∪', '\\cup'], ['∩', '\\cap'], ['∅', '\\emptyset'],
+            ['∀', '\\forall'], ['∃', '\\exists'], ['⇒', '\\Rightarrow'], ['⇔', '\\Leftrightarrow']
+        ]}
+    ];
+    const superscriptMap = {'0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹','+':'⁺','-':'⁻','n':'ⁿ','i':'ⁱ'};
+    const subscriptMap = {'0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉','+':'₊','-':'₋','=':'₌','n':'ₙ','i':'ᵢ'};
+    const escapeMathText = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+    const scriptText = (value, map) => [...String(value)].map(char => map[char] || char).join('');
+    const readMathGroup = (source, start) => {
+        if (source[start] !== '{') return { value: source[start] || '', end: Math.min(source.length, start + 1) };
+        let depth = 1;
+        let index = start + 1;
+        while (index < source.length && depth > 0) {
+            if (source[index] === '{') depth += 1;
+            if (source[index] === '}') depth -= 1;
+            index += 1;
+        }
+        return { value: source.slice(start + 1, depth === 0 ? index - 1 : index), end: index };
+    };
+    const mathCommandMap = {
+        times:'×',cdot:'·',div:'÷',pm:'±',mp:'∓',neq:'≠',approx:'≈',equiv:'≡',
+        le:'≤',leq:'≤',ge:'≥',geq:'≥',pi:'π',theta:'θ',alpha:'α',beta:'β',gamma:'γ',
+        Delta:'Δ',angle:'∠',triangle:'△',perp:'⊥',parallel:'∥',cong:'≅',sim:'∼',
+        sum:'∑',prod:'∏',int:'∫',partial:'∂',nabla:'∇',infty:'∞',in:'∈',notin:'∉',
+        subset:'⊂',subseteq:'⊆',cup:'∪',cap:'∩',emptyset:'∅',forall:'∀',exists:'∃',
+        Rightarrow:'⇒',Leftrightarrow:'⇔',degree:'°',prime:'′',log:'log',ln:'ln',
+        lim:'lim',sin:'sin',cos:'cos',tan:'tan',left:'',right:''
+    };
+    const parseMath = source => {
+        source = String(source || '').replace(/^\\$|\\$/g, '');
+        let html = '';
+        let plain = '';
+        for (let index = 0; index < source.length;) {
+            const char = source[index];
+            if (char === '\\') {
+                const commandMatch = source.slice(index + 1).match(/^[A-Za-z]+/);
+                const command = commandMatch ? commandMatch[0] : source[index + 1];
+                index += 1 + (command || '').length;
+                if (command === 'frac') {
+                    const numerator = readMathGroup(source, index);
+                    const denominator = readMathGroup(source, numerator.end);
+                    const top = parseMath(numerator.value);
+                    const bottom = parseMath(denominator.value);
+                    html += '<span><sup>' + top.html + '</sup>⁄<sub>' + bottom.html + '</sub></span>';
+                    plain += top.plain + '⁄' + bottom.plain;
+                    index = denominator.end;
+                } else if (command === 'sqrt') {
+                    let degree = '';
+                    if (source[index] === '[') {
+                        const end = source.indexOf(']', index + 1);
+                        if (end >= 0) {
+                            degree = source.slice(index + 1, end);
+                            index = end + 1;
+                        }
+                    }
+                    const radicand = readMathGroup(source, index);
+                    const inside = parseMath(radicand.value);
+                    html += (degree ? '<sup>' + escapeMathText(degree) + '</sup>' : '') + '√(' + inside.html + ')';
+                    plain += (degree ? scriptText(degree, superscriptMap) : '') + '√(' + inside.plain + ')';
+                    index = radicand.end;
+                } else if (command === 'text') {
+                    const group = readMathGroup(source, index);
+                    const inside = parseMath(group.value);
+                    html += inside.html;
+                    plain += inside.plain;
+                    index = group.end;
+                } else {
+                    const symbol = Object.prototype.hasOwnProperty.call(mathCommandMap, command) ? mathCommandMap[command] : command;
+                    html += escapeMathText(symbol);
+                    plain += symbol;
+                }
+                continue;
+            }
+            if (char === '^' || char === '_') {
+                const group = readMathGroup(source, index + 1);
+                const inside = parseMath(group.value);
+                html += char === '^' ? '<sup>' + inside.html + '</sup>' : '<sub>' + inside.html + '</sub>';
+                plain += scriptText(inside.plain, char === '^' ? superscriptMap : subscriptMap);
+                index = group.end;
+                continue;
+            }
+            if (char === '{') {
+                const group = readMathGroup(source, index);
+                const inside = parseMath(group.value);
+                html += inside.html;
+                plain += inside.plain;
+                index = group.end;
+                continue;
+            }
+            html += escapeMathText(char);
+            plain += char;
+            index += 1;
+        }
+        return { html, plain };
+    };
+    const renderMathPreview = () => {
+        const panel = host.querySelector('[data-math-panel]');
+        const input = panel?.querySelector('[data-math-input]');
+        const preview = panel?.querySelector('[data-math-preview]');
+        if (!input || !preview) return;
+        const parsed = parseMath(input.value);
+        preview.innerHTML = parsed.html || 'Pratinjau rumus akan tampil di sini.';
+    };
+    const renderMathCategory = categoryIndex => {
+        const panel = host.querySelector('[data-math-panel]');
+        const tabs = panel?.querySelector('[data-math-tabs]');
+        const palette = panel?.querySelector('[data-math-palette]');
+        if (!panel || !tabs || !palette) return;
+        tabs.replaceChildren();
+        mathCategories.forEach((category, index) => {
+            const tab = document.createElement('button');
+            tab.type = 'button';
+            tab.dataset.mathTab = String(index);
+            tab.textContent = category.label;
+            tab.className = 'rounded-lg border px-3 py-1.5 text-[11px] font-semibold ' + (index === categoryIndex
+                ? 'border-indigo-700 bg-indigo-700 text-white'
+                : 'border-indigo-200 bg-white text-indigo-900');
+            tabs.appendChild(tab);
+        });
+        palette.replaceChildren();
+        (mathCategories[categoryIndex]?.items || []).forEach(item => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.dataset.mathValue = item[1];
+            button.textContent = item[0];
+            button.title = item[1];
+            button.className = 'min-h-9 rounded-lg border border-indigo-200 bg-white px-2 py-1.5 text-sm font-semibold text-navy-900 hover:bg-indigo-100';
+            palette.appendChild(button);
+        });
+    };
+    const initializeMathPanel = () => {
+        const panel = editor.querySelector('[data-math-panel]');
+        if (panel && panel.dataset.initialized !== '1') {
+            panel.dataset.initialized = '1';
+            renderMathCategory(0);
+        }
+    };
+    let activeMathTarget = null;
+    let savedMathRange = null;
+    let savedInputSelection = null;
+    if (host.dataset.mathEventsBound !== '1') {
+        host.dataset.mathEventsBound = '1';
+        host.addEventListener('mousedown', event => {
+            if (event.target.closest('[data-math-open], [data-math-tab], [data-math-value], [data-math-insert], [data-math-close]')) {
+                event.preventDefault();
+            }
+        });
+        host.addEventListener('input', event => {
+            if (event.target.matches('[data-math-input]')) renderMathPreview();
+        });
+        host.addEventListener('click', event => {
+            const trigger = event.target.closest('[data-math-open]');
+            if (trigger) {
+                activeMathTarget = trigger.dataset.mathOpen;
+                savedMathRange = null;
+                savedInputSelection = null;
+                const currentSurface = host.querySelector('[data-editor-content]');
+                if (activeMathTarget === 'stem' && currentSurface) {
+                    const selection = window.getSelection();
+                    if (selection && selection.rangeCount && currentSurface.contains(selection.anchorNode)) {
+                        savedMathRange = selection.getRangeAt(0).cloneRange();
+                    }
+                } else {
+                    const targetInput = host.querySelector('[data-math-input-target="' + activeMathTarget + '"]');
+                    if (!targetInput) return;
+                    savedInputSelection = { start: targetInput.selectionStart, end: targetInput.selectionEnd };
+                }
+                const panel = host.querySelector('[data-math-panel]');
+                const formulaInput = panel?.querySelector('[data-math-input]');
+                if (!panel || !formulaInput) return;
+                formulaInput.value = '';
+                renderMathPreview();
+                panel.hidden = false;
+                formulaInput.focus();
+                return;
+            }
+            const tab = event.target.closest('[data-math-tab]');
+            if (tab) {
+                renderMathCategory(Number(tab.dataset.mathTab));
+                return;
+            }
+            const valueButton = event.target.closest('[data-math-value]');
+            if (valueButton) {
+                const formulaInput = host.querySelector('[data-math-input]');
+                if (!formulaInput) return;
+                const start = formulaInput.selectionStart ?? formulaInput.value.length;
+                const end = formulaInput.selectionEnd ?? start;
+                formulaInput.setRangeText(valueButton.dataset.mathValue || '', start, end, 'end');
+                formulaInput.dispatchEvent(new Event('input', { bubbles: true }));
+                formulaInput.focus();
+                return;
+            }
+            if (event.target.closest('[data-math-close]')) {
+                const panel = host.querySelector('[data-math-panel]');
+                if (panel) panel.hidden = true;
+                return;
+            }
+            if (event.target.closest('[data-math-insert]')) {
+                const panel = host.querySelector('[data-math-panel]');
+                const formulaInput = panel?.querySelector('[data-math-input]');
+                if (!formulaInput || !activeMathTarget) return;
+                const parsed = parseMath(formulaInput.value);
+                if (activeMathTarget === 'stem') {
+                    const currentSurface = host.querySelector('[data-editor-content]');
+                    if (!currentSurface) return;
+                    currentSurface.focus();
+                    const selection = window.getSelection();
+                    const range = document.createRange();
+                    if (savedMathRange && currentSurface.contains(savedMathRange.commonAncestorContainer)) {
+                        range.setStart(savedMathRange.startContainer, savedMathRange.startOffset);
+                        range.setEnd(savedMathRange.endContainer, savedMathRange.endOffset);
+                    } else {
+                        range.selectNodeContents(currentSurface);
+                        range.collapse(false);
+                    }
+                    selection.removeAllRanges();
+                    selection.addRange(range);
+                    document.execCommand('insertHTML', false, parsed.html);
+                    const syncField = host.querySelector('[data-editor-stem-sync]');
+                    if (syncField) {
+                        syncField.value = currentSurface.innerHTML;
+                        syncField.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                } else {
+                    const targetInput = host.querySelector('[data-math-input-target="' + activeMathTarget + '"]');
+                    if (!targetInput) return;
+                    const start = savedInputSelection?.start ?? targetInput.value.length;
+                    const end = savedInputSelection?.end ?? start;
+                    targetInput.focus();
+                    targetInput.setRangeText(parsed.plain, start, end, 'end');
+                    targetInput.dispatchEvent(new Event('input', { bubbles: true }));
+                }
+                if (panel) panel.hidden = true;
+                activeMathTarget = null;
+                return;
+            }
+        });
+    }
+    initializeMathPanel();
 
     editor.querySelectorAll('[data-editor-command]').forEach(button => {
         button.addEventListener('mousedown', event => event.preventDefault());
