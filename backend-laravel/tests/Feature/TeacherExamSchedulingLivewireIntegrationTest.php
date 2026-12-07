@@ -394,6 +394,11 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        
+        $this->actingAs($student)
+            ->get(route('teacher.exams.export.docx', $exam->id))
+            ->assertForbidden();
+        $this->actingAs($user);
 
         $publishComponent = Livewire::test(ExamManagement::class)
             ->call('lockExam', $exam->id);
