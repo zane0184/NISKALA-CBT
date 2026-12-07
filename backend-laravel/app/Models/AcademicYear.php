@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\PortalAcademicPeriodVisibility;
 use App\Traits\TenantScoped;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -11,7 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class AcademicYear extends Model
 {
-    use HasUuids, HasFactory, SoftDeletes, TenantScoped;
+    use HasUuids, HasFactory, SoftDeletes, TenantScoped, PortalAcademicPeriodVisibility;
 
     protected $fillable = ['name', 'is_active'];
 
