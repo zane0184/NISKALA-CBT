@@ -639,6 +639,198 @@ class InstallerService
         }
     }
 
+    /**
+     * Execute one bounded installer request. Each migration batch and each seeder
+     * is committed independently so reverse proxies never wait for the full install.
+     */
+    public function runMigrationBatch(int $batch): array
+    {
+        if ($batch < 0 || !$this->checkRequirements()['is_ready']) {
+            return ['success' => false, 'message' => 'Persyaratan server belum terpenuhi atau nomor batch tidak valid.'];
+        }
+
+        try {
+            return $this->stateStore->synchronized(function (array $state) use ($batch): array {
+                if (!in_array($state['state'], ['DB_CONFIG_VERIFIED', 'SCHEMA_FAILED', 'SCHEMA_MIGRATING'], true)) {
+                    return ['success' => false, 'message' => 'Tahap instalasi tidak mengizinkan batch migrasi.'];
+                }
+                if ($this->isInstalled()) {
+                    return ['success' => false, 'message' => 'Installer sudah dikunci permanen.'];
+                }
+
+                $fingerprint = $this->databaseFingerprint($this->currentDatabaseParams());
+                if (!hash_equals((string) ($state['db_fingerprint'] ?? ''), $fingerprint)) {
+                    return ['success' => false, 'message' => 'Fingerprint database berubah. Verifikasi ulang database diperlukan.'];
+                }
+
+                $lastBatch = (int) ($state['migration_batch'] ?? -1);
+                if ($state['state'] === 'SCHEMA_MIGRATING' && $batch <= $lastBatch) {
+                    return $this->migrationBatchProgress($state);
+                }
+                if ($batch !== $lastBatch + 1 && !($batch === 0 && in_array($state['state'], ['DB_CONFIG_VERIFIED', 'SCHEMA_FAILED'], true))) {
+                    return ['success' => false, 'message' => 'Urutan batch tidak sesuai checkpoint installer.', 'next_batch' => $lastBatch + 1];
+                }
+
+                try {
+                    if ($batch === 0 && $state['state'] !== 'SCHEMA_MIGRATING') {
+                        $inspection = $this->inspectDatabase($this->currentDatabaseParams());
+                        if (!$inspection['success']) {
+                            return ['success' => false, 'message' => $inspection['message'] ?? 'Database tidak dapat diverifikasi.'];
+                        }
+                        $wipe = Artisan::call('db:wipe', ['--force' => true, '--drop-views' => true]);
+                        if ($wipe !== 0) {
+                            throw new RuntimeException('DATABASE_WIPE_EXIT_' . $wipe);
+                        }
+                        $state = array_merge($state, [
+                            'state' => 'SCHEMA_MIGRATING',
+                            'migration_batch' => 0,
+                            'migration_seed_index' => 0,
+                            'migration_total_count' => count(glob(database_path('migrations/*.php')) ?: []),
+                            'migration_completed_count' => 0,
+                            'last_error_code' => null,
+                        ]);
+                        $this->stateStore->write($state);
+
+                        return $this->migrationBatchProgress($state, 'Database siap. Memulai migrasi skema.');
+                    }
+
+                    $migrationFiles = glob(database_path('migrations/*.php')) ?: [];
+                    sort($migrationFiles, SORT_STRING);
+                    $total = count($migrationFiles);
+                    if ($total !== 95) {
+                        throw new RuntimeException('MIGRATION_FILE_COUNT_INVALID');
+                    }
+
+                    $applied = DB::table('migrations')->pluck('migration')->map(fn ($name) => (string) $name)->all();
+                    $pending = array_values(array_filter($migrationFiles, static function (string $path) use ($applied): bool {
+                        return !in_array(pathinfo($path, PATHINFO_FILENAME), $applied, true);
+                    }));
+
+                    if ($pending !== []) {
+                        $paths = array_slice($pending, 0, 12);
+                        $exitCode = Artisan::call('migrate', [
+                            '--force' => true,
+                            '--path' => $paths,
+                            '--realpath' => true,
+                        ]);
+                        if ($exitCode !== 0) {
+                            throw new RuntimeException('MIGRATION_BATCH_EXIT_' . $exitCode);
+                        }
+
+                        $state = array_merge($state, [
+                            'migration_batch' => $batch,
+                            'migration_completed_count' => (int) DB::table('migrations')->count(),
+                            'migration_total_count' => $total,
+                        ]);
+                        $this->stateStore->write($state);
+
+                        return $this->migrationBatchProgress($state, 'Migrasi skema berjalan.');
+                    }
+
+                    $seeders = [
+                        'Database\\Seeders\\SystemTenantSeeder',
+                        'Database\\Seeders\\CurriculumReferenceSourceSeeder',
+                        'Database\\Seeders\\CurriculumRegistryBootstrapSeeder',
+                        'Database\\Seeders\\MadrasahIbtidaiyahMasterCpSeeder',
+                        'Database\\Seeders\\MadrasahIbtidaiyahKbcMasterSeeder',
+                        'Database\\Seeders\\AssessmentTaxonomySeeder',
+                    ];
+                    $seedIndex = (int) ($state['migration_seed_index'] ?? 0);
+                    if ($seedIndex < count($seeders)) {
+                        DB::transaction(function () use ($seeders, $seedIndex): void {
+                            $exitCode = Artisan::call('db:seed', [
+                                '--class' => $seeders[$seedIndex],
+                                '--force' => true,
+                            ]);
+                            if ($exitCode !== 0) {
+                                throw new RuntimeException('REFERENCE_SEED_EXIT_' . $seedIndex);
+                            }
+                            if ($seedIndex === 0) {
+                                $this->permissionBootstrapper->bootstrap();
+                            }
+                        });
+                        $state = array_merge($state, [
+                            'migration_batch' => $batch,
+                            'migration_seed_index' => $seedIndex + 1,
+                            'migration_completed_count' => $total,
+                            'migration_total_count' => $total,
+                        ]);
+                        $this->stateStore->write($state);
+
+                        return $this->migrationBatchProgress($state, 'Menyusun data awal (' . ($seedIndex + 1) . '/' . count($seeders) . ').');
+                    }
+
+                    DB::transaction(function (): void {
+                        $this->permissionBootstrapper->bootstrap();
+                    });
+                    $migrationCheck = $this->verifyMigrationLedger();
+                    if (!$migrationCheck['success'] || $migrationCheck['applied_count'] !== 95) {
+                        throw new RuntimeException('MIGRATION_LEDGER_INCOMPLETE');
+                    }
+
+                    $readyState = array_merge($state, [
+                        'state' => 'SCHEMA_READY',
+                        'migration_batch' => $batch,
+                        'migration_completed_count' => 95,
+                        'migration_total_count' => 95,
+                        'migration_count' => $migrationCheck['applied_count'],
+                        'schema_fingerprint' => $this->schemaFingerprint(),
+                        'last_error_code' => null,
+                    ]);
+                    $this->stateStore->write($readyState);
+
+                    return [
+                        'success' => true,
+                        'completed' => true,
+                        'message' => 'Migrasi dan seeding selesai. Ledger 95 migration serta lima role resmi telah diverifikasi.',
+                        'processed_count' => 95,
+                        'total_count' => 95,
+                        'percentage' => 100,
+                        'next_batch' => null,
+                        'redirect_url' => route('installer.admin'),
+                    ];
+                } catch (Throwable $exception) {
+                    $code = $exception instanceof RuntimeException ? $exception->getMessage() : 'MIGRATION_BATCH_EXCEPTION';
+                    $this->stateStore->write(array_merge($state, [
+                        'state' => 'SCHEMA_FAILED',
+                        'last_valid_state' => 'DB_CONFIG_VERIFIED',
+                        'last_error_code' => $code,
+                        'last_error_at' => date(DATE_ATOM),
+                    ]));
+                    Log::error('CBT installer chunked migration failed.', [
+                        'exception' => get_class($exception),
+                        'code' => $code,
+                        'batch' => $batch,
+                        'artisan_output_tail' => substr(Artisan::output(), -3000),
+                    ]);
+
+                    return ['success' => false, 'message' => 'Batch migrasi gagal. Database ditandai untuk recovery; jalankan ulang siklus instalasi dari batch awal.', 'error_code' => $code];
+                }
+            });
+        } catch (Throwable $exception) {
+            Log::error('CBT installer batch lock failed.', ['exception' => get_class($exception)]);
+            return ['success' => false, 'message' => 'Batch tidak dapat memperoleh penguncian installer. Coba kembali.'];
+        }
+    }
+
+    private function migrationBatchProgress(array $state, string $message = 'Migrasi skema berjalan.'): array
+    {
+        $total = max(1, (int) ($state['migration_total_count'] ?? 95));
+        $processed = min($total, (int) ($state['migration_completed_count'] ?? 0));
+        $seedIndex = (int) ($state['migration_seed_index'] ?? 0);
+        $percentage = min(95, (int) floor(($processed / $total) * 85) + (int) floor(($seedIndex / 6) * 10));
+
+        return [
+            'success' => true,
+            'completed' => false,
+            'message' => $message,
+            'processed_count' => $processed,
+            'total_count' => $total,
+            'percentage' => $percentage,
+            'next_batch' => ((int) ($state['migration_batch'] ?? 0)) + 1,
+        ];
+    }
+
     /** Run migrations once, under an exclusive lock, and verify the migration ledger. */
     public function runMigrations(): array
     {
