@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Contexts\TenantContext;
+use App\Livewire\Admin\AcademicManagement;
 use App\Livewire\Admin\CurriculumRegistryManagement;
 use App\Livewire\Admin\UserManagement;
 use App\Models\Permission;
@@ -55,13 +56,17 @@ class AdminUatFixesTest extends TestCase
             ['name' => 'curriculum.registry.manage'],
             ['label' => 'Kelola Registry Kurikulum']
         );
+        $academicPermission = Permission::firstOrCreate(
+            ['name' => 'academic.manage'],
+            ['label' => 'Kelola Data Akademik']
+        );
         $profilePermission = Permission::firstOrCreate(
             ['name' => 'tenant.manage'],
             ['label' => 'Kelola Profil Madrasah']
         );
 
         $adminRole = Role::query()->where('name', 'ADMIN_MADRASAH')->firstOrFail();
-        $adminRole->permissions()->syncWithoutDetaching([$userPermission->id, $registryPermission->id, $profilePermission->id]);
+        $adminRole->permissions()->syncWithoutDetaching([$userPermission->id, $registryPermission->id, $profilePermission->id, $academicPermission->id]);
 
         $this->admin = User::factory()->create([
             'tenant_id' => $this->tenant->id,
@@ -345,6 +350,57 @@ class AdminUatFixesTest extends TestCase
         $csv = $this->get(route('admin.students.import.template.csv'));
         $csv->assertOk()->assertDownload('template-import-siswa.csv');
         $this->assertStringContainsString('nama,nisn,rombel,tahun_pelajaran,kelas', $csv->streamedContent());
+    }
+
+
+    public function test_livewire_v3_assets_and_admin_interactions_work_with_production_configuration(): void
+    {
+        config([
+            'app.env' => 'production',
+            'app.debug' => false,
+            'livewire.asset_url' => null,
+            'livewire.app_url' => null,
+        ]);
+
+        $layouts = [
+            resource_path('views/layouts/app.blade.php'),
+            resource_path('views/layouts/teacher.blade.php'),
+            resource_path('views/layouts/student.blade.php'),
+        ];
+
+        foreach ($layouts as $layoutPath) {
+            $layout = file_get_contents($layoutPath);
+            $this->assertIsString($layout);
+            $this->assertLessThan(strpos($layout, '</head>'), strpos($layout, '@livewireStyles'));
+            $this->assertLessThan(strpos($layout, '</body>'), strpos($layout, '@livewireScripts'));
+            $this->assertSame(0, preg_match('/<script[^>]+(?:alpine(?:\\.min)?\\.js|alpinejs)/i', $layout), 'Layouts must not load a second external Alpine runtime.');
+        }
+
+        $this->actingAs($this->admin);
+        $this->get('/admin/academic')
+            ->assertOk()
+            ->assertSee('Data Akademik &amp; Rombel')
+            ->assertSee('wire:click="openCreateRombelModal"', false)
+            ->assertSee('livewire/livewire.js');
+        $this->get('/admin/users')
+            ->assertOk()
+            ->assertSee('wire:click="openCreateModal"', false)
+            ->assertSee('livewire/livewire.js');
+
+        $scriptResponse = $this->get('/livewire/livewire.js');
+        $scriptResponse->assertOk();
+        $this->assertStringContainsString('javascript', strtolower((string) $scriptResponse->headers->get('content-type')));
+        $this->assertStringContainsString('Livewire', $scriptResponse->getContent());
+
+        Livewire::test(AcademicManagement::class)
+            ->call('openCreateRombelModal')
+            ->assertHasNoErrors()
+            ->assertSet('showCreateRombelModal', true);
+
+        Livewire::test(UserManagement::class)
+            ->call('openCreateModal')
+            ->assertHasNoErrors()
+            ->assertSet('showCreateModal', true);
     }
 
     public function test_announcement_page_renders_view_markup_as_html_not_escaped_text(): void
