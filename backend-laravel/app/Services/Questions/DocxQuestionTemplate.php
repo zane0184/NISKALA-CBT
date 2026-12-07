@@ -83,17 +83,12 @@ class DocxQuestionTemplate
             $this->paragraph('☐ D. Mencampur semua jenis sampah'),
             $this->paragraph('Kunci Jawaban: A, C'),
             $this->paragraph('(B/S- 3 Pernyataan) 3. Tentukan benar atau salah berdasarkan bacaan.'),
-        ];
-
-        $table = $this->table([
-            ['Pernyataan', 'Benar', 'Salah'],
-            ['Sampah organik dapat diolah menjadi kompos.', '☑', '☐'],
-            ['Botol plastik dikumpulkan untuk didaur ulang.', '☑', '☐'],
-            ['Semua sampah dibuang ke sungai.', '☐', '☑'],
-        ]);
-
-        array_push(
-            $paragraphs,
+            $this->table([
+                ['Pernyataan', 'Benar', 'Salah'],
+                ['Sampah organik dapat diolah menjadi kompos.', '☑', '☐'],
+                ['Botol plastik dikumpulkan untuk didaur ulang.', '☑', '☐'],
+                ['Semua sampah dibuang ke sungai.', '☐', '☑'],
+            ]),
             $this->paragraph('Kunci Jawaban: 1 Benar; 2 Benar; 3 Salah'),
             $this->paragraph('(MENJODOHKAN) 4. Pasangkan nama kegiatan dengan hasil yang tepat.'),
             $this->paragraph('A. Mengolah sampah organik'),
@@ -111,7 +106,6 @@ class DocxQuestionTemplate
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<w:document xmlns:w="' . self::WORD_NS . '"><w:body>'
             . implode('', $paragraphs)
-            . $table
             . '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>'
             . '</w:body></w:document>';
     }
