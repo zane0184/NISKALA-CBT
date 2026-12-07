@@ -59,7 +59,7 @@
                 <div><dt class="text-xs portal-muted">NIP</dt><dd class="mt-1 break-all font-semibold">{{ $profile->nip ?: 'Belum tersedia' }}</dd></div>
                 <div><dt class="text-xs portal-muted">NIK</dt><dd class="mt-1 break-all font-semibold">{{ $profile->nik ?: 'Belum tersedia' }}</dd></div>
                 <div><dt class="text-xs portal-muted">NUPTK</dt><dd class="mt-1 break-all font-semibold">{{ $profile->nuptk ?: 'Belum tersedia' }}</dd></div>
-                <div><dt class="text-xs portal-muted">Jenis Kelamin</dt><dd class="mt-1 font-semibold">{{ $profile->gender ?: 'Belum tersedia' }}</dd></div>
+                <div><dt class="text-xs portal-muted">Jenis Kelamin</dt><dd class="mt-1 font-semibold">{{ \App\Support\GenderLabel::fullLabel($profile->gender) ?? 'Belum tersedia' }}</dd></div>
             </dl>
         </div>
     </section>

@@ -185,7 +185,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         Livewire::test(ExamManagement::class)
             ->call('openCreateModal')
             ->set('selectedAssignmentId', $assignment->id)
-            ->assertSee('Try Out TKA')
+            ->assertSeeHtml('<option value="Try Out TKA">Try Out TKA</option>')
             ->set('selectedActivityPreset', 'Try Out TKA')
             ->assertSet('assessmentPurpose', $tryOutPurpose)
             ->set('title', 'Ujian Integrasi Tanpa CP TP ATP')
@@ -285,6 +285,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
 
         Livewire::test(ExamManagement::class)
             ->call('openEditModal', $exam->id)
+            ->assertSeeHtml('<option value="Try Out TKA">Try Out TKA</option>')
             ->call('saveExam')
             ->assertHasNoErrors()
             ->assertSet('previewQuestionCount', 2)
@@ -869,6 +870,34 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'assessment_id' => $assessmentId,
         ]);
         $this->assertSame('DRAFT', $exam->fresh()->status);
+    }
+
+    public function test_gender_formatter_localizes_legacy_codes_and_both_profile_views_use_it(): void
+    {
+        foreach ([
+            'M' => ['L', 'Laki-laki'],
+            'L' => ['L', 'Laki-laki'],
+            'male' => ['L', 'Laki-laki'],
+            'laki-laki' => ['L', 'Laki-laki'],
+            'F' => ['P', 'Perempuan'],
+            'P' => ['P', 'Perempuan'],
+            'female' => ['P', 'Perempuan'],
+            'perempuan' => ['P', 'Perempuan'],
+        ] as $storedValue => [$shortLabel, $fullLabel]) {
+            $this->assertSame($shortLabel, \App\Support\GenderLabel::shortLabel($storedValue));
+            $this->assertSame($fullLabel, \App\Support\GenderLabel::fullLabel($storedValue));
+        }
+
+        $this->assertNull(\App\Support\GenderLabel::fullLabel(null));
+        $this->assertNull(\App\Support\GenderLabel::fullLabel('UNKNOWN'));
+
+        $teacherView = file_get_contents(resource_path('views/livewire/teacher/portal-profile.blade.php'));
+        $studentView = file_get_contents(resource_path('views/livewire/student/profile.blade.php'));
+
+        $this->assertStringContainsString('GenderLabel::fullLabel($profile->gender)', $teacherView);
+        $this->assertStringContainsString('GenderLabel::fullLabel($profile->gender)', $studentView);
+        $this->assertStringNotContainsString('{{ $profile->gender ?: ', $teacherView);
+        $this->assertStringNotContainsString('{{ $profile->gender === \'M\'', $studentView);
     }
 
 }
