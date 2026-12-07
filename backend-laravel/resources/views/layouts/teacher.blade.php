@@ -112,7 +112,7 @@
 <body>
     @php
         $currentUser = auth()->user();
-        $schoolProfile = app(\\App\\Services\\TenantBrandingService::class)->currentSchoolProfile();
+        $schoolProfile = app(\App\Services\TenantBrandingService::class)->currentSchoolProfile();
         $hasTemporaryProctorDuty = $currentUser && \App\Models\ExamProctorAssignment::query()
             ->where('status', 'ACTIVE')->whereNull('revoked_at')->where('expires_at', '>', now())
             ->where('tenant_id', $currentUser->tenant_id)->where('proctor_user_id', $currentUser->id)->exists();
