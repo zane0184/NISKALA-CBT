@@ -1099,7 +1099,7 @@ class DocxQuestionParser
             $isParenthesizedListItem = $active !== null
                 && ($questionMatch[1] ?? '') !== ''
                 && preg_match('/^(?:SOAL|NOMOR)\\s+/iu', $primaryText) !== 1
-                && preg_match('/\\[(?:PG|PGK|B\\s*\\/\\s*S|BENAR\\s*\\/\\s*SALAH|ESSAY|URAIAN)\\]|\\((?:PG|PGK|B\\s*\\/\\s*S|BENAR\\s*\\/\\s*SALAH|ESSAY|URAIAN)\\)/iu', $questionMatch[3] ?? '') !== 1;
+                && preg_match('/\\[(?:PG|PGK|B\\s*\\/\\s*S|BENAR\\s*\\/\\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\\s+SINGKAT)?|SHORT\\s+ANSWER)\\]|\\((?:PG|PGK|B\\s*\\/\\s*S|BENAR\\s*\\/\\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\\s+SINGKAT)?|SHORT\\s+ANSWER)\\)/iu', $questionMatch[3] ?? '') !== 1;
             if ($isParenthesizedListItem) {
                 $isExplicitQuestionStart = false;
                 $questionMatch = [];
