@@ -1,4 +1,15 @@
 <div class="space-y-6">
+    @php
+        $verificationLabel = static function ($status): string {
+            return match ($status) {
+                'ARTIFACT_CHECKSUM_VERIFIED' => 'Terverifikasi',
+                'METADATA_VERIFIED' => 'Metadata Tercatat',
+                'PENDING', 'SOURCE MISSING' => 'Menunggu Verifikasi',
+                default => 'Perlu Pemeriksaan',
+            };
+        };
+    @endphp
+
     <section class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm">
         <div class="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
             <div>
@@ -18,9 +29,14 @@
         <p class="mt-1">Registry sumber dan struktur fase/mata pelajaran telah dicatat beserta provenance. Konten CP per elemen belum boleh dianggap lengkap sampai artefak CP resmi, versi, dan checksum diverifikasi. Admin tidak dapat mengubah CP induk; Guru mengembangkan TP/ATP setelah CP yang sah tersedia.</p>
     </section>
 
-    <section class="space-y-3">
+    <nav class="flex flex-wrap gap-2 rounded-xl border border-cardBorder bg-white p-2" aria-label="Bagian registry kurikulum">
+        <button type="button" data-registry-tab-button="mulok" class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Mapel Muatan Lokal / Mulok</button>
+        <button type="button" data-registry-tab-button="nasional" class="rounded-lg px-4 py-2 text-sm font-semibold text-navy-900 hover:bg-gray-100">Kurikulum Nasional</button>
+        <button type="button" data-registry-tab-button="regulasi" class="rounded-lg px-4 py-2 text-sm font-semibold text-navy-900 hover:bg-gray-100">Dasar Regulasi</button>
+    </nav>
+    <section class="space-y-3" data-registry-tab="nasional">
         <div>
-            <h2 class="text-lg font-bold text-navy-900">Versi kurikulum resmi yang tersedia</h2>
+            <h2 class="text-lg font-bold text-navy-900">Kurikulum Nasional — versi resmi yang tersedia</h2>
             <p class="text-xs text-textSecondary">Hanya versi resmi read-only yang dapat didaftarkan. Pendaftaran mengikat versi dan pemilik sumber untuk tenant ini.</p>
         </div>
         <div class="grid gap-4 lg:grid-cols-2">
@@ -35,11 +51,11 @@
                             <p class="mt-1 text-xs text-textSecondary">{{ $version->version_code }} · Tahun efektif {{ $version->effective_year }}</p>
                         </div>
                         <span class="rounded-full border px-2.5 py-1 text-[11px] font-semibold {{ $version->source?->verification_status === 'ARTIFACT_CHECKSUM_VERIFIED' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-800' }}">
-                            {{ $version->source?->verification_status ?? 'SOURCE MISSING' }}
+                            {{ $verificationLabel($version->source?->verification_status ?? 'SOURCE MISSING') }}
                         </span>
                     </div>
                     <p class="mt-3 text-xs text-textSecondary">{{ $version->source?->document_number }} — {{ $version->source?->title }}</p>
-                    <p class="mt-2 text-xs text-textSecondary">Status versi: {{ $version->status }} · Official: {{ $version->is_official ? 'Ya' : 'Tidak' }} · Dapat diedit: {{ $version->is_editable ? 'Ya' : 'Tidak' }}</p>
+                    <p class="mt-2 text-xs text-textSecondary">Status versi: {{ $version->status === 'ACTIVE' ? 'Aktif' : 'Tidak Aktif' }} · Official: {{ $version->is_official ? 'Ya' : 'Tidak' }} · Dapat diedit: {{ $version->is_editable ? 'Ya' : 'Tidak' }}</p>
                     <div class="mt-4">
                         @if($registered)
                             <span class="inline-flex rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">Sudah terdaftar pada instalasi ini</span>
@@ -56,9 +72,9 @@
         </div>
     </section>
 
-    <section class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm space-y-3">
+    <section class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm space-y-3" data-registry-tab="mulok">
         <div>
-            <h2 class="text-lg font-bold text-navy-900">Tambah Mata Pelajaran Muatan Lokal</h2>
+            <h2 class="text-lg font-bold text-navy-900">Mapel Muatan Lokal / Mulok</h2>
             <p class="mt-1 text-xs text-textSecondary">Tambahkan mapel lokal untuk instalasi madrasah ini. Data disimpan pada tabel subjects yang sudah tersedia, tanpa mengubah registry kurikulum resmi.</p>
         </div>
         <form wire:submit.prevent="createLocalMulok" class="grid gap-3 md:grid-cols-4">
@@ -81,9 +97,19 @@
                 <button type="submit" wire:loading.attr="disabled" class="w-full rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50">Tambah Mulok</button>
             </div>
         </form>
+        <div class="border-t border-cardBorder pt-4">
+            <h3 class="text-sm font-bold text-navy-900">Daftar Mulok yang sudah ditambahkan</h3>
+            <div class="mt-3 flex flex-wrap gap-2">
+                @forelse($subjects->where('subject_category', 'MULOK') as $mulok)
+                    <span class="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900">{{ $mulok->name }} <span class="font-normal text-emerald-700">({{ $mulok->code }})</span></span>
+                @empty
+                    <p class="text-xs text-textSecondary">Belum ada mata pelajaran Mulok yang ditambahkan.</p>
+                @endforelse
+            </div>
+        </div>
     </section>
 
-    <section class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm space-y-4">
+    <section class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm space-y-4" data-registry-tab="mulok">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
                 <h2 class="text-lg font-bold text-navy-900">Pemetaan mata pelajaran madrasah</h2>
@@ -151,7 +177,7 @@
                                 <tr>
                                     <td class="px-4 py-3 font-semibold text-navy-900">{{ $mapping->subject?->name }} <span class="text-xs font-normal text-textSecondary">({{ $mapping->subject?->code }})</span></td>
                                     <td class="px-4 py-3 text-navy-900">{{ $mapping->curriculumStructure?->title }}</td>
-                                    <td class="px-4 py-3 text-xs text-textSecondary">{{ $mapping->curriculumStructure?->source?->document_number }} · {{ $mapping->curriculumStructure?->verification_status }}</td>
+                                    <td class="px-4 py-3 text-xs text-textSecondary">{{ $mapping->curriculumStructure?->source?->document_number }} · {{ $verificationLabel($mapping->curriculumStructure?->verification_status) }}</td>
                                     <td class="px-4 py-3 text-right">
                                         @if($mapping->status === 'ACTIVE')
                                             <button type="button" wire:click="retireMapping('{{ $mapping->id }}')" wire:confirm="Nonaktifkan pemetaan ini? Histori tetap disimpan." class="text-xs font-semibold text-red-700 hover:underline">Nonaktifkan</button>
@@ -172,8 +198,9 @@
         @endif
     </section>
 
-    <section class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm">
-        <h2 class="text-lg font-bold text-navy-900">Provenance sumber referensi</h2>
+    <section class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm" data-registry-tab="regulasi">
+        <details>
+        <summary class="cursor-pointer text-lg font-bold text-navy-900">Dasar Regulasi & sumber referensi — tampilkan dokumen</summary>
         <div class="mt-3 overflow-x-auto">
             <table class="min-w-full divide-y divide-cardBorder text-sm">
                 <thead class="bg-gray-50">
@@ -192,13 +219,35 @@
                                 <p class="mt-0.5 text-xs text-textSecondary">{{ $source->title }}</p>
                             </td>
                             <td class="px-4 py-3 text-xs text-textSecondary">{{ $source->issuer }}</td>
-                            <td class="px-4 py-3 text-xs font-semibold">{{ $source->verification_status }}</td>
+                            <td class="px-4 py-3 text-xs font-semibold">{{ $verificationLabel($source->verification_status) }}</td>
                             <td class="px-4 py-3 text-xs"><a href="{{ $source->source_uri }}" target="_blank" rel="noopener noreferrer" class="text-emerald-700 hover:underline">Buka dokumen/rujukan</a></td>
                         </tr>
                     @endforeach
                 </tbody>
             </table>
         </div>
-        <p class="mt-3 text-xs text-textSecondary">METADATA_VERIFIED bukan berarti file telah diarsipkan dan checksum SHA-256 diverifikasi. Jangan menganggap CP resmi siap dipakai sebelum status artefak dan isi CP diverifikasi.</p>
+        </details>
     </section>
+    @script
+    <script>
+    (() => {
+        const buttons = [...document.querySelectorAll('[data-registry-tab-button]')];
+        const panels = [...document.querySelectorAll('[data-registry-tab]')];
+        if (!buttons.length || buttons[0].dataset.bound) return;
+        buttons.forEach(button => {
+            button.dataset.bound = '1';
+            button.addEventListener('click', () => {
+                const selected = button.dataset.registryTabButton;
+                panels.forEach(panel => { panel.hidden = panel.dataset.registryTab !== selected; });
+                buttons.forEach(item => {
+                    item.classList.toggle('bg-emerald-700', item === button);
+                    item.classList.toggle('text-white', item === button);
+                    item.classList.toggle('font-bold', item === button);
+                });
+            });
+        });
+        panels.forEach(panel => { panel.hidden = panel.dataset.registryTab !== 'mulok'; });
+    })();
+    </script>
+    @endscript
 </div>

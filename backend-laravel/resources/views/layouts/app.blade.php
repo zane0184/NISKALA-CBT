@@ -8,8 +8,9 @@
         $tenantBranding = $tenantBrandingService->currentSchoolProfile();
         $tenantLogoUrl = $tenantBrandingService->publicUrl($tenantBranding?->logoPath);
         $tenantFavicon = $tenantBrandingService->faviconAttributes($tenantBranding?->faviconPath);
+        $schoolProfile = (object) ['school_name' => $tenantBranding?->name ?: 'NISKALA-CBT'];
     @endphp
-    <title>{{ $tenantBranding?->shortName ?: ($tenantBranding?->name ?: config('app.name', 'CBT Madrasah')) }} - CBT Madrasah</title>
+    <title>{{ $title ?? $pageTitle ?? 'Dashboard' }} — {{ $schoolProfile->school_name ?? 'NISKALA-CBT' }}</title>
     @if($tenantFavicon)
         <link rel="icon" type="{{ $tenantFavicon['mime'] }}" href="{{ $tenantFavicon['url'] }}">
     @else
@@ -97,6 +98,9 @@
             </div>
 
             <nav aria-label="Navigasi portal" class="space-y-2 p-3 text-sm font-medium">
+                @if($isAdmin || $isKamad || $isPengawas)
+                    <a href="{{ route('account.profile') }}" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->routeIs('account.profile') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}"><span aria-hidden="true">♙</span><span class="sidebar-link-label">Profil Akun Saya</span></a>
+                @endif
                 @if($isAdmin)
                     <a href="/admin/dashboard" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('admin/dashboard') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}"><span aria-hidden="true">▦</span><span class="sidebar-link-label">Dashboard Admin</span></a>
                     <details class="sidebar-accordion rounded-lg" open>
@@ -181,6 +185,9 @@
                 <span aria-hidden="true" class="transition group-open:rotate-180">⌄</span>
             </summary>
             <nav aria-label="Navigasi mobile" class="max-h-[70vh] space-y-1 overflow-y-auto border-t border-cardBorder py-3 text-sm">
+                @if($isAdmin || $isKamad || $isPengawas)
+                    <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="{{ route('account.profile') }}">Profil Akun Saya</a>
+                @endif
                 @if($isAdmin)
                     <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/dashboard">Dashboard Admin</a>
                     <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/announcements">Pengumuman Running Text</a>
@@ -240,9 +247,13 @@
                 </div>
             </div>
             <div class="flex items-center gap-4">
-                <span class="text-sm font-semibold text-textSecondary bg-gray-100 px-3 py-1.5 rounded-full border border-cardBorder">
-                    {{ auth()->user()->name ?? 'Pengguna' }}
-                </span>
+                @if($isAdmin || $isKamad || $isPengawas)
+                    <a href="{{ route('account.profile') }}" class="text-sm font-semibold text-textSecondary bg-gray-100 px-3 py-1.5 rounded-full border border-cardBorder hover:bg-emerald-50 hover:text-emerald-800" aria-label="Buka Profil Akun Saya">
+                        {{ auth()->user()->name ?? 'Pengguna' }}
+                    </a>
+                @else
+                    <span class="text-sm font-semibold text-textSecondary bg-gray-100 px-3 py-1.5 rounded-full border border-cardBorder">{{ auth()->user()->name ?? 'Pengguna' }}</span>
+                @endif
                 <form action="/auth/logout" method="POST" class="inline">
                     @csrf
                     <button type="submit" class="text-sm font-semibold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-lg border border-red-200 transition">

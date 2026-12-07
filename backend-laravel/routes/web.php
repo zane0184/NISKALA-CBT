@@ -124,6 +124,88 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
 });
 
 
+$accountProfileUser = static function (): \App\Models\User {
+    $user = auth()->user();
+    abort_unless(
+        $user instanceof \App\Models\User
+        && $user->is_active === true
+        && $user->hasExactlyOneOfRoles(['ADMIN_MADRASAH', 'KAMAD', 'PENGAWAS_MADRASAH']),
+        403,
+        'Halaman profil akun hanya tersedia bagi Admin Madrasah, Kepala Madrasah, dan Pengawas Madrasah.'
+    );
+
+    return $user;
+};
+
+Route::middleware(['auth', 'active.user', 'license'])->group(function () use ($accountProfileUser): void {
+    Route::get('/account/profile', function () use ($accountProfileUser) {
+        $user = $accountProfileUser();
+        $avatarUrl = $user->avatar_url;
+        $notice = session('status');
+        $content = '<div class="mx-auto max-w-4xl space-y-6">'
+            .($notice ? '<div role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-800">'.e($notice).'</div>' : '')
+            .'<section class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm"><p class="text-xs font-bold uppercase tracking-wider text-emerald-700">Pengaturan Akun</p><h1 class="mt-2 text-2xl font-bold text-navy-900">Profil Akun Saya</h1><p class="mt-1 text-sm text-textSecondary">Kelola identitas pribadi dan keamanan akun madrasah Anda.</p></section>'
+            .'<section class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm"><div class="flex flex-wrap items-center gap-4">'
+            .($avatarUrl ? '<img src="'.e($avatarUrl).'" alt="Foto profil" class="h-20 w-20 rounded-full object-cover">' : '<div class="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-50 text-2xl font-bold text-emerald-800">'.e(mb_strtoupper(mb_substr($user->name, 0, 1))).'</div>')
+            .'<div><h2 class="font-bold text-navy-900">'.e($user->name).'</h2><p class="text-sm text-textSecondary">'.e($user->email).'</p></div></div>'
+            .'<form method="POST" enctype="multipart/form-data" action="'.e(route('account.profile.avatar')).'" class="mt-5 flex flex-wrap items-center gap-3">'.csrf_field().'<input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required class="min-w-0 flex-1 rounded-lg border border-cardBorder p-2 text-sm"><button class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Unggah Foto</button></form>'
+            .($avatarUrl ? '<form method="POST" action="'.e(route('account.profile.avatar.delete')).'" class="mt-2">'.csrf_field().'<input type="hidden" name="_method" value="DELETE"><button class="text-sm font-semibold text-red-700">Hapus Foto Profil</button></form>' : '')
+            .'</section>'
+            .'<section class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm"><h2 class="font-bold text-navy-900">Identitas Pribadi</h2><form method="POST" action="'.e(route('account.profile.update')).'" class="mt-4 grid gap-4">'.csrf_field().'<input type="hidden" name="_method" value="PUT"><label class="grid gap-1 text-sm font-semibold text-navy-900">Nama Lengkap<input name="name" value="'.e($user->name).'" required maxlength="255" class="rounded-lg border border-cardBorder px-3 py-2 font-normal"></label><label class="grid gap-1 text-sm font-semibold text-navy-900">Email<input type="email" name="email" value="'.e($user->email).'" required maxlength="255" class="rounded-lg border border-cardBorder px-3 py-2 font-normal"></label><label class="grid gap-1 text-sm font-semibold text-navy-900">Status Singkat<textarea name="bio_status" maxlength="160" rows="3" class="rounded-lg border border-cardBorder px-3 py-2 font-normal">'.e($user->bio_status).'</textarea></label><button class="justify-self-start rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Simpan Identitas</button></form></section>'
+            .'<section class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm"><h2 class="font-bold text-navy-900">Ubah Password</h2><form method="POST" action="'.e(route('account.profile.password')).'" class="mt-4 grid gap-4">'.csrf_field().'<input type="hidden" name="_method" value="PUT"><label class="grid gap-1 text-sm font-semibold text-navy-900">Password Saat Ini<input type="password" name="current_password" required autocomplete="current-password" class="rounded-lg border border-cardBorder px-3 py-2 font-normal"></label><label class="grid gap-1 text-sm font-semibold text-navy-900">Password Baru<input type="password" name="password" required minlength="8" autocomplete="new-password" class="rounded-lg border border-cardBorder px-3 py-2 font-normal"></label><label class="grid gap-1 text-sm font-semibold text-navy-900">Konfirmasi Password Baru<input type="password" name="password_confirmation" required minlength="8" autocomplete="new-password" class="rounded-lg border border-cardBorder px-3 py-2 font-normal"></label><button class="justify-self-start rounded-lg bg-navy-900 px-4 py-2 text-sm font-bold text-white">Perbarui Password</button></form></section></div>';
+
+        return view('layouts.app', [
+            'slot' => new HtmlString($content),
+            'title' => 'Profil Akun Saya',
+            'pageTitle' => 'Profil Akun Saya',
+        ]);
+    })->name('account.profile');
+
+    Route::put('/account/profile', function (\Illuminate\Http\Request $request) use ($accountProfileUser) {
+        $user = $accountProfileUser();
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', \Illuminate\Validation\Rule::unique('users', 'email')->ignore($user->id)],
+            'bio_status' => ['nullable', 'string', 'max:160'],
+        ]);
+        $user->forceFill([
+            'name' => trim($data['name']),
+            'email' => strtolower(trim($data['email'])),
+            'bio_status' => $data['bio_status'] ?? null,
+        ])->save();
+
+        return redirect()->route('account.profile')->with('status', 'Identitas akun berhasil diperbarui.');
+    })->name('account.profile.update');
+
+    Route::post('/account/profile/avatar', function (\Illuminate\Http\Request $request) use ($accountProfileUser) {
+        $user = $accountProfileUser();
+        $request->validate(['photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240']]);
+        app(\App\Services\UserAvatarService::class)->storeAvatar($user, $request->file('photo'));
+
+        return redirect()->route('account.profile')->with('status', 'Foto profil berhasil diperbarui.');
+    })->name('account.profile.avatar');
+
+    Route::delete('/account/profile/avatar', function () use ($accountProfileUser) {
+        app(\App\Services\UserAvatarService::class)->deleteAvatar($accountProfileUser());
+
+        return redirect()->route('account.profile')->with('status', 'Foto profil berhasil dihapus.');
+    })->name('account.profile.avatar.delete');
+
+    Route::put('/account/profile/password', function (\Illuminate\Http\Request $request) use ($accountProfileUser) {
+        $user = $accountProfileUser();
+        $data = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => ['required', 'string', 'min:8', 'confirmed', 'different:current_password'],
+        ]);
+        $role = $user->roles()->value('name');
+        abort_unless(is_string($role), 403);
+        app(\App\Services\AccountPasswordService::class)->change($user, $data['current_password'], $data['password'], $role);
+
+        return redirect()->route('account.profile')->with('status', 'Password akun berhasil diperbarui.');
+    })->name('account.profile.password');
+});
+
+
 $announcementManager = static function (): void {
     $user = auth()->user();
     abort_unless($user && ($user->hasExactRole('ADMIN_MADRASAH') || $user->hasExactRole('KAMAD') || $user->hasExactRole('PENGAWAS_MADRASAH')), 403);

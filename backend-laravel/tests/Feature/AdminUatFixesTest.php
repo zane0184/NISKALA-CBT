@@ -862,4 +862,92 @@ class AdminUatFixesTest extends TestCase
         $this->assertStringContainsString('text-slate-900', $materialView);
     }
 
+
+    public function test_all_portal_browser_titles_use_madrasah_identity_without_laravel_fallback(): void
+    {
+        foreach (['app', 'teacher', 'student'] as $portal) {
+            $layout = file_get_contents(resource_path('views/layouts/'.$portal.'.blade.php'));
+            $this->assertIsString($layout);
+            preg_match('/<title>(.*?)<\/title>/s', $layout, $matches);
+            $this->assertNotEmpty($matches[1] ?? null, 'Every portal layout must define a browser title.');
+            $this->assertStringNotContainsString('Laravel', $matches[1]);
+            $this->assertStringContainsString('$title ?? $pageTitle ??', $matches[1]);
+            $this->assertStringContainsString('$schoolProfile->school_name ??', $matches[1]);
+        }
+    }
+
+    public function test_admin_kamad_and_pengawas_can_manage_their_own_account_profile(): void
+    {
+        foreach (['ADMIN_MADRASAH', 'KAMAD', 'PENGAWAS_MADRASAH'] as $index => $roleName) {
+            $role = Role::query()->where('name', $roleName)->firstOrFail();
+            $user = User::factory()->create([
+                'tenant_id' => $this->tenant->id,
+                'is_active' => true,
+                'password' => \Illuminate\Support\Facades\Hash::make('Old-Account-Password-2026'),
+            ]);
+            $user->roles()->sync([$role->id]);
+
+            $this->actingAs($user)->get('/account/profile')
+                ->assertOk()
+                ->assertSee('Profil Akun Saya')
+                ->assertSee('Nama Lengkap')
+                ->assertSee('Status Singkat')
+                ->assertSee('Ubah Password');
+
+            $newName = 'Operator Profil '.$roleName;
+            $newEmail = strtolower($roleName).'.profile@example.test';
+            $this->put('/account/profile', [
+                'name' => $newName,
+                'email' => $newEmail,
+                'bio_status' => 'Siap melayani madrasah.',
+            ])->assertRedirect(route('account.profile'));
+
+            $user->refresh();
+            $this->assertSame($newName, $user->name);
+            $this->assertSame($newEmail, $user->email);
+            $this->assertSame('Siap melayani madrasah.', $user->bio_status);
+
+            $this->put('/account/profile/password', [
+                'current_password' => 'Old-Account-Password-2026',
+                'password' => 'New-Account-Password-2026',
+                'password_confirmation' => 'New-Account-Password-2026',
+            ])->assertRedirect(route('account.profile'));
+
+            $this->assertTrue(\Illuminate\Support\Facades\Hash::check('New-Account-Password-2026', $user->fresh()->password));
+        }
+    }
+
+    public function test_curriculum_operator_views_hide_developer_notes_and_raw_statuses_and_teacher_menu_is_not_duplicated(): void
+    {
+        $curriculumPermission = Permission::firstOrCreate(
+            ['name' => 'curriculum.view'],
+            ['label' => 'Lihat CP dan TP Kurikulum']
+        );
+        $this->admin->roles()->where('name', 'ADMIN_MADRASAH')->firstOrFail()
+            ->permissions()->syncWithoutDetaching([$curriculumPermission->id]);
+
+        $this->actingAs($this->admin)->get('/admin/curriculum')
+            ->assertOk()
+            ->assertDontSee('Rekomendasi Struktur Penyimpanan')
+            ->assertDontSee('METADATA_VERIFIED')
+            ->assertSee('Fase A')
+            ->assertSee('Mata Pelajaran');
+
+        $this->get('/admin/curriculum/registry')
+            ->assertOk()
+            ->assertDontSee('Rekomendasi Struktur Penyimpanan')
+            ->assertDontSee('METADATA_VERIFIED')
+            ->assertSee('Mapel Muatan Lokal / Mulok')
+            ->assertSee('Kurikulum Nasional')
+            ->assertSee('Dasar Regulasi');
+
+        $teacherLayout = file_get_contents(resource_path('views/layouts/teacher.blade.php'));
+        $this->assertIsString($teacherLayout);
+        $this->assertStringContainsString('Perangkat Kurikulum (CP, TP & ATP)', $teacherLayout);
+        $this->assertStringContainsString('Materi & Topik Pembelajaran', $teacherLayout);
+        $this->assertSame(0, substr_count($teacherLayout, '> Pembelajaran</a>'));
+        $this->assertSame(0, substr_count($teacherLayout, 'Kurikulum & Akademik'));
+        $this->assertSame(95, count(glob(database_path('migrations/*.php')) ?: []));
+    }
+
 }
