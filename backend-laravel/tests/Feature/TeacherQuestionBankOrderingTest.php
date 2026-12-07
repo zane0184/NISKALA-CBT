@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Contexts\TenantContext;
 use App\Livewire\Admin\QuestionBank;
+use App\Services\Questions\DocxQuestionParser;
+use App\Services\Questions\DocxQuestionTemplate;
 use App\Models\AcademicYear;
 use App\Models\Curriculum;
 use App\Models\GradeLevel;
@@ -31,6 +33,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\TestCase;
+use ZipArchive;
 
 class TeacherQuestionBankOrderingTest extends TestCase
 {
@@ -183,7 +186,10 @@ class TeacherQuestionBankOrderingTest extends TestCase
             'stem' => 'Berapakah 2 + 2?',
             'explanation' => 'Penjelasan jawaban.',
             'default_points' => 4,
-            'metadata' => ['curriculum_mapping' => ['teacher_subject_assignment_id' => $sourceAssignment->id]],
+            'metadata' => [
+                'curriculum_mapping' => ['teacher_subject_assignment_id' => $sourceAssignment->id],
+                'stimulus' => ['id' => 'stimulus-bersama-01', 'content' => 'Wacana yang dipakai bersama oleh dua soal.'],
+            ],
             'status' => 'PUBLISHED',
             'is_current' => true,
             'created_by' => $user->id,
@@ -254,6 +260,38 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $this->assertSame($targetYear->id, data_get($copiedVersion->metadata, 'copy_context.academic_year_id'));
         $this->assertSame($targetSemester->id, data_get($copiedVersion->metadata, 'copy_context.semester_id'));
 
+        $source->update(['status' => 'PUBLISHED']);
+        Livewire::test(QuestionBank::class)
+            ->assertSee('Salin Mapel Soal')
+            ->call('openBulkCopyModal')
+            ->assertSet('showBulkCopyModal', true)
+            ->assertSee('Penugasan / Kelas Sumber')
+            ->assertSee('Penugasan / Kelas Tujuan')
+            ->set('bulkCopySourceAssignmentId', $sourceAssignment->id)
+            ->set('bulkCopyTargetAssignmentId', $otherSubjectAssignment->id)
+            ->set('bulkCopyFilter', 'PUBLISHED')
+            ->call('confirmBulkCopy')
+            ->assertHasNoErrors()
+            ->assertSet('showBulkCopyModal', false);
+
+        $bulkCopied = Question::query()
+            ->where('subject_id', $science->id)
+            ->where('question_code', 'like', 'SALIN-%')
+            ->latest()
+            ->firstOrFail();
+        $bulkCopiedVersion = $bulkCopied->currentVersion()->with(['options', 'media'])->firstOrFail();
+        $this->assertSame($science->id, $bulkCopied->subject_id);
+        $this->assertSame($grade4->id, $bulkCopied->grade_level_id);
+        $this->assertSame('DRAFT', $bulkCopied->status);
+        $this->assertSame('Berapakah 2 + 2?', $bulkCopiedVersion->stem);
+        $this->assertSame(4.0, (float) $bulkCopiedVersion->default_points);
+        $this->assertSame(['A', 'B'], $bulkCopiedVersion->options->pluck('option_key')->all());
+        $this->assertTrue((bool) $bulkCopiedVersion->options->firstWhere('option_key', 'A')->is_correct);
+        $this->assertSame(1.75, (float) $bulkCopiedVersion->options->firstWhere('option_key', 'A')->score_weight);
+        $this->assertSame('STEM', $bulkCopiedVersion->media->first()->pivot->role);
+        $this->assertSame('stimulus-bersama-01', data_get($bulkCopiedVersion->metadata, 'stimulus.id'));
+        $this->assertSame($otherSubjectAssignment->id, data_get($bulkCopiedVersion->metadata, 'copy_context.teacher_subject_assignment_id'));
+
         foreach ([$grade5Assignment, $grade3Assignment, $otherSubjectAssignment] as $invalidAssignment) {
             Livewire::test(QuestionBank::class)
                 ->call('copyQuestion', $source->id)
@@ -323,6 +361,55 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $this->assertStringContainsString('blockedTags', $studentView);
         $this->assertStringContainsString('#question-stem sup', $studentView);
         $this->assertStringContainsString('#question-stem sub', $studentView);
+    }
+
+
+    public function test_generated_akm_tka_docx_template_is_valid_and_readable_by_the_import_parser(): void
+    {
+        $response = app(DocxQuestionTemplate::class)->download();
+        $path = $response->getFile()->getPathname();
+
+        try {
+            $archive = new ZipArchive();
+            $this->assertTrue($archive->open($path) === true);
+            $documentXml = $archive->getFromName('word/document.xml');
+            $this->assertIsString($documentXml);
+            foreach ([
+                'Stimulus Bersama',
+                '(PG)',
+                '(PGK. Pilih Dua Jawaban Benar)',
+                '(B/S- 3 Pernyataan)',
+                'Pernyataan',
+                'Benar',
+                'Salah',
+                '(MENJODOHKAN)',
+                '(ISIAN SINGKAT)',
+                '(URAIAN)',
+                '☐',
+                '☑',
+            ] as $example) {
+                $this->assertStringContainsString($example, $documentXml);
+            }
+            $archive->close();
+
+            $parsed = app(DocxQuestionParser::class)->parse($path);
+            $this->assertGreaterThanOrEqual(6, (int) ($parsed['total'] ?? 0));
+            $types = array_column($parsed['questions'] ?? [], 'question_type');
+            foreach (['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE_GROUP', 'MATCHING', 'SHORT_ANSWER', 'ESSAY'] as $type) {
+                $this->assertContains($type, $types, 'Parser tidak mengenali contoh tipe ' . $type . '.');
+            }
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    public function test_import_word_scope_copy_uses_positive_assignment_wording(): void
+    {
+        $view = file_get_contents(resource_path('views/livewire/teacher/question-docx-import.blade.php'));
+
+        $this->assertIsString($view);
+        $this->assertStringNotContainsString('ditunda', strtolower($view));
+        $this->assertStringContainsString('Soal yang diimpor langsung ditautkan ke Kelas & Mata Pelajaran aktif pada penugasan Anda.', $view);
     }
 
 }
