@@ -143,10 +143,10 @@
                 <details class="teacher-sidebar-group" open><summary>Perangkat Asesmen</summary><div class="space-y-1">
                     <a href="{{ route('teacher.questions.index') }}" class="portal-nav-link {{ request()->routeIs('teacher.questions.index') ? 'active' : '' }}"><span>▧</span> Bank Soal</a>
                     <a href="{{ route('teacher.exams.index') }}" class="portal-nav-link {{ request()->routeIs('teacher.exams.index') ? 'active' : '' }}"><span>▣</span> Asesmen & Ujian</a>
-                    @if($hasTemporaryProctorDuty)<a href="{{ route('teacher.proctor') }}" class="portal-nav-link {{ request()->routeIs('teacher.proctor') ? 'active' : '' }}"><span>◉</span> Ruang Pengawas (Proktor) · AKTIF</a>@endif
+                    @if($canAccessProctorPortal)<a href="{{ route('teacher.proctor') }}" class="portal-nav-link {{ request()->routeIs('teacher.proctor') ? 'active' : '' }}"><span>◉</span> Ruang Pengawas (Proktor)</a>@endif
                 </div></details>
                 <details class="teacher-sidebar-group" open><summary>Hasil dan Analitik</summary><div class="space-y-1">
-                    @if($hasTemporaryProctorDuty)<a href="{{ route('teacher.proctor') }}" class="portal-nav-link {{ request()->routeIs('teacher.proctor') ? 'active' : '' }}"><span>◉</span> Monitoring & Pengawasan</a>@else<div class="portal-disabled" aria-disabled="true"><span>Monitoring Ujian</span></div>@endif
+                    @if($canAccessProctorPortal)<a href="{{ route('teacher.proctor') }}" class="portal-nav-link {{ request()->routeIs('teacher.proctor') ? 'active' : '' }}"><span>◉</span> Monitoring Ujian / Ruang Proktor</a>@else<div class="portal-disabled" aria-disabled="true"><span>Monitoring Ujian · Hubungi Admin untuk akses</span></div>@endif
                     <a href="{{ route('teacher.exams.index') }}" class="portal-nav-link"><span>📊</span> Penilaian & Hasil · Pilih ujian</a>
                     <a href="{{ route('teacher.exams.index') }}" class="portal-nav-link"><span>📈</span> Analytics & Ekspor · Pilih ujian</a>
                 </div></details>
@@ -190,12 +190,12 @@
                                 <p class="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider portal-muted">Modul existing — menunggu gate akses</p>
                                 <a href="{{ route('teacher.questions.index') }}" class="block rounded-lg px-3 py-2 text-sm">Bank Soal</a>
                                 <a href="{{ route('teacher.exams.index') }}" class="block rounded-lg px-3 py-2 text-sm">Asesmen & Ujian</a>
-                                @if($hasTemporaryProctorDuty)
-                                    <a href="{{ route('teacher.proctor') }}" class="block rounded-lg px-3 py-2 text-sm font-bold text-amber-800 bg-amber-50">◉ Ruang Pengawas (Proktor) · AKTIF</a>
+                                @if($canAccessProctorPortal)
+                                    <a href="{{ route('teacher.proctor') }}" class="block rounded-lg px-3 py-2 text-sm font-bold text-amber-800 bg-amber-50">◉ Ruang Pengawas / Monitoring Ujian</a>
                                 @endif
                                 <div class="my-2 border-t portal-border"></div>
                                 <p class="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider portal-muted">Hasil dan Analitik</p>
-                                <a href="{{ route('teacher.proctor') }}" class="block rounded-lg px-3 py-2 text-sm font-semibold">Monitoring & Pengawasan</a>
+                                @if($canAccessProctorPortal)<a href="{{ route('teacher.proctor') }}" class="block rounded-lg px-3 py-2 text-sm font-semibold">Monitoring Ujian / Ruang Proktor</a>@else<p class="px-3 py-2 text-xs portal-muted">Belum ditugaskan sebagai proktor? Hubungi Admin Madrasah untuk memperoleh akses.</p>@endif
                                 <a href="{{ route('teacher.exams.index') }}" class="block rounded-lg px-3 py-2 text-sm">Penilaian & Hasil · Pilih ujian</a>
                                 <a href="{{ route('teacher.exams.index') }}" class="block rounded-lg px-3 py-2 text-sm">Analytics & Ekspor · Pilih ujian</a>
                                 <p class="px-3 py-2 text-[11px] leading-relaxed portal-muted">Ruang Pengawas menampilkan daftar ujian yang ditugaskan. Layar monitoring terbuka sesuai jendela waktu penugasan.</p>
