@@ -9,6 +9,7 @@ use App\Services\ExamAttemptControlService;
 use App\Services\AttemptAuthSessionBinding;
 use App\Services\AttemptDeviceLeaseService;
 use Illuminate\Http\Request;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -112,10 +113,12 @@ class StudentExamController extends Controller
             ->sortBy(fn ($row) => $row['exam']->start_at)
             ->values();
 
-        return view('student.exams.index', [
+        $content = view('student.exams.index', [
             'student' => $user,
             'examRows' => $participants,
-        ]);
+        ])->render();
+
+        return view('layouts.student', ['slot' => new HtmlString($content)]);
     }
 
     public function show(Request $request, Exam $exam)
@@ -341,11 +344,13 @@ class StudentExamController extends Controller
         // until Guru finalizes them.
         abort_unless($score && in_array($score->grading_status, ['AUTO_SCORED', 'FINALIZED'], true), 404);
 
-        return view('student.results.show', [
+        $content = view('student.results.show', [
             'student' => $user,
             'attempt' => $examAttempt,
             'exam' => $examAttempt->exam,
             'score' => $score,
-        ]);
+        ])->render();
+
+        return view('layouts.student', ['slot' => new HtmlString($content)]);
     }
 }
