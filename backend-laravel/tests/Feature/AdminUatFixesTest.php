@@ -76,7 +76,7 @@ class AdminUatFixesTest extends TestCase
         $layout = file_get_contents(resource_path('views/layouts/app.blade.php'));
 
         $this->assertIsString($bootstrap);
-        $this->assertStringContainsString("$middleware->trustProxies(", $bootstrap);
+        $this->assertStringContainsString('$middleware->trustProxies(', $bootstrap);
         $this->assertStringContainsString("at: '*'", $bootstrap);
         $this->assertStringContainsString('HEADER_X_FORWARDED_PROTO', $bootstrap);
         $this->assertStringContainsString('HEADER_X_FORWARDED_HOST', $bootstrap);
