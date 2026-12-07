@@ -86,6 +86,22 @@
         .portal-table th { color:var(--muted); font-size:.72rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
         .portal-table th, .portal-table td { border-bottom:1px solid var(--border); padding:.85rem .75rem; text-align:left; vertical-align:top; }
         summary { list-style:none; }
+        .teacher-sidebar { width:18rem; transition:width .2s ease; }
+        .teacher-layout-content { margin-left:18rem; transition:margin-left .2s ease; }
+        body.teacher-sidebar-collapsed .teacher-layout-content { margin-left:5rem; }
+        .teacher-sidebar[data-collapsed="true"] { width:5rem; }
+        .teacher-sidebar-group { margin:.35rem 0; }
+        .teacher-sidebar-group > summary { cursor:pointer; padding:.65rem .8rem; color:#a8c8bb; font-size:.68rem; font-weight:800; letter-spacing:.12em; text-transform:uppercase; }
+        .teacher-sidebar-group > summary::after { content:"⌄"; float:right; }
+        .teacher-sidebar-group[open] > summary::after { content:"⌃"; }
+        .teacher-sidebar[data-collapsed="true"] .teacher-sidebar-group > summary { overflow:hidden; height:2rem; font-size:0; }
+        .teacher-sidebar[data-collapsed="true"] .portal-nav-link { justify-content:center; font-size:0; padding:.8rem; }
+        .teacher-sidebar[data-collapsed="true"] .portal-nav-link > span:first-child { font-size:1rem; }
+        .teacher-sidebar[data-collapsed="true"] .portal-nav-link > span:not(:first-child) { display:none; }
+        .teacher-sidebar[data-collapsed="true"] .portal-disabled, .teacher-sidebar[data-collapsed="true"] .teacher-brand-copy, .teacher-sidebar[data-collapsed="true"] .teacher-account { display:none; }
+        .teacher-sidebar[data-collapsed="true"] .teacher-sidebar-group > div { display:block; }
+        .teacher-sidebar-toggle { border:1px solid var(--border); border-radius:.65rem; padding:.45rem .7rem; font-size:.8rem; font-weight:700; color:var(--text); background:var(--surface); }
+        @media(max-width:767px) { .teacher-sidebar { width:18rem; } .teacher-layout-content { margin-left:0; } }
         summary::-webkit-details-marker { display:none; }
     </style>
     @livewireStyles
@@ -98,9 +114,9 @@
             ->where('tenant_id', $currentUser->tenant_id)->where('proctor_user_id', $currentUser->id)->exists();
     @endphp
     <div class="min-h-screen md:flex">
-        <aside class="portal-nav hidden w-72 shrink-0 flex-col md:fixed md:inset-y-0 md:flex">
+        <aside id="teacher-sidebar" data-collapsed="false" class="teacher-sidebar portal-nav hidden shrink-0 flex-col md:fixed md:inset-y-0 md:flex">
             <div class="border-b border-white/10 px-6 py-5">
-                <div class="flex items-center gap-3">
+                <div class="flex items-center gap-3 teacher-brand-copy">
                     <div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-500 text-lg font-black text-white">C</div>
                     <div>
                         <p class="text-sm font-extrabold tracking-wide">CBT MADRASAH</p>
@@ -108,36 +124,32 @@
                     </div>
                 </div>
             </div>
-            <nav class="flex-1 space-y-1 overflow-y-auto px-4 py-5 text-sm">
-                <p class="px-3 pb-2 text-[11px] font-bold uppercase tracking-widest text-emerald-100/50">Ruang Kerja Guru</p>
-                <a href="{{ route('teacher.dashboard') }}" class="portal-nav-link {{ request()->routeIs('teacher.dashboard') ? 'active' : '' }}"><span>▦</span> Dashboard</a>
-                <a href="{{ route('teacher.assignments') }}" class="portal-nav-link {{ request()->routeIs('teacher.assignments') ? 'active' : '' }}"><span>▤</span> Kelas Saya</a>
-                <a href="{{ route('teacher.learning') }}" class="portal-nav-link {{ request()->routeIs('teacher.learning') ? 'active' : '' }}"><span>▤</span> Pembelajaran</a>
-                <a href="{{ route('teacher.curriculum') }}#kurikulum" class="portal-nav-link {{ request()->routeIs('teacher.curriculum') ? 'active' : '' }}"><span>◈</span> Kurikulum & Akademik</a>
-                <a href="{{ route('teacher.materials') }}" class="portal-nav-link {{ request()->routeIs('teacher.materials') ? 'active' : '' }}"><span>▤</span> Materi Pembelajaran</a>
-                <div class="my-3 border-t border-white/10"></div>
-                <p class="px-3 pb-2 text-[11px] font-bold uppercase tracking-widest text-emerald-100/50">Perangkat Asesmen</p>
-                <a href="{{ route('teacher.questions.index') }}" class="portal-nav-link {{ request()->routeIs('teacher.questions.index') ? 'active' : '' }}"><span>▧</span> Bank Soal</a>
-                <a href="{{ route('teacher.exams.index') }}" class="portal-nav-link {{ request()->routeIs('teacher.exams.index') ? 'active' : '' }}"><span>▣</span> Asesmen & Ujian</a>
-                @if($hasTemporaryProctorDuty)
-                    <a href="{{ route('teacher.proctor') }}" class="portal-nav-link {{ request()->routeIs('teacher.proctor') ? 'active' : '' }} {{ $hasTemporaryProctorDuty ? 'ring-2 ring-amber-300 bg-amber-500/15' : '' }}"><span>◉</span><span class="flex-1">Ruang Pengawas (Proktor)</span><span class="rounded-full bg-amber-300 px-2 py-0.5 text-[10px] font-extrabold text-amber-950">AKTIF</span></a>
-                @endif
-                <div class="my-3 border-t border-white/10"></div>
-                <p class="px-3 pb-2 text-[11px] font-bold uppercase tracking-widest text-emerald-100/50">Hasil dan Analitik</p>
-                @if($hasTemporaryProctorDuty)
-                    <a href="{{ route('teacher.proctor') }}" class="portal-nav-link {{ request()->routeIs('teacher.proctor') ? 'active' : '' }}"><span>◉</span> Monitoring & Pengawasan</a>
-                @else
-                    <div class="portal-disabled" aria-disabled="true" title="Tautan monitoring tersedia dari ujian yang diizinkan"><span>Monitoring Ujian</span><span class="text-[10px] uppercase tracking-wide">Per ujian</span></div>
-                @endif
-                <a href="{{ route('teacher.exams.index') }}" class="portal-nav-link"><span>📊</span> Penilaian & Hasil <span class="ml-auto text-[10px] uppercase tracking-wide">Pilih ujian</span></a>
-                <a href="{{ route('teacher.exams.index') }}" class="portal-nav-link"><span>📈</span> Analytics & Ekspor <span class="ml-auto text-[10px] uppercase tracking-wide">Pilih ujian</span></a>
-                <p class="px-3 py-2 text-[11px] leading-relaxed text-emerald-100/60">Pengawasan asesmen mandiri mengikuti lingkup Guru pembuat. Pengawasan ujian tambahan tersedia melalui menu Tugas Proktor selama penugasan belum kedaluwarsa atau dicabut; akses monitoring hanya terbuka pada jam tugas. Tidak ada role atau portal Proktor permanen.</p>
-                <div class="my-3 border-t border-white/10"></div>
-                <a href="{{ route('teacher.profile') }}" class="portal-nav-link {{ request()->routeIs('teacher.profile') ? 'active' : '' }}"><span>♙</span> Profil Guru</a>
-                <div class="portal-disabled" aria-disabled="true" title="Belum diimplementasikan pada fondasi Web Guru"><span>Pengaturan</span><span class="text-[10px] uppercase tracking-wide">Tahap berikutnya</span></div>
+            <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-4 text-sm" aria-label="Navigasi Guru">
+                <details class="teacher-sidebar-group" open><summary>Ruang Kerja Guru</summary><div class="space-y-1">
+                    <a href="{{ route('teacher.dashboard') }}" class="portal-nav-link {{ request()->routeIs('teacher.dashboard') ? 'active' : '' }}"><span>▦</span> Dashboard</a>
+                    <a href="{{ route('teacher.assignments') }}" class="portal-nav-link {{ request()->routeIs('teacher.assignments') ? 'active' : '' }}"><span>▤</span> Kelas Saya</a>
+                    <a href="{{ route('teacher.learning') }}" class="portal-nav-link {{ request()->routeIs('teacher.learning') ? 'active' : '' }}"><span>▤</span> Pembelajaran</a>
+                    <a href="{{ route('teacher.curriculum') }}#kurikulum" class="portal-nav-link {{ request()->routeIs('teacher.curriculum') ? 'active' : '' }}"><span>◈</span> Kurikulum & Akademik</a>
+                    <a href="{{ route('teacher.materials') }}" class="portal-nav-link {{ request()->routeIs('teacher.materials') ? 'active' : '' }}"><span>▤</span> Materi Pembelajaran</a>
+                </div></details>
+                <details class="teacher-sidebar-group" open><summary>Perangkat Asesmen</summary><div class="space-y-1">
+                    <a href="{{ route('teacher.questions.index') }}" class="portal-nav-link {{ request()->routeIs('teacher.questions.index') ? 'active' : '' }}"><span>▧</span> Bank Soal</a>
+                    <a href="{{ route('teacher.exams.index') }}" class="portal-nav-link {{ request()->routeIs('teacher.exams.index') ? 'active' : '' }}"><span>▣</span> Asesmen & Ujian</a>
+                    @if($hasTemporaryProctorDuty)<a href="{{ route('teacher.proctor') }}" class="portal-nav-link {{ request()->routeIs('teacher.proctor') ? 'active' : '' }}"><span>◉</span> Ruang Pengawas (Proktor) · AKTIF</a>@endif
+                </div></details>
+                <details class="teacher-sidebar-group" open><summary>Hasil dan Analitik</summary><div class="space-y-1">
+                    @if($hasTemporaryProctorDuty)<a href="{{ route('teacher.proctor') }}" class="portal-nav-link {{ request()->routeIs('teacher.proctor') ? 'active' : '' }}"><span>◉</span> Monitoring & Pengawasan</a>@else<div class="portal-disabled" aria-disabled="true"><span>Monitoring Ujian</span></div>@endif
+                    <a href="{{ route('teacher.exams.index') }}" class="portal-nav-link"><span>📊</span> Penilaian & Hasil · Pilih ujian</a>
+                    <a href="{{ route('teacher.exams.index') }}" class="portal-nav-link"><span>📈</span> Analytics & Ekspor · Pilih ujian</a>
+                </div></details>
+                <details class="teacher-sidebar-group" open><summary>Akun</summary><div class="space-y-1">
+                    <a href="{{ route('teacher.profile') }}" class="portal-nav-link {{ request()->routeIs('teacher.profile') ? 'active' : '' }}"><span>♙</span> Profil Guru</a>
+                    <div class="portal-disabled" aria-disabled="true"><span>Pengaturan · Tahap berikutnya</span></div>
+                </div></details>
+                <p class="px-3 py-2 text-[11px] leading-relaxed text-emerald-100/60">Penugasan proktor bersifat sementara dan hanya membuka monitoring sesuai lingkup serta jendela waktu tugas.</p>
             </nav>
             <div class="border-t border-white/10 p-4">
-                <div class="rounded-xl bg-white/10 p-3">
+                <div class="rounded-xl bg-white/10 p-3 teacher-account">
                     <p class="truncate text-sm font-bold">{{ $currentUser->name ?? 'Guru' }}</p>
                     <p class="mt-1 truncate text-xs text-emerald-100/70">{{ $currentUser->email ?? '' }}</p>
                 </div>
@@ -148,7 +160,7 @@
             </div>
         </aside>
 
-        <div class="min-w-0 flex-1 md:ml-72">
+        <div class="min-w-0 flex-1 teacher-layout-content md:ml-72">
             <header class="sticky top-0 z-20 border-b portal-border" style="background:var(--surface)">
                 <div class="flex items-center justify-between gap-3 px-4 py-3 md:px-8">
                     <div>
@@ -212,6 +224,15 @@
     <div id="teacher-toast" role="status" aria-live="polite" hidden class="fixed bottom-5 right-5 z-50 max-w-sm rounded-xl border border-emerald-200 bg-white px-4 py-3 text-sm font-semibold text-navy-900 shadow-xl transition duration-200"></div>
     @livewireScripts
     <script>
+        (() => {
+            const sidebar = document.getElementById('teacher-sidebar');
+            const toggle = document.getElementById('teacher-sidebar-toggle');
+            if (!sidebar || !toggle) return;
+            const key = 'niskala-teacher-sidebar-collapsed';
+            const apply = collapsed => { sidebar.dataset.collapsed = String(collapsed); document.body.classList.toggle("teacher-sidebar-collapsed", collapsed); toggle.textContent = collapsed ? 'Maximize menu' : 'Minimize menu'; toggle.setAttribute('aria-expanded', String(!collapsed)); };
+            try { apply(localStorage.getItem(key) === '1'); } catch (_) { apply(false); }
+            toggle.addEventListener('click', () => { const collapsed = sidebar.dataset.collapsed !== 'true'; apply(collapsed); try { localStorage.setItem(key, collapsed ? '1' : '0'); } catch (_) {} });
+        })();
         window.addEventListener('notify', event => {
             const payload = Array.isArray(event.detail) ? event.detail[0] : event.detail;
             const toast = document.getElementById('teacher-toast');
