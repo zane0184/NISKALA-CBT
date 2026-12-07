@@ -7,7 +7,11 @@ use App\Services\TeacherPortal\TeacherPortalDataService;
 
 class TeacherLearning extends TeacherPortalComponent
 {
-    public array $localCpForms = [];\n\n    public array $localTpForms = [];\n\n    public array $tpForms = [];
+    public array $localCpForms = [];
+
+    public array $localTpForms = [];
+
+    public array $tpForms = [];
 
     public array $atpForms = [];
 
