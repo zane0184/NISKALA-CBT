@@ -621,11 +621,12 @@ class AdminUatFixesTest extends TestCase
         $teacherRole = Role::query()->where('name', 'GURU')->firstOrFail();
         $teacher = User::factory()->create(['tenant_id' => $this->tenant->id, 'is_active' => true]);
         $teacher->roles()->sync([$teacherRole->id]);
+        $teacherNik = '317401010190'.str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
         $teacherProfile = \App\Models\TeacherProfile::create([
             'user_id' => $teacher->id,
             'employment_status' => 'HONORER',
-            'nik' => '317401010190'.str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT),
-            'employee_identifier' => 'UAT-TEACHER-'.\Illuminate\Support\Str::upper(\Illuminate\Support\Str::random(6)),
+            'nik' => $teacherNik,
+            'employee_identifier' => $teacherNik,
             'full_name' => 'Guru Integrasi UAT',
         ]);
 
