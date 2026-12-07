@@ -90,13 +90,21 @@ Route::prefix('v1')->group(function () {
         Route::post('/exams/{exam}/publish-results', [\App\Http\Controllers\Api\V1\ExamController::class, 'publishResults']);
 
         Route::apiResource('exams.participants', \App\Http\Controllers\Api\V1\ExamParticipantController::class)->only(['index', 'store', 'destroy']);
-        Route::get('/exams/{exam}/execution', [\App\Http\Controllers\Api\V1\ExamAttemptController::class, 'execution'])->middleware(['web']);
-        Route::apiResource('exams.attempts', \App\Http\Controllers\Api\V1\ExamAttemptController::class)->only(['store', 'show'])->middleware(['web']);
-        Route::post('/exams/{exam}/attempts/{attempt}/heartbeat', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'heartbeat'])
-            ->middleware(['web', 'throttle:30,1']); // Session-authenticated student runner heartbeat
-        Route::get('/exams/{exam}/attempts/{attempt}/answers', [\App\Http\Controllers\Api\V1\ExamAnswerController::class, 'index'])->middleware(['web']);
-        Route::put('/exams/{exam}/attempts/{attempt}/answers/{snapshot}', [\App\Http\Controllers\Api\V1\ExamAnswerController::class, 'update'])->middleware(['web']);
-        Route::post('/exams/{exam}/attempts/{attempt}/submit', [\App\Http\Controllers\Api\V1\ExamAttemptController::class, 'submit'])->middleware(['web']);
+        }); // End Sanctum/token-authenticated API group.
+
+        // Browser-session endpoints for the student exam runner. StartSession is
+        // applied before auth:web so the existing portal login is recognized.
+        Route::middleware(['web', 'auth:web', 'active.user', 'license'])->group(function () {
+            Route::get('/exams/{exam}/execution', [\\App\\Http\\Controllers\\Api\\V1\\ExamAttemptController::class, 'execution']);
+            Route::apiResource('exams.attempts', \\App\\Http\\Controllers\\Api\\V1\\ExamAttemptController::class)->only(['store', 'show']);
+            Route::post('/exams/{exam}/attempts/{attempt}/heartbeat', [\\App\\Http\\Controllers\\Api\\V1\\MonitoringController::class, 'heartbeat'])
+                ->middleware('throttle:30,1'); // Session-authenticated student runner heartbeat
+            Route::get('/exams/{exam}/attempts/{attempt}/answers', [\\App\\Http\\Controllers\\Api\\V1\\ExamAnswerController::class, 'index']);
+            Route::put('/exams/{exam}/attempts/{attempt}/answers/{snapshot}', [\\App\\Http\\Controllers\\Api\\V1\\ExamAnswerController::class, 'update']);
+            Route::post('/exams/{exam}/attempts/{attempt}/submit', [\\App\\Http\\Controllers\\Api\\V1\\ExamAttemptController::class, 'submit']);
+        });
+
+        Route::middleware(['auth:sanctum', 'active.user', 'license'])->group(function () {
 
         // Scoring & Grading
         Route::post('/exams/{exam}/attempts/{attempt}/score', [\App\Http\Controllers\Api\V1\ScoringController::class, 'score']);
