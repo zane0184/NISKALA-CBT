@@ -28,8 +28,8 @@ class TeacherSubjectAssignment extends Model
     ];
 
     protected $casts = [
-        'starts_at' => 'date',
-        'ends_at' => 'date',
+        'starts_at' => 'datetime',
+        'ends_at' => 'datetime',
         'curriculum_context_snapshot' => 'array',
     ];
 
@@ -73,8 +73,8 @@ class TeacherSubjectAssignment extends Model
         $date ??= now()->toDateString();
 
         return $query->where('status', 'ACTIVE')
-            ->where(fn ($q) => $q->whereNull('starts_at')->orWhereDate('starts_at', '<=', $date))
-            ->where(fn ($q) => $q->whereNull('ends_at')->orWhereDate('ends_at', '>=', $date));
+            ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', \Illuminate\Support\Carbon::parse($date)->endOfDay()))
+            ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', \Illuminate\Support\Carbon::parse($date)->startOfDay()));
     }
 
     public function curriculumVersion(): BelongsTo
