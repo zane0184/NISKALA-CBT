@@ -214,6 +214,7 @@ class MonitoringRouteProctorAssignmentTest extends TestCase
         $teacher = $this->createUserWithRole($tenant, 'GURU', ['exam.monitor']);
         $this->createTeacherProfile($teacher);
         $dailyExam = $this->createPublishedLockedExam($admin);
+        $dailyExam->update(['created_by' => $teacher->id]);
         $dailyExam->assessment->update([
             'assessment_type' => 'DAILY',
             'activity_name' => 'Ulangan Harian',
