@@ -395,7 +395,7 @@ class TeacherQuestionBankOrderingTest extends TestCase
             $parsed = app(DocxQuestionParser::class)->parse($path);
             $this->assertGreaterThanOrEqual(6, (int) ($parsed['total'] ?? 0));
             $types = array_column($parsed['questions'] ?? [], 'question_type');
-            foreach (['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE_GROUP', 'MATCHING', 'ESSAY'] as $type) {
+            foreach (['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE_GROUP', 'MATCHING', 'SHORT_ANSWER', 'ESSAY'] as $type) {
                 $this->assertContains($type, $types, 'Parser tidak mengenali contoh tipe ' . $type . '.');
             }
         } finally {
