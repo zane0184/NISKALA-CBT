@@ -179,6 +179,23 @@ class MonitoringRouteProctorAssignmentTest extends TestCase
         $this->assertArrayNotHasKey('tenant_id', $renewedEvent->new_values);
     }
 
+    public function test_teacher_sidebar_separates_daily_monitoring_and_assigned_centralized_supervision(): void
+    {
+        $source = file_get_contents(resource_path('views/layouts/teacher.blade.php'));
+        $assessmentMenu = substr(
+            $source,
+            strpos($source, '<summary>Perangkat Asesmen</summary>'),
+            strpos($source, '<summary>Hasil dan Analitik</summary>') - strpos($source, '<summary>Perangkat Asesmen</summary>')
+        );
+
+        $this->assertStringContainsString('Bank Soal', $assessmentMenu);
+        $this->assertStringContainsString('Asesmen & Ujian', $assessmentMenu);
+        $this->assertStringContainsString('Monitoring Ujian Harian', $assessmentMenu);
+        $this->assertStringContainsString('Tugas Mengawas (Ujian Serentak)', $assessmentMenu);
+        $this->assertStringNotContainsString('Proktor', $source);
+        $this->assertStringNotContainsString('Monitoring Ujian / Ruang', $source);
+    }
+
     public function test_daily_exam_allows_owning_teacher_but_centralized_exam_requires_explicit_assignment(): void
     {
         $tenant = $this->createTenant();
