@@ -56,6 +56,7 @@
         body.sidebar-mini #app-portal-sidebar .sidebar-link-label,
         body.sidebar-mini #app-portal-sidebar .sidebar-accordion > summary { display: none !important; }
         body.sidebar-mini #app-portal-sidebar .sidebar-accordion > div { display: block; }
+        body.sidebar-mini #app-portal-sidebar .sidebar-accordion > summary { display: none; }
         body.sidebar-mini #app-portal-sidebar .sidebar-accordion { border-top: 1px solid rgba(255,255,255,.12); border-radius: 0; padding-top: .25rem; }
         body.sidebar-mini #app-portal-sidebar nav a { font-size: 0; }
         body.sidebar-mini #app-portal-sidebar nav a > span[aria-hidden="true"] { display: inline-block; font-size: 1.1rem; line-height: 1; }
