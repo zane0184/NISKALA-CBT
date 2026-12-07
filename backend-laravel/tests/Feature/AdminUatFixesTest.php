@@ -111,12 +111,25 @@ class AdminUatFixesTest extends TestCase
     public function test_shared_portal_layout_exposes_responsive_sidebar_toggle_and_official_executive_labels(): void
     {
         $layout = file_get_contents(resource_path('views/layouts/app.blade.php'));
+        $teacherLayout = file_get_contents(resource_path('views/layouts/teacher.blade.php'));
+        $studentLayout = file_get_contents(resource_path('views/layouts/student.blade.php'));
 
         $this->assertIsString($layout);
+        $this->assertIsString($teacherLayout);
+        $this->assertIsString($studentLayout);
         $this->assertStringContainsString('id="app-portal-sidebar"', $layout);
         $this->assertStringContainsString('id="app-sidebar-toggle"', $layout);
         $this->assertStringContainsString('niskala-app-sidebar-mini', $layout);
         $this->assertStringContainsString('localStorage.setItem', $layout);
+        $this->assertStringContainsString('details.sidebar-accordion', $layout);
+        $this->assertStringContainsString('group.addEventListener(\'toggle\'', $layout);
+        $this->assertStringContainsString('sidebar-accordion > summary { display: none; }', $layout);
+        $this->assertStringContainsString('details.teacher-sidebar-group', $teacherLayout);
+        $this->assertStringContainsString('group.addEventListener(\'toggle\'', $teacherLayout);
+        $this->assertStringContainsString('teacher-sidebar-group > summary::after { display:none; }', $teacherLayout);
+        $this->assertStringContainsString('details.student-nav-group', $studentLayout);
+        $this->assertStringContainsString('group.addEventListener(\'toggle\'', $studentLayout);
+        $this->assertStringContainsString('student-nav-group>summary{height:1px', $studentLayout);
         $this->assertStringContainsString('$isPengawas', $layout);
         $this->assertStringContainsString('Pengawas Madrasah', $layout);
         $this->assertStringContainsString('Kepala Madrasah', $layout);
