@@ -1160,13 +1160,16 @@
             source.childNodes.forEach(child => copySafeNode(child, safeElement));
             target.appendChild(safeElement);
         };
-        parsedStem.body.childNodes.forEach(node => copySafeNode(node, container));
-        if (!container.hasChildNodes()) {
+        const richRoot = document.createElement('div');
+        richRoot.className = 'whitespace-pre-wrap leading-7';
+        parsedStem.body.childNodes.forEach(node => copySafeNode(node, richRoot));
+        if (!richRoot.hasChildNodes()) {
             const paragraph = document.createElement('p');
             paragraph.className = 'whitespace-pre-wrap leading-7';
             paragraph.textContent = String(plainText || '');
-            container.appendChild(paragraph);
+            richRoot.appendChild(paragraph);
         }
+        container.appendChild(richRoot);
 
         for (const rawId of inlineImageIds || []) {
             const id = String(rawId || '');
