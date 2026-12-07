@@ -180,9 +180,14 @@ class ExamManagement extends Component
 
         $assignment->loadMissing(['subject', 'rombel.gradeLevel']);
         $subject = trim((string) ($assignment->subject?->name ?? ''));
-        $class = trim((string) ($assignment->rombel?->name ?? ''));
-        if ($class === '') {
-            $class = trim((string) ($assignment->rombel?->gradeLevel?->name ?? ''));
+        $rombelName = trim((string) ($assignment->rombel?->name ?? ''));
+        $gradeName = trim((string) ($assignment->rombel?->gradeLevel?->name ?? ''));
+        if (preg_match('/^(?:kelas\\s*)?(\\d+)\\s*[- ]?\\s*([a-z])$/iu', $rombelName, $classMatch) === 1) {
+            $class = 'Kelas ' . $classMatch[1] . '-' . strtoupper($classMatch[2]);
+        } elseif ($gradeName !== '' && $rombelName !== '' && stripos($rombelName, $gradeName) === false) {
+            $class = rtrim($gradeName) . '-' . $rombelName;
+        } else {
+            $class = $rombelName !== '' ? $rombelName : $gradeName;
         }
 
         if ($subject !== '' && $class !== '') {
