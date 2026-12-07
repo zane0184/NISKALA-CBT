@@ -713,7 +713,9 @@ class InstallerService
                         throw new RuntimeException('MIGRATION_FILE_COUNT_INVALID');
                     }
 
-                    $applied = DB::table('migrations')->pluck('migration')->map(fn ($name) => (string) $name)->all();
+                    $applied = DB::getSchemaBuilder()->hasTable('migrations')
+                        ? DB::table('migrations')->pluck('migration')->map(fn ($name) => (string) $name)->all()
+                        : [];
                     $pending = array_values(array_filter($migrationFiles, static function (string $path) use ($applied): bool {
                         return !in_array(pathinfo($path, PATHINFO_FILENAME), $applied, true);
                     }));
