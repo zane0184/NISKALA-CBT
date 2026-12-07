@@ -112,6 +112,7 @@
 <body>
     @php
         $currentUser = auth()->user();
+        $schoolProfile = app(\\App\\Services\\TenantBrandingService::class)->currentSchoolProfile();
         $hasTemporaryProctorDuty = $currentUser && \App\Models\ExamProctorAssignment::query()
             ->where('status', 'ACTIVE')->whereNull('revoked_at')->where('expires_at', '>', now())
             ->where('tenant_id', $currentUser->tenant_id)->where('proctor_user_id', $currentUser->id)->exists();
@@ -122,7 +123,7 @@
                 <div class="flex items-center gap-3 teacher-brand-copy">
                     <div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-500 text-lg font-black text-white">C</div>
                     <div>
-                        <p class="text-sm font-extrabold tracking-wide">CBT MADRASAH</p>
+                        <p class="text-sm font-extrabold tracking-wide">{{ $schoolProfile?->shortName ?: ($schoolProfile?->name ?: 'NISKALA-CBT') }}</p>
                         <p class="mt-1 text-xs text-emerald-100/70">Portal Guru</p>
                     </div>
                 </div>
@@ -196,7 +197,6 @@
                                 <a href="{{ route('teacher.exams.index') }}" class="block rounded-lg px-3 py-2 text-sm">Analytics & Ekspor · Pilih ujian</a>
                                 <p class="px-3 py-2 text-[11px] leading-relaxed portal-muted">Ruang Pengawas menampilkan daftar ujian yang ditugaskan. Layar monitoring terbuka sesuai jendela waktu penugasan.</p>
                                 <a href="{{ route('teacher.profile') }}" class="block rounded-lg px-3 py-2 text-sm">Profil Guru</a>
-                                <span class="block rounded-lg px-3 py-2 text-sm portal-muted" aria-disabled="true">Pengaturan · Tahap berikutnya</span>
                                 <div class="my-2 border-t portal-border"></div>
                                 <form method="POST" action="{{ route('logout') }}" class="p-2">
                                     @csrf
