@@ -6,6 +6,9 @@
             <p class="text-xs text-textSecondary mt-1">Kelola butir soal pilihan ganda, pilihan ganda kompleks, benar/salah, menjodohkan, dan uraian/esai</p>
         </div>
         <div class="flex flex-wrap gap-2">
+            <button type="button" wire:click="openBulkCopyModal" class="inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-4 py-2.5 text-xs font-bold text-violet-800 transition hover:bg-violet-100">
+                <span aria-hidden="true">⧉</span> Salin Mapel Soal
+            </button>
             <a href="/guru/bank-soal/import-docx" class="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-xs font-bold text-indigo-800 transition hover:bg-indigo-100">
                 <span aria-hidden="true">⇧</span> Import Soal Word (.docx)
             </a>
@@ -689,6 +692,56 @@
                         @endif
                     </section>
                 @endif
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if($showBulkCopyModal)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="bulk-copy-title">
+            <div class="w-full max-w-2xl space-y-5 rounded-2xl border border-cardBorder bg-white p-6 shadow-2xl">
+                <div>
+                    <h3 id="bulk-copy-title" class="text-lg font-bold text-navy-900">Salin Mapel Soal</h3>
+                    <p class="mt-1 text-sm text-textSecondary">Salin satu paket soal dari penugasan sumber ke penugasan aktif lain milik Anda. Seluruh salinan disimpan sebagai DRAFT.</p>
+                </div>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <label class="block space-y-1">
+                        <span class="text-xs font-bold text-navy-900">Penugasan / Kelas Sumber</span>
+                        <select wire:model.live="bulkCopySourceAssignmentId" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-sm">
+                            <option value="">Pilih penugasan sumber</option>
+                            @foreach($bulkCopySourceAssignments as $row)
+                                @php($assignment = $row['assignment'])
+                                <option value="{{ $assignment->id }}">{{ $assignment->subject?->name ?? 'Mapel' }} · {{ $assignment->rombel?->gradeLevel?->name ?? 'Kelas' }} · {{ $assignment->rombel?->name ?? 'Rombel' }}</option>
+                            @endforeach
+                        </select>
+                        @error('bulkCopySourceAssignmentId') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
+                    </label>
+                    <label class="block space-y-1">
+                        <span class="text-xs font-bold text-navy-900">Penugasan / Kelas Tujuan</span>
+                        <select wire:model="bulkCopyTargetAssignmentId" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-sm">
+                            <option value="">Pilih penugasan tujuan</option>
+                            @foreach($bulkCopyTargetAssignments as $row)
+                                @php($assignment = $row['assignment'])
+                                <option value="{{ $assignment->id }}">{{ $assignment->subject?->name ?? 'Mapel' }} · {{ $assignment->rombel?->gradeLevel?->name ?? 'Kelas' }} · {{ $assignment->rombel?->name ?? 'Rombel' }}</option>
+                            @endforeach
+                        </select>
+                        @error('bulkCopyTargetAssignmentId') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
+                    </label>
+                </div>
+                <label class="block space-y-1">
+                    <span class="text-xs font-bold text-navy-900">Filter Soal yang Disalin</span>
+                    <select wire:model.live="bulkCopyFilter" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-sm">
+                        <option value="ALL">Semua Soal</option>
+                        <option value="PUBLISHED">Hanya Soal Terpublikasi / Published</option>
+                    </select>
+                </label>
+                <div class="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-950">
+                    Jumlah soal yang akan disalin: <strong class="text-lg">{{ $bulkCopyCount }}</strong>
+                    <p class="mt-1 text-xs text-indigo-800">Isi soal, opsi, kunci, bobot, media, dan metadata stimulus dipertahankan. Soal tujuan berstatus DRAFT agar dapat ditinjau sebelum digunakan.</p>
+                </div>
+                <div class="flex justify-end gap-2 border-t border-cardBorder pt-3">
+                    <button type="button" wire:click="$set('showBulkCopyModal', false)" class="rounded-lg bg-gray-100 px-4 py-2 text-xs font-bold text-textSecondary">Batal</button>
+                    <button type="button" wire:click="confirmBulkCopy" wire:loading.attr="disabled" class="rounded-lg bg-violet-600 px-4 py-2 text-xs font-bold text-white hover:bg-violet-700 disabled:opacity-50">Salin Paket Soal</button>
                 </div>
             </div>
         </div>
