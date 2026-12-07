@@ -23,7 +23,7 @@ class TeacherCurriculumContextService
         return preg_replace('/[^A-Z0-9]/', '', strtoupper(trim($code))) ?? '';
     }
 
-    private function statusLabel(string $status): string
+    public function statusLabel(string $status): string
     {
         return match ($status) {
             'READY' => 'Kurikulum Terpetakan',
