@@ -291,9 +291,9 @@
             const sidebar = document.getElementById('app-portal-sidebar');
             if (!sidebar) return;
             const groups = [...sidebar.querySelectorAll('details.sidebar-accordion')];
-            const currentPath = window.location.pathname.replace(/\\/+$/, '') || '/';
+            const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
             const activeGroup = groups.find(group => [...group.querySelectorAll('a[href]')].some(link => {
-                const path = new URL(link.href, window.location.origin).pathname.replace(/\\/+$/, '') || '/';
+                const path = new URL(link.href, window.location.origin).pathname.replace(/\/+$/, '') || '/';
                 return path === currentPath || (path !== '/' && currentPath.startsWith(path + '/'));
             }));
             groups.forEach(group => {
