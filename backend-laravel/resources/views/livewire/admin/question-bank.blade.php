@@ -186,7 +186,7 @@
                     @if($q->currentVersion->media->isNotEmpty())
                         <div class="flex flex-wrap gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
                             @foreach($q->currentVersion->media as $media)
-                                @if(in_array($media->mime_type, ['image/jpeg', 'image/png'], true))
+                                @if(in_array($media->mime_type, ['image/jpeg', 'image/png'], true) && !str_contains((string) $q->currentVersion->stem, (string) $media->id))
                                     <img src="{{ url('/api/v1/media/' . $media->id) }}" alt="Gambar soal" loading="lazy" class="max-h-56 max-w-full rounded-lg border border-slate-200 bg-white object-contain">
                                 @endif
                             @endforeach
@@ -355,18 +355,18 @@
                         <div class="overflow-hidden rounded-xl border border-cardBorder bg-white" data-question-editor
                              data-upload-url="{{ $editingQuestionId && $editingQuestionVersionId && $editingQuestionVersionStatus === 'DRAFT' ? route('teacher.questions.media.store', ['question' => $editingQuestionId, 'version' => $editingQuestionVersionId]) : '' }}">
                             <div class="flex flex-wrap items-center gap-1 border-b border-cardBorder bg-slate-50 p-2" role="toolbar" aria-label="Toolbar pemformatan soal">
-                                <button type="button" data-editor-command="bold" title="Tebal" class="rounded-lg border border-cardBorder bg-white px-3 py-2 text-sm font-black">B</button>
-                                <button type="button" data-editor-command="italic" title="Miring" class="rounded-lg border border-cardBorder bg-white px-3 py-2 text-sm italic">I</button>
-                                <button type="button" data-editor-command="underline" title="Garis bawah" class="rounded-lg border border-cardBorder bg-white px-3 py-2 text-sm underline">U</button>
-                                <button type="button" data-editor-command="strikeThrough" title="Coret" class="rounded-lg border border-cardBorder bg-white px-3 py-2 text-sm line-through">S</button>
+                                <button type="button" data-editor-command="bold" title="Tebal" class="rounded-lg border border-cardBorder bg-white px-3 py-2 text-sm font-black text-slate-900">B</button>
+                                <button type="button" data-editor-command="italic" title="Miring" class="rounded-lg border border-cardBorder bg-white px-3 py-2 text-sm italic text-slate-900">I</button>
+                                <button type="button" data-editor-command="underline" title="Garis bawah" class="rounded-lg border border-cardBorder bg-white px-3 py-2 text-sm underline text-slate-900">U</button>
+                                <button type="button" data-editor-command="strikeThrough" title="Coret" class="rounded-lg border border-cardBorder bg-white px-3 py-2 text-sm line-through text-slate-900">S</button>
                                 <span class="mx-1 h-7 border-l border-slate-300"></span>
-                                <button type="button" data-editor-command="justifyLeft" title="Rata kiri" class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs">Rata kiri</button>
+                                <button type="button" data-editor-command="justifyLeft" title="Rata kiri" class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs text-slate-900">Rata kiri</button>
                                 <button type="button" data-editor-command="justifyCenter" title="Rata tengah" class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs">Tengah</button>
-                                <button type="button" data-editor-command="justifyRight" title="Rata kanan" class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs">Rata kanan</button>
+                                <button type="button" data-editor-command="justifyRight" title="Rata kanan" class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs text-slate-900">Rata kanan</button>
                                 <button type="button" data-editor-command="insertUnorderedList" title="Daftar bullet" class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs">• Daftar</button>
                                 <button type="button" data-editor-command="insertOrderedList" title="Daftar nomor" class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs">1. Daftar</button>
                                 <span class="mx-1 h-7 border-l border-slate-300"></span>
-                                <button type="button" data-editor-insert-table class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs">▦ Tabel 2×2</button>
+                                <button type="button" data-editor-insert-table class="rounded-lg border border-cardBorder bg-white px-2.5 py-2 text-xs text-slate-900">▦ Tabel 2×2</button>
                                 <button type="button" data-editor-insert-image {{ $editingQuestionId && $editingQuestionVersionId && $editingQuestionVersionStatus === 'DRAFT' ? '' : 'disabled' }} class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-2 text-xs font-bold text-indigo-800 disabled:cursor-not-allowed disabled:opacity-40">▧ Insert Gambar</button>
                                 <input type="file" data-editor-image-input accept="image/jpeg,image/png,image/webp" class="hidden">
                             </div>
