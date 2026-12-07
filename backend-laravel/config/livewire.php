@@ -1,8 +1,7 @@
 <?php
 
 return [
-    // Resolve asset URLs from the current request and trusted proxy headers.
-    'asset_url' => null,
-    'app_url' => null,
+    // Livewire 3 resolves both endpoints at runtime; app_url and asset_url
+    // are obsolete Livewire 2 settings and intentionally are not configured.
     'inject_assets' => true,
 ];
