@@ -46,7 +46,15 @@
             .student-mobile-nav a>span:last-child,.student-mobile-nav button>span:last-child{display:block;width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:10px;line-height:1.1}
             .student-mobile-nav a>span:first-child,.student-mobile-nav button>span:first-child{flex:none;line-height:1}
             .student-mobile-nav a.is-active{color:#fff;background:rgba(255,255,255,.14)}
-            .student-main{padding-bottom:calc(5.6rem + env(safe-area-inset-bottom))}
+            .student-main{
+                margin-left:0;
+                width:100%;
+                min-width:0;
+                padding:0 1rem calc(5.6rem + env(safe-area-inset-bottom));
+                overflow-x:hidden;
+            }
+            .student-main>*{max-width:100%;min-width:0;margin-left:0;margin-right:0}
+            .student-main .student-content,.student-main main,.student-main .mx-auto{max-width:100%}
         }
     </style>
 </head>
