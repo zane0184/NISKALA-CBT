@@ -47,6 +47,21 @@
     <style>
         body { font-family: 'Plus Jakarta Sans', sans-serif; }
     </style>
+    <style>
+        #app-portal-sidebar { transition: width .2s ease, min-width .2s ease; }
+        body.sidebar-mini #app-portal-sidebar { width: 5rem; min-width: 5rem; }
+        body.sidebar-mini #app-portal-sidebar .sidebar-brand-copy,
+        body.sidebar-mini #app-portal-sidebar .sidebar-user-copy,
+        body.sidebar-mini #app-portal-sidebar .sidebar-link-label { display: none; }
+        body.sidebar-mini #app-portal-sidebar .sidebar-brand,
+        body.sidebar-mini #app-portal-sidebar .sidebar-user { justify-content: center; padding-left: .75rem; padding-right: .75rem; }
+        body.sidebar-mini #app-portal-sidebar nav a { justify-content: center; padding-left: .75rem; padding-right: .75rem; }
+        #app-mobile-navigation[hidden] { display: none; }
+        @media (max-width: 767px) { body { min-width: 0; } }
+    </style>
+    <script>
+        try { if (localStorage.getItem('niskala-app-sidebar-mini') === '1') document.documentElement.classList.add('sidebar-mini-pending'); } catch (error) {}
+    </script>
     @livewireStyles
 </head>
 <body class="bg-contentBg text-textPrimary antialiased flex min-h-screen">
@@ -56,20 +71,21 @@
         $isAdmin = count($roles) === 1 && $roles[0] === 'ADMIN_MADRASAH';
         $isGuru = count($roles) === 1 && $roles[0] === 'GURU';
         $isKamad = count($roles) === 1 && $roles[0] === 'KAMAD';
+        $isPengawas = count($roles) === 1 && $roles[0] === 'PENGAWAS_MADRASAH';
         $hasTemporaryProctorDuty = $isGuru && \App\Models\ExamProctorAssignment::query()
             ->activeNow()->where('tenant_id', $u->tenant_id)->where('proctor_user_id', $u->id)->exists();
     @endphp
 
     <!-- Desktop portal sidebar -->
-    <aside class="hidden h-screen w-64 min-w-64 max-w-[80vw] shrink-0 flex-col justify-between overflow-y-auto border-r border-navy-800 bg-navy-900 text-white md:sticky md:top-0 md:flex">
+    <aside id="app-portal-sidebar" data-portal-sidebar class="hidden h-screen w-64 min-w-64 max-w-[80vw] shrink-0 flex-col justify-between overflow-y-auto border-r border-navy-800 bg-navy-900 text-white md:sticky md:top-0 md:flex">
         <div>
-            <div class="flex items-center gap-3 border-b border-navy-800 px-6 py-5">
+            <div class="sidebar-brand flex items-center gap-3 border-b border-navy-800 px-6 py-5">
                 @if($tenantLogoUrl)
                     <img src="{{ $tenantLogoUrl }}" alt="Logo {{ $tenantBranding?->name ?: 'Madrasah' }}" class="h-10 w-10 rounded-xl bg-white p-1 object-contain">
                 @else
                     <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-xl font-bold text-white">C</div>
                 @endif
-                <div>
+                <div class="sidebar-brand-copy min-w-0">
                     <h1 class="max-w-40 truncate text-base font-bold leading-tight" title="{{ $tenantBranding?->name ?: 'CBT MADRASAH' }}">{{ $tenantBranding?->shortName ?: ($tenantBranding?->name ?: 'CBT MADRASAH') }}</h1>
                     <p class="text-xs text-gray-400">{{ $isAdmin ? 'Panel Admin Madrasah' : ($isKamad ? 'Portal Kepala Madrasah' : ($isGuru ? 'Portal Guru' : 'Portal CBT')) }}</p>
                 </div>
@@ -132,9 +148,9 @@
                     <a href="{{ route('license.status') }}" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->routeIs('license.*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}">
                         <span aria-hidden="true">◉</span><span>Status Lisensi</span>
                     </a>
-                @elseif($isKamad)
-                    <p class="px-4 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">Kepala Madrasah</p>
-                    <a href="/kamad/dashboard" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('kamad/dashboard') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}"><span aria-hidden="true">▦</span><span>Dashboard Kepala Madrasah</span></a>
+                @elseif($isKamad || $isPengawas)
+                    <p class="px-4 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">{{ $isPengawas ? 'Pengawas Madrasah' : 'Kepala Madrasah' }}</p>
+                    <a href="/kamad/dashboard" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('kamad/dashboard') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}"><span aria-hidden="true">▦</span><span>{{ $isPengawas ? 'Dashboard Pengawas Madrasah' : 'Dashboard Kepala Madrasah' }}</span></a>
                     <a href="/kamad/announcements" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 transition hover:bg-navy-800 hover:text-white {{ request()->is('kamad/announcements*') ? 'border-l-4 border-emerald-500 bg-navy-800 font-bold text-white' : '' }}"><span aria-hidden="true">▤</span><span>Pengumuman Running Text</span></a>
                 @elseif($isGuru)
                     <p class="px-4 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wider text-gray-400">Pembelajaran & Asesmen</p>
@@ -169,7 +185,7 @@
         <div class="border-t border-navy-800 p-4">
             <div class="flex items-center gap-3 rounded-xl bg-navy-800 p-3">
                 <div class="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-600/20 text-sm font-bold text-emerald-400">{{ strtoupper(substr($u->name ?? 'U', 0, 1)) }}</div>
-                <div class="min-w-0 truncate text-xs">
+                <div class="sidebar-user-copy min-w-0 truncate text-xs">
                     <p class="truncate font-bold text-white">{{ $u->name ?? 'Pengguna' }}</p>
                     <p class="truncate text-gray-400">{{ $u->email ?? 'user@madrasah.id' }}</p>
                 </div>
@@ -178,10 +194,10 @@
     </aside>
 
     <!-- Mobile portal navigation -->
-    <div class="fixed left-0 right-0 top-0 z-40 border-b border-cardBorder bg-white/95 px-4 py-2 shadow-sm backdrop-blur md:hidden">
+    <div id="app-mobile-navigation" class="fixed left-0 right-0 top-0 z-40 border-b border-cardBorder bg-white/95 px-4 py-2 shadow-sm backdrop-blur md:hidden">
         <details class="group">
             <summary class="flex cursor-pointer list-none items-center justify-between rounded-lg px-2 py-2 text-sm font-bold text-navy-900 focus:outline-none focus:ring-2 focus:ring-emerald-600">
-                <span>{{ $isAdmin ? 'Menu Admin Madrasah' : ($isKamad ? 'Menu Kepala Madrasah' : ($isGuru ? 'Menu Guru' : 'Menu CBT Madrasah')) }}</span>
+                <span>{{ $isAdmin ? 'Menu Admin Madrasah' : ($isKamad ? 'Menu Kepala Madrasah' : ($isPengawas ? 'Menu Pengawas Madrasah' : ($isGuru ? 'Menu Guru' : 'Menu CBT Madrasah'))) }}</span>
                 <span aria-hidden="true" class="transition group-open:rotate-180">⌄</span>
             </summary>
             <nav aria-label="Navigasi mobile" class="max-h-[70vh] space-y-1 overflow-y-auto border-t border-cardBorder py-3 text-sm">
@@ -214,8 +230,8 @@
                         <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/proctor-assignments">Penugasan Guru Pengawas</a>
                     @endif
                     <a class="block rounded-lg px-3 py-2 hover:bg-contentBg {{ request()->routeIs('license.*') ? 'bg-contentBg font-bold text-navy-900' : '' }}" href="{{ route('license.status') }}">Status Lisensi</a>
-                @elseif($isKamad)
-                    <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/kamad/dashboard">Dashboard Kepala Madrasah</a>
+                @elseif($isKamad || $isPengawas)
+                    <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/kamad/dashboard">{{ $isPengawas ? 'Dashboard Pengawas Madrasah' : 'Dashboard Kepala Madrasah' }}</a>
                     <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/kamad/announcements">Pengumuman Running Text</a>
                 @elseif($isGuru)
                     <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/guru/dashboard">Dashboard Guru</a>
@@ -239,7 +255,7 @@
                 @endif
                 <div class="min-w-0">
                     <p class="max-w-[48vw] truncate text-sm font-bold text-navy-900 md:max-w-md" title="{{ $tenantBranding?->name ?: 'CBT Madrasah' }}">{{ $tenantBranding?->shortName ?: ($tenantBranding?->name ?: 'CBT Madrasah') }}</p>
-                    <h2 class="text-xs font-semibold text-textSecondary">{{ $isAdmin ? 'Panel Admin Madrasah' : ($isGuru ? 'Portal Guru' : 'CBT Madrasah') }}</h2>
+                    <h2 class="text-xs font-semibold text-textSecondary">{{ $isAdmin ? 'Panel Admin Madrasah' : ($isKamad ? 'Portal Kepala Madrasah' : ($isPengawas ? 'Portal Pengawas Madrasah' : ($isGuru ? 'Portal Guru' : 'CBT Madrasah'))) }}</h2>
                 </div>
             </div>
             <div class="flex items-center gap-4">
@@ -271,6 +287,25 @@
     <div id="app-toast" role="status" aria-live="polite" hidden class="fixed bottom-5 right-5 z-50 max-w-sm rounded-xl border border-emerald-200 bg-white px-4 py-3 text-sm font-semibold text-navy-900 shadow-xl transition duration-200"></div>
     @livewireScripts
     <script>
+        (() => {
+            const key = 'niskala-app-sidebar-mini';
+            const sidebar = document.getElementById('app-portal-sidebar');
+            const toggle = document.getElementById('app-sidebar-toggle');
+            if (!sidebar || !toggle) return;
+            const apply = (mini) => {
+                document.body.classList.toggle('sidebar-mini', mini);
+                toggle.setAttribute('aria-expanded', mini ? 'false' : 'true');
+                toggle.setAttribute('aria-label', mini ? 'Perlebar sidebar' : 'Perkecil sidebar');
+            };
+            let mini = false;
+            try { mini = localStorage.getItem(key) === '1'; } catch (error) {}
+            apply(mini);
+            toggle.addEventListener('click', () => {
+                mini = !document.body.classList.contains('sidebar-mini');
+                apply(mini);
+                try { localStorage.setItem(key, mini ? '1' : '0'); } catch (error) {}
+            });
+        })();
         window.addEventListener('notify', event => {
             const payload = Array.isArray(event.detail) ? event.detail[0] : event.detail;
             const toast = document.getElementById('app-toast');
