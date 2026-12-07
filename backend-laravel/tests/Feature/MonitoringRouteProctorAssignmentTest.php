@@ -15,6 +15,8 @@ use App\Services\AuditService;
 use App\Services\ExamProctorAssignmentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -319,6 +321,55 @@ class MonitoringRouteProctorAssignmentTest extends TestCase
         $this->getJson($url)
             ->assertStatus(423)
             ->assertJsonPath('code', 'LICENSE_NOT_ACTIVATED');
+    }
+
+    public function test_monitoring_api_supports_browser_sessions_and_dashboard_uses_current_controls(): void
+    {
+        $tenant = $this->createTenant();
+        $admin = $this->createUserWithRole($tenant, 'ADMIN_MADRASAH', ['exam.monitor']);
+        $exam = $this->createPublishedLockedExam($admin);
+
+        $monitoringRoutes = [
+            ['GET', '/api/v1/exams/'.$exam->id.'/monitoring'],
+            ['GET', '/api/v1/exams/'.$exam->id.'/monitoring/berita-acara/pdf'],
+            ['POST', '/api/v1/exams/'.$exam->id.'/monitoring/login-cards/pdf'],
+            ['GET', '/api/v1/exams/'.$exam->id.'/monitoring/participants'],
+            ['POST', '/api/v1/exams/'.$exam->id.'/monitoring/rooms/assign'],
+            ['POST', '/api/v1/exams/'.$exam->id.'/monitoring/participants/'.Str::uuid().'/delivery-mode'],
+            ['POST', '/api/v1/exams/'.$exam->id.'/monitoring/participants/'.Str::uuid().'/attendance'],
+            ['POST', '/api/v1/exams/'.$exam->id.'/monitoring/participants/'.Str::uuid().'/makeup-exam'],
+            ['GET', '/api/v1/exams/'.$exam->id.'/monitoring/attempts/'.Str::uuid()],
+            ['GET', '/api/v1/exams/'.$exam->id.'/monitoring/events'],
+            ['POST', '/api/v1/exams/'.$exam->id.'/monitoring/attempts/'.Str::uuid().'/release-device'],
+            ['POST', '/api/v1/exams/'.$exam->id.'/monitoring/attempts/'.Str::uuid().'/unlock'],
+            ['POST', '/api/v1/exams/'.$exam->id.'/monitoring/attempts/'.Str::uuid().'/force-submit'],
+        ];
+
+        foreach ($monitoringRoutes as [$method, $uri]) {
+            $route = Route::getRoutes()->match(Request::create($uri, $method));
+            $middleware = $route->gatherMiddleware();
+
+            $this->assertContains('web', $middleware, $uri);
+            $this->assertContains('auth:sanctum,web', $middleware, $uri);
+        }
+
+        $this->actingAs($admin, 'web')
+            ->getJson('/api/v1/exams/'.$exam->id.'/monitoring')
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $view = file_get_contents(resource_path('views/monitoring/dashboard.blade.php'));
+        $headerStart = strpos($view, '<!-- Header -->');
+        $summaryStart = strpos($view, '<!-- Summary Cards Grid -->');
+        $header = substr($view, $headerStart, $summaryStart - $headerStart);
+
+        $this->assertStringContainsString('← Kembali', $header);
+        $this->assertStringContainsString('Cetak Berita Acara', $header);
+        $this->assertStringNotContainsString('Cetak Kartu Login', $header);
+        $this->assertStringContainsString('Pengawas / Guru Pengawas', $view);
+        $this->assertStringNotContainsString('Proktor dapat', $view);
+        $this->assertStringContainsString("credentials: 'same-origin'", $view);
+        $this->assertStringContainsString("'X-CSRF-TOKEN'", $view);
     }
 
     private function normalizeAuditPayload(?array $payload): array

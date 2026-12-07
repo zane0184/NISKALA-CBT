@@ -62,19 +62,6 @@ Route::prefix('v1')->group(function () {
         // Assessment & Exam Builder
         Route::apiResource('assessments', \App\Http\Controllers\Api\V1\AssessmentController::class)->only(['index', 'show', 'destroy']);
         Route::apiResource('exams', \App\Http\Controllers\Api\V1\ExamController::class);
-        Route::get('/exams/{exam}/monitoring', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'summary']);
-        Route::get('/exams/{exam}/monitoring/berita-acara/pdf', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'exportBeritaAcaraPdf']);
-        Route::post('/exams/{exam}/monitoring/login-cards/pdf', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'exportLoginCardsPdf'])->middleware('throttle:5,1');
-        Route::get('/exams/{exam}/monitoring/participants', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'participants']);
-        Route::post('/exams/{exam}/monitoring/rooms/assign', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'assignRoom'])->middleware('throttle:20,1');
-        Route::post('/exams/{exam}/monitoring/participants/{participant}/delivery-mode', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'updateParticipantMode'])->middleware('throttle:20,1');
-        Route::post('/exams/{exam}/monitoring/participants/{participant}/attendance', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'updateParticipantAttendance'])->middleware('throttle:20,1');
-        Route::post('/exams/{exam}/monitoring/participants/{participant}/makeup-exam', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'scheduleMakeupExam'])->middleware('throttle:20,1');
-        Route::get('/exams/{exam}/monitoring/attempts/{attempt}', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'attempt']);
-        Route::get('/exams/{exam}/monitoring/events', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'events']);
-        Route::post('/exams/{exam}/monitoring/attempts/{attempt}/release-device', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'releaseDevice'])->middleware('throttle:10,1');
-        Route::post('/exams/{exam}/monitoring/attempts/{attempt}/unlock', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'unlockAttempt'])->middleware('throttle:10,1');
-        Route::post('/exams/{exam}/monitoring/attempts/{attempt}/force-submit', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'forceSubmit'])->middleware('throttle:10,1');
         Route::get('/exams/{exam}/preview', [\App\Http\Controllers\Api\V1\ExamController::class, 'preview']);
 
         Route::post('/exams/{exam}/questions', [\App\Http\Controllers\Api\V1\ExamController::class, 'addQuestions']);
@@ -89,6 +76,24 @@ Route::prefix('v1')->group(function () {
 
         Route::apiResource('exams.participants', \App\Http\Controllers\Api\V1\ExamParticipantController::class)->only(['index', 'store', 'destroy']);
         }); // End Sanctum/token-authenticated API group.
+
+        // Monitoring is used by the authenticated browser dashboard as well as
+        // API clients. Start the web session before resolving Sanctum's web guard.
+        Route::middleware(['web', 'auth:sanctum,web', 'active.user', 'license'])->group(function () {
+            Route::get('/exams/{exam}/monitoring', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'summary'])->middleware(['web']);
+            Route::get('/exams/{exam}/monitoring/berita-acara/pdf', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'exportBeritaAcaraPdf'])->middleware(['web']);
+            Route::post('/exams/{exam}/monitoring/login-cards/pdf', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'exportLoginCardsPdf'])->middleware(['web', 'throttle:5,1']);
+            Route::get('/exams/{exam}/monitoring/participants', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'participants'])->middleware(['web']);
+            Route::post('/exams/{exam}/monitoring/rooms/assign', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'assignRoom'])->middleware(['web', 'throttle:20,1']);
+            Route::post('/exams/{exam}/monitoring/participants/{participant}/delivery-mode', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'updateParticipantMode'])->middleware(['web', 'throttle:20,1']);
+            Route::post('/exams/{exam}/monitoring/participants/{participant}/attendance', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'updateParticipantAttendance'])->middleware(['web', 'throttle:20,1']);
+            Route::post('/exams/{exam}/monitoring/participants/{participant}/makeup-exam', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'scheduleMakeupExam'])->middleware(['web', 'throttle:20,1']);
+            Route::get('/exams/{exam}/monitoring/attempts/{attempt}', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'attempt'])->middleware(['web']);
+            Route::get('/exams/{exam}/monitoring/events', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'events'])->middleware(['web']);
+            Route::post('/exams/{exam}/monitoring/attempts/{attempt}/release-device', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'releaseDevice'])->middleware(['web', 'throttle:10,1']);
+            Route::post('/exams/{exam}/monitoring/attempts/{attempt}/unlock', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'unlockAttempt'])->middleware(['web', 'throttle:10,1']);
+            Route::post('/exams/{exam}/monitoring/attempts/{attempt}/force-submit', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'forceSubmit'])->middleware(['web', 'throttle:10,1']);
+        });
 
         // Browser-session endpoints for the student exam runner. StartSession is
         // applied before auth:web so the existing portal login is recognized.
