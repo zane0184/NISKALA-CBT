@@ -99,9 +99,13 @@
                     });
                     payload = await response.json();
                     if (response.ok) break;
-                    if (response.status < 500 || attempt === 2) {
-                        throw new Error(payload.message || 'Batch migrasi ditolak oleh server.');
+                    if (response.status < 500) {
+                        running = false;
+                        button.disabled = false;
+                        updateProgress(Number(percent.textContent.replace('%', '')), 'Batch migrasi ditolak', payload.message || 'Periksa status installer.');
+                        return;
                     }
+                    if (attempt === 2) throw new Error(payload.message || 'Server belum dapat memproses batch.');
                 } catch (error) {
                     if (attempt === 2) {
                         running = false;
