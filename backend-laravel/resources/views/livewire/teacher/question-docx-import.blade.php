@@ -7,35 +7,7 @@
                 <span>Import Microsoft Word</span>
             </div>
 
-<script>
-(() => {
-    if (window.__niskalaDocxSessionKeepAlive) return;
-    window.__niskalaDocxSessionKeepAlive = true;
 
-    const refreshCsrf = async () => {
-        if (document.visibilityState === 'hidden') return;
-        try {
-            const response = await fetch(window.location.href, {
-                method: 'GET',
-                credentials: 'same-origin',
-                cache: 'no-store',
-                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html' },
-            });
-            if (!response.ok || !response.url.includes(window.location.host)) return;
-            const html = await response.text();
-            const documentCopy = new DOMParser().parseFromString(html, 'text/html');
-            const token = documentCopy.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-            if (!token) return;
-            document.querySelector('meta[name="csrf-token"]')?.setAttribute('content', token);
-            document.querySelectorAll('input[name="_token"]').forEach((input) => { input.value = token; });
-        } catch (_) {
-            // A transient keep-alive failure must never interrupt the DOCX review.
-        }
-    };
-
-    window.setInterval(refreshCsrf, 4 * 60 * 1000);
-})();
-</script>
 
             <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 md:text-3xl">Import Soal dari Word</h1>
             <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-600">Unggah dokumen .docx, periksa setiap soal, tentukan apakah langsung diterbitkan atau disimpan sebagai DRAFT, lalu proses semuanya dalam satu batch.</p>
@@ -468,3 +440,33 @@
         </section>
     @endif
 </div>
+
+<script>
+(() => {
+    if (window.__niskalaDocxSessionKeepAlive) return;
+    window.__niskalaDocxSessionKeepAlive = true;
+
+    const refreshCsrf = async () => {
+        if (document.visibilityState === 'hidden') return;
+        try {
+            const response = await fetch(window.location.href, {
+                method: 'GET',
+                credentials: 'same-origin',
+                cache: 'no-store',
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html' },
+            });
+            if (!response.ok || !response.url.includes(window.location.host)) return;
+            const html = await response.text();
+            const documentCopy = new DOMParser().parseFromString(html, 'text/html');
+            const token = documentCopy.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+            if (!token) return;
+            document.querySelector('meta[name="csrf-token"]')?.setAttribute('content', token);
+            document.querySelectorAll('input[name="_token"]').forEach((input) => { input.value = token; });
+        } catch (_) {
+            // A transient keep-alive failure must never interrupt the DOCX review.
+        }
+    };
+
+    window.setInterval(refreshCsrf, 4 * 60 * 1000);
+})();
+</script>
