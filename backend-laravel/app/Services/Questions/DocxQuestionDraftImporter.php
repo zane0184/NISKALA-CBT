@@ -496,7 +496,7 @@ class DocxQuestionDraftImporter
                             'content' => trim((string) ($pair['left'] ?? '')),
                             'sequence' => $sequence + 1,
                             'is_correct' => false,
-                            'score_weight' => null,
+                            'score_weight' => 0.00,
                             'metadata' => ['matching_side' => 'PREMISE'],
                         ]);
                     }
@@ -510,7 +510,7 @@ class DocxQuestionDraftImporter
                             'content' => trim((string) ($pair['right'] ?? '')),
                             'sequence' => $pairCount + $sequence + 1,
                             'is_correct' => false,
-                            'score_weight' => null,
+                            'score_weight' => 0.00,
                             'metadata' => ['matching_side' => 'TARGET'],
                         ]);
                     }
