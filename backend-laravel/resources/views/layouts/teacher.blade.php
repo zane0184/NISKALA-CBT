@@ -111,7 +111,14 @@
         .teacher-sidebar[data-collapsed="true"] .portal-disabled, .teacher-sidebar[data-collapsed="true"] .teacher-brand-copy, .teacher-sidebar[data-collapsed="true"] .teacher-account { display:none; }
         .teacher-sidebar[data-collapsed="true"] .teacher-sidebar-group > div { display:block; }
         .teacher-sidebar-toggle { border:1px solid var(--border); border-radius:.65rem; padding:.45rem .7rem; font-size:.8rem; font-weight:700; color:var(--text); background:var(--surface); }
-        @media(max-width:767px) { .teacher-sidebar { width:18rem; } .teacher-layout-content { margin-left:0; } }
+        .teacher-sidebar-mobile-backdrop { display:none; }
+        @media(max-width:767px) {
+            .teacher-sidebar { width:18rem; }
+            .teacher-layout-content { margin-left:0; }
+            body.teacher-sidebar-mobile-open .teacher-sidebar { display:flex; position:fixed; inset:0 auto 0 0; z-index:50; width:18rem; max-width:85vw; overflow-y:auto; }
+            body.teacher-sidebar-mobile-open .teacher-sidebar-mobile-backdrop { display:block; position:fixed; inset:0; z-index:40; background:rgba(8,15,30,.55); }
+            body.teacher-sidebar-mobile-open { overflow:hidden; }
+        }
         summary::-webkit-details-marker { display:none; }
     </style>
     @livewireStyles
@@ -163,19 +170,22 @@
                 </form>
             </div>
         </aside>
+        <button type="button" id="teacher-sidebar-backdrop" class="teacher-sidebar-mobile-backdrop" aria-label="Tutup menu"></button>
 
         <div class="min-w-0 flex-1 teacher-layout-content md:ml-72">
             <header class="sticky top-0 z-20 border-b portal-border" style="background:var(--surface)">
                 <div class="flex items-center justify-between gap-3 px-4 py-3 md:px-8">
-                    <div>
+                    <div class="flex min-w-0 items-center gap-3">
+                        <button type="button" id="teacher-sidebar-toggle" class="teacher-sidebar-toggle inline-flex" aria-controls="teacher-sidebar" aria-expanded="true" aria-label="Toggle sidebar">☰</button>
+                        <div class="min-w-0">
                         <p class="text-xs font-semibold uppercase tracking-wider portal-muted">{{ app(\App\Services\TenantBrandingService::class)->currentSchoolProfile()?->shortName ?: (app(\App\Services\TenantBrandingService::class)->currentSchoolProfile()?->name ?: 'NISKALA-CBT') }}</p>
                         <p class="text-sm font-bold">Ruang Kerja Guru</p>
                         @if(auth()->user() && \App\Models\ExamProctorAssignment::query()->where('status', 'ACTIVE')->whereNull('revoked_at')->where('expires_at', '>', now())->where('tenant_id', auth()->user()->tenant_id)->where('proctor_user_id', auth()->user()->id)->exists())
                             <span class="mt-1 inline-flex rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900">Tugas pengawas sementara aktif</span>
                         @endif
+                        </div>
                     </div>
                     <div class="flex items-center gap-2">
-                        <button type="button" id="teacher-sidebar-toggle" class="teacher-sidebar-toggle hidden md:inline-flex" aria-controls="teacher-sidebar" aria-expanded="true" aria-label="Minimize menu">☰</button>
                         <details class="relative md:hidden">
                             <summary class="cursor-pointer rounded-lg border portal-border px-3 py-2 text-sm font-semibold">☰ Menu</summary>
                             <div class="portal-card absolute right-0 mt-2 w-64 p-2 shadow-xl">
@@ -247,9 +257,30 @@
                 });
             });
             const key = 'niskala-teacher-sidebar-collapsed';
-            const apply = collapsed => { sidebar.dataset.collapsed = String(collapsed); document.body.classList.toggle("teacher-sidebar-collapsed", collapsed); toggle.textContent = collapsed ? 'Maximize menu' : 'Minimize menu'; toggle.setAttribute('aria-expanded', String(!collapsed)); };
+            const backdrop = document.getElementById('teacher-sidebar-backdrop');
+            const mobile = window.matchMedia('(max-width: 767px)');
+            const apply = collapsed => {
+                sidebar.dataset.collapsed = String(collapsed);
+                document.body.classList.toggle('teacher-sidebar-collapsed', collapsed);
+                toggle.textContent = '☰';
+                toggle.setAttribute('aria-label', 'Toggle sidebar');
+                toggle.setAttribute('aria-expanded', String(!collapsed));
+            };
+            const closeMobile = () => document.body.classList.remove('teacher-sidebar-mobile-open');
             try { apply(localStorage.getItem(key) === '1'); } catch (_) { apply(false); }
-            toggle.addEventListener('click', () => { const collapsed = sidebar.dataset.collapsed !== 'true'; apply(collapsed); try { localStorage.setItem(key, collapsed ? '1' : '0'); } catch (_) {} });
+            toggle.addEventListener('click', () => {
+                if (mobile.matches) {
+                    document.body.classList.toggle('teacher-sidebar-mobile-open');
+                    toggle.setAttribute('aria-expanded', String(document.body.classList.contains('teacher-sidebar-mobile-open')));
+                    return;
+                }
+                const collapsed = sidebar.dataset.collapsed !== 'true';
+                apply(collapsed);
+                try { localStorage.setItem(key, collapsed ? '1' : '0'); } catch (_) {}
+            });
+            backdrop?.addEventListener('click', closeMobile);
+            window.addEventListener('keydown', event => { if (event.key === 'Escape') closeMobile(); });
+            mobile.addEventListener('change', closeMobile);
         })();
         window.addEventListener('user-avatar-updated', event => {
             const avatar = document.querySelector('[data-user-avatar]');
