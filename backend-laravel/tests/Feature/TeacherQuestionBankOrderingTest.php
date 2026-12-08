@@ -340,8 +340,8 @@ class TeacherQuestionBankOrderingTest extends TestCase
             $this->assertIsString($source);
         }
 
-        $this->assertStringNotContainsString("abort_unless($sourceRows->isNotEmpty(), 422", $component);
-        $this->assertStringContainsString("$this->addError(", $component);
+        $this->assertStringNotContainsString('abort_unless($sourceRows->isNotEmpty(), 422', $component);
+        $this->assertStringContainsString('$this->addError(', $component);
         $this->assertStringContainsString("@error('copyTargetAssignmentId')", $questionView);
         $this->assertStringContainsString("@error('bulkCopySourceAssignmentId')", $questionView);
         $this->assertStringContainsString("@error('bulkCopyTargetAssignmentId')", $questionView);
