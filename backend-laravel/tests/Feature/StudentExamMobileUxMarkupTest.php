@@ -41,6 +41,12 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('Langkah 3 (Kirim Jawaban)', $source);
         $this->assertStringContainsString('Pastikan koneksi internet aktif dan stabil selama ujian berlangsung', $source);
         $this->assertStringContainsString('navigator.onLine', $source);
+        $this->assertStringContainsString('readSemiOnlineBundle', $source);
+        $this->assertStringContainsString('restoreOfflineBundle', $source);
+        $this->assertStringContainsString('integrityHash', $source);
+        $this->assertStringContainsString('X-CBT-OFFLINE-RECOVERY', $source);
+        $this->assertStringContainsString('Perangkat masih dalam Mode Pesawat / Offline. Matikan Mode Pesawat terlebih dahulu agar jawaban tersimpan ke server, lalu tekan Kumpulkan kembali.', $source);
+        $this->assertStringContainsString('Sesi login telah kedaluwarsa. Jawaban dan paket ujian tetap tersimpan di IndexedDB.', $source);
         $this->assertStringContainsString("window.addEventListener('online'", $source);
         $this->assertStringContainsString("window.addEventListener('offline'", $source);
         $this->assertStringContainsString('Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet)', $source);
