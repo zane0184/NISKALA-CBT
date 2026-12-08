@@ -24,7 +24,7 @@
         .student-nav-group>div{display:grid;gap:.2rem}
         .student-nav-link,.student-nav-logout{display:flex;align-items:center;gap:.7rem;padding:.75rem .8rem;border-radius:.65rem;color:#dce6f8;text-decoration:none;background:transparent;border:0;text-align:left}
         .student-nav-link.is-active{background:rgba(255,255,255,.14);color:#fff}
-        .student-sidebar-toggle{order:-1;display:inline-flex;align-items:center;justify-content:center;width:2.65rem;height:2.65rem;border:1px solid rgba(255,255,255,.22);border-radius:.65rem;color:#fff;background:#20365c;cursor:pointer}.student-sidebar-toggle svg{width:1.25rem;height:1.25rem}.student-nav-icon svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+        .student-sidebar-toggle{order:-1;display:inline-flex;align-items:center;justify-content:center;width:2.65rem;height:2.65rem;border:1px solid rgba(255,255,255,.22);border-radius:.65rem;color:#fff;background:#20365c;cursor:pointer;font-size:1.2rem;line-height:1}.student-sidebar-backdrop{display:none;position:fixed;z-index:1001;inset:4.5rem 0 0;background:rgba(8,15,30,.55)}.student-nav-icon svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
         body.student-sidebar-collapsed .student-nav{width:5rem;min-width:5rem;max-width:5rem;overflow-x:hidden}
         body.student-sidebar-collapsed .student-nav-group{border:0;border-top:1px solid rgba(255,255,255,.18);border-radius:0;padding:.25rem 0 0}
         .student-nav-label{display:inline-block}
@@ -39,7 +39,10 @@
         body.student-sidebar-collapsed .student-footer{margin-left:5rem}
         @media(max-width:760px){
             .student-nav{display:none}
-            .student-sidebar-toggle{display:none}
+            .student-sidebar-toggle{display:inline-flex}
+            body.student-sidebar-mobile-open .student-nav{display:flex;position:fixed;z-index:1002;inset:4.5rem auto 0 0;width:17rem;max-width:85vw;flex-direction:column;align-items:stretch;overflow-y:auto;box-shadow:5px 0 20px rgba(16,27,53,.22)}
+            body.student-sidebar-mobile-open .student-sidebar-backdrop{display:block}
+            body.student-sidebar-mobile-open{overflow:hidden}
             .student-main,.student-footer{margin-left:0}
             .student-mobile-nav{position:fixed;z-index:1000;inset:auto 0 0;display:flex;justify-content:space-around;gap:.2rem;padding:.55rem .35rem calc(.55rem + env(safe-area-inset-bottom));background:#101b35;box-shadow:0 -5px 20px rgba(16,27,53,.18)}
             .student-mobile-nav a,.student-mobile-nav button{display:flex;flex:1;min-width:0;min-height:48px;flex-direction:column;align-items:center;justify-content:center;gap:.15rem;padding-inline:0;border:0;border-radius:.65rem;color:#dce6f8;background:transparent;font:inherit;font-size:.68rem;text-decoration:none}
@@ -61,15 +64,16 @@
 <body class="student-portal">
     <header class="student-topbar">
         <div class="student-topbar-inner">
+            <button type="button" class="student-sidebar-toggle" id="student-sidebar-toggle" aria-controls="student-sidebar" aria-expanded="true" aria-label="Toggle sidebar">☰</button>
             <a class="student-brand" href="{{ route('student.exams.index') }}" aria-label="Beranda Portal Siswa">
                 <span class="student-brand-mark">CM</span>
                 <span class="student-brand-copy"><span class="student-brand-school">{{ ($schoolProfile ?? null)?->shortName ?: (($schoolProfile ?? null)?->name ?: 'CBT Madrasah') }}</span><strong>Portal Siswa</strong></span>
             </a>
-            <button type="button" class="student-sidebar-toggle" id="student-sidebar-toggle" aria-controls="student-sidebar" aria-expanded="true" aria-label="Minimize atau tampilkan menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
             <a href="{{ route('student.profile') }}" data-user-avatar class="student-topbar-avatar" aria-label="Buka Profil Siswa">
                 <img data-avatar-image src="{{ $studentAvatarUrl ? $studentAvatarUrl . '?v=' . rawurlencode((string) ($studentAvatarUser?->avatar_path ?? $studentAvatarUser?->updated_at?->timestamp ?? '0')) : '' }}" alt="Foto profil {{ $studentAvatarUser?->name ?? 'Siswa' }}" @if(!$studentAvatarUrl) hidden @endif>
                 <span data-avatar-fallback @if($studentAvatarUrl) hidden @endif>{{ strtoupper(substr($studentAvatarUser?->name ?? 'S', 0, 1)) }}</span>
             </a>
+            <div class="student-sidebar-backdrop" id="student-sidebar-backdrop" aria-hidden="true"></div>
             <nav class="student-nav" id="student-sidebar" aria-label="Navigasi Siswa">
                 <details class="student-nav-group" open><summary>Belajar</summary><div>
                     <a href="{{ route('student.exams.index') }}" @class(['student-nav-link', 'is-active' => request()->routeIs('student.exams.index')])><span class="student-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10h-6v-7H9v7H3z"/></svg></span><span class="student-nav-label">Beranda</span></a>
@@ -102,19 +106,31 @@
             if (!sidebar) return;
             const toggle = document.getElementById('student-sidebar-toggle');
             const key = 'niskala-student-sidebar-collapsed';
+            const backdrop = document.getElementById('student-sidebar-backdrop');
+            const mobile = window.matchMedia('(max-width: 760px)');
             const apply = collapsed => {
                 document.body.classList.toggle('student-sidebar-collapsed', collapsed);
                 if (toggle) {
+                    toggle.textContent = '☰';
                     toggle.setAttribute('aria-expanded', String(!collapsed));
-                    toggle.setAttribute('aria-label', collapsed ? 'Perlebar menu' : 'Perkecil menu');
+                    toggle.setAttribute('aria-label', 'Toggle sidebar');
                 }
             };
+            const closeMobile = () => document.body.classList.remove('student-sidebar-mobile-open');
             try { apply(localStorage.getItem(key) === '1'); } catch (error) { apply(false); }
             toggle?.addEventListener('click', () => {
+                if (mobile.matches) {
+                    document.body.classList.toggle('student-sidebar-mobile-open');
+                    toggle.setAttribute('aria-expanded', String(document.body.classList.contains('student-sidebar-mobile-open')));
+                    return;
+                }
                 const collapsed = !document.body.classList.contains('student-sidebar-collapsed');
                 apply(collapsed);
                 try { localStorage.setItem(key, collapsed ? '1' : '0'); } catch (error) {}
             });
+            backdrop?.addEventListener('click', closeMobile);
+            window.addEventListener('keydown', event => { if (event.key === 'Escape') closeMobile(); });
+            mobile.addEventListener('change', closeMobile);
             const groups = [...sidebar.querySelectorAll('details.student-nav-group')];
             const activeGroup = groups.find(group => group.querySelector('a.is-active'));
             groups.forEach(group => {
