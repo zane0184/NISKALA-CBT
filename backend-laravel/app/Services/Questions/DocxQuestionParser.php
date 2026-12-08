@@ -1688,11 +1688,24 @@ class DocxQuestionParser
                 continue;
             }
 
-            // Answer keys may appear immediately after each question, e.g.
-            // "Jawaban: b" (the supplied teacher DOCX uses this layout).
-            // Preserve the key as source evidence for teacher confirmation;
-            // do not silently mark an option correct during import.
+            // Short-answer keys may be written immediately after their question.
+            // Preserve them as source evidence; publication still requires teacher review.
+            if (($this->resolveType($active) === 'SHORT_ANSWER')
+                && preg_match('/^(?:KUNCI|JAWABAN)\\s*[:=]\\s*(.+)$/iu', trim($text), $shortAnswerMatch) === 1) {
+                $answerValue = trim($shortAnswerMatch[1]);
+                if ($answerValue !== '') {
+                    $questionNumber = (int) $active['number'];
+                    if (isset($answerKeys[$questionNumber]) && $answerKeys[$questionNumber] !== $answerValue) {
+                        $answerKeyWarnings[$questionNumber] = 'Terdapat lebih dari satu kunci jawaban berbeda untuk nomor ini; kunci tidak dipilih otomatis.';
+                        unset($answerKeys[$questionNumber]);
+                    } elseif (!isset($answerKeyWarnings[$questionNumber])) {
+                        $answerKeys[$questionNumber] = $answerValue;
+                    }
+                }
+                continue;
+            }
 
+            // Preserve the complete ordered paragraph OOXML for options and media.
             if (preg_match('/^([A-E])\\s*[.)=:]\\s*(.*)$/iu', $text, $optionMatch)) {
                 // Preserve the complete ordered paragraph OOXML for the option.
                 // The media extractor still consumes only IMAGE_REFERENCE fragments,
