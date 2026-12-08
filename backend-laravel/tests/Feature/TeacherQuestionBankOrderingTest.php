@@ -468,7 +468,9 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $answerControllerSource = file_get_contents(app_path('Http/Controllers/Api/V1/ExamAnswerController.php'));
         $scoringSource = file_get_contents(app_path('Services/ScoringService.php'));
         $routes = file_get_contents(base_path('routes/api.php'));
-        $this->assertStringContainsString("'metadata' => array_merge(\$version->metadata ?? []", $snapshotBuilder);
+        $this->assertStringContainsString("'metadata' => array_merge(\$versionMetadata,", $snapshotBuilder);
+        $this->assertStringContainsString("'SHORT_ANSWER',", $snapshotBuilder);
+        $this->assertStringContainsString("\$versionMetadata['accepted_answers'] = \$acceptedAnswers;", $snapshotBuilder);
         $this->assertStringContainsString("unset(\$metadata['accepted_answers'])", $attemptController);
         $this->assertStringContainsString("case 'SHORT_ANSWER':", $answerControllerSource);
         $this->assertStringContainsString('$awardedScore = $shortAnswerResult ? $maxScore : 0;', $scoringSource);
