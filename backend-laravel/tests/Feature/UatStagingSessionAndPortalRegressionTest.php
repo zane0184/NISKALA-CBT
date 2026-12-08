@@ -2,12 +2,99 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Api\V1\ExamAttemptController;
+use App\Http\Controllers\Api\V1\MonitoringController;
+use App\Models\Exam;
+use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class UatStagingSessionAndPortalRegressionTest extends TestCase
 {
+    use RefreshDatabase;
+
+    private function useStagingBrowserSession(): void
+    {
+        config([
+            'sanctum.stateful' => array_values(array_unique([
+                ...config('sanctum.stateful', []),
+                'staging.niskala.test',
+            ])),
+        ]);
+    }
+
+    private function stagingBrowserRequest(): static
+    {
+        return $this->withServerVariables([
+            'HTTP_HOST' => 'staging.niskala.test',
+            'HTTP_ORIGIN' => 'https://staging.niskala.test',
+            'HTTP_REFERER' => 'https://staging.niskala.test/',
+        ]);
+    }
+
+    public function test_student_attempt_start_accepts_web_session_from_staging_host(): void
+    {
+        $this->useStagingBrowserSession();
+        $this->withoutMiddleware(['active.user', 'license']);
+
+        $exam = Exam::factory()->create();
+        $student = User::factory()->create();
+        $controller = \Mockery::mock(ExamAttemptController::class);
+        $controller->shouldReceive('store')
+            ->once()
+            ->andReturn(response()->json(['started' => true], 201));
+        $this->app->instance(ExamAttemptController::class, $controller);
+
+        $this->actingAs($student, 'web');
+        $this->stagingBrowserRequest()
+            ->postJson("/api/v1/exams/{$exam->id}/attempts")
+            ->assertCreated()
+            ->assertJson(['started' => true]);
+    }
+
+    public function test_monitoring_summary_accepts_web_session_from_staging_host(): void
+    {
+        $this->useStagingBrowserSession();
+        $this->withoutMiddleware(['active.user', 'license']);
+
+        $exam = Exam::factory()->create();
+        $operator = User::factory()->create();
+        $controller = \Mockery::mock(MonitoringController::class);
+        $controller->shouldReceive('summary')
+            ->once()
+            ->andReturn(response()->json(['monitoring' => true]));
+        $this->app->instance(MonitoringController::class, $controller);
+
+        $this->actingAs($operator, 'web');
+        $this->stagingBrowserRequest()
+            ->getJson("/api/v1/exams/{$exam->id}/monitoring")
+            ->assertOk()
+            ->assertJson(['monitoring' => true]);
+    }
+
+    public function test_berita_acara_pdf_route_returns_200_for_browser_session(): void
+    {
+        $this->useStagingBrowserSession();
+        $this->withoutMiddleware(['active.user', 'license']);
+
+        $exam = Exam::factory()->create();
+        $operator = User::factory()->create();
+        $controller = \Mockery::mock(MonitoringController::class);
+        $controller->shouldReceive('exportBeritaAcaraPdf')
+            ->once()
+            ->andReturn(response('PDF fixture', 200, ['Content-Type' => 'application/pdf']));
+        $this->app->instance(MonitoringController::class, $controller);
+
+        $this->actingAs($operator, 'web');
+        $this->stagingBrowserRequest()
+            ->get("/api/v1/exams/{$exam->id}/monitoring/berita-acara/pdf")
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertSee('PDF fixture');
+    }
+
     public function test_sanctum_stateful_hosts_include_application_and_active_request_hosts(): void
     {
         $config = file_get_contents(config_path('sanctum.php'));
