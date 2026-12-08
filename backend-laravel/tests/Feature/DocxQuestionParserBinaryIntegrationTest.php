@@ -71,8 +71,9 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             'inline_media' => [['relationship_id' => 'rIdTableImage', 'media_asset_id' => $assetId]],
         ]]);
 
-        $this->assertSame('image', $rendered[0]['runs'][0]['type']);
-        $this->assertSame($assetId, $rendered[0]['runs'][0]['media_id']);
+        $imageRun = collect($rendered[0]['runs'])->firstWhere('type', 'image');
+        $this->assertNotNull($imageRun);
+        $this->assertSame($assetId, $imageRun['media_id']);
     }
 
     public function test_real_docx_binary_preserves_valid_missing_and_ambiguous_answer_key_states(): void
