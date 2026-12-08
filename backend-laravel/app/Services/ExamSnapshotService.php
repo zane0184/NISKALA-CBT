@@ -373,6 +373,7 @@ class ExamSnapshotService
                     'TF',
                     'TRUE_FALSE_GROUP',
                     'MATCHING',
+                    'SHORT_ANSWER',
                     'ESSAY',
                 ];
                 if (!in_array($version->question_type, $supportedQuestionTypes, true)) {
@@ -393,10 +394,20 @@ class ExamSnapshotService
                     }
                 }
 
-                // Fail closed for legacy SHORT_ANSWER rows: accepted answers are not
-                // yet captured in the immutable snapshot and cannot be scored safely.
+                $versionMetadata = $version->metadata ?? [];
                 if ($version->question_type === 'SHORT_ANSWER') {
-                    abort(422, 'SHORT_ANSWER belum dapat dimasukkan ke ujian sampai accepted answers tersimpan di immutable snapshot dan scoring teruji.');
+                    $acceptedAnswers = $versionMetadata['accepted_answers'] ?? [];
+                    if (!is_array($acceptedAnswers)) {
+                        $acceptedAnswers = [];
+                    }
+                    $acceptedAnswers = array_values(array_unique(array_filter(
+                        array_map(static fn ($answer) => is_string($answer) ? trim($answer) : '', $acceptedAnswers),
+                        static fn ($answer) => $answer !== ''
+                    )));
+                    if ($acceptedAnswers === []) {
+                        abort(422, 'Snapshot Isian Singkat diblokir: minimal satu kunci jawaban yang valid wajib diisi Guru.');
+                    }
+                    $versionMetadata['accepted_answers'] = $acceptedAnswers;
                 }
                 if ($version->question_type === 'ESSAY'
                     && trim((string) $version->explanation) === '') {
@@ -501,7 +512,7 @@ class ExamSnapshotService
                         'role' => $asset->pivot->role,
                         'mime_type' => $asset->mime_type,
                     ])->all(),
-                    'metadata' => array_merge($version->metadata ?? [], [
+                    'metadata' => array_merge($versionMetadata, [
                         'difficulty' => $version->difficulty,
                         'cognitive_level' => $version->cognitive_level,
                         'question_type' => $version->question_type,
