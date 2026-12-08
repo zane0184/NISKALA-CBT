@@ -272,6 +272,9 @@
             ...(options.headers || {})
         };
         if (attemptScoped && state.attemptId) headers['X-CBT-Fence-Generation'] = String(state.fenceGeneration);
+        if (deliveryMode === 'SEMI_ONLINE' && (path.includes('/answers') || path.endsWith('/submit'))) {
+            headers['X-CBT-OFFLINE-RECOVERY'] = '1';
+        }
         let response;
         try {
             response = await fetch(`${apiBase}${path}`, {
@@ -469,7 +472,7 @@
     async function persistSemiOnlineBundle(examData) {
         if (deliveryMode !== 'SEMI_ONLINE') return;
         if (!state.offlineDb) state.offlineDb = await openSemiOnlineDatabase();
-        const bundle = { examId: String(examId), attemptId: String(state.attemptId), exam: examData.exam || {}, questions: state.questions, capturedAt: new Date().toISOString() };
+        const bundle = { examId: String(examId), attemptId: String(state.attemptId), exam: examData.exam || {}, attempt: examData.attempt || {}, questions: state.questions, capturedAt: new Date().toISOString() };
         const serialized = JSON.stringify(canonicalizeJson(bundle));
         const integrityHash = await sha256Hex(serialized);
         await new Promise((resolve, reject) => {
@@ -478,6 +481,75 @@
             tx.oncomplete = resolve;
             tx.onerror = () => reject(tx.error || new Error('Paket soal gagal disimpan.'));
         });
+    }
+
+    async function readSemiOnlineBundle(attemptId) {
+        if (!state.offlineDb) state.offlineDb = await openSemiOnlineDatabase();
+        return new Promise((resolve, reject) => {
+            const tx = state.offlineDb.transaction(['bundles'], 'readonly');
+            const request = tx.objectStore('bundles').get(String(attemptId));
+            request.onsuccess = () => resolve(request.result || null);
+            request.onerror = () => reject(request.error || new Error('Paket soal offline gagal dibaca.'));
+        });
+    }
+
+    async function restoreOfflineBundle(context) {
+        state.attemptId = String(context.attemptId);
+        state.fenceGeneration = Number(context.fenceGeneration);
+        state.leaseExpiresAt = context.leaseExpiresAt || null;
+        const stored = await readSemiOnlineBundle(state.attemptId);
+        if (!stored || !stored.bundle) throw new Error('Snapshot paket soal untuk Attempt aktif tidak ditemukan di IndexedDB.');
+        const bundle = stored.bundle;
+        const expectedHash = await sha256Hex(JSON.stringify(canonicalizeJson(bundle)));
+        if (stored.algorithm !== 'SHA-256' || !stored.integrityHash || expectedHash !== stored.integrityHash) {
+            throw new Error('Pemeriksaan integritas SHA-256 paket soal offline gagal. Data dipertahankan; hubungi Guru/Admin.');
+        }
+        if (String(bundle.examId) !== String(app.dataset.examId)
+            || String(bundle.attemptId) !== state.attemptId
+            || !Array.isArray(bundle.questions) || !bundle.questions.length
+            || String(context.deviceBinding) !== String(deviceBinding)) {
+            throw new Error('Identitas paket soal tidak cocok dengan akun, ujian, Attempt, atau perangkat ini.');
+        }
+        state.questions = bundle.questions;
+        state.serverEpoch = Date.parse(bundle.exam?.server_now || '');
+        state.monotonicAtSync = performance.now();
+        const answerRows = await new Promise((resolve, reject) => {
+            const tx = state.offlineDb.transaction(['answers'], 'readonly');
+            const request = tx.objectStore('answers').getAll();
+            request.onsuccess = () => resolve(request.result || []);
+            request.onerror = () => reject(request.error || new Error('Jawaban offline gagal dibaca.'));
+        });
+        for (const row of answerRows.filter(item => String(item.attemptId) === state.attemptId)) {
+            const answerData = { attemptId: row.attemptId, snapshotId: row.snapshotId, payload: row.payload, updatedAt: row.updatedAt };
+            const hash = await sha256Hex(JSON.stringify(canonicalizeJson(answerData)));
+            if (row.algorithm !== 'SHA-256' || hash !== row.integrityHash) {
+                throw new Error('Pemeriksaan integritas SHA-256 jawaban offline gagal. Data dipertahankan.');
+            }
+            state.answers.set(String(row.snapshotId), { payload: row.payload, state: 'ANSWERED' });
+        }
+        const pending = await readPersistedPending();
+        const conflicts = await readPersistedConflicts();
+        pending.forEach(row => {
+            state.pending.set(String(row.snapshotId), { payload: row.payload, clientRequestId: row.clientRequestId, baseRevision: row.baseRevision ?? null });
+            state.answers.set(String(row.snapshotId), { payload: row.payload, state: 'ANSWERED' });
+        });
+        conflicts.forEach(row => {
+            state.answers.set(String(row.snapshotId), { payload: row.localPayload, state: 'ANSWERED' });
+            state.conflicts.set(String(row.snapshotId), { local: row.localPayload, server: row.serverAnswer, revision: row.serverRevision });
+        });
+        el('instruction-panel').classList.add('hidden');
+        el('runner-panel').classList.remove('hidden');
+        renderNavigation();
+        renderQuestion();
+        if (state.timerIntervalId !== null) window.clearInterval(state.timerIntervalId);
+        if (bundle.attempt?.expires_at) {
+            state.timerIntervalId = window.setInterval(() => updateTimer(bundle.attempt.expires_at), 1000);
+            updateTimer(bundle.attempt.expires_at);
+        } else {
+            el('exam-timer').textContent = 'OFFLINE';
+        }
+        setSaveStatus(pending.length ? pending.length + ' jawaban tersimpan lokal; menunggu internet' : 'Paket soal dan jawaban dipulihkan dari IndexedDB', true);
+        showError('Mode offline aktif. Paket soal dan progres jawaban dipulihkan dari perangkat. Jangan hapus data browser; sambungkan internet sebelum mengumpulkan ujian.');
     }
 
     async function persistSemiOnlineAnswer(snapshotId, payload) {
@@ -772,6 +844,29 @@
 
     async function startOrResume() {
         if (state.attemptLocked) return;
+        if (!navigator.onLine && deliveryMode === 'SEMI_ONLINE') {
+            el('start-button').disabled = true;
+            el('start-status').textContent = 'Memulihkan paket ujian dari penyimpanan perangkat…';
+            try {
+                state.localDb = await openLocalDatabase();
+                state.offlineDb = await openSemiOnlineDatabase();
+                const context = await findAttemptContextForExam();
+                if (!context || String(context.deviceBinding) !== String(deviceBinding)
+                    || !Number.isSafeInteger(Number(context.fenceGeneration)) || Number(context.fenceGeneration) < 1) {
+                    throw new Error('Konteks Attempt aktif tidak ditemukan atau tidak cocok dengan perangkat ini. Data lokal dipertahankan.');
+                }
+                await restoreOfflineBundle(context);
+                updateStartConnectivity();
+                return;
+            } catch (offlineError) {
+                el('start-button').disabled = false;
+                const message = 'Pemulihan offline belum berhasil: ' + offlineError.message + ' Jangan hapus data browser. Sambungkan internet atau hubungi Guru/Admin.';
+                el('start-status').textContent = message;
+                showError(message);
+                updateStartConnectivity();
+                return;
+            }
+        }
         if (!navigator.onLine) {
             const message = 'Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.';
             el('start-status').textContent = message;
@@ -1457,6 +1552,10 @@
                     setRunnerLocked(true);
                     setSaveStatus('Sesi atau fencing ujian tidak lagi valid. Draft lokal dipertahankan; sinkronisasi dan submit dihentikan.', true);
                     showError('Server menolak penyimpanan karena sesi atau fencing tidak lagi valid. Draft lokal tetap tersimpan. Jangan membuka ujian pada sesi/perangkat lain; hubungi Guru/Admin untuk pemulihan.');
+                } else if (error.status === 401 || error.status === 419) {
+                    showError('Sesi login telah kedaluwarsa. Draft jawaban tetap tersimpan di IndexedDB. Silakan login kembali pada perangkat ini untuk melanjutkan sinkronisasi; jangan hapus data browser.');
+                    window.setTimeout(() => window.location.assign(app.dataset.loginUrl), 1400);
+                    setSaveStatus('Sesi login berakhir; draft lokal dipertahankan untuk pemulihan.', true);
                 } else setSaveStatus(`Gagal menyimpan: ${error.message}. Periksa koneksi dan coba lagi.`, true);
                 throw error;
             }
@@ -1577,7 +1676,8 @@
         if (deliveryMode === 'SEMI_ONLINE' && navigator.onLine === false) {
             state.waitingForReconnect = true;
             el('reconnect-gate').classList.remove('hidden');
-            el('reconnect-gate-status').textContent = 'Jawaban tersimpan. Menunggu koneksi internet untuk sinkronisasi…';
+            el('reconnect-gate-status').textContent = 'Perangkat masih dalam Mode Pesawat / Offline. Matikan Mode Pesawat terlebih dahulu agar jawaban tersimpan ke server, lalu tekan Kumpulkan kembali.';
+            showError('Perangkat masih dalam Mode Pesawat / Offline. Matikan Mode Pesawat terlebih dahulu agar jawaban tersimpan ke server, lalu tekan Kumpulkan kembali. Jawaban lokal tetap dipertahankan.');
             return;
         }
         if (!auto && !window.confirm('Yakin ingin mengirim ujian? Pastikan semua jawaban sudah tersimpan.')) return;
@@ -1607,6 +1707,15 @@
             showCompletion(status, result.data?.result_url, result.data?.grading_status, result.data?.result_visibility);
         } catch (error) {
             state.submitting = false;
+            if (error.status === 401 || error.status === 419) {
+                await persistSubmitState('UNKNOWN').catch(() => {});
+                state.submitOutcomeUnknown = true;
+                setRunnerLocked(true);
+                el('submit-button').disabled = true;
+                showError('Sesi login telah kedaluwarsa. Jawaban dan paket ujian tetap tersimpan di IndexedDB. Silakan login kembali, buka ujian yang sama pada perangkat ini, lalu lanjutkan sinkronisasi dan pengumpulan. Jangan hapus data browser.');
+                window.setTimeout(() => window.location.assign(app.dataset.loginUrl), 1400);
+                return;
+            }
             if (submitRequestStarted) {
                 state.submitOutcomeUnknown = true;
                 setRunnerLocked(true);
