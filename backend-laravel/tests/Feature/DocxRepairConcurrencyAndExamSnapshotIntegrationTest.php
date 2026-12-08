@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Contexts\TenantContext;
 use App\Livewire\Admin\ExamManagement;
 use App\Livewire\Admin\QuestionBank;
+use App\Livewire\Teacher\QuestionDocxImport;
 use App\Models\AcademicYear;
 use App\Models\AssessmentTaxonomyOption;
 use App\Models\AuditLog;
@@ -14,6 +15,7 @@ use App\Models\GradeLevel;
 use App\Models\Permission;
 use App\Models\Phase;
 use App\Models\Question;
+use App\Models\QuestionOption;
 use App\Models\QuestionVersion;
 use App\Models\Role;
 use App\Models\Rombel;
@@ -26,12 +28,15 @@ use App\Models\User;
 use App\Services\Questions\DocxQuestionDraftImporter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
+use ZipArchive;
 use Throwable;
 
 class DocxRepairConcurrencyAndExamSnapshotIntegrationTest extends TestCase
@@ -42,6 +47,160 @@ class DocxRepairConcurrencyAndExamSnapshotIntegrationTest extends TestCase
     {
         TenantContext::resetInstance();
         parent::tearDown();
+    }
+
+    public function test_fifty_question_docx_import_keeps_livewire_state_under_50kb_and_publishes_every_question(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+
+        $paragraphs = [];
+        for ($number = 1; $number <= 50; $number++) {
+            $paragraphs[] = '<w:p><w:r><w:t>' . $number . '. [PG] Soal uji batch nomor ' . $number . '?</w:t></w:r></w:p>';
+            $paragraphs[] = '<w:p><w:r><w:t>A. Jawaban benar ' . $number . '</w:t></w:r></w:p>';
+            $paragraphs[] = '<w:p><w:r><w:t>B. Jawaban salah ' . $number . '</w:t></w:r></w:p>';
+            $paragraphs[] = '<w:p><w:r><w:t>KUNCI: A</w:t></w:r></w:p>';
+        }
+        $docxPath = $this->createRawDocx($paragraphs);
+        $upload = UploadedFile::fake()->createWithContent('batch-50.docx', (string) file_get_contents($docxPath));
+
+        $component = Livewire::test(QuestionDocxImport::class)
+            ->set('selectedAssignmentId', (string) $fixture['assignment']->id)
+            ->set('file', $upload)
+            ->call('preview')
+            ->assertHasNoErrors()
+            ->assertSet('hasPreview', true);
+
+        $this->assertCount(50, $component->get('questionSummaries'));
+        $publicState = get_object_vars($component->instance());
+        $this->assertArrayNotHasKey('questions', $publicState, 'Full DOCX question details must never be a public Livewire property.');
+        unset($publicState['file']);
+        $this->assertLessThan(
+            50 * 1024,
+            strlen(json_encode($publicState, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)),
+            'Livewire public component state must stay below 50 KB for a 50-question DOCX preview.'
+        );
+
+        $batchToken = (string) $component->instance()->batchToken;
+        $cachedRows = Cache::get('teacher-docx-import:' . (string) $fixture['user']->id . ':' . $batchToken);
+        $this->assertIsArray($cachedRows);
+        $this->assertCount(50, $cachedRows);
+
+        $component->call('importQuestions')->assertHasNoErrors();
+
+        $this->assertSame(50, Question::query()->count());
+        $this->assertSame(50, QuestionVersion::query()->where('status', 'PUBLISHED')->count());
+        $this->assertFalse(Cache::has('teacher-docx-import:' . (string) $fixture['user']->id . ':' . $batchToken));
+    }
+
+    public function test_docx_matching_and_short_answer_imports_publish_and_pass_exam_snapshot_validation(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+
+        $p = static fn (string $text): string => '<w:p><w:r><w:t xml:space="preserve">'
+            . htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8')
+            . '</w:t></w:r></w:p>';
+        $table = static function (array $rows): string {
+            $xml = '<w:tbl>';
+            foreach ($rows as $row) {
+                $xml .= '<w:tr>';
+                foreach ($row as $cell) {
+                    $xml .= '<w:tc><w:p><w:r><w:t xml:space="preserve">'
+                        . htmlspecialchars((string) $cell, ENT_XML1 | ENT_QUOTES, 'UTF-8')
+                        . '</w:t></w:r></w:p></w:tc>';
+                }
+                $xml .= '</w:tr>';
+            }
+            return $xml . '</w:tbl>';
+        };
+
+        $docxPath = $this->createRawDocx([
+            $p('(MATCHING) Pasangkan operasi hitung dengan hasilnya.'),
+            $table([
+                ['Premis', 'Pasangan'],
+                ['2 + 2', '4'],
+                ['3 + 3', '6'],
+            ]),
+            $p('2. (ISIAN SINGKAT) Ibu kota Indonesia adalah ....'),
+            $p('Jawaban: Jakarta'),
+        ]);
+
+        $parsed = app(\App\Services\Questions\DocxQuestionParser::class)->parse($docxPath);
+        $this->assertSame(2, $parsed['total']);
+        $this->assertSame('MATCHING', $parsed['questions'][0]['question_type']);
+        $this->assertSame([
+            ['key' => 'P1', 'left' => '2 + 2', 'right' => '4'],
+            ['key' => 'P2', 'left' => '3 + 3', 'right' => '6'],
+        ], $parsed['questions'][0]['matching_pairs']);
+        $this->assertSame('SHORT_ANSWER', $parsed['questions'][1]['question_type']);
+        $this->assertSame('Jakarta', $parsed['questions'][1]['source_answer_key']['text']);
+
+        $rows = [];
+        foreach ($parsed['questions'] as $index => $row) {
+            $row['default_points'] = 50;
+            $row['answer_key_confirmed'] = true;
+            $row['source_review_required'] = !empty($row['errors']);
+            $row['source_review_reasons'] = array_values($row['errors'] ?? []);
+            $row['import_action'] = 'PUBLISH';
+            $row['included'] = true;
+            if ($row['question_type'] === 'SHORT_ANSWER') {
+                $row['accepted_answers'] = ['Jakarta', 'DKI Jakarta'];
+            }
+            $rows[] = $row;
+        }
+
+        $imported = app(DocxQuestionDraftImporter::class)->import(
+            $rows,
+            hash_file('sha256', $docxPath),
+            (string) $fixture['assignment']->id,
+            [],
+            [],
+            null,
+            null,
+            $docxPath,
+            [1, 2]
+        );
+
+        $this->assertSame(2, $imported['imported']);
+        $this->assertSame(2, $imported['published']);
+        $matchingVersion = QuestionVersion::query()->where('question_type', 'MATCHING')->sole();
+        $shortAnswerVersion = QuestionVersion::query()->where('question_type', 'SHORT_ANSWER')->sole();
+        $this->assertSame(['Jakarta', 'DKI Jakarta'], data_get($shortAnswerVersion->metadata, 'accepted_answers'));
+        $this->assertSame(4, QuestionOption::query()->where('question_version_id', $matchingVersion->id)->count());
+        $this->assertSame(2, QuestionOption::query()->where('question_version_id', $matchingVersion->id)->whereNotNull('option_key')->whereNull('matching_key')->count());
+        $this->assertSame(2, QuestionOption::query()->where('question_version_id', $matchingVersion->id)->whereNull('option_key')->whereNotNull('matching_key')->count());
+
+        $taxonomy = $this->createSystemAssessmentTaxonomy();
+        $start = now('Asia/Jakarta')->addMinutes(10)->startOfMinute();
+        $end = $start->copy()->addHours(2);
+        $examTitle = 'Snapshot DOCX Matching Short Answer';
+
+        Livewire::test(ExamManagement::class)
+            ->call('openCreateModal')
+            ->set('title', $examTitle)
+            ->set('selectedAssignmentId', $fixture['assignment']->id)
+            ->set('selectedSemesterId', $fixture['semester']->id)
+            ->set('activityName', 'Asesmen DOCX Matching dan Isian Singkat')
+            ->set('assessmentPurpose', 'Memastikan struktur jawaban DOCX lolos snapshot.')
+            ->set('assessmentOrigin', 'INTERNAL')
+            ->set('selectedAssessmentFunctionOptionId', $taxonomy['FUNCTION']->id)
+            ->set('selectedAssessmentScopeOptionId', $taxonomy['SCOPE']->id)
+            ->set('selectedInstrumentTypeOptionId', $taxonomy['INSTRUMENT']->id)
+            ->set('selectedDeliveryModeOptionId', $taxonomy['DELIVERY_MODE']->id)
+            ->set('selectedCpIds', [])
+            ->set('selectedOutcomeIds', [])
+            ->set('startAt', $start->format('Y-m-d\\TH:i'))
+            ->set('endAt', $end->format('Y-m-d\\TH:i'))
+            ->call('saveExam')
+            ->assertHasNoErrors();
+
+        $exam = Exam::query()->where('title', $examTitle)->firstOrFail();
+        $snapshots = $exam->snapshots()->orderBy('sequence')->get();
+        $this->assertCount(2, $snapshots);
+        $this->assertSame(['MATCHING', 'SHORT_ANSWER'], $snapshots->pluck('question_type')->all());
+        $shortSnapshot = $snapshots->firstWhere('question_type', 'SHORT_ANSWER');
+        $this->assertSame(['Jakarta', 'DKI Jakarta'], data_get($shortSnapshot->metadata, 'accepted_answers'));
     }
 
     public function test_repaired_docx_question_is_published_and_automatically_included_in_exam_snapshot(): void
@@ -365,6 +524,41 @@ class DocxRepairConcurrencyAndExamSnapshotIntegrationTest extends TestCase
             // RefreshDatabase test to rebuild the disposable CI schema from migrations.
             RefreshDatabaseState::$migrated = false;
         }
+    }
+
+    private function createRawDocx(array $paragraphXml): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'cbt-docx-batch-');
+        if ($path === false) {
+            $this->fail('Unable to allocate a temporary DOCX path.');
+        }
+        @unlink($path);
+        $path .= '.docx';
+
+        $documentXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+            . implode('', $paragraphXml) . '<w:sectPr/></w:body></w:document>';
+        $contentTypes = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            . '<Default Extension="xml" ContentType="application/xml"/>'
+            . '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+            . '</Types>';
+        $relationships = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+            . '</Relationships>';
+
+        $zip = new ZipArchive();
+        if ($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+            $this->fail('Unable to create temporary DOCX package.');
+        }
+        $zip->addFromString('[Content_Types].xml', $contentTypes);
+        $zip->addFromString('_rels/.rels', $relationships);
+        $zip->addFromString('word/document.xml', $documentXml);
+        $zip->close();
+
+        return $path;
     }
 
     private function sourceRow(): array
