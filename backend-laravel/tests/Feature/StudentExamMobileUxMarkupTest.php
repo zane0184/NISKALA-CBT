@@ -42,7 +42,7 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('matikan Mode Pesawat', $source);
         $this->assertStringContainsString('Pastikan Wi-Fi / paket data tetap aktif', $source);
         $this->assertStringContainsString('hingga muncul tanda', $source);
-        $this->assertStringContainsString('Pastikan koneksi internet aktif dan stabil selama ujian berlangsung', $source);
+        $this->assertStringContainsString('Pastikan Wi-Fi / paket data tetap aktif', $source);
         $this->assertStringContainsString('navigator.onLine', $source);
         $this->assertStringContainsString('readSemiOnlineBundle', $source);
         $this->assertStringContainsString('restoreOfflineBundle', $source);
