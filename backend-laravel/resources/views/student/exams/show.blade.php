@@ -1068,6 +1068,7 @@
             await applyFenceFromResponse(started, true);
             await loadExecution();
         } catch (error) {
+            el('download-progress-overlay')?.classList.add('hidden');
             el('start-button').disabled = false;
             const sessionExpired = error.status === 401 || error.status === 419;
             const rawMessage = String(error.message || '');
@@ -1118,8 +1119,8 @@
         if (deliveryMode === 'SEMI_ONLINE') {
             await Promise.all((answersResponse.data || []).map(answer => persistSemiOnlineAnswer(answer.exam_question_snapshot_id, answer.answer_payload)));
         }
-        setDownloadProgress(90, 'Menyimpan paket soal agar aman untuk Mode Pesawat...');
         await cacheSemiOnlineMedia(data);
+        setDownloadProgress(90, 'Menyimpan paket soal agar aman untuk Mode Pesawat...');
         await persistSemiOnlineBundle(data);
         await persistAttemptContext();
         const localPending = await readPersistedPending();
