@@ -6,7 +6,6 @@ use App\Contexts\TenantContext;
 use App\Livewire\Admin\ExamManagement;
 use App\Livewire\Admin\StudentAttemptRecovery;
 use App\Livewire\Teacher\ResultList;
-use App\Livewire\Teacher\ItemAnalysis;
 use App\Models\AcademicYear;
 use App\Models\AssessmentTaxonomyOption;
 use App\Models\Curriculum;
@@ -289,7 +288,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $shortAnswerQuestion = Question::create([
             'owner_type' => 'SUBJECT',
             'question_code' => 'SHORT-ANSWER-E2E-03',
-            'status' => 'PUBLISHED',
+            'status' => 'DRAFT',
             'subject_id' => $subject->id,
             'created_by' => $user->id,
             'updated_by' => $user->id,
@@ -305,7 +304,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
                 'accepted_answers' => ['Enam'],
                 'curriculum_mapping' => ['teacher_subject_assignment_id' => $assignment->id],
             ],
-            'status' => 'PUBLISHED',
+            'status' => 'DRAFT',
             'is_current' => true,
             'created_by' => $user->id,
         ]);
@@ -345,6 +344,8 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $version->update(['status' => 'PUBLISHED']);
         $secondQuestion->update(['status' => 'PUBLISHED']);
         $secondVersion->update(['status' => 'PUBLISHED']);
+        $shortAnswerQuestion->update(['status' => 'PUBLISHED']);
+        $shortAnswerVersion->update(['status' => 'PUBLISHED']);
         Livewire::test(ExamManagement::class)
             ->call('openEditModal', $exam->id)
             ->call('saveExam')
@@ -438,6 +439,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'Guru publish action did not publish the exam. Flash error: '.(string) session('error').' Message: '.(string) session('message')
         );
         $this->assertNotNull($exam->locked_at);
+        $exam->assessment->update(['activity_name' => 'Ujian Harian']);
         $exam->update(['delivery_mode' => Exam::DELIVERY_MODE_SEMI_ONLINE]);
         $this->assertSame(Exam::DELIVERY_MODE_SEMI_ONLINE, $exam->fresh()->delivery_mode);
         $this->assertMatchesRegularExpression('/^[A-Z0-9]{6}$/', (string) $exam->token);
