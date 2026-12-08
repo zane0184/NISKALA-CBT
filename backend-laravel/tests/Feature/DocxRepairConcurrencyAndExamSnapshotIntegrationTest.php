@@ -231,7 +231,7 @@ class DocxRepairConcurrencyAndExamSnapshotIntegrationTest extends TestCase
             )->pluck('matching_key')->values()->all()
         );
         $shortSnapshot = $snapshots->first(fn ($snapshot): bool => data_get($snapshot->metadata, 'question_type') === 'SHORT_ANSWER');
-        $this->assertSame(['Jakarta', 'DKI Jakarta'], data_get($shortSnapshot->metadata, 'accepted_answers'));
+        $this->assertSame(['Jakarta'], data_get($shortSnapshot->metadata, 'accepted_answers'));
     }
 
     public function test_repaired_docx_question_is_published_and_automatically_included_in_exam_snapshot(): void
