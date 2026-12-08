@@ -64,7 +64,7 @@ class AdminRombelStudentAndImportCredentialsTest extends TestCase
 
         $this->assertStringContainsString('Crypt::encryptString', $importComponent);
         $this->assertStringContainsString("now()->addMinutes(30)", $importComponent);
-        $this->assertStringContainsString("Cache::get($cacheKey)", $userComponent);
+        $this->assertStringContainsString('Cache::get($cacheKey)', $userComponent);
         $this->assertStringNotContainsString("session()->pull('import_credentials'", $userComponent);
         $this->assertStringContainsString('download-import-credentials-csv', $userView);
         $this->assertStringContainsString('copy-import-credentials', $userView);
