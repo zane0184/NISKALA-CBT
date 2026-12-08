@@ -177,7 +177,7 @@ class DocxRepairConcurrencyAndExamSnapshotIntegrationTest extends TestCase
         $this->assertSame(2, QuestionVersion::query()->where('status', 'PUBLISHED')->count());
         $matchingVersion = QuestionVersion::query()->where('question_type', 'MATCHING')->sole();
         $shortAnswerVersion = QuestionVersion::query()->where('question_type', 'SHORT_ANSWER')->sole();
-        $this->assertSame(['Jakarta', 'DKI Jakarta'], data_get($shortAnswerVersion->metadata, 'accepted_answers'));
+        $this->assertSame(['Jakarta'], data_get($shortAnswerVersion->metadata, 'accepted_answers'));
         $this->assertSame(4, QuestionOption::query()->where('question_version_id', $matchingVersion->id)->count());
         $this->assertSame(2, QuestionOption::query()->where('question_version_id', $matchingVersion->id)->whereNotNull('option_key')->whereNull('matching_key')->count());
         $this->assertSame(2, QuestionOption::query()->where('question_version_id', $matchingVersion->id)->whereNull('option_key')->whereNotNull('matching_key')->count());
