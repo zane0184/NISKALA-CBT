@@ -335,6 +335,7 @@ class StudentImportService
                     $temporaryPassword = Str::random(8);
                     $user = User::query()->create([
                         'name' => $data['name'],
+                        'username' => $data['nisn'],
                         'password' => Hash::make($temporaryPassword),
                     ]);
                     $user->roles()->sync([$studentRole->id]);
@@ -356,6 +357,8 @@ class StudentImportService
                         'name' => $data['name'],
                         'login_identifier' => $data['nisn'],
                         'identifier_type' => 'NISN',
+                        'username' => $user->username,
+                        'rombel_name' => $rombel->name,
                         'password' => $temporaryPassword,
                     ];
                     $imported++;
