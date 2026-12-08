@@ -49,7 +49,7 @@ class UatStagingSessionAndPortalRegressionTest extends TestCase
         $view = file_get_contents(resource_path('views/livewire/proktor/proktor-dashboard.blade.php'));
 
         $this->assertStringContainsString("request()->query('scope') === 'assigned'", $component);
-        $this->assertStringContainsString("where('created_by', $user->id)", $component);
+        $this->assertStringContainsString('where(\'created_by\', $user->id)', $component);
         $this->assertStringContainsString("route('teacher.proctor', ['scope' => 'assigned'])", $layout);
         $this->assertStringContainsString('Monitoring Ujian Harian', $view);
         $this->assertStringContainsString('Tugas Mengawas (Ujian Serentak)', $view);
