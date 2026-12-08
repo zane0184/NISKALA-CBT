@@ -1678,6 +1678,9 @@ class DocxQuestionParser
                     }
                     continue;
                 }
+                if (preg_match('/MATCH|JODOH/iu', (string) ($active['hint'] ?? '')) === 1) {
+                    continue;
+                }
                 $active['table_unclassified'] = true;
                 if (empty($block['has_nested_table'])) {
                     $active['stem_parts'][] = $text;
