@@ -186,33 +186,6 @@
                         </div>
                     </div>
                     <div class="flex items-center gap-2">
-                        <details class="relative md:hidden">
-                            <summary class="cursor-pointer rounded-lg border portal-border px-3 py-2 text-sm font-semibold">☰ Menu</summary>
-                            <div class="portal-card absolute right-0 mt-2 w-64 p-2 shadow-xl">
-                                <a href="{{ route('teacher.dashboard') }}" class="block rounded-lg px-3 py-2 text-sm">Dashboard</a>
-                                <a href="{{ route('teacher.assignments') }}" class="block rounded-lg px-3 py-2 text-sm">Kelas Saya</a>
-                                <a href="{{ route('teacher.curriculum') }}#kurikulum" class="block rounded-lg px-3 py-2 text-sm">Perangkat Kurikulum (CP, TP & ATP)</a>
-                                <a href="{{ route('teacher.materials') }}" class="block rounded-lg px-3 py-2 text-sm">Materi & Topik Pembelajaran</a>
-                                <div class="my-2 border-t portal-border"></div>
-                                <p class="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider portal-muted">Perangkat Asesmen</p>
-                                <a href="{{ route('teacher.questions.index') }}" class="block rounded-lg px-3 py-2 text-sm">Bank Soal</a>
-                                <a href="{{ route('teacher.exams.index') }}" class="block rounded-lg px-3 py-2 text-sm">Asesmen & Ujian</a>
-                                @if(auth()->user()?->hasPermission('exam.monitor'))
-                                    <a href="{{ route('teacher.proctor') }}" class="block rounded-lg px-3 py-2 text-sm">Monitoring Ujian Harian</a>
-                                    <a href="{{ route('teacher.proctor') }}?scope=assigned" class="block rounded-lg px-3 py-2 text-sm font-semibold">Tugas Mengawas (Ujian Serentak)</a>
-                                @endif
-                                <div class="my-2 border-t portal-border"></div>
-                                <p class="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider portal-muted">Hasil dan Analitik</p>
-                                <a href="{{ route('teacher.exams.index') }}" class="block rounded-lg px-3 py-2 text-sm">Penilaian & Hasil · Pilih ujian</a>
-                                <a href="{{ route('teacher.exams.index') }}" class="block rounded-lg px-3 py-2 text-sm">Analytics & Ekspor · Pilih ujian</a>
-                                                                <a href="{{ route('teacher.profile') }}" class="block rounded-lg px-3 py-2 text-sm">Profil Guru</a>
-                                <div class="my-2 border-t portal-border"></div>
-                                <form method="POST" action="{{ route('logout') }}" class="p-2">
-                                    @csrf
-                                    <button type="submit" class="portal-button w-full">Keluar</button>
-                                </form>
-                            </div>
-                        </details>
                         <div class="hidden text-right sm:block">
                             <p class="text-sm font-bold">{{ auth()->user()?->name ?? 'Guru' }}</p>
                             <p class="text-xs portal-muted">Akun Guru</p>
