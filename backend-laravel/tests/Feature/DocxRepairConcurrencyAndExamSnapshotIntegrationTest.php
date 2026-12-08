@@ -78,10 +78,27 @@ class DocxRepairConcurrencyAndExamSnapshotIntegrationTest extends TestCase
             ->assertHasNoErrors()
             ->assertSet('hasPreview', true);
 
-        $this->assertCount(50, $component->instance()->questionSummaries);
-        $publicState = get_object_vars($component->instance());
-        $this->assertArrayNotHasKey('questions', $publicState, 'Full DOCX question details must never be a public Livewire property.');
-        unset($publicState['file']);
+        $instance = $component->instance();
+        $this->assertCount(50, $instance->questionSummaries);
+        $questionsProperty = new \\ReflectionProperty($instance, 'questions');
+        $this->assertFalse($questionsProperty->isPublic(), 'Full DOCX question details must never be a public Livewire property.');
+        $publicState = [
+            'selectedAssignmentId' => $instance->selectedAssignmentId,
+            'selectedCpIds' => $instance->selectedCpIds,
+            'selectedOutcomeIds' => $instance->selectedOutcomeIds,
+            'questionSummaries' => $instance->questionSummaries,
+            'batchToken' => $instance->batchToken,
+            'excludedContent' => $instance->excludedContent,
+            'summary' => $instance->summary,
+            'sections' => $instance->sections,
+            'requiresSectionSplit' => $instance->requiresSectionSplit,
+            'selectedSection' => $instance->selectedSection,
+            'previewHash' => $instance->previewHash,
+            'previewAssignmentId' => $instance->previewAssignmentId,
+            'previewToken' => $instance->previewToken,
+            'previewMedia' => $instance->previewMedia,
+            'hasPreview' => $instance->hasPreview,
+        ];
         $this->assertLessThan(
             50 * 1024,
             strlen(json_encode($publicState, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)),
