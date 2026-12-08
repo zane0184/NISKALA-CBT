@@ -126,6 +126,27 @@ class DocxQuestionPublicationRules
                 if (!$valid) {
                     $errors[$index] = 'Ketiga pernyataan Benar/Salah kelompok harus memiliki teks dan kunci Benar atau Salah.';
                 }
+            } elseif ($type === 'SHORT_ANSWER') {
+                $acceptedAnswers = $question['accepted_answers'] ?? [];
+                $acceptedAnswers = is_array($acceptedAnswers) ? array_values(array_unique(array_filter(
+                    array_map(static fn ($answer): string => is_string($answer) ? trim(strip_tags($answer)) : '', $acceptedAnswers),
+                    static fn (string $answer): bool => $answer !== ''
+                ))) : [];
+                if ($acceptedAnswers === []) {
+                    $errors[$index] = 'Isian singkat wajib memiliki minimal satu variasi kunci jawaban.';
+                }
+            } elseif ($type === 'MATCHING') {
+                $pairs = $question['matching_pairs'] ?? [];
+                $keys = is_array($pairs) ? array_map(fn (array $pair): string => trim((string) ($pair['key'] ?? '')), $pairs) : [];
+                $valid = is_array($pairs) && count($pairs) >= 2
+                    && !in_array('', $keys, true)
+                    && count(array_unique($keys)) === count($keys)
+                    && collect($pairs)->every(fn (array $pair): bool =>
+                        trim((string) ($pair['left'] ?? '')) !== '' && trim((string) ($pair['right'] ?? '')) !== ''
+                    );
+                if (!$valid) {
+                    $errors[$index] = 'Menjodohkan wajib memiliki minimal dua pasangan premis dan target yang lengkap serta unik.';
+                }
             } elseif ($type === 'ESSAY') {
                 if (trim((string) ($question['explanation'] ?? '')) === '') {
                     $errors[$index] = 'Soal uraian wajib memiliki pedoman penskoran/rubrik.';
