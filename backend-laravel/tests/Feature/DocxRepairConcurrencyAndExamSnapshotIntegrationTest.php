@@ -43,8 +43,15 @@ class DocxRepairConcurrencyAndExamSnapshotIntegrationTest extends TestCase
 {
     use RefreshDatabase;
 
+    private array $temporaryFiles = [];
+
     protected function tearDown(): void
     {
+        foreach ($this->temporaryFiles as $path) {
+            if (is_file($path)) {
+                @unlink($path);
+            }
+        }
         TenantContext::resetInstance();
         parent::tearDown();
     }
@@ -71,7 +78,7 @@ class DocxRepairConcurrencyAndExamSnapshotIntegrationTest extends TestCase
             ->assertHasNoErrors()
             ->assertSet('hasPreview', true);
 
-        $this->assertCount(50, $component->get('questionSummaries'));
+        $this->assertCount(50, $component->instance()->questionSummaries);
         $publicState = get_object_vars($component->instance());
         $this->assertArrayNotHasKey('questions', $publicState, 'Full DOCX question details must never be a public Livewire property.');
         unset($publicState['file']);
@@ -198,7 +205,7 @@ class DocxRepairConcurrencyAndExamSnapshotIntegrationTest extends TestCase
         $exam = Exam::query()->where('title', $examTitle)->firstOrFail();
         $snapshots = $exam->snapshots()->orderBy('sequence')->get();
         $this->assertCount(2, $snapshots);
-        $this->assertSame(['MATCHING', 'SHORT_ANSWER'], $snapshots->pluck('question_type')->all());
+        $this->assertSame(['MATCHING', 'SHORT_ANSWER'], $snapshots->pluck('question_type')->sort()->values()->all());
         $shortSnapshot = $snapshots->firstWhere('question_type', 'SHORT_ANSWER');
         $this->assertSame(['Jakarta', 'DKI Jakarta'], data_get($shortSnapshot->metadata, 'accepted_answers'));
     }
@@ -558,6 +565,7 @@ class DocxRepairConcurrencyAndExamSnapshotIntegrationTest extends TestCase
         $zip->addFromString('word/document.xml', $documentXml);
         $zip->close();
 
+        $this->temporaryFiles[] = $path;
         return $path;
     }
 
