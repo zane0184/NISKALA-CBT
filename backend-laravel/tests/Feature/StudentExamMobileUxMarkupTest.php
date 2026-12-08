@@ -58,6 +58,17 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString("'X-CSRF-TOKEN': csrf", $source);
         $this->assertStringContainsString('id="exam-image-lightbox"', $source);
         $this->assertStringContainsString('#question-stem img, #question-input img', $source);
+        $this->assertStringContainsString('id="download-progress-overlay"', $source);
+        $this->assertStringContainsString('Menghubungkan ke ruang ujian...', $source);
+        $this->assertStringContainsString('Sedang mengunduh paket soal & gambar ke perangkat...', $source);
+        $this->assertStringContainsString('Menyimpan paket soal agar aman untuk Mode Pesawat...', $source);
+        $this->assertStringContainsString('Paket soal siap! Membuka lembar soal...', $source);
+        $this->assertStringContainsString('Soal sudah tersimpan di perangkat.', $source);
+        $this->assertStringContainsString('Silakan nyalakan Mode Pesawat sekarang untuk fokus mengerjakan.', $source);
+        $this->assertStringContainsString("indexedDB.open('niskala_cbt_offline_db', 2)", $source);
+        $this->assertStringContainsString('cacheSemiOnlineMedia(data)', $source);
+        $this->assertStringContainsString('sha256BlobHex(blob)', $source);
+        $this->assertStringContainsString("'COMPLEX_MULTIPLE_CHOICE'].includes(type)", $source);
         $this->assertNotSame('', $compiled);
     }
 
