@@ -462,6 +462,18 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $this->assertStringNotContainsString('unsupportedQuestionIds', $runner);
         $this->assertStringContainsString('Isian Singkat (dinilai otomatis)', $bankView);
         $this->assertStringContainsString('wire:model="acceptedAnswers"', $bankView);
+
+        $snapshotBuilder = file_get_contents(app_path('Services/ExamSnapshotService.php'));
+        $attemptController = file_get_contents(app_path('Http/Controllers/Api/V1/ExamAttemptController.php'));
+        $answerControllerSource = file_get_contents(app_path('Http/Controllers/Api/V1/ExamAnswerController.php'));
+        $scoringSource = file_get_contents(app_path('Services/ScoringService.php'));
+        $routes = file_get_contents(base_path('routes/api.php'));
+        $this->assertStringContainsString("'metadata' => array_merge($version->metadata ?? []", $snapshotBuilder);
+        $this->assertStringContainsString("unset($metadata['accepted_answers'])", $attemptController);
+        $this->assertStringContainsString("case 'SHORT_ANSWER':", $answerControllerSource);
+        $this->assertStringContainsString('$awardedScore = $shortAnswerResult ? $maxScore : 0;', $scoringSource);
+        $this->assertStringContainsString('/attempts/{attempt}/submit', $routes);
+        $this->assertStringContainsString('/attempts/{attempt}/answers/{snapshot}', $routes);
     }
 
 }
