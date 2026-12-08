@@ -32,14 +32,21 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', true);
         $table = '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Gambar pada tabel stimulus </w:t>'
             . '<w:drawing><a:blip r:embed="rIdTableImage"/></w:drawing></w:r></w:p></w:tc></w:tr></w:tbl>';
+        $questionTable = '<w:tbl><w:tr>'
+            . '<w:tc><w:p><w:r><w:t>A.</w:t><w:drawing><a:blip r:embed="rIdQuestionOption"/></w:drawing></w:r></w:p></w:tc>'
+            . '<w:tc><w:p><w:r><w:t>B. Pilihan berupa teks</w:t></w:r></w:p></w:tc>'
+            . '</w:tr></w:tbl>';
         $path = $this->createRawDocx([
             '<w:p><w:r><w:t>Bacalah stimulus berikut untuk menjawab soal nomor 1!</w:t></w:r></w:p>',
             $table,
             '<w:p><w:r><w:t>(PG) Informasi apa yang tampak pada stimulus?</w:t></w:r></w:p>',
-            '<w:p><w:r><w:t>A. Informasi pertama</w:t></w:r></w:p>',
-            '<w:p><w:r><w:t>B. Informasi kedua</w:t></w:r></w:p>',
-        ], ['word/media/table-stimulus.png' => $png], [
+            $questionTable,
+        ], [
+            'word/media/table-stimulus.png' => $png,
+            'word/media/question-option.png' => $png,
+        ], [
             'rIdTableImage' => 'media/table-stimulus.png',
+            'rIdQuestionOption' => 'media/question-option.png',
         ]);
 
         $parsed = app(DocxQuestionParser::class)->parse($path);
@@ -59,6 +66,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             ->extractForQuestions($path, [$question]);
         $this->assertSame('image/png', $media[$question['source_locator']['sequence']][0]['mime_type']);
         $this->assertSame('rIdTableImage', $media[$question['source_locator']['sequence']][0]['relationship_id']);
+        $this->assertSame('rIdQuestionOption', $media[$question['source_locator']['sequence']]['options']['A'][0]['relationship_id']);
 
         $assetId = (string) \Illuminate\Support\Str::uuid();
         $paragraphXml = collect($question['source_fragments'])->first(
