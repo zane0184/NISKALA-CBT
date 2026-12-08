@@ -80,7 +80,7 @@ class DocxRepairConcurrencyAndExamSnapshotIntegrationTest extends TestCase
 
         $instance = $component->instance();
         $this->assertCount(50, $instance->questionSummaries);
-        $questionsProperty = new \\ReflectionProperty($instance, 'questions');
+        $questionsProperty = new \ReflectionProperty($instance, 'questions');
         $this->assertFalse($questionsProperty->isPublic(), 'Full DOCX question details must never be a public Livewire property.');
         $publicState = [
             'selectedAssignmentId' => $instance->selectedAssignmentId,
