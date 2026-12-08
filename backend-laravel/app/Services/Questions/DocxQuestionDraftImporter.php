@@ -907,7 +907,7 @@ class DocxQuestionDraftImporter
     {
         $reasons = array_values(array_filter($row['source_review_reasons'] ?? [], 'is_string'));
         $type = $row['question_type'] ?? '';
-        if (in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE', 'TRUE_FALSE_GROUP'], true)
+        if (in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE', 'TRUE_FALSE_GROUP', 'MATCHING', 'SHORT_ANSWER'], true)
             && !in_array($row['answer_key_confirmed'] ?? false, [true, 1, '1'], true)) {
             $reasons[] = 'Kunci jawaban belum terdeteksi secara eksplisit dan valid.';
         }
