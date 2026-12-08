@@ -64,8 +64,10 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
 
         $media = app(\App\Services\Questions\DocxQuestionMediaExtractor::class)
             ->extractForQuestions($path, [$question]);
-        $this->assertSame('image/png', $media[$question['source_locator']['sequence']][0]['mime_type']);
-        $this->assertSame('rIdTableImage', $media[$question['source_locator']['sequence']][0]['relationship_id']);
+        $stimulusImage = collect($media[$question['source_locator']['sequence']])
+            ->firstWhere('relationship_id', 'rIdTableImage');
+        $this->assertNotNull($stimulusImage);
+        $this->assertSame('image/png', $stimulusImage['mime_type']);
         $this->assertSame('rIdQuestionOption', $media[$question['source_locator']['sequence']]['options']['A'][0]['relationship_id']);
 
         $assetId = (string) \Illuminate\Support\Str::uuid();
