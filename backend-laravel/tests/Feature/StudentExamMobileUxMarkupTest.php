@@ -59,6 +59,7 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('id="exam-image-lightbox"', $source);
         $this->assertStringContainsString('#question-stem img, #question-input img', $source);
         $this->assertStringContainsString('id="download-progress-overlay"', $source);
+        $this->assertStringContainsString('.download-progress-overlay.hidden { display:none; }', $source);
         $this->assertStringContainsString('Menghubungkan ke ruang ujian...', $source);
         $this->assertStringContainsString('Sedang mengunduh paket soal & gambar ke perangkat...', $source);
         $this->assertStringContainsString('Menyimpan paket soal agar aman untuk Mode Pesawat...', $source);
