@@ -353,10 +353,10 @@ class TeacherQuestionBankOrderingTest extends TestCase
             $this->assertStringNotContainsString('Minimize menu', $layout);
         }
 
-        $this->assertLessThan(
+        $this->assertGreaterThan(
             strpos($teacherLayout, '<header'),
             strpos($teacherLayout, 'id="teacher-sidebar-toggle"'),
-            'Hamburger Guru harus berada di area kiri topbar.'
+            'Hamburger Guru harus berada di dalam topbar.'
         );
         $this->assertLessThan(
             strpos($studentLayout, '<a class="student-brand"'),
