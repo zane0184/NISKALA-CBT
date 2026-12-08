@@ -272,7 +272,7 @@
             ...(options.headers || {})
         };
         if (attemptScoped && state.attemptId) headers['X-CBT-Fence-Generation'] = String(state.fenceGeneration);
-        if (deliveryMode === 'SEMI_ONLINE' && (path.includes('/answers') || path.endsWith('/submit'))) {
+        if (deliveryMode === 'SEMI_ONLINE' && attemptScoped) {
             headers['X-CBT-OFFLINE-RECOVERY'] = '1';
         }
         let response;
