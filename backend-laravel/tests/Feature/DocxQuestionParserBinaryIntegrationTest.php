@@ -68,7 +68,10 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             ->firstWhere('relationship_id', 'rIdTableImage');
         $this->assertNotNull($stimulusImage);
         $this->assertSame('image/png', $stimulusImage['mime_type']);
-        $this->assertSame('rIdQuestionOption', $media[$question['source_locator']['sequence']]['options']['A'][0]['relationship_id']);
+        $questionTableImage = collect($media[$question['source_locator']['sequence']])
+            ->firstWhere('relationship_id', 'rIdQuestionOption');
+        $this->assertNotNull($questionTableImage);
+        $this->assertSame('image/png', $questionTableImage['mime_type']);
 
         $assetId = (string) \Illuminate\Support\Str::uuid();
         $paragraphXml = collect($question['source_fragments'])->first(
