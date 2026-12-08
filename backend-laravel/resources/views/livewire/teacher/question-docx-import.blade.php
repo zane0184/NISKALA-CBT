@@ -447,7 +447,6 @@
     window.__niskalaDocxSessionKeepAlive = true;
 
     const refreshCsrf = async () => {
-        if (document.visibilityState === 'hidden') return;
         try {
             const response = await fetch(window.location.href, {
                 method: 'GET',
