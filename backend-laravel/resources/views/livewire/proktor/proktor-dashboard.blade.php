@@ -14,13 +14,13 @@
     </section>
 
     <section class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div class="rounded-xl border border-cardBorder bg-white p-5"><p class="text-xs font-semibold text-textSecondary">Ujian ditugaskan</p><p class="mt-1 text-2xl font-extrabold text-navy-900">{{ $allExams->count() }}</p></div>
+        <div class="rounded-xl border border-cardBorder bg-white p-5"><p class="text-xs font-semibold text-textSecondary">{{ $scopeAssigned ? 'Ujian ditugaskan' : 'Ujian harian' }}</p><p class="mt-1 text-2xl font-extrabold text-navy-900">{{ $allExams->count() }}</p></div>
         <div class="rounded-xl border border-cardBorder bg-white p-5"><p class="text-xs font-semibold text-textSecondary">Peserta sedang mengerjakan</p><p class="mt-1 text-2xl font-extrabold text-emerald-700">{{ $inProgressAttempts }}</p></div>
         <div class="rounded-xl border border-cardBorder bg-white p-5"><p class="text-xs font-semibold text-textSecondary">Attempt selesai</p><p class="mt-1 text-2xl font-extrabold text-navy-900">{{ $submittedAttempts }}</p></div>
     </section>
 
     <section class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm">
-        <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-lg font-extrabold text-navy-900">Daftar Ruang Ujian</h2><p class="mt-1 text-sm text-textSecondary">Prioritas ditampilkan: sedang berlangsung, akan datang, lalu selesai.</p></div><span class="rounded-full bg-contentBg px-3 py-1 text-xs font-bold text-textSecondary">{{ $assignments->count() }} penugasan</span></div>
+        <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-lg font-extrabold text-navy-900">{{ $scopeAssigned ? 'Daftar Ruang Ujian' : 'Daftar Ujian Harian' }}</h2><p class="mt-1 text-sm text-textSecondary">{{ $scopeAssigned ? 'Prioritas ditampilkan: sedang berlangsung, akan datang, lalu selesai.' : 'Semua ujian harian yang Anda buat dan terbitkan.' }}</p></div><span class="rounded-full bg-contentBg px-3 py-1 text-xs font-bold text-textSecondary">{{ $scopeAssigned ? $assignments->count().' penugasan' : $dailyExams->count().' ujian' }}</span></div>
         @if (!$scopeAssigned)
             <div class="mt-5 space-y-4">
                 @forelse ($dailyExams as $exam)
