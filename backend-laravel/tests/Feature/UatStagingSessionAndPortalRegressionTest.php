@@ -22,6 +22,7 @@ class UatStagingSessionAndPortalRegressionTest extends TestCase
                 ...config('sanctum.stateful', []),
                 'staging.niskala.test',
             ])),
+            'license.testing_bypass' => true,
         ]);
     }
 
@@ -40,7 +41,7 @@ class UatStagingSessionAndPortalRegressionTest extends TestCase
         $this->withoutMiddleware(['active.user', 'license']);
 
         $exam = Exam::factory()->create();
-        $student = User::factory()->create();
+        $student = User::factory()->create(['is_active' => true]);
         $controller = \Mockery::mock(ExamAttemptController::class);
         $controller->shouldReceive('store')
             ->once()
@@ -60,7 +61,7 @@ class UatStagingSessionAndPortalRegressionTest extends TestCase
         $this->withoutMiddleware(['active.user', 'license']);
 
         $exam = Exam::factory()->create();
-        $operator = User::factory()->create();
+        $operator = User::factory()->create(['is_active' => true]);
         $controller = \Mockery::mock(MonitoringController::class);
         $controller->shouldReceive('summary')
             ->once()
