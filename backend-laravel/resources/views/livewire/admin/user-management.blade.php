@@ -52,7 +52,7 @@
             ];
             document.getElementById('download-import-credentials-csv')?.addEventListener('click', event => {
                 const credentials = decodeCredentials(event.currentTarget.dataset.credentials);
-                const csv = '\\uFEFF' + rowsFor(credentials).map(row => row.map(csvCell).join(',')).join('\\r\\n');
+                const csv = '\uFEFF' + rowsFor(credentials).map(row => row.map(csvCell).join(',')).join('\r\n');
                 const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
                 const url = URL.createObjectURL(blob);
                 const link = document.createElement('a');
@@ -65,7 +65,7 @@
             });
             document.getElementById('copy-import-credentials')?.addEventListener('click', async event => {
                 const credentials = decodeCredentials(event.currentTarget.dataset.credentials);
-                const text = rowsFor(credentials).map(row => row.join('\\t')).join('\\n');
+                const text = rowsFor(credentials).map(row => row.join('\t')).join('\n');
                 try {
                     await navigator.clipboard.writeText(text);
                 } catch (error) {
