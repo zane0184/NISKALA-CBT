@@ -1691,7 +1691,7 @@ class DocxQuestionParser
             // Short-answer keys may be written immediately after their question.
             // Preserve them as source evidence; publication still requires teacher review.
             if (($this->resolveType($active) === 'SHORT_ANSWER')
-                && preg_match('/^(?:KUNCI|JAWABAN)\\s*[:=]\\s*(.+)$/iu', trim($text), $shortAnswerMatch) === 1) {
+                && preg_match('/^(?:KUNCI(?:\s+JAWABAN)?|JAWABAN)\s*[:=]\s*(.+)$/iu', trim($text), $shortAnswerMatch) === 1) {
                 $answerValue = trim($shortAnswerMatch[1]);
                 if ($answerValue !== '') {
                     $questionNumber = (int) $active['number'];
@@ -1952,6 +1952,9 @@ class DocxQuestionParser
                 'source_locator' => $raw['locator'],
                 // Preserve the detected source key as review evidence alongside mapped answer flags.
                 'source_answer_key' => $sourceAnswerKey,
+                'accepted_answers' => ($type === 'SHORT_ANSWER' && !empty($sourceAnswerKey['text']))
+                    ? [(string) $sourceAnswerKey['text']]
+                    : [],
                 'errors' => array_values(array_unique($errors)),
                 'warnings' => $warningsForQuestion,
                 'status' => $errors === [] ? 'READY' : 'NEEDS_REVIEW',
