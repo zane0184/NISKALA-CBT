@@ -28,6 +28,7 @@ class QuestionDocxImport extends Component
     public array $selectedOutcomeIds = [];
     protected array $questions = [];
     public array $questionSummaries = [];
+    public ?string $batchCacheWarning = null;
     #[Locked]
     public ?string $batchToken = null;
     public array $excludedContent = [];
@@ -61,6 +62,7 @@ class QuestionDocxImport extends Component
 
         $rows = Cache::get($this->batchCacheKey());
         if (!is_array($rows)) {
+            $this->batchCacheWarning = 'Masa penyimpanan preview soal telah berakhir. Silakan unggah ulang file Word (.docx) untuk membuat preview baru.';
             $this->clearImagePreview();
             $this->questions = [];
             $this->questionSummaries = [];
@@ -71,6 +73,7 @@ class QuestionDocxImport extends Component
             return;
         }
 
+        $this->batchCacheWarning = null;
         $this->questions = $rows;
         $this->persistQuestionCache();
     }
@@ -92,6 +95,7 @@ class QuestionDocxImport extends Component
 
         $this->batchToken ??= Str::random(64);
         Cache::put($this->batchCacheKey(), $this->questions, now()->addMinutes(60));
+        $this->batchCacheWarning = null;
         $this->questionSummaries = [];
         foreach ($this->questions as $index => $question) {
             $this->questionSummaries[] = [
@@ -924,6 +928,28 @@ class QuestionDocxImport extends Component
     public function render()
     {
         $this->authorizeAccess();
+
+        // Full question payloads remain server-side. Resolve them from the batch
+        // cache for every render instead of relying on Livewire snapshot state.
+        $questionsForView = [];
+        if ($this->batchToken) {
+            $cachedQuestions = Cache::get($this->batchCacheKey());
+            if (is_array($cachedQuestions)) {
+                $this->questions = $cachedQuestions;
+                $questionsForView = $cachedQuestions;
+                $this->batchCacheWarning = null;
+            } else {
+                $this->clearImagePreview();
+                $this->questions = [];
+                $this->questionSummaries = [];
+                $this->hasPreview = false;
+                $this->previewHash = null;
+                $this->previewAssignmentId = null;
+                $this->batchToken = null;
+                $this->batchCacheWarning = 'Masa penyimpanan preview soal telah berakhir. Silakan unggah ulang file Word (.docx) untuk membuat preview baru.';
+            }
+        }
+
         $assignmentRows = $this->assignmentRows();
         $selectedRow = collect($assignmentRows)->first(
             fn (array $row): bool => (string) $row['assignment']->id === $this->selectedAssignmentId
@@ -931,7 +957,7 @@ class QuestionDocxImport extends Component
         return view('livewire.teacher.question-docx-import', [
             'assignmentRows' => $assignmentRows,
             'selectedAssignment' => $selectedRow['assignment'] ?? null,
-            'questions' => $this->questions,
+            'questions' => $questionsForView,
         ])->layout('layouts.teacher');
     }
 }
