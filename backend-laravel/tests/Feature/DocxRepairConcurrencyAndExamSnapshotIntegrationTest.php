@@ -76,7 +76,10 @@ class DocxRepairConcurrencyAndExamSnapshotIntegrationTest extends TestCase
             ->set('file', $upload)
             ->call('preview')
             ->assertHasNoErrors()
-            ->assertSet('hasPreview', true);
+            ->assertSet('hasPreview', true)
+            ->assertSee('Soal uji batch nomor 1?')
+            ->assertSee('Jawaban benar 1')
+            ->assertSee('Kunci <strong>A</strong>', false);
 
         $instance = $component->instance();
         $this->assertCount(50, $instance->questionSummaries);
@@ -98,6 +101,7 @@ class DocxRepairConcurrencyAndExamSnapshotIntegrationTest extends TestCase
             'previewToken' => $instance->previewToken,
             'previewMedia' => $instance->previewMedia,
             'hasPreview' => $instance->hasPreview,
+            'batchCacheWarning' => $instance->batchCacheWarning,
         ];
         $this->assertLessThan(
             50 * 1024,

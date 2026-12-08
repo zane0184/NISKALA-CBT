@@ -93,6 +93,12 @@
         </aside>
     </div>
 
+    @if(filled($batchCacheWarning))
+        <div role="alert" aria-live="assertive" class="rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-sm font-semibold text-amber-900">
+            {{ $batchCacheWarning }}
+        </div>
+    @endif
+
     @if($hasPreview)
         <section class="space-y-5">
             <div class="flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm md:flex-row md:items-center md:justify-between">
@@ -161,7 +167,7 @@
                     <div>
                         <label class="mb-2 block text-xs font-bold uppercase tracking-wide text-slate-500">Area soal · teks dan gambar</label>
                         <div class="overflow-hidden rounded-xl border border-slate-300 bg-white focus-within:border-indigo-500 focus-within:ring-4 focus-within:ring-indigo-100">
-                            <textarea dir="{{ ($question['text_direction'] ?? 'auto') === 'rtl' ? 'rtl' : 'auto' }}" wire:change="updateQuestionField({{ $index }}, 'stem', $event.target.value)" rows="3" class="w-full resize-y border-0 bg-transparent px-4 py-3 text-sm leading-6 text-slate-900 placeholder:text-slate-400 outline-none focus:ring-0"></textarea>
+                            <textarea dir="{{ ($question['text_direction'] ?? 'auto') === 'rtl' ? 'rtl' : 'auto' }}" wire:change="updateQuestionField({{ $index }}, 'stem', $event.target.value)" rows="3" class="w-full resize-y border-0 bg-transparent px-4 py-3 text-sm leading-6 text-slate-900 placeholder:text-slate-400 outline-none focus:ring-0">{{ $question['stem'] ?? '' }}</textarea>
 
                             @if(($question['stem_media_count'] ?? 0) > 0)
                                 @if(!empty($question['preview_stem_media']))
@@ -282,16 +288,16 @@
                                 <div class="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-[auto_1fr_auto] sm:items-center">
                                     <span class="text-sm font-extrabold text-slate-600">{{ $option['option_key'] }}.</span>
                                     <div class="min-w-0 space-y-2">
-                                        <input dir="auto" type="text" wire:change="updateQuestionField({{ $index }}, 'options.{{ $optionIndex }}.content', $event.target.value)" placeholder="{{ !empty($option['preview_media']) ? 'Pilihan berupa gambar' : 'Isi pilihan jawaban' }}" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none">
+                                        <input dir="auto" type="text" value="{{ $option['content'] ?? '' }}" wire:change="updateQuestionField({{ $index }}, 'options.{{ $optionIndex }}.content', $event.target.value)" placeholder="{{ !empty($option['preview_media']) ? 'Pilihan berupa gambar' : 'Isi pilihan jawaban' }}" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none">
                                         @foreach(($option['preview_media'] ?? []) as $optionPreviewImage)
                                             <img src="{{ $optionPreviewImage['url'] }}" alt="Gambar pilihan {{ $option['option_key'] }}" class="max-h-64 max-w-full rounded-lg border border-slate-200 object-contain">
                                         @endforeach
                                     </div>
                                     <label class="inline-flex items-center gap-2 text-xs font-semibold text-emerald-700">
                                         @if($question['question_type'] === 'MULTIPLE_RESPONSE')
-                                            <input type="checkbox" value="1" wire:change="updateQuestionField({{ $index }}, 'options.{{ $optionIndex }}.is_correct', $event.target.checked)" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                                            <input type="checkbox" value="1" {{ !empty($option['is_correct']) ? 'checked' : '' }} wire:change="updateQuestionField({{ $index }}, 'options.{{ $optionIndex }}.is_correct', $event.target.checked)" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
                                         @else
-                                            <input type="radio" name="correct-{{ $index }}" value="1" wire:change="updateQuestionField({{ $index }}, 'options.{{ $optionIndex }}.is_correct', $event.target.checked)" class="border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                                            <input type="radio" name="correct-{{ $index }}" value="1" {{ !empty($option['is_correct']) ? 'checked' : '' }} wire:change="updateQuestionField({{ $index }}, 'options.{{ $optionIndex }}.is_correct', $event.target.checked)" class="border-slate-300 text-emerald-600 focus:ring-emerald-500">
                                         @endif
                                         Jawaban benar
                                     </label>
@@ -360,7 +366,7 @@
                                 <div class="grid gap-3 rounded-xl border border-slate-200 p-3 md:grid-cols-[1fr_auto] md:items-center">
                                     <div>
                                         <div class="mb-1 text-xs font-bold text-slate-500">Pernyataan {{ $statementIndex + 1 }}</div>
-                                        <input dir="auto" type="text" wire:change="updateQuestionField({{ $index }}, 'statements.{{ $statementIndex }}.text', $event.target.value)" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none">
+                                        <input dir="auto" type="text" value="{{ $statement['text'] ?? '' }}" wire:change="updateQuestionField({{ $index }}, 'statements.{{ $statementIndex }}.text', $event.target.value)" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none">
                                     </div>
                                     <div class="flex items-center gap-2">
                                         <select wire:change="updateQuestionField({{ $index }}, 'statements.{{ $statementIndex }}.is_true', $event.target.value)" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
