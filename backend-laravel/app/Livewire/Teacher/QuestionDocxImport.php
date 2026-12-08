@@ -61,6 +61,7 @@ class QuestionDocxImport extends Component
 
         $rows = Cache::get($this->batchCacheKey());
         if (!is_array($rows)) {
+            $this->clearImagePreview();
             $this->questions = [];
             $this->questionSummaries = [];
             $this->hasPreview = false;
@@ -71,6 +72,7 @@ class QuestionDocxImport extends Component
         }
 
         $this->questions = $rows;
+        $this->persistQuestionCache();
     }
 
     private function batchCacheKey(): string
