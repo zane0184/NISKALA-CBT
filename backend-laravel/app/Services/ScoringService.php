@@ -311,7 +311,12 @@ class ScoringService
                 break;
 
             case 'SHORT_ANSWER':
-                $awardedScore = $this->evaluateShortAnswer($snapshot, $payload) ? $maxScore : 0;
+                $shortAnswerResult = $this->evaluateShortAnswer($snapshot, $payload);
+                if ($shortAnswerResult === null) {
+                    $scoringStatus = 'MANUAL_REVIEW';
+                } else {
+                    $awardedScore = $shortAnswerResult ? $maxScore : 0;
+                }
                 break;
 
             case 'ESSAY':
@@ -432,27 +437,42 @@ class ScoringService
         return ($correctCount / $totalPairs) * $maxScore;
     }
 
-    protected function evaluateShortAnswer(ExamQuestionSnapshot $snapshot, array $payload): bool
+    protected function evaluateShortAnswer(ExamQuestionSnapshot $snapshot, array $payload): ?bool
     {
-        $text = $payload['text'] ?? '';
-        if (trim($text) === '') return false;
-
-        $normalizedInput = strtolower(preg_replace('/\s+/', ' ', trim($text)));
-
         $acceptedAnswers = $snapshot->metadata['accepted_answers'] ?? [];
+        if (!is_array($acceptedAnswers)) {
+            $acceptedAnswers = [];
+        }
 
-        if (empty($acceptedAnswers)) {
-            $options = $snapshot->snapshot_options ?? [];
-            foreach ($options as $opt) {
-                if ($opt['is_correct'] ?? false) {
-                    $acceptedAnswers[] = $opt['content'];
+        if ($acceptedAnswers === []) {
+            foreach (is_array($snapshot->snapshot_options) ? $snapshot->snapshot_options : [] as $option) {
+                if (($option['is_correct'] ?? false) && is_string($option['content'] ?? null)) {
+                    $acceptedAnswers[] = $option['content'];
                 }
             }
         }
 
+        $acceptedAnswers = array_values(array_filter(
+            $acceptedAnswers,
+            static fn ($accepted) => is_string($accepted) && trim($accepted) !== ''
+        ));
+        if ($acceptedAnswers === []) {
+            return null;
+        }
+
+        $text = $payload['text'] ?? '';
+        if (!is_string($text) || trim($text) === '') {
+            return false;
+        }
+
+        $normalize = static function (string $value): string {
+            $collapsed = preg_replace('/\s+/u', ' ', trim($value)) ?? trim($value);
+            return mb_strtolower($collapsed, 'UTF-8');
+        };
+        $normalizedInput = $normalize($text);
+
         foreach ($acceptedAnswers as $accepted) {
-            $normalizedAccepted = strtolower(preg_replace('/\s+/', ' ', trim($accepted)));
-            if ($normalizedInput === $normalizedAccepted) {
+            if ($normalizedInput === $normalize($accepted)) {
                 return true;
             }
         }

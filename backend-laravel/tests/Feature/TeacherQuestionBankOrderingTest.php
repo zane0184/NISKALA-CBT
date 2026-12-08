@@ -19,6 +19,10 @@ use App\Models\Phase;
 use App\Models\Question;
 use App\Models\QuestionOption;
 use App\Models\QuestionVersion;
+use App\Models\ExamQuestionSnapshot;
+use App\Http\Controllers\Api\V1\ExamAnswerController;
+use App\Services\ScoringService;
+use ReflectionMethod;
 use App\Models\QuestionVersionCurriculumMapping;
 use App\Models\Role;
 use App\Models\Rombel;
@@ -410,6 +414,54 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $this->assertIsString($view);
         $this->assertStringNotContainsString('ditunda', strtolower($view));
         $this->assertStringContainsString('Soal yang diimpor langsung ditautkan ke Kelas & Mata Pelajaran aktif pada penugasan Anda.', $view);
+    }
+
+    public function test_short_answer_bank_snapshot_runner_payload_and_scoring_contract(): void
+    {
+        $bank = new QuestionBank();
+        $bank->questionType = 'SHORT_ANSWER';
+        $bank->acceptedAnswers = "Jakarta\nDKI Jakarta";
+
+        $metadataMethod = new ReflectionMethod(QuestionBank::class, 'currentQuestionMetadata');
+        $metadataMethod->setAccessible(true);
+        $metadata = $metadataMethod->invoke($bank);
+
+        $this->assertSame(['Jakarta', 'DKI Jakarta'], $metadata['accepted_answers']);
+
+        $snapshot = new ExamQuestionSnapshot();
+        $snapshot->metadata = [
+            'question_type' => 'SHORT_ANSWER',
+            'accepted_answers' => $metadata['accepted_answers'],
+        ];
+        $snapshot->snapshot_options = [];
+
+        $answerController = app(ExamAnswerController::class);
+        $payload = ['text' => "  DKI   Jakarta  "];
+        $payloadMethod = new ReflectionMethod(ExamAnswerController::class, 'validatePayload');
+        $payloadMethod->setAccessible(true);
+        $arguments = [$snapshot, &$payload, 'ANSWERED'];
+        $payloadMethod->invokeArgs($answerController, $arguments);
+        $this->assertSame(['text' => 'DKI   Jakarta'], $payload);
+
+        $scoring = app(ScoringService::class);
+        $evaluateMethod = new ReflectionMethod(ScoringService::class, 'evaluateShortAnswer');
+        $evaluateMethod->setAccessible(true);
+        $this->assertTrue($evaluateMethod->invoke($scoring, $snapshot, ['text' => ' dKi   jAkArTa ']));
+        $this->assertFalse($evaluateMethod->invoke($scoring, $snapshot, ['text' => 'Bandung']));
+
+        $snapshotWithoutKey = new ExamQuestionSnapshot();
+        $snapshotWithoutKey->metadata = ['question_type' => 'SHORT_ANSWER'];
+        $snapshotWithoutKey->snapshot_options = [];
+        $this->assertNull($evaluateMethod->invoke($scoring, $snapshotWithoutKey, ['text' => 'Jawaban bebas']));
+
+        $runner = file_get_contents(resource_path('views/student/exams/show.blade.php'));
+        $bankView = file_get_contents(resource_path('views/livewire/admin/question-bank.blade.php'));
+        $this->assertIsString($runner);
+        $this->assertIsString($bankView);
+        $this->assertStringContainsString("input.addEventListener('input', () => queueSave(question, { text: input.value }))", $runner);
+        $this->assertStringNotContainsString('unsupportedQuestionIds', $runner);
+        $this->assertStringContainsString('Isian Singkat (dinilai otomatis)', $bankView);
+        $this->assertStringContainsString('wire:model="acceptedAnswers"', $bankView);
     }
 
 }

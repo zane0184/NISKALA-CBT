@@ -435,7 +435,7 @@ class ExamAnswerController extends Controller
         });
     }
 
-    protected function validatePayload(ExamQuestionSnapshot $snapshot, ?array $payload, string $state)
+    protected function validatePayload(ExamQuestionSnapshot $snapshot, ?array &$payload, string $state)
     {
         if ($state === 'CLEARED' || $state === 'UNANSWERED') return;
         if (is_null($payload)) {
@@ -514,7 +514,16 @@ class ExamAnswerController extends Controller
                 }
                 break;
             case 'SHORT_ANSWER':
-                abort(422, 'SHORT_ANSWER belum diaktifkan karena accepted answers, snapshot immutable, dan scoring belum konsisten.');
+                if (!array_key_exists('text', $payload) || !is_string($payload['text'])) {
+                    abort(422, 'Jawaban singkat harus dikirim sebagai teks.');
+                }
+                $text = trim(strip_tags($payload['text']));
+                $text = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $text) ?? '';
+                if (mb_strlen($text, 'UTF-8') > 5000) {
+                    abort(422, 'Jawaban singkat maksimal 5.000 karakter.');
+                }
+                $payload = ['text' => $text];
+                break;
             case 'ESSAY':
                 if (!array_key_exists('text', $payload)) {
                     abort(422, 'Text answer missing.');

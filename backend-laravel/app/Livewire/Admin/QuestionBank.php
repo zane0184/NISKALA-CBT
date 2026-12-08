@@ -73,7 +73,8 @@ class QuestionBank extends Component
     public $editingQuestionVersionStatus = null;
 
     public $questionCode = '';
-    public $questionType = 'MULTIPLE_CHOICE'; // MULTIPLE_CHOICE, MULTIPLE_RESPONSE, TRUE_FALSE, TRUE_FALSE_GROUP, MATCHING, ESSAY
+    public $questionType = 'MULTIPLE_CHOICE'; // MULTIPLE_CHOICE, MULTIPLE_RESPONSE, TRUE_FALSE, TRUE_FALSE_GROUP, MATCHING, SHORT_ANSWER, ESSAY
+    public $acceptedAnswers = ''; // One accepted short answer per line
     public array $groupStatements = [];
     public $selectedSubjectId = '';
     public $selectedAssignmentId = '';
@@ -118,7 +119,7 @@ class QuestionBank extends Component
     public function openCreateModal()
     {
         Gate::authorize('create', Question::class);
-        $this->reset(['editingQuestionId', 'editingQuestionVersionId', 'editingQuestionVersionStatus', 'questionCode', 'stem', 'explanation', 'optionA', 'optionB', 'optionC', 'optionD', 'correctOptions', 'matchingPairs', 'groupStatements', 'selectedSubjectId', 'selectedAssignmentId', 'selectedCpIds', 'selectedOutcomeIds', 'selectedMaterialId', 'selectedMaterialTopicId']);
+        $this->reset(['editingQuestionId', 'editingQuestionVersionId', 'editingQuestionVersionStatus', 'questionCode', 'stem', 'explanation', 'acceptedAnswers', 'optionA', 'optionB', 'optionC', 'optionD', 'correctOptions', 'matchingPairs', 'groupStatements', 'selectedSubjectId', 'selectedAssignmentId', 'selectedCpIds', 'selectedOutcomeIds', 'selectedMaterialId', 'selectedMaterialTopicId']);
         $this->questionType = 'MULTIPLE_CHOICE';
         $this->correctOption = 'A';
         $this->correctOptions = [];
@@ -153,6 +154,10 @@ class QuestionBank extends Component
             $this->questionType = $version->question_type ?? 'MULTIPLE_CHOICE';
             $this->stem = $version->stem ?? '';
             $this->explanation = $version->explanation ?? '';
+            $acceptedAnswers = $version->metadata['accepted_answers'] ?? [];
+            $this->acceptedAnswers = is_array($acceptedAnswers)
+                ? implode("\n", array_values(array_filter($acceptedAnswers, 'is_string')))
+                : '';
             $this->defaultPoints = $version->default_points ?? 10.0;
             $firstAssignmentMapping = $version->curriculumMappings->first() ?? $version->tenantOutcomeMappings->first();
             $mappingMetadata = $version->metadata['curriculum_mapping'] ?? [];
@@ -306,6 +311,17 @@ class QuestionBank extends Component
             unset($existingMetadata['statement_items'], $existingMetadata['statement_scoring']);
         }
 
+        if ($this->questionType === 'SHORT_ANSWER') {
+            $acceptedAnswers = preg_split('/\R/u', (string) $this->acceptedAnswers) ?: [];
+            $acceptedAnswers = array_values(array_unique(array_filter(
+                array_map(static fn ($answer) => trim(strip_tags($answer)), $acceptedAnswers),
+                static fn ($answer) => $answer !== ''
+            )));
+            $existingMetadata['accepted_answers'] = $acceptedAnswers;
+        } else {
+            unset($existingMetadata['accepted_answers']);
+        }
+
         $richContent = $existingMetadata['rich_content'] ?? [];
         if (!empty($richContent['mathml_fragments']) || !empty($richContent['table_structure'])) {
             $richContent['requires_manual_review'] = true;
@@ -322,6 +338,7 @@ class QuestionBank extends Component
         $this->questionCode = strtoupper(trim((string) $this->questionCode));
         $this->stem = trim((string) $this->stem);
         $this->explanation = trim((string) $this->explanation);
+        $this->acceptedAnswers = trim((string) $this->acceptedAnswers);
 
         foreach (['optionA', 'optionB', 'optionC', 'optionD'] as $optionField) {
             $this->{$optionField} = trim((string) $this->{$optionField});
@@ -342,12 +359,18 @@ class QuestionBank extends Component
                 Rule::unique('questions', 'question_code')
                     ->ignore($this->editingQuestionId),
             ],
-            'questionType' => 'required|string|in:MULTIPLE_CHOICE,MULTIPLE_RESPONSE,TRUE_FALSE,TRUE_FALSE_GROUP,MATCHING,ESSAY',
+            'questionType' => 'required|string|in:MULTIPLE_CHOICE,MULTIPLE_RESPONSE,TRUE_FALSE,TRUE_FALSE_GROUP,MATCHING,SHORT_ANSWER,ESSAY',
             'selectedAssignmentId' => 'required|uuid',
             'selectedSubjectId' => 'required|exists:subjects,id',
             'stem' => 'required|string',
             'defaultPoints' => 'required|numeric|min:0.5',
         ]);
+
+        if ($this->questionType === 'SHORT_ANSWER') {
+            $this->validate([
+                'acceptedAnswers' => 'required|string|max:10000',
+            ]);
+        }
 
         if ($this->questionType === 'TRUE_FALSE_GROUP') {
             $this->validate([
