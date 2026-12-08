@@ -337,10 +337,8 @@
                                 <option value="TRUE_FALSE">Benar / Salah</option>
                                 <option value="TRUE_FALSE_GROUP">Benar / Salah — 3 Pernyataan</option>
                                 <option value="MATCHING">Menjodohkan (Matching)</option>
+                                <option value="SHORT_ANSWER">Isian Singkat (dinilai otomatis)</option>
                                 <option value="ESSAY">Uraian / Esai</option>
-                                @if($questionType === 'SHORT_ANSWER')
-                                    <option value="SHORT_ANSWER" disabled>Jawaban Singkat — dinonaktifkan sampai scoring siap</option>
-                                @endif
                             </select>
                         </div>
                         <div>
@@ -607,6 +605,13 @@
                             @endforeach
                             @error('groupStatements') <span class="block text-xs font-semibold text-red-600">{{ $message }}</span> @enderror
                         </div>
+                    @elseif($questionType === 'SHORT_ANSWER')
+                        <div class="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
+                            <label class="block text-xs font-bold uppercase text-emerald-900">Kunci Jawaban Isian Singkat</label>
+                            <p class="text-xs leading-5 text-emerald-800">Masukkan satu atau beberapa variasi jawaban yang diterima, masing-masing pada baris terpisah. Pencocokan tidak membedakan huruf besar/kecil dan mengabaikan spasi berlebih.</p>
+                            <textarea dir="auto" wire:model="acceptedAnswers" rows="3" maxlength="10000" class="w-full rounded-xl border border-cardBorder px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" placeholder="Contoh: Jakarta&#10;DKI Jakarta"></textarea>
+                            @error('acceptedAnswers') <span class="block text-xs font-semibold text-red-600">{{ $message }}</span> @enderror
+                        </div>
                     @elseif($questionType === 'ESSAY')
                         <div class="space-y-2 bg-amber-50/50 p-4 rounded-xl border border-amber-200">
                             <label class="block text-xs font-bold text-amber-900 uppercase mb-1">Pedoman Penskoran / Rubrik Jawaban Uraian</label>
@@ -616,7 +621,7 @@
                     @endif
 
                     <!-- Explanation/Pembahasan General -->
-                    @if($questionType !== 'ESSAY')
+                    @if(!in_array($questionType, ['ESSAY', 'SHORT_ANSWER'], true))
                         <div>
                             <label class="block text-xs font-bold text-navy-900 uppercase mb-1">Pembahasan Soal (Opsional)</label>
                             <textarea dir="auto" wire:model="explanation" rows="2" class="w-full border border-cardBorder rounded-xl px-3.5 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none" placeholder="Penjelasan / alasan kunci jawaban..."></textarea>

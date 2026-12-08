@@ -50,7 +50,7 @@
         #question-input label { min-height: 48px; align-items: flex-start; }
         #question-input img { display: inline-block; max-width: min(100%, 18rem); max-height: 16rem; width: auto; height: auto; object-fit: contain; border-radius: .5rem; }
         #question-input input[type="radio"], #question-input input[type="checkbox"] { width: 1.25rem; height: 1.25rem; flex: 0 0 auto; }
-        #question-input textarea, #question-input select { width: 100%; min-width: 0; max-width: 100%; font-size: 16px; }
+        #question-input input[type="text"], #question-input textarea, #question-input select { width: 100%; min-width: 0; max-width: 100%; font-size: 16px; }
         .question-copy-protected { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
         .question-copy-protected input, .question-copy-protected textarea, .question-copy-protected select,
         .question-copy-protected [contenteditable="true"] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
@@ -255,7 +255,7 @@
     const initialAttemptId = app.dataset.attemptId || null;
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
     const apiBase = `/api/v1/exams/${encodeURIComponent(examId)}`;
-    const state = { attemptLocked: initialAttemptStatus === 'LOCKED', pendingViolationReason: null, airplaneGateActive: false, waitingForReconnect: false, hiddenSince: null, visibilityTimer: null, cameraStream: null, offlineDb: null, attemptId: initialAttemptId, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, unsupportedQuestionIds: new Set(), submitting: false, submitOutcomeUnknown: false, expired: false };
+    const state = { attemptLocked: initialAttemptStatus === 'LOCKED', pendingViolationReason: null, airplaneGateActive: false, waitingForReconnect: false, hiddenSince: null, visibilityTimer: null, cameraStream: null, offlineDb: null, attemptId: initialAttemptId, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, submitting: false, submitOutcomeUnknown: false, expired: false };
     const el = id => document.getElementById(id);
 
     async function api(path, options = {}) {
@@ -898,11 +898,6 @@
         }
         state.attemptId = data.attempt.id;
         state.questions = data.questions || [];
-        state.unsupportedQuestionIds = new Set(state.questions.filter(question => (question.metadata?.question_type || 'MC') === 'SHORT_ANSWER').map(question => String(question.id)));
-        if (state.unsupportedQuestionIds.size) {
-            el('submit-button').disabled = true;
-            showError('Ujian ini memuat tipe soal Jawaban Singkat yang sementara dinonaktifkan. Jangan kirim ujian; hubungi Guru agar ujian diperbaiki. Jawaban yang sudah tersimpan tetap dipertahankan.');
-        }
         state.serverEpoch = Date.parse(data.exam.server_now);
         state.monotonicAtSync = performance.now();
         const answersResponse = await api(`/attempts/${encodeURIComponent(state.attemptId)}/answers`, { method: 'GET' });
@@ -1350,11 +1345,15 @@
             textarea.className = 'w-full rounded-xl border border-slate-300 p-4'; textarea.placeholder = 'Ketik jawaban Anda…'; textarea.value = payload.text || '';
             textarea.addEventListener('input', () => queueSave(question, { text: textarea.value })); inputArea.appendChild(textarea);
         } else if (type === 'SHORT_ANSWER') {
-            const note = document.createElement('p');
-            note.className = 'rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900';
-            note.setAttribute('role', 'alert');
-            note.textContent = 'Tipe soal Jawaban Singkat sementara dinonaktifkan. Soal ini tidak menerima jawaban dan ujian tidak dapat dikirim. Hubungi Guru.';
-            inputArea.appendChild(note);
+            const input = document.createElement('input');
+            input.type = 'text'; input.dir = 'auto'; input.maxLength = 5000;
+            input.setAttribute('aria-label', 'Jawaban singkat untuk soal ' + (state.current + 1));
+            input.className = 'w-full rounded-xl border border-slate-300 p-4';
+            input.placeholder = 'Ketik jawaban singkat Anda…';
+            input.autocomplete = 'off';
+            input.value = typeof payload.text === 'string' ? payload.text : '';
+            input.addEventListener('input', () => queueSave(question, { text: input.value }));
+            inputArea.appendChild(input);
         } else if (type === 'MATCHING') {
             const left = options.filter(option => option.option_key === 'LEFT');
             const right = options.filter(option => option.matching_key === 'RIGHT');
@@ -1579,10 +1578,6 @@
             state.waitingForReconnect = true;
             el('reconnect-gate').classList.remove('hidden');
             el('reconnect-gate-status').textContent = 'Jawaban tersimpan. Menunggu koneksi internet untuk sinkronisasi…';
-            return;
-        }
-        if (state.unsupportedQuestionIds.size) {
-            showError('Pengiriman diblokir karena ujian memuat tipe soal Jawaban Singkat yang dinonaktifkan. Hubungi Guru; jangan menutup halaman sebelum mendapat arahan.');
             return;
         }
         if (!auto && !window.confirm('Yakin ingin mengirim ujian? Pastikan semua jawaban sudah tersimpan.')) return;
