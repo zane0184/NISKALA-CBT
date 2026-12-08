@@ -517,7 +517,7 @@ class ExamAnswerController extends Controller
                 if (!array_key_exists('text', $payload) || !is_string($payload['text'])) {
                     abort(422, 'Jawaban singkat harus dikirim sebagai teks.');
                 }
-                $text = trim(strip_tags($payload['text']));
+                $text = trim($payload['text']);
                 $text = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $text) ?? '';
                 if (mb_strlen($text, 'UTF-8') > 5000) {
                     abort(422, 'Jawaban singkat maksimal 5.000 karakter.');
