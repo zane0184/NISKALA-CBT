@@ -175,13 +175,12 @@ jobs:
       - name: Run PHPUnit suite
         run: ./vendor/bin/phpunit
 
-      - name: Start Laravel HTTP server
-        run: |
-          php artisan serve --host=127.0.0.1 --port=8080 > /tmp/cbt-laravel-http.log 2>&1 &
-          echo $! > /tmp/cbt-laravel-http.pid
-
       - name: Run real HTTP smoke checks
         run: |
+          php artisan serve --host=127.0.0.1 --port=8080 > /tmp/cbt-laravel-http.log 2>&1 &
+          server_pid=$!
+          echo "$server_pid" > /tmp/cbt-laravel-http.pid
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           ready=0
           for attempt in $(seq 1 30); do
             if curl --silent --show-error --fail http://127.0.0.1:8080/up > /tmp/cbt-health-response.txt; then

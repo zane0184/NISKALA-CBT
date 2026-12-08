@@ -482,6 +482,7 @@ class ExamAnswerController extends Controller
                 }
                 break;
             case 'MULTIPLE_RESPONSE':
+            case 'COMPLEX_MULTIPLE_CHOICE':
                 if (!isset($payload['selected_option_ids']) || !is_array($payload['selected_option_ids'])) {
                     abort(422, 'Invalid options format.');
                 }

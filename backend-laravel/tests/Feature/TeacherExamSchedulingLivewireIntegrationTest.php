@@ -71,7 +71,8 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $role = Role::create(['name' => 'GURU', 'label' => 'Guru']);
         $permission = Permission::create(['name' => 'exam.manage', 'label' => 'Kelola Ujian']);
         $reportPermission = Permission::create(['name' => 'report.view', 'label' => 'Lihat Laporan']);
-        $role->permissions()->attach([$permission->id, $reportPermission->id]);
+        $monitorPermission = Permission::create(['name' => 'exam.monitor', 'label' => 'Monitoring Ujian']);
+        $role->permissions()->attach([$permission->id, $reportPermission->id, $monitorPermission->id]);
         $user->roles()->attach($role->id);
 
         $profile = TeacherProfile::create([
@@ -283,6 +284,31 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             ]);
         }
 
+        // Add a short-answer item to exercise objective auto-scoring after offline sync.
+        $shortAnswerQuestion = Question::create([
+            'owner_type' => 'SUBJECT',
+            'question_code' => 'SHORT-ANSWER-E2E-03',
+            'status' => 'DRAFT',
+            'subject_id' => $subject->id,
+            'created_by' => $user->id,
+            'updated_by' => $user->id,
+        ]);
+        $shortAnswerVersion = QuestionVersion::create([
+            'question_id' => $shortAnswerQuestion->id,
+            'major_version' => 1,
+            'minor_version' => 0,
+            'question_type' => 'SHORT_ANSWER',
+            'stem' => 'Tuliskan hasil 3 + 3.',
+            'default_points' => 1,
+            'metadata' => [
+                'accepted_answers' => ['Enam'],
+                'curriculum_mapping' => ['teacher_subject_assignment_id' => $assignment->id],
+            ],
+            'status' => 'DRAFT',
+            'is_current' => true,
+            'created_by' => $user->id,
+        ]);
+
         Livewire::test(ExamManagement::class)
             ->call('openEditModal', $exam->id)
             ->assertSeeHtml('<option value="Try Out TKA">Try Out TKA</option>')
@@ -318,13 +344,15 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $version->update(['status' => 'PUBLISHED']);
         $secondQuestion->update(['status' => 'PUBLISHED']);
         $secondVersion->update(['status' => 'PUBLISHED']);
+        $shortAnswerQuestion->update(['status' => 'PUBLISHED']);
+        $shortAnswerVersion->update(['status' => 'PUBLISHED']);
         Livewire::test(ExamManagement::class)
             ->call('openEditModal', $exam->id)
             ->call('saveExam')
             ->assertHasNoErrors()
-            ->assertSet('previewQuestionCount', 2);
+            ->assertSet('previewQuestionCount', 3);
         $exam->refresh();
-        $this->assertSame(2, $exam->snapshots()->count());
+        $this->assertSame(3, $exam->snapshots()->count());
 
         // A published question version that is no longer current must be rejected
         // by the snapshot service itself, even when called outside the UI picker.
@@ -334,7 +362,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             app(ExamSnapshotService::class)->createSnapshots($exam, [(string) $version->id], false);
             $this->fail('Snapshot service accepted a non-current published question version.');
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
-            $this->assertSame(2, $exam->fresh()->snapshots()->count());
+            $this->assertSame(3, $exam->fresh()->snapshots()->count());
         } finally {
             $version->update(['is_current' => true]);
         }
@@ -401,6 +429,10 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             ->assertForbidden();
         $this->actingAs($user);
 
+        $exam->assessment->update(['activity_name' => 'Ujian Harian']);
+        $exam->update(['delivery_mode' => Exam::DELIVERY_MODE_SEMI_ONLINE]);
+        $this->assertSame(Exam::DELIVERY_MODE_SEMI_ONLINE, $exam->fresh()->delivery_mode);
+
         $publishComponent = Livewire::test(ExamManagement::class)
             ->call('lockExam', $exam->id);
 
@@ -440,18 +472,27 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $this->assertNotSame('', $attemptId);
         $this->assertSame('1', $fenceGeneration);
 
-        $answerHeaders = $authHeaders + ['X-CBT-Fence-Generation' => $fenceGeneration];
+        $answerHeaders = $authHeaders + [
+            'X-CBT-Fence-Generation' => $fenceGeneration,
+            'X-CBT-OFFLINE-RECOVERY' => '1',
+        ];
         foreach ($exam->snapshots()->orderBy('sequence')->get() as $snapshot) {
-            $correctOption = collect($snapshot->snapshot_options)
-                ->first(fn (array $option): bool => ($option['is_correct'] ?? false) === true);
-            $this->assertIsArray($correctOption);
+            $type = $snapshot->metadata['question_type'] ?? 'MULTIPLE_CHOICE';
+            if ($type === 'SHORT_ANSWER') {
+                $answerPayload = ['text' => 'Enam'];
+            } else {
+                $correctOption = collect($snapshot->snapshot_options)
+                    ->first(fn (array $option): bool => ($option['is_correct'] ?? false) === true);
+                $this->assertIsArray($correctOption);
+                $answerPayload = ['selected_option_id' => $correctOption['id']];
+            }
 
             $answerResponse = $this->withHeaders($answerHeaders)->putJson(
                 '/api/v1/exams/'.$exam->id.'/attempts/'.$attemptId.'/answers/'.$snapshot->id,
                 [
                     'client_request_id' => (string) Str::uuid(),
                     'base_revision' => 0,
-                    'answer_payload' => ['selected_option_id' => $correctOption['id']],
+                    'answer_payload' => $answerPayload,
                     'answer_state' => 'ANSWERED',
                 ]
             );
@@ -488,6 +529,18 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             ->assertSee('SUBMITTED')
             ->assertSee('100')
             ->assertSee('AUTO_SCORED');
+
+        $this->get(route('teacher.exams.results', $exam->id))
+            ->assertOk()
+            ->assertSee('Siswa Integrasi CBT')
+            ->assertSee('SUBMITTED');
+        $this->get(route('teacher.exams.analytics.items', $exam->id))->assertOk();
+        $this->get(route('teacher.exams.export.pdf', $exam->id))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+        $this->get('/api/v1/exams/'.$exam->id.'/monitoring/berita-acara/pdf')
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
 
         // Exercise the actual Admin Livewire reset action after the full CBT lifecycle.
         $admin = User::factory()->create(['is_active' => true]);

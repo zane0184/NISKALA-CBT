@@ -96,6 +96,14 @@
             .question-nav-content { padding: .85rem; }
             #completion-panel { padding: 2rem 1rem; }
         }
+        .download-progress-overlay.hidden { display:none; }
+        .download-progress-overlay { position:fixed; inset:0; z-index:150; display:flex; align-items:center; justify-content:center; padding:1.25rem; background:rgb(15 23 42 / 78%); }
+        .download-progress-card { width:min(100%, 32rem); border-radius:1.25rem; background:#fff; padding:1.5rem; box-shadow:0 24px 64px rgb(15 23 42 / 30%); }
+        .download-progress-spinner { width:2.5rem; height:2.5rem; border:4px solid #dbeafe; border-top-color:#1d4ed8; border-radius:999px; animation:download-spin .8s linear infinite; }
+        .download-progress-track { height:.8rem; overflow:hidden; border-radius:999px; background:#e2e8f0; }
+        .download-progress-fill { height:100%; width:0; border-radius:999px; background:linear-gradient(90deg,#2563eb,#0d9488); transition:width .35s ease; }
+        @keyframes download-spin { to { transform:rotate(360deg); } }
+        @media (prefers-reduced-motion:reduce) { .download-progress-spinner { animation:none; } .download-progress-fill { transition:none; } }
         @media print { body { display: none !important; } }
     </style>
 </head>
@@ -118,6 +126,17 @@
         data-attempt-id="{{ $activeAttempt?->id }}"
         data-has-active-attempt="{{ $activeAttempt ? '1' : '0' }}"
         data-can-start="{{ $canStart ? '1' : '0' }}">
+        <section id="download-progress-overlay" class="download-progress-overlay hidden" role="status" aria-live="polite" aria-atomic="true" aria-label="Proses menyiapkan paket ujian">
+            <div class="download-progress-card">
+                <div class="flex items-center gap-3">
+                    <div class="download-progress-spinner shrink-0" aria-hidden="true"></div>
+                    <div><h2 class="text-lg font-extrabold text-slate-900">Sedang menyiapkan ujian</h2><p class="text-sm text-slate-600">Mohon tunggu sebentar, ya.</p></div>
+                </div>
+                <div class="mt-6 flex items-center justify-between gap-3 text-sm font-bold text-slate-800"><span id="download-progress-message">Menghubungkan ke ruang ujian...</span><span id="download-progress-percent" class="tabular-nums">0%</span></div>
+                <div class="download-progress-track mt-3" role="progressbar" aria-label="Kemajuan persiapan ujian" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="download-progress-bar"><div id="download-progress-fill" class="download-progress-fill"></div></div>
+                <p class="mt-4 text-xs leading-relaxed text-slate-500">Jangan tutup halaman ini sampai lembar soal terbuka.</p>
+            </div>
+        </section>
         <section id="instruction-panel" class="rounded-2xl bg-white p-4 shadow-sm sm:p-6">
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div>
@@ -198,6 +217,12 @@
         </section>
 
         <section id="runner-panel" class="hidden">
+            @if ($deliveryMode === 'SEMI_ONLINE')
+                <div id="semi-online-saved-banner" class="mb-4 rounded-xl border-2 border-emerald-400 bg-emerald-50 p-4 text-sm font-extrabold leading-relaxed text-emerald-950" role="status" aria-live="polite">
+                    <span class="block text-base">✓ Soal sudah tersimpan di perangkat.</span>
+                    <span class="mt-1 block">Silakan nyalakan Mode Pesawat sekarang untuk fokus mengerjakan.</span>
+                </div>
+            @endif
             <div id="question-announcement" class="sr-only" aria-live="polite" aria-atomic="true"></div>
             <div class="sticky top-0 z-10 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white p-3 shadow sm:mb-4 sm:gap-3 sm:p-4">
                 <div><div class="text-xs text-slate-500">Sisa waktu</div><div id="exam-timer" class="text-2xl font-black tabular-nums">--:--</div></div>
@@ -387,6 +412,20 @@
         }
     }
 
+    function setDownloadProgress(percent, message) {
+        const overlay = el('download-progress-overlay');
+        if (!overlay) return;
+        const value = Math.max(0, Math.min(100, Number(percent) || 0));
+        overlay.classList.remove('hidden');
+        el('download-progress-message').textContent = message;
+        el('download-progress-percent').textContent = value + '%';
+        el('download-progress-fill').style.width = value + '%';
+        el('download-progress-bar').setAttribute('aria-valuenow', String(value));
+    }
+    function finishDownloadProgress() {
+        setDownloadProgress(100, 'Paket soal siap! Membuka lembar soal...');
+        window.setTimeout(() => el('download-progress-overlay')?.classList.add('hidden'), 450);
+    }
     function showError(message) {
         el('fatal-error').textContent = message;
         el('fatal-error').classList.remove('hidden');
@@ -419,6 +458,11 @@
             throw new Error('Browser tidak mendukung verifikasi SHA-256 receipt. Jawaban tetap disimpan lokal dan belum dikonfirmasi.');
         }
         const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+        return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+    }
+    async function sha256BlobHex(blob) {
+        if (!window.crypto?.subtle || !(blob instanceof Blob)) throw new Error('Browser tidak mendukung verifikasi SHA-256 media soal.');
+        const digest = await window.crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
         return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
     }
     async function expectedAnswerPayloadHash(snapshotId, payload) {
@@ -464,11 +508,12 @@
     function openSemiOnlineDatabase() {
         return new Promise((resolve, reject) => {
             if (!window.indexedDB) return reject(new Error('IndexedDB tidak tersedia; paket Semi-Online tidak dapat diamankan.'));
-            const request = indexedDB.open('niskala_cbt_offline_db', 1);
+            const request = indexedDB.open('niskala_cbt_offline_db', 2);
             request.onupgradeneeded = () => {
                 const db = request.result;
                 if (!db.objectStoreNames.contains('bundles')) db.createObjectStore('bundles', { keyPath: 'key' });
                 if (!db.objectStoreNames.contains('answers')) db.createObjectStore('answers', { keyPath: 'key' });
+                if (!db.objectStoreNames.contains('media')) db.createObjectStore('media', { keyPath: 'key' });
             };
             request.onsuccess = () => resolve(request.result);
             request.onerror = () => reject(request.error || new Error('Database Semi-Online gagal dibuka.'));
@@ -487,6 +532,67 @@
             tx.oncomplete = resolve;
             tx.onerror = () => reject(tx.error || new Error('Paket soal gagal disimpan.'));
         });
+    }
+
+    async function cacheSemiOnlineMedia(examData) {
+        if (deliveryMode !== 'SEMI_ONLINE') return;
+        if (!state.offlineDb) state.offlineDb = await openSemiOnlineDatabase();
+        const mediaById = new Map();
+        for (const question of examData.questions || []) {
+            for (const media of question.snapshot_media || []) {
+                if (media?.id && media?.mime_type) mediaById.set(String(media.id), media);
+            }
+        }
+        const supported = new Set(['image/jpeg', 'image/png', 'image/webp', 'audio/mpeg', 'video/mp4', 'application/pdf']);
+        for (const [mediaId, media] of mediaById) {
+            const mime = String(media.mime_type).toLowerCase().split(';')[0].trim();
+            if (!supported.has(mime)) continue;
+            const response = await fetch('/api/v1/media/' + encodeURIComponent(mediaId), {
+                method: 'GET', credentials: 'same-origin', cache: 'no-store',
+                headers: { 'Accept': mime, 'X-Device-Binding-ID': deviceBinding, 'X-CBT-Fence-Generation': String(state.fenceGeneration) }
+            });
+            if (!response.ok) throw new Error('Gambar/lampiran soal gagal diunduh (' + response.status + ').');
+            const responseMime = String(response.headers.get('Content-Type') || '').toLowerCase().split(';')[0].trim();
+            const blob = await response.blob();
+            if (responseMime !== mime || blob.type.toLowerCase().split(';')[0].trim() !== mime || blob.size > 10 * 1024 * 1024) {
+                throw new Error('Pemeriksaan jenis atau ukuran media soal gagal.');
+            }
+            const integrityHash = await sha256BlobHex(blob);
+            await new Promise((resolve, reject) => {
+                const tx = state.offlineDb.transaction(['media'], 'readwrite');
+                tx.objectStore('media').put({ key: mediaId, blob, mime, integrityHash, algorithm: 'SHA-256', updatedAt: Date.now() });
+                tx.oncomplete = resolve;
+                tx.onerror = () => reject(tx.error || new Error('Media soal gagal disimpan ke perangkat.'));
+            });
+        }
+    }
+
+    async function readCachedSemiOnlineMedia(mediaId) {
+        if (deliveryMode !== 'SEMI_ONLINE') return null;
+        if (!state.offlineDb) state.offlineDb = await openSemiOnlineDatabase();
+        return new Promise((resolve, reject) => {
+            const tx = state.offlineDb.transaction(['media'], 'readonly');
+            const request = tx.objectStore('media').get(String(mediaId));
+            request.onsuccess = async () => {
+                try {
+                    const row = request.result;
+                    if (!row) { resolve(null); return; }
+                    if (row.algorithm !== 'SHA-256' || !/^[a-f0-9]{64}$/.test(String(row.integrityHash || ''))
+                        || await sha256BlobHex(row.blob) !== row.integrityHash) {
+                        reject(new Error('Pemeriksaan integritas SHA-256 media offline gagal.'));
+                        return;
+                    }
+                    resolve(row.blob);
+                } catch (error) { reject(error); }
+            };
+            request.onerror = () => reject(request.error || new Error('Media offline gagal dibaca.'));
+        });
+    }
+
+    async function questionMediaResponse(mediaId, mime, headers) {
+        const cached = await readCachedSemiOnlineMedia(mediaId);
+        if (cached) return new Response(cached, { status: 200, headers: { 'Content-Type': mime } });
+        return fetch('/api/v1/media/' + encodeURIComponent(mediaId), { method: 'GET', credentials: 'same-origin', headers, cache: 'no-store' });
     }
 
     async function readSemiOnlineBundle(attemptId) {
@@ -545,6 +651,7 @@
         });
         el('instruction-panel').classList.add('hidden');
         el('runner-panel').classList.remove('hidden');
+        finishDownloadProgress();
         renderNavigation();
         renderQuestion();
         if (state.timerIntervalId !== null) window.clearInterval(state.timerIntervalId);
@@ -862,6 +969,7 @@
                     throw new Error('Konteks Attempt aktif tidak ditemukan atau tidak cocok dengan perangkat ini. Data lokal dipertahankan.');
                 }
                 await restoreOfflineBundle(context);
+                finishDownloadProgress();
                 updateStartConnectivity();
                 return;
             } catch (offlineError) {
@@ -881,6 +989,7 @@
             return;
         }
         if (deliveryMode === 'ONLINE' && requireCamera && !await startOnlineCameraGuard()) return;
+        setDownloadProgress(25, 'Menghubungkan ke ruang ujian...');
         el('start-button').disabled = true;
         el('start-status').textContent = 'Memeriksa penyimpanan perangkat…';
         try {
@@ -960,6 +1069,7 @@
             await applyFenceFromResponse(started, true);
             await loadExecution();
         } catch (error) {
+            el('download-progress-overlay')?.classList.add('hidden');
             el('start-button').disabled = false;
             const sessionExpired = error.status === 401 || error.status === 419;
             const rawMessage = String(error.message || '');
@@ -991,6 +1101,7 @@
     updateStartConnectivity();
 
     async function loadExecution(executionResponse = null, expectedAttemptId = null) {
+        setDownloadProgress(60, 'Sedang mengunduh paket soal & gambar ke perangkat...');
         const execution = executionResponse || await api('/execution', { method: 'GET' });
         await applyFenceFromResponse(execution, true);
         const data = execution.data;
@@ -1009,6 +1120,8 @@
         if (deliveryMode === 'SEMI_ONLINE') {
             await Promise.all((answersResponse.data || []).map(answer => persistSemiOnlineAnswer(answer.exam_question_snapshot_id, answer.answer_payload)));
         }
+        await cacheSemiOnlineMedia(data);
+        setDownloadProgress(90, 'Menyimpan paket soal agar aman untuk Mode Pesawat...');
         await persistSemiOnlineBundle(data);
         await persistAttemptContext();
         const localPending = await readPersistedPending();
@@ -1037,8 +1150,10 @@
         if (localConflicts.length) {
             showError(`${localConflicts.length} soal memiliki konflik jawaban. Draft lokal dan versi server tersimpan terpisah; pengiriman ditahan sampai konflik ditangani oleh Guru/Admin.`);
         }
+        setDownloadProgress(100, 'Paket soal siap! Membuka lembar soal...');
         el('instruction-panel').classList.add('hidden');
         el('runner-panel').classList.remove('hidden');
+        finishDownloadProgress();
         if (deliveryMode === 'SEMI_ONLINE') updateAirplaneGate();
         renderNavigation(); renderQuestion();
         if (state.timerIntervalId !== null) window.clearInterval(state.timerIntervalId);
@@ -1123,7 +1238,7 @@
             }
             try {
                 const headers = { 'Accept': declaredMime, 'X-Device-Binding-ID': deviceBinding, 'X-CBT-Fence-Generation': String(state.fenceGeneration) };
-                const response = await fetch(`/api/v1/media/${encodeURIComponent(media.id)}`, { method: 'GET', credentials: 'same-origin', headers, cache: 'no-store' });
+                const response = await questionMediaResponse(media.id, declaredMime, headers);
                 if (!response.ok) {
                     const error = new Error(`Media gagal dimuat (${response.status}).`); error.status = response.status; throw error;
                 }
@@ -1264,7 +1379,7 @@
                     const mime = String(media?.mime_type || '').toLowerCase().split(';')[0].trim();
                     if (!/^[0-9a-f-]{36}$/i.test(id) || !media || !['image/jpeg', 'image/png', 'image/webp'].includes(mime)) continue;
                     try {
-                        const response = await fetch(`/api/v1/media/${encodeURIComponent(id)}`, { method: 'GET', credentials: 'same-origin', headers: { 'Accept': mime, 'X-Device-Binding-ID': deviceBinding, 'X-CBT-Fence-Generation': String(state.fenceGeneration) }, cache: 'no-store' });
+                        const response = await questionMediaResponse(id, mime, { 'Accept': mime, 'X-Device-Binding-ID': deviceBinding, 'X-CBT-Fence-Generation': String(state.fenceGeneration) });
                         if (!response.ok) throw new Error('Gambar tidak dapat dimuat.');
                         const responseMime = String(response.headers.get('Content-Type') || '').toLowerCase().split(';')[0].trim();
                         if (responseMime !== mime) throw new Error('Jenis gambar tidak sesuai snapshot.');
@@ -1332,7 +1447,7 @@
 
             try {
                 const headers = { 'Accept': mime, 'X-Device-Binding-ID': deviceBinding, 'X-CBT-Fence-Generation': String(state.fenceGeneration) };
-                const response = await fetch(`/api/v1/media/${encodeURIComponent(id)}`, { method: 'GET', credentials: 'same-origin', headers, cache: 'no-store' });
+                const response = await questionMediaResponse(id, mime, headers);
                 if (!response.ok) throw new Error(`Gambar gagal dimuat (${response.status}).`);
                 const responseMime = String(response.headers.get('Content-Type') || '').toLowerCase().split(';')[0].trim();
                 if (responseMime !== mime) throw new Error('Jenis gambar tidak sesuai snapshot.');
@@ -1399,7 +1514,7 @@
         const options = question.snapshot_options || [];
         if (['MC', 'MULTIPLE_CHOICE', 'TRUE_FALSE'].includes(type)) {
             options.forEach(option => inputArea.appendChild(createOptionControl(question, option, 'radio', payload.selected_option_id)));
-        } else if (type === 'MULTIPLE_RESPONSE') {
+        } else if (['MULTIPLE_RESPONSE', 'COMPLEX_MULTIPLE_CHOICE'].includes(type)) {
             options.forEach(option => inputArea.appendChild(createOptionControl(question, option, 'checkbox', payload.selected_option_ids || [])));
         } else if (type === 'TRUE_FALSE_GROUP') {
             const statements = Array.isArray(metadata.statement_items) ? metadata.statement_items : [];
