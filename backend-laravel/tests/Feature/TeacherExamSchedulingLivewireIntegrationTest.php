@@ -499,7 +499,8 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $this->assertCount($exam->snapshots()->count(), $executionResponse->json('data.questions'));
         $answersReadResponse = $this->withHeaders($answerHeaders)->getJson('/api/v1/exams/'.$exam->id.'/attempts/'.$attemptId.'/answers');
         $answersReadResponse->assertOk()->assertJsonPath('success', true);
-        foreach ($exam->snapshots()->pluck('media_ids')->flatten()->filter()->unique() as $mediaId) {
+        $mediaIds = $exam->snapshots()->get()->flatMap(fn ($snapshot) => collect($snapshot->snapshot_media ?? [])->pluck('id'))->filter()->unique();
+        foreach ($mediaIds as $mediaId) {
             $this->withHeaders($answerHeaders)->get('/api/v1/media/'.$mediaId)->assertOk();
         }
         foreach ($exam->snapshots()->orderBy('sequence')->get() as $snapshot) {
