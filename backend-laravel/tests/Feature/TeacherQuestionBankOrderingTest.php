@@ -245,6 +245,26 @@ class TeacherQuestionBankOrderingTest extends TestCase
             ->assertHasNoErrors()
             ->assertSet('showCopyModal', false);
 
+        // Empty target selections must remain ordinary Livewire validation
+        // inside the open modal, not an unhandled HTTP 422 response.
+        Livewire::test(QuestionBank::class)
+            ->set('assignmentFilter', '') // Semua Penugasan
+            ->call('copyQuestion', $source->id)
+            ->set('copyTargetAssignmentId', null)
+            ->call('confirmCopyQuestion')
+            ->assertHasErrors(['copyTargetAssignmentId'])
+            ->assertSet('showCopyModal', true)
+            ->assertSee('Pilih rombel paralel');
+
+        Livewire::test(QuestionBank::class)
+            ->set('assignmentFilter', '') // Semua Penugasan
+            ->call('openBulkCopyModal')
+            ->set('bulkCopyTargetAssignmentId', null)
+            ->call('confirmBulkCopy')
+            ->assertHasErrors(['bulkCopyTargetAssignmentId'])
+            ->assertSet('showBulkCopyModal', true)
+            ->assertSee('Penugasan / Kelas Tujuan');
+
         $copied = Question::query()->where('question_code', 'like', 'SALIN-%')
             ->where('id', '!=', $source->id)->latest()->firstOrFail();
         $copiedVersion = $copied->currentVersion()->with(['options', 'media', 'curriculumMappings'])->firstOrFail();
@@ -307,6 +327,42 @@ class TeacherQuestionBankOrderingTest extends TestCase
         }
 
         $this->assertSame(1, Question::query()->where('subject_id', $math->id)->where('grade_level_id', $grade4->id)->where('id', '!=', $source->id)->count());
+    }
+
+    public function test_copy_actions_render_inline_validation_and_portal_layouts_use_left_hamburger(): void
+    {
+        $component = file_get_contents(app_path('Livewire/Admin/QuestionBank.php'));
+        $questionView = file_get_contents(resource_path('views/livewire/admin/question-bank.blade.php'));
+        $teacherLayout = file_get_contents(resource_path('views/layouts/teacher.blade.php'));
+        $studentLayout = file_get_contents(resource_path('views/layouts/student.blade.php'));
+
+        foreach ([$component, $questionView, $teacherLayout, $studentLayout] as $source) {
+            $this->assertIsString($source);
+        }
+
+        $this->assertStringNotContainsString('abort_unless($sourceRows->isNotEmpty(), 422', $component);
+        $this->assertStringContainsString('$this->addError(', $component);
+        $this->assertStringContainsString("@error('copyTargetAssignmentId')", $questionView);
+        $this->assertStringContainsString("@error('bulkCopySourceAssignmentId')", $questionView);
+        $this->assertStringContainsString("@error('bulkCopyTargetAssignmentId')", $questionView);
+        $this->assertStringContainsString("'required', 'uuid'", $component);
+
+        foreach ([$teacherLayout, $studentLayout] as $layout) {
+            $this->assertStringContainsString('>☰</button>', $layout);
+            $this->assertStringContainsString('aria-controls=', $layout);
+            $this->assertStringNotContainsString('Minimize menu', $layout);
+        }
+
+        $this->assertGreaterThan(
+            strpos($teacherLayout, '<header'),
+            strpos($teacherLayout, 'id="teacher-sidebar-toggle"'),
+            'Hamburger Guru harus berada di dalam topbar.'
+        );
+        $this->assertLessThan(
+            strpos($studentLayout, '<a class="student-brand"'),
+            strpos($studentLayout, 'id="student-sidebar-toggle"'),
+            'Hamburger Siswa harus berada sebelum brand di sisi kiri topbar.'
+        );
     }
 
 
