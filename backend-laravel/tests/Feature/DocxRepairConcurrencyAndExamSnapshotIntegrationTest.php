@@ -214,8 +214,8 @@ class DocxRepairConcurrencyAndExamSnapshotIntegrationTest extends TestCase
             ->set('selectedDeliveryModeOptionId', $taxonomy['DELIVERY_MODE']->id)
             ->set('selectedCpIds', [])
             ->set('selectedOutcomeIds', [])
-            ->set('startAt', $start->format('Y-m-d\\TH:i'))
-            ->set('endAt', $end->format('Y-m-d\\TH:i'))
+            ->set('startAt', $start->format('Y-m-d\TH:i'))
+            ->set('endAt', $end->format('Y-m-d\TH:i'))
             ->call('saveExam')
             ->assertHasNoErrors();
 
