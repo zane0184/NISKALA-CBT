@@ -262,6 +262,10 @@ class DocxQuestionDraftImporter
 
                 if (($row['question_type'] ?? null) === 'SHORT_ANSWER') {
                     $acceptedAnswers = $row['accepted_answers'] ?? [];
+                    if (!is_array($acceptedAnswers) || $acceptedAnswers === []) {
+                        $sourceAnswer = trim(strip_tags((string) data_get($row, 'source_answer_key.text', '')));
+                        $acceptedAnswers = $sourceAnswer !== '' ? [$sourceAnswer] : [];
+                    }
                     $metadata['accepted_answers'] = array_values(array_unique(array_filter(
                         array_map(static fn ($answer): string => is_string($answer) ? trim(strip_tags($answer)) : '', is_array($acceptedAnswers) ? $acceptedAnswers : []),
                         static fn (string $answer): bool => $answer !== ''
