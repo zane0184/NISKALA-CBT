@@ -10,6 +10,8 @@ use App\Services\AccountIdentityUniqueViolationMapper;
 use App\Services\AuditService;
 use App\Services\UserAccountService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -43,20 +45,31 @@ class UserManagement extends Component
     public array $importCredentials = [];
     public ?string $importCredentialsLabel = null;
     public ?string $importBatchId = null;
+    public ?string $importCredentialsToken = null;
     public bool $showImportCredentials = false;
 
     public function mount(): void
     {
         $this->authorizeUserManagement();
-        $credentials = session()->pull('import_credentials', []);
-        if (is_array($credentials) && $credentials !== []) {
-            $this->importCredentials = $credentials;
-            $this->importCredentialsLabel = session()->pull('import_credentials_label', 'Akun');
-            $this->importBatchId = session()->pull('import_batch_id');
-            $this->roleFilter = $this->importCredentialsLabel === 'Guru' ? 'GURU' : 'SISWA';
-            $this->showImportCredentials = true;
-        } else {
-            session()->forget(['import_credentials_label', 'import_batch_id']);
+        $token = session()->get('import_credentials_token');
+        if (is_string($token) && preg_match('/^[A-Za-z0-9]{64}$/D', $token)) {
+            $cacheKey = $this->importCredentialsCacheKey($token);
+            $encrypted = Cache::get($cacheKey);
+            if (is_string($encrypted)) {
+                try {
+                    $credentials = json_decode(Crypt::decryptString($encrypted), true, 512, JSON_THROW_ON_ERROR);
+                } catch (\\Throwable) {
+                    $credentials = [];
+                }
+                if (is_array($credentials) && $credentials !== []) {
+                    $this->importCredentials = $credentials;
+                    $this->importCredentialsToken = $token;
+                    $this->importCredentialsLabel = session()->get('import_credentials_label', 'Akun');
+                    $this->importBatchId = session()->get('import_batch_id');
+                    $this->roleFilter = $this->importCredentialsLabel === 'Guru' ? 'GURU' : 'SISWA';
+                    $this->showImportCredentials = true;
+                }
+            }
         }
     }
 
@@ -279,6 +292,11 @@ class UserManagement extends Component
         $this->showOneTimePasswordModal = false;
     }
 
+    private function importCredentialsCacheKey(string $token): string
+    {
+        return 'student-import-credentials:'.auth()->user()->tenant_id.':'.auth()->id().':'.$token;
+    }
+
     public function downloadImportCredentialsXlsx()
     {
         $this->authorizeUserManagement();
@@ -327,9 +345,13 @@ class UserManagement extends Component
     public function clearImportCredentials(): void
     {
         $this->authorizeUserManagement();
+        if ($this->importCredentialsToken) {
+            Cache::forget($this->importCredentialsCacheKey($this->importCredentialsToken));
+        }
         $this->importCredentials = [];
         $this->importCredentialsLabel = null;
         $this->importBatchId = null;
+        $this->importCredentialsToken = null;
         $this->showImportCredentials = false;
     }
 
