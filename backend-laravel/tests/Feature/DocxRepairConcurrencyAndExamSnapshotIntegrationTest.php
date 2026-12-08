@@ -209,7 +209,13 @@ class DocxRepairConcurrencyAndExamSnapshotIntegrationTest extends TestCase
         $exam = Exam::query()->where('title', $examTitle)->firstOrFail();
         $snapshots = $exam->snapshots()->orderBy('sequence')->get();
         $this->assertCount(2, $snapshots);
-        $this->assertSame(['MATCHING', 'SHORT_ANSWER'], $snapshots->pluck('question_type')->sort()->values()->all());
+        $this->assertSame(
+            ['MATCHING', 'SHORT_ANSWER'],
+            $snapshots->map(fn ($snapshot): ?string => data_get($snapshot->metadata, 'question_type'))
+                ->sort()
+                ->values()
+                ->all()
+        );
         $matchingSnapshot = $snapshots->firstWhere('question_type', 'MATCHING');
         $this->assertCount(4, $matchingSnapshot->snapshot_options);
         $this->assertSame(
