@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class MonitoringRouteProctorAssignmentTest extends TestCase
@@ -370,6 +371,35 @@ class MonitoringRouteProctorAssignmentTest extends TestCase
         $this->assertStringNotContainsString('Proktor dapat', $view);
         $this->assertStringContainsString("credentials: 'same-origin'", $view);
         $this->assertStringContainsString("'X-CSRF-TOKEN'", $view);
+    }
+
+    public function test_overlapping_exam_assignments_for_the_same_proctor_return_structured_validation_errors(): void
+    {
+        $tenant = $this->createTenant();
+        $admin = $this->createUserWithRole($tenant, 'ADMIN_MADRASAH', ['exam.proctor.assign']);
+        $guru = $this->createUserWithRole($tenant, 'GURU', ['exam.monitor']);
+        $this->createTeacherProfile($guru);
+        $firstExam = $this->createPublishedLockedExam($admin);
+        $secondExam = $this->createPublishedLockedExam($admin);
+
+        $this->actingAs($admin, 'sanctum');
+        $service = app(ExamProctorAssignmentService::class);
+        $service->assign($admin, $firstExam, (string) $guru->id, now()->addMinutes(5), now()->addMinutes(25), 'Penugasan pengawas untuk ujian pertama');
+
+        try {
+            $service->assign($admin, $secondExam, (string) $guru->id, now()->addMinutes(10), now()->addMinutes(30), 'Penugasan pengawas untuk ujian kedua');
+            $this->fail('Bentrok jadwal pengawas harus ditolak dengan ValidationException.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('selectedProctorId', $exception->errors());
+            $this->assertStringContainsString('bertumpang tindih', $exception->errors()['selectedProctorId'][0]);
+        }
+    }
+
+    public function test_active_web_routes_do_not_reference_removed_operator_or_proktor_roles(): void
+    {
+        $routes = file_get_contents(base_path('routes/web.php'));
+        $this->assertIsString($routes);
+        $this->assertDoesNotMatchRegularExpression('/\b(?:Operator|Proktor)\b/i', $routes);
     }
 
     private function normalizeAuditPayload(?array $payload): array

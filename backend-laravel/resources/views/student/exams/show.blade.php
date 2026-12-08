@@ -172,16 +172,22 @@
                     <button id="check-lock-status" type="button" class="mt-4 rounded-xl bg-red-800 px-4 py-3 font-bold text-white">Cek Status Kunci</button>
                     <p id="lock-status-feedback" class="mt-2 text-sm" aria-live="polite"></p>
                 </div>
-            <section id="exam-preparation-guidance" class="mt-6 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950" aria-labelledby="exam-preparation-title">
-                <h3 id="exam-preparation-title" class="text-base font-extrabold">Petunjuk Persiapan Ujian</h3>
+            <section id="exam-preparation-guidance" class="mt-6 rounded-xl border-2 border-blue-300 bg-blue-50 p-4 text-sm text-blue-950" aria-labelledby="exam-preparation-title">
+                <h3 id="exam-preparation-title" class="text-base font-extrabold">Petunjuk Persiapan Ujian — Baca Sebelum Mulai</h3>
                 @if ($deliveryMode === 'SEMI_ONLINE')
-                    <ol class="mt-3 list-decimal space-y-2 pl-5">
-                        <li><strong>Langkah 1 (Internet Aktif):</strong> Pastikan internet/Wi-Fi masih menyala saat menekan tombol Mulai Ujian agar paket soal terunduh ke perangkat.</li>
-                        <li><strong>Langkah 2 (Aktifkan Mode Pesawat):</strong> Setelah seluruh soal tampil di layar, aktifkan Mode Pesawat agar ujian berjalan lancar tanpa gangguan sinyal.</li>
-                        <li><strong>Langkah 3 (Kirim Jawaban):</strong> Setelah selesai mengerjakan semua soal, matikan Mode Pesawat terlebih dahulu sebelum menekan tombol Selesai / Kumpulkan untuk mengirim jawaban ke server.</li>
+                    <span class="mt-3 inline-flex rounded-lg bg-red-700 px-3 py-2 text-sm font-black text-white">UJIAN SEMI-ONLINE — PAKAI MODE PESAWAT</span>
+                    <ol class="mt-3 list-decimal space-y-2 pl-5 leading-relaxed">
+                        <li><strong>Langkah 1:</strong> Biarkan internet menyala sekarang, lalu klik <strong>Masuk / Mulai Ujian</strong> agar soal terunduh ke perangkat.</li>
+                        <li><strong>Langkah 2:</strong> <strong>Nyalakan Mode Pesawat SETELAH soal muncul di layar.</strong> Jangan nyalakan sebelum soal terlihat! Lalu kerjakan soal sampai selesai.</li>
+                        <li><strong>Langkah 3:</strong> Setelah selesai menjawab semua soal, <strong>matikan Mode Pesawat</strong> agar internet menyala kembali, lalu tekan <strong>Kumpulkan Jawaban</strong>.</li>
                     </ol>
                 @else
-                    <p class="mt-2">Pastikan koneksi internet aktif dan stabil selama ujian berlangsung. Jangan menutup halaman ujian sebelum menekan tombol Selesai / Kumpulkan.</p>
+                    <span class="mt-3 inline-flex rounded-lg bg-blue-800 px-3 py-2 text-sm font-black text-white">UJIAN FULL ONLINE — INTERNET TETAP NYALA</span>
+                    <ol class="mt-3 list-decimal space-y-2 pl-5 leading-relaxed">
+                        <li><strong>Langkah 1:</strong> Pastikan Wi-Fi / paket data tetap aktif. <strong>Jangan nyalakan Mode Pesawat.</strong></li>
+                        <li><strong>Langkah 2:</strong> Kerjakan semua soal sampai selesai. Jawaban tersimpan otomatis.</li>
+                        <li><strong>Langkah 3:</strong> Tekan <strong>Kumpulkan Jawaban</strong> di akhir ujian hingga muncul tanda <strong>Ujian Selesai</strong>.</li>
+                    </ol>
                 @endif
             </section>
             <div id="offline-start-warning" class="mt-4 hidden rounded-xl border border-amber-400 bg-amber-100 p-4 text-sm font-bold text-amber-950" role="alert" aria-live="assertive">Perangkat dalam keadaan Offline / Mode Pesawat. Matikan Mode Pesawat terlebih dahulu agar sistem dapat memuat soal ujian.</div>

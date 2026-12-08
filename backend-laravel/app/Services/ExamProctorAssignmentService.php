@@ -39,8 +39,14 @@ class ExamProctorAssignmentService
             }
             $startsAt = $normalizedStartsAt;
 
-            if ($expiresAt->lte($startsAt) || !$lockedExam->end_at || $expiresAt->gt($lockedExam->end_at) || $expiresAt->lte($now)) {
-                throw ValidationException::withMessages(['expiresAt' => 'Masa penugasan harus berakhir setelah waktu mulai dan tidak boleh melewati akhir ujian.']);
+            if (!$lockedExam->start_at || !$lockedExam->end_at
+                || $expiresAt->lte($startsAt)
+                || $startsAt->lt($lockedExam->start_at)
+                || $expiresAt->gt($lockedExam->end_at)
+                || $expiresAt->lte($now)) {
+                throw ValidationException::withMessages([
+                    'expiresAt' => 'Rentang penugasan harus berada di dalam jadwal ujian, berakhir setelah waktu mulai, dan tidak boleh melewati akhir ujian.',
+                ]);
             }
 
             $reason = trim($reason);
@@ -58,6 +64,22 @@ class ExamProctorAssignmentService
 
             if (!$proctor->hasExactRole('GURU') || !$proctor->hasPermission('exam.monitor') || !$proctor->teacherProfile()->where('tenant_id', $tenantId)->exists()) {
                 throw ValidationException::withMessages(['selectedProctorId' => 'Pengawas harus merupakan akun Guru aktif dengan satu role Guru dan profil Guru pada madrasah ini.']);
+            }
+
+            $hasOverlappingAssignment = ExamProctorAssignment::query()
+                ->where('tenant_id', $tenantId)
+                ->where('proctor_user_id', $proctor->id)
+                ->where('exam_id', '!=', $lockedExam->id)
+                ->where('status', 'ACTIVE')
+                ->whereNull('revoked_at')
+                ->where('starts_at', '<', $expiresAt)
+                ->where('expires_at', '>', $startsAt)
+                ->exists();
+
+            if ($hasOverlappingAssignment) {
+                throw ValidationException::withMessages([
+                    'selectedProctorId' => 'Pengawas ini sudah ditugaskan pada ujian lain dalam rentang waktu yang bertumpang tindih. Pilih pengawas lain atau ubah jadwal penugasan.',
+                ]);
             }
 
             // The schema keeps one current assignment row per exam/Guru pair.
