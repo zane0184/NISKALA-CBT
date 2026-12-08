@@ -472,7 +472,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
 
         $previewView = file_get_contents(resource_path('views/livewire/teacher/question-docx-import.blade.php'));
         $this->assertIsString($previewView);
-        $this->assertMatchesRegularExpression('/wire:change="updateQuestionField\(\d+, \'stimulus\.content\', \\$event\.target\.value\)"/', $previewView);
+        $this->assertStringContainsString("updateQuestionField({{ \\$index }}, 'stimulus.content', \\$event.target.value)", $previewView);
     }
 
     private function renderDocxParagraphs(string $path): array
