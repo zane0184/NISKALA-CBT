@@ -7,6 +7,9 @@ use App\Services\StudentImportService;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Str;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -125,11 +128,23 @@ class StudentImport extends Component
             $this->selectedRombelId !== '' ? $this->selectedRombelId : null
         );
 
+        $credentials = array_map(static fn (array $credential): array => array_merge($credential, [
+            'rombel_name' => $imported['rombel_name'],
+            'username' => $credential['login_identifier'],
+        ]), $imported['credentials']);
+        $batchToken = Str::random(64);
+        $cacheKey = 'student-import-credentials:'.auth()->user()->tenant_id.':'.auth()->id().':'.$batchToken;
+        Cache::put(
+            $cacheKey,
+            Crypt::encryptString(json_encode($credentials, JSON_THROW_ON_ERROR)),
+            now()->addMinutes(30)
+        );
+
         $this->reset(['file', 'selectedRombelId', 'previewRows', 'summary', 'previewHash']);
-        session()->flash('import_credentials', $imported['credentials']);
+        session()->flash('import_credentials_token', $batchToken);
         session()->flash('import_credentials_label', 'Siswa');
         session()->flash('import_batch_id', $imported['batch_id']);
-        session()->flash('message', $imported['imported'] . ' akun Siswa berhasil diimpor ke Rombel ' . $imported['rombel_name'] . '. Kredensial awal ditampilkan satu kali pada halaman daftar pengguna.');
+        session()->flash('message', $imported['imported'].' akun Siswa berhasil diimpor ke Rombel '.$imported['rombel_name'].'. Kredensial tersedia selama 30 menit pada halaman daftar pengguna.');
         return redirect('/admin/users');
     }
 

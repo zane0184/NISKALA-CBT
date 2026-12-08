@@ -81,7 +81,7 @@
                         @forelse($rombels as $rombel)
                             <tr class="hover:bg-gray-50/80 transition">
                                 <td class="px-6 py-4 whitespace-nowrap text-sm font-bold text-navy-900">
-                                    <a href="{{ route('admin.academic.rombels.show', $rombel->id) }}" class="text-emerald-700 hover:text-emerald-800 hover:underline">{{ $rombel->name }}</a>
+                                    <a href="{{ route('admin.academic.rombels.students', ['rombel' => $rombel->getRouteKey()]) }}" class="text-emerald-700 hover:text-emerald-800 hover:underline">{{ $rombel->name }}</a>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-xs text-textSecondary font-medium">{{ $rombel->gradeLevel->name ?? '-' }}</td>
                                 <td class="px-6 py-4 whitespace-nowrap text-xs text-textSecondary font-mono">{{ $rombel->academicYear->name ?? '-' }}</td>
@@ -92,7 +92,7 @@
                                     </span>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-right text-xs">
-                                    <a href="{{ route('admin.academic.rombels.show', $rombel->id) }}" class="font-bold text-emerald-700 hover:underline">Lihat Siswa &rarr;</a>
+                                    <a href="{{ route('admin.academic.rombels.students', ['rombel' => $rombel->getRouteKey()]) }}" class="font-bold text-emerald-700 hover:underline">Lihat Siswa &rarr;</a>
                                 </td>
                             </tr>
                         @empty

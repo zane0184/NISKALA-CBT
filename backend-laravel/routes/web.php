@@ -103,6 +103,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
     Route::get('/admin/rombel-students', StudentRombelManagement::class);
     Route::get('/admin/academic', AcademicManagement::class);
     Route::get('/admin/academic/rombels/{rombel}', RombelDetail::class)->name('admin.academic.rombels.show');
+    Route::get('/admin/academic/rombels/{rombel}/students', RombelDetail::class)->name('admin.academic.rombels.students');
     Route::get('/admin/teacher-assignments', TeacherSubjectAssignmentManagement::class)->name('admin.teacher-assignments');
     Route::get('/admin/curriculum', CurriculumManagement::class)->name('admin.curriculum');
     Route::get('/admin/curriculum/registry', CurriculumRegistryManagement::class)->name('admin.curriculum.registry');

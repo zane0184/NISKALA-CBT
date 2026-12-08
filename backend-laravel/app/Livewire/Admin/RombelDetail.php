@@ -17,7 +17,6 @@ class RombelDetail extends Component
         $this->authorizeAcademicManagement();
 
         $this->rombel = Rombel::query()
-            ->where('tenant_id', auth()->user()->tenant_id)
             ->with(['academicYear', 'gradeLevel.phase'])
             ->withCount('students')
             ->whereKey($rombel)
