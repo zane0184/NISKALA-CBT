@@ -1119,26 +1119,58 @@ class QuestionBank extends Component
         Gate::authorize('update', $question);
         $this->authorizeTeacherQuestionAccess((string) $question->subject_id);
 
+        $this->resetValidation();
         $profile = app(TeacherPortalAccess::class)->profile(auth()->user());
         $version = $question->currentVersion;
+        $this->copyingQuestionId = (string) $question->id;
+        $this->copyingQuestionCode = (string) $question->question_code;
+
         $mappedAssignmentId = $version?->curriculumMappings->first()?->teacher_subject_assignment_id
             ?? $version?->tenantOutcomeMappings->first()?->teacher_subject_assignment_id
             ?? data_get($version?->metadata, 'curriculum_mapping.teacher_subject_assignment_id');
+        $assignmentWithGrade = fn ($query) => $query->withoutGlobalScopes()->with([
+            'gradeLevel' => fn ($gradeQuery) => $gradeQuery->withoutGlobalScopes(),
+        ]);
         $sourceAssignment = $mappedAssignmentId
-            ? TeacherSubjectAssignment::withoutGlobalScopes()->with(['rombel' => fn ($query) => $query->withoutGlobalScopes()->with(['gradeLevel' => fn ($gradeQuery) => $gradeQuery->withoutGlobalScopes()])])
+            ? TeacherSubjectAssignment::withoutGlobalScopes()
+                ->with(['rombel' => $assignmentWithGrade])
                 ->where('teacher_profile_id', $profile->id)
                 ->where('subject_id', $question->subject_id)
                 ->whereKey($mappedAssignmentId)->first()
             : null;
-        $gradeLevelId = $question->grade_level_id ?? $sourceAssignment?->rombel?->grade_level_id;
 
-        if (!$version || !$sourceAssignment || !$gradeLevelId) {
-            throw ValidationException::withMessages([
-                'copyTargetAssignmentId' => 'Asal penugasan atau tingkat kelas soal tidak dapat diverifikasi. Soal ini tidak dapat disalin.',
-            ]);
+        // Legacy/manual questions may not have a curriculum mapping. Resolve the
+        // source only when the teacher has exactly one assignment matching the
+        // question's subject and (when present) grade; never guess ambiguously.
+        if (!$sourceAssignment) {
+            $candidates = TeacherSubjectAssignment::withoutGlobalScopes()
+                ->with(['rombel' => $assignmentWithGrade])
+                ->where('teacher_profile_id', $profile->id)
+                ->where('subject_id', $question->subject_id)
+                ->get()
+                ->filter(fn (TeacherSubjectAssignment $assignment): bool =>
+                    $assignment->rombel?->grade_level_id !== null
+                    && (!$question->grade_level_id
+                        || (string) $assignment->rombel->grade_level_id === (string) $question->grade_level_id)
+                )->values();
+            $sourceAssignment = $candidates->count() === 1 ? $candidates->first() : null;
         }
 
-        $this->copyingQuestionId = (string) $question->id;
+        $gradeLevelId = $question->grade_level_id ?? $sourceAssignment?->rombel?->grade_level_id;
+        if (!$version || !$sourceAssignment || !$gradeLevelId
+            || ($question->grade_level_id && (string) $sourceAssignment->rombel?->grade_level_id !== (string) $question->grade_level_id)) {
+            $this->copySourceAssignmentId = null;
+            $this->copySourceGradeLevelId = null;
+            $this->showCopyModal = true;
+            $this->addError(
+                'copyTargetAssignmentId',
+                'Asal penugasan atau tingkat kelas soal tidak dapat diverifikasi secara unik. Periksa penugasan Guru dan pemetaan soal sebelum menyalin.'
+            );
+            return;
+        }
+
+        $this->copySourceAssignmentId = (string) $sourceAssignment->id;
+        $this->copySourceGradeLevelId = (string) $gradeLevelId;
         $this->copyingQuestionCode = (string) $question->question_code;
         $this->copySourceAssignmentId = (string) $sourceAssignment->id;
         $this->copySourceGradeLevelId = (string) $gradeLevelId;
@@ -1439,8 +1471,18 @@ class QuestionBank extends Component
     public function openBulkCopyModal(): void
     {
         $this->assertCanAccess();
+        $this->resetValidation();
         $sourceRows = $this->bulkCopySourceRows();
-        abort_unless($sourceRows->isNotEmpty(), 422, 'Belum ada penugasan milik Anda yang memiliki soal untuk disalin.');
+        $this->showBulkCopyModal = true;
+        if ($sourceRows->isEmpty()) {
+            $this->bulkCopySourceAssignmentId = null;
+            $this->bulkCopyTargetAssignmentId = null;
+            $this->addError(
+                'bulkCopySourceAssignmentId',
+                'Belum ada penugasan milik Anda yang memiliki soal. Pilih penugasan dengan soal terlebih dahulu.'
+            );
+            return;
+        }
 
         $this->bulkCopySourceAssignmentId = (string) $sourceRows->first()['assignment']->id;
         $targetRows = $this->bulkCopyAssignmentRows()->filter(fn (array $row): bool =>
@@ -1451,7 +1493,6 @@ class QuestionBank extends Component
         );
         $this->bulkCopyTargetAssignmentId = $targetRows->first()['assignment']->id ?? null;
         $this->bulkCopyFilter = 'ALL';
-        $this->resetValidation();
         $this->showBulkCopyModal = true;
     }
 
