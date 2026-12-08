@@ -140,7 +140,6 @@
                 });
             });
         })();
-    </script>
         window.addEventListener('user-avatar-updated', event => {
             const avatar = document.querySelector('[data-user-avatar]');
             if (!avatar) return;
@@ -157,6 +156,7 @@
                 fallback.hidden = false;
             }
         });
+    </script>
     @livewireScripts
 </body>
 </html>
