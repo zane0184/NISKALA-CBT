@@ -38,8 +38,6 @@ class UatStagingSessionAndPortalRegressionTest extends TestCase
     public function test_student_attempt_start_accepts_web_session_from_staging_host(): void
     {
         $this->useStagingBrowserSession();
-        $this->withoutMiddleware(['active.user', 'license']);
-
         $exam = Exam::factory()->create();
         $student = User::factory()->create(['is_active' => true]);
         $controller = \Mockery::mock(ExamAttemptController::class);
@@ -58,8 +56,6 @@ class UatStagingSessionAndPortalRegressionTest extends TestCase
     public function test_monitoring_summary_accepts_web_session_from_staging_host(): void
     {
         $this->useStagingBrowserSession();
-        $this->withoutMiddleware(['active.user', 'license']);
-
         $exam = Exam::factory()->create();
         $operator = User::factory()->create(['is_active' => true]);
         $controller = \Mockery::mock(MonitoringController::class);
@@ -78,8 +74,6 @@ class UatStagingSessionAndPortalRegressionTest extends TestCase
     public function test_berita_acara_pdf_route_returns_200_for_browser_session(): void
     {
         $this->useStagingBrowserSession();
-        $this->withoutMiddleware(['active.user', 'license']);
-
         $exam = Exam::factory()->create();
         $operator = User::factory()->create();
         $controller = \Mockery::mock(MonitoringController::class);
