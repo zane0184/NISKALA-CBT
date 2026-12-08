@@ -459,6 +459,11 @@
         const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
         return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
     }
+    async function sha256BlobHex(blob) {
+        if (!window.crypto?.subtle || !(blob instanceof Blob)) throw new Error('Browser tidak mendukung verifikasi SHA-256 media soal.');
+        const digest = await window.crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+        return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+    }
     async function expectedAnswerPayloadHash(snapshotId, payload) {
         // Must match Agent 2's canonical SHA-256 contract exactly:
         // sorted object keys, list order preserved, UTF-8 JSON, no escaped slash/Unicode.
@@ -551,9 +556,10 @@
             if (responseMime !== mime || blob.type.toLowerCase().split(';')[0].trim() !== mime || blob.size > 10 * 1024 * 1024) {
                 throw new Error('Pemeriksaan jenis atau ukuran media soal gagal.');
             }
+            const integrityHash = await sha256BlobHex(blob);
             await new Promise((resolve, reject) => {
                 const tx = state.offlineDb.transaction(['media'], 'readwrite');
-                tx.objectStore('media').put({ key: mediaId, blob, mime, integrityHash: null, algorithm: 'SHA-256', updatedAt: Date.now() });
+                tx.objectStore('media').put({ key: mediaId, blob, mime, integrityHash, algorithm: 'SHA-256', updatedAt: Date.now() });
                 tx.oncomplete = resolve;
                 tx.onerror = () => reject(tx.error || new Error('Media soal gagal disimpan ke perangkat.'));
             });
@@ -566,13 +572,24 @@
         return new Promise((resolve, reject) => {
             const tx = state.offlineDb.transaction(['media'], 'readonly');
             const request = tx.objectStore('media').get(String(mediaId));
-            request.onsuccess = () => resolve(request.result?.blob || null);
+            request.onsuccess = async () => {
+                try {
+                    const row = request.result;
+                    if (!row) { resolve(null); return; }
+                    if (row.algorithm !== 'SHA-256' || !/^[a-f0-9]{64}$/.test(String(row.integrityHash || ''))
+                        || await sha256BlobHex(row.blob) !== row.integrityHash) {
+                        reject(new Error('Pemeriksaan integritas SHA-256 media offline gagal.'));
+                        return;
+                    }
+                    resolve(row.blob);
+                } catch (error) { reject(error); }
+            };
             request.onerror = () => reject(request.error || new Error('Media offline gagal dibaca.'));
         });
     }
 
     async function questionMediaResponse(mediaId, mime, headers) {
-        const cached = await readCachedSemiOnlineMedia(mediaId).catch(() => null);
+        const cached = await readCachedSemiOnlineMedia(mediaId);
         if (cached) return new Response(cached, { status: 200, headers: { 'Content-Type': mime } });
         return fetch('/api/v1/media/' + encodeURIComponent(mediaId), { method: 'GET', credentials: 'same-origin', headers, cache: 'no-store' });
     }
@@ -1495,7 +1512,7 @@
         const options = question.snapshot_options || [];
         if (['MC', 'MULTIPLE_CHOICE', 'TRUE_FALSE'].includes(type)) {
             options.forEach(option => inputArea.appendChild(createOptionControl(question, option, 'radio', payload.selected_option_id)));
-        } else if (type === 'MULTIPLE_RESPONSE') {
+        } else if (['MULTIPLE_RESPONSE', 'COMPLEX_MULTIPLE_CHOICE'].includes(type)) {
             options.forEach(option => inputArea.appendChild(createOptionControl(question, option, 'checkbox', payload.selected_option_ids || [])));
         } else if (type === 'TRUE_FALSE_GROUP') {
             const statements = Array.isArray(metadata.statement_items) ? metadata.statement_items : [];
