@@ -96,6 +96,7 @@
             .question-nav-content { padding: .85rem; }
             #completion-panel { padding: 2rem 1rem; }
         }
+        .download-progress-overlay.hidden { display:none; }
         .download-progress-overlay { position:fixed; inset:0; z-index:150; display:flex; align-items:center; justify-content:center; padding:1.25rem; background:rgb(15 23 42 / 78%); }
         .download-progress-card { width:min(100%, 32rem); border-radius:1.25rem; background:#fff; padding:1.5rem; box-shadow:0 24px 64px rgb(15 23 42 / 30%); }
         .download-progress-spinner { width:2.5rem; height:2.5rem; border:4px solid #dbeafe; border-top-color:#1d4ed8; border-radius:999px; animation:download-spin .8s linear infinite; }
