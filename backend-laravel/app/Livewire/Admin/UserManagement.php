@@ -58,7 +58,7 @@ class UserManagement extends Component
             if (is_string($encrypted)) {
                 try {
                     $credentials = json_decode(Crypt::decryptString($encrypted), true, 512, JSON_THROW_ON_ERROR);
-                } catch (\\Throwable) {
+                } catch (\Throwable) {
                     $credentials = [];
                 }
                 if (is_array($credentials) && $credentials !== []) {
