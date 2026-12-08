@@ -11,6 +11,7 @@ use App\Services\TeacherPortal\TeacherPortalDataService;
 use App\Support\Security\TeacherPortalAccess;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
@@ -25,7 +26,10 @@ class QuestionDocxImport extends Component
     public string $selectedAssignmentId = '';
     public array $selectedCpIds = [];
     public array $selectedOutcomeIds = [];
-    public array $questions = [];
+    protected array $questions = [];
+    public array $questionSummaries = [];
+    #[Locked]
+    public ?string $batchToken = null;
     public array $excludedContent = [];
     public array $summary = [];
     public array $sections = [];
@@ -46,6 +50,119 @@ class QuestionDocxImport extends Component
         $this->authorizeAccess();
         $rows = $this->assignmentRows();
         $this->selectedAssignmentId = (string) ($rows[0]['assignment']->id ?? '');
+    }
+
+    public function hydrate(): void
+    {
+        if (!$this->batchToken) {
+            $this->questions = [];
+            return;
+        }
+
+        $rows = Cache::get($this->batchCacheKey());
+        if (!is_array($rows)) {
+            $this->clearImagePreview();
+            $this->questions = [];
+            $this->questionSummaries = [];
+            $this->hasPreview = false;
+            $this->previewHash = null;
+            $this->previewAssignmentId = null;
+            $this->batchToken = null;
+            return;
+        }
+
+        $this->questions = $rows;
+        $this->persistQuestionCache();
+    }
+
+    private function batchCacheKey(): string
+    {
+        return 'teacher-docx-import:' . (string) auth()->id() . ':' . (string) $this->batchToken;
+    }
+
+    private function persistQuestionCache(): void
+    {
+        if ($this->questions === []) {
+            $this->questionSummaries = [];
+            if ($this->batchToken) {
+                Cache::forget($this->batchCacheKey());
+            }
+            return;
+        }
+
+        $this->batchToken ??= Str::random(64);
+        Cache::put($this->batchCacheKey(), $this->questions, now()->addMinutes(60));
+        $this->questionSummaries = [];
+        foreach ($this->questions as $index => $question) {
+            $this->questionSummaries[] = [
+                'index' => (int) $index,
+                'source_number' => (int) ($question['source_number'] ?? ($index + 1)),
+                'question_type' => (string) ($question['question_type'] ?? ''),
+                'publish_on_import' => (bool) ($question['publish_on_import'] ?? false),
+                'status' => !empty($question['errors']) ? 'Perlu ditinjau' : 'Siap diperiksa',
+                'title' => mb_substr(trim(strip_tags((string) ($question['stem'] ?? ''))), 0, 90),
+            ];
+        }
+    }
+
+    public function updateQuestionField(int $questionIndex, string $field, mixed $value): void
+    {
+        $this->authorizeAccess();
+        abort_unless(isset($this->questions[$questionIndex]), 404, 'Soal preview tidak ditemukan.');
+
+        $allowed = [
+            'question_type', 'stem', 'difficulty', 'explanation', 'answer_key_confirmed',
+            'publish_on_import', 'accepted_answers', 'stimulus.content',
+        ];
+        $isNestedOption = preg_match('/^options\.\d+\.(?:content|is_correct)$/', $field) === 1;
+        $isNestedStatement = preg_match('/^statements\.\d+\.(?:text|is_true)$/', $field) === 1;
+        $isNestedMatching = preg_match('/^matching_pairs\.\d+\.(?:left|right)$/', $field) === 1;
+        abort_unless(in_array($field, $allowed, true) || $isNestedOption || $isNestedStatement || $isNestedMatching, 422);
+
+        if ($field === 'publish_on_import') {
+            $value = in_array($value, [true, 1, '1', 'true', 'on'], true);
+            $this->questions[$questionIndex]['publish_on_import'] = $value;
+            $this->questions[$questionIndex]['import_action'] = $value ? 'PUBLISH' : 'DRAFT';
+        } elseif ($field === 'answer_key_confirmed' || str_ends_with($field, '.is_correct')) {
+            $value = in_array($value, [true, 1, '1', 'true', 'on'], true);
+            data_set($this->questions[$questionIndex], $field, $value);
+        } elseif ($field === 'accepted_answers') {
+            $answers = preg_split('/[\r\n,]+/u', (string) $value, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            $this->questions[$questionIndex]['accepted_answers'] = array_values(array_unique(array_filter(
+                array_map(static fn ($answer): string => trim(strip_tags($answer)), $answers),
+                static fn (string $answer): bool => $answer !== ''
+            )));
+        } else {
+            data_set($this->questions[$questionIndex], $field, $value);
+        }
+
+        if ($field === 'question_type') {
+            if (in_array($value, ['ESSAY', 'TRUE_FALSE_GROUP', 'MATCHING', 'SHORT_ANSWER'], true)) {
+                $this->questions[$questionIndex]['options'] = [];
+            }
+            if ($value === 'TRUE_FALSE_GROUP') {
+                $statements = array_values($this->questions[$questionIndex]['statements'] ?? []);
+                while (count($statements) < 3) {
+                    $next = count($statements) + 1;
+                    $statements[] = ['id' => 's' . $next, 'text' => '', 'is_true' => ''];
+                }
+                $this->questions[$questionIndex]['statements'] = array_slice($statements, 0, 3);
+            }
+            if (in_array($value, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE'], true) && empty($this->questions[$questionIndex]['options'])) {
+                $this->questions[$questionIndex]['options'] = [
+                    ['option_key' => 'A', 'content' => '', 'is_correct' => false],
+                    ['option_key' => 'B', 'content' => '', 'is_correct' => false],
+                ];
+            }
+            if ($value === 'TRUE_FALSE' && empty($this->questions[$questionIndex]['options'])) {
+                $this->questions[$questionIndex]['options'] = [
+                    ['option_key' => 'A', 'content' => 'BENAR', 'is_correct' => false],
+                    ['option_key' => 'B', 'content' => 'SALAH', 'is_correct' => false],
+                ];
+            }
+        }
+
+        $this->persistQuestionCache();
     }
 
     private function authorizeAccess(): void
@@ -257,6 +374,11 @@ class QuestionDocxImport extends Component
     private function invalidatePreview(): void
     {
         $this->clearImagePreview();
+        if ($this->batchToken) {
+            Cache::forget($this->batchCacheKey());
+        }
+        $this->batchToken = null;
+        $this->questionSummaries = [];
         $this->questions = [];
         $this->excludedContent = [];
         $this->summary = [];
@@ -304,6 +426,7 @@ class QuestionDocxImport extends Component
                 ['option_key' => 'B', 'content' => 'SALAH', 'is_correct' => false],
             ];
         }
+        $this->persistQuestionCache();
     }
 
     public function rebalanceSelectedWeights(): void
@@ -326,6 +449,7 @@ class QuestionDocxImport extends Component
         foreach ($selectedIndexes as $position => $questionIndex) {
             $this->questions[$questionIndex]['default_points'] = $weights[$position];
         }
+        $this->persistQuestionCache();
     }
 
     public function addGroupedStatement(int $questionIndex): void
@@ -339,6 +463,7 @@ class QuestionDocxImport extends Component
             'text' => '',
             'is_true' => '',
         ];
+        $this->persistQuestionCache();
     }
 
     public function removeGroupedStatement(int $questionIndex, int $statementIndex): void
@@ -350,6 +475,7 @@ class QuestionDocxImport extends Component
         }
         unset($this->questions[$questionIndex]['statements'][$statementIndex]);
         $this->questions[$questionIndex]['statements'] = array_values($this->questions[$questionIndex]['statements']);
+        $this->persistQuestionCache();
     }
 
     public function preview(): void
@@ -454,6 +580,31 @@ class QuestionDocxImport extends Component
                     return $fragment;
                 }, $question['stimulus']['source_fragments']);
             }
+            if (($question['question_type'] ?? null) === 'SHORT_ANSWER') {
+                $sourceAnswers = preg_split('/[\r\n,;|]+/u', (string) ($question['source_answer_key']['text'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                $question['accepted_answers'] = array_values(array_unique(array_filter(
+                    array_map(static fn ($answer): string => trim(strip_tags($answer)), $sourceAnswers),
+                    static fn (string $answer): bool => $answer !== ''
+                )));
+                $question['answer_key_confirmed'] = $question['accepted_answers'] !== []
+                    && $sourceAnswerKeyStatus === 'DETECTED_NEEDS_TEACHER_CONFIRMATION';
+                if ($question['answer_key_confirmed']) {
+                    $question['source_answer_key']['status'] = 'APPLIED_AUTOMATICALLY';
+                }
+            }
+            if (($question['question_type'] ?? null) === 'MATCHING') {
+                $question['matching_pairs'] = array_values($question['matching_pairs'] ?? []);
+                $question['answer_key_confirmed'] = count($question['matching_pairs']) >= 2
+                    && collect($question['matching_pairs'])->every(fn (array $pair): bool =>
+                        trim((string) ($pair['left'] ?? '')) !== '' && trim((string) ($pair['right'] ?? '')) !== ''
+                    );
+                if ($question['answer_key_confirmed']) {
+                    $question['source_answer_key'] = [
+                        'status' => 'APPLIED_AUTOMATICALLY',
+                        'text' => 'Pasangan dipetakan dari tabel Word',
+                    ];
+                }
+            }
             if (($question['question_type'] ?? null) === 'TRUE_FALSE_GROUP') {
                 $question['statements'] = array_map(function (array $statement): array {
                     $statement['is_true'] = is_bool($statement['is_true'] ?? null)
@@ -491,6 +642,8 @@ class QuestionDocxImport extends Component
         $this->createImagePreview($this->file->getRealPath(), $this->questions);
         $this->previewHash = $result['file_sha256'];
         $this->hasPreview = true;
+        $this->batchToken = Str::random(64);
+        $this->persistQuestionCache();
         if ($this->requiresSectionSplit && $this->selectedSection !== null) {
             $this->rebalanceSelectedWeights();
         }
@@ -502,8 +655,8 @@ class QuestionDocxImport extends Component
         $this->validate([
             'file' => ['required', 'file', 'extensions:docx', 'max:10240'],
             'selectedAssignmentId' => ['required', 'uuid'],
-            'questions' => ['required', 'array', 'min:1'],
-            'questions.*.publish_on_import' => ['sometimes', 'boolean'],
+            'questionSummaries' => ['required', 'array', 'min:1'],
+            'questionSummaries.*.publish_on_import' => ['sometimes', 'boolean'],
         ]);
 
         if (!$this->hasPreview || !$this->previewHash || !$this->previewAssignmentId) {
@@ -576,7 +729,7 @@ class QuestionDocxImport extends Component
             // locators, media references, OOXML fragments, blocked features and
             // parser review reasons always come from the fresh server parse.
             $questionRow = $sourceRow;
-            foreach (['question_type', 'stem', 'difficulty', 'options', 'statements', 'table_rows', 'default_points', 'explanation', 'answer_key_confirmed', 'publish_on_import'] as $editableField) {
+            foreach (['question_type', 'stem', 'difficulty', 'options', 'statements', 'matching_pairs', 'accepted_answers', 'table_rows', 'default_points', 'explanation', 'answer_key_confirmed', 'publish_on_import'] as $editableField) {
                 if (array_key_exists($editableField, $previewRow)) {
                     $questionRow[$editableField] = $previewRow[$editableField];
                 }
@@ -648,6 +801,13 @@ class QuestionDocxImport extends Component
             'questions.*.statements.*.text' => ['sometimes', 'nullable', 'string', 'max:12000'],
             'questions.*.statements.*.is_true' => ['sometimes', 'nullable', 'in:0,1'],
             'questions.*.stimulus.content' => ['sometimes', 'nullable', 'string', 'max:30000'],
+            'questions.*.accepted_answers' => ['sometimes', 'array', 'max:20'],
+            'questions.*.accepted_answers.*' => ['string', 'max:1000'],
+            'questions.*.matching_pairs' => ['sometimes', 'array', 'max:20'],
+            'questions.*.matching_pairs.*' => ['array'],
+            'questions.*.matching_pairs.*.key' => ['sometimes', 'string', 'max:10'],
+            'questions.*.matching_pairs.*.left' => ['sometimes', 'nullable', 'string', 'max:12000'],
+            'questions.*.matching_pairs.*.right' => ['sometimes', 'nullable', 'string', 'max:12000'],
             'questions.*.source_section' => ['sometimes', 'nullable', 'string', 'max:120'],
             'questions.*.table_rows' => ['sometimes', 'array', 'max:100'],
             'questions.*.table_rows.*' => ['array', 'max:20'],
@@ -740,12 +900,19 @@ class QuestionDocxImport extends Component
             . $result['needs_repair'] . ' perlu diperbaiki. Semua hasil parsing tersimpan dalam batch. ';
         session()->flash('message', $message);
 
-        $this->clearImagePreview();
-        $this->reset(['file', 'questions', 'excludedContent', 'summary', 'sections', 'requiresSectionSplit', 'selectedSection', 'previewHash', 'previewAssignmentId', 'hasPreview', 'selectedCpIds', 'selectedOutcomeIds']);
+        $this->invalidatePreview();
+        $this->reset(['file', 'questionSummaries', 'excludedContent', 'summary', 'sections', 'requiresSectionSplit', 'selectedSection', 'previewHash', 'previewAssignmentId', 'hasPreview', 'selectedCpIds', 'selectedOutcomeIds']);
 
         // A successful import returns to Bank Soal, where the flashed message
         // and the newly imported questions are displayed.
         return redirect()->route('teacher.questions.index');
+    }
+
+    public function refreshCsrfToken(): string
+    {
+        $this->authorizeAccess();
+
+        return csrf_token();
     }
 
     public function downloadTemplate()
@@ -764,6 +931,7 @@ class QuestionDocxImport extends Component
         return view('livewire.teacher.question-docx-import', [
             'assignmentRows' => $assignmentRows,
             'selectedAssignment' => $selectedRow['assignment'] ?? null,
+            'questions' => $this->questions,
         ])->layout('layouts.teacher');
     }
 }

@@ -1281,6 +1281,24 @@ class DocxQuestionParser
                 continue;
             }
 
+            // Capture descriptive short-answer keys before the generic answer-line
+            // discard below. This handles paragraph and table-row blocks uniformly.
+            if ($active !== null
+                && $this->resolveType($active) === 'SHORT_ANSWER'
+                && preg_match('/^(?:KUNCI(?:\s+JAWABAN)?|JAWABAN)\s*[:=]\s*(.+)$/iu', trim($text), $shortAnswerMatch) === 1) {
+                $answerValue = trim($shortAnswerMatch[1]);
+                if ($answerValue !== '') {
+                    $questionNumber = (int) $active['number'];
+                    if (isset($answerKeys[$questionNumber]) && $answerKeys[$questionNumber] !== $answerValue) {
+                        $answerKeyWarnings[$questionNumber] = 'Terdapat lebih dari satu kunci jawaban berbeda untuk nomor ini; kunci tidak dipilih otomatis.';
+                        unset($answerKeys[$questionNumber]);
+                    } elseif (!isset($answerKeyWarnings[$questionNumber])) {
+                        $answerKeys[$questionNumber] = $answerValue;
+                    }
+                }
+                continue;
+            }
+
             if (preg_match('/^(?:KUNCI(?:\s+JAWABAN)?|JAWABAN)\s*[:=]\s*.+$/iu', $text)) {
                 continue;
             }
@@ -1678,6 +1696,9 @@ class DocxQuestionParser
                     }
                     continue;
                 }
+                if (preg_match('/MATCH|JODOH/iu', (string) ($active['hint'] ?? '')) === 1) {
+                    continue;
+                }
                 $active['table_unclassified'] = true;
                 if (empty($block['has_nested_table'])) {
                     $active['stem_parts'][] = $text;
@@ -1685,11 +1706,7 @@ class DocxQuestionParser
                 continue;
             }
 
-            // Answer keys may appear immediately after each question, e.g.
-            // "Jawaban: b" (the supplied teacher DOCX uses this layout).
-            // Preserve the key as source evidence for teacher confirmation;
-            // do not silently mark an option correct during import.
-
+            // Preserve the complete ordered paragraph OOXML for options and media.
             if (preg_match('/^([A-E])\\s*[.)=:]\\s*(.*)$/iu', $text, $optionMatch)) {
                 // Preserve the complete ordered paragraph OOXML for the option.
                 // The media extractor still consumes only IMAGE_REFERENCE fragments,
@@ -1735,6 +1752,28 @@ class DocxQuestionParser
                 ];
             }
             $mappedStatements = array_values($raw['statements'] ?? []);
+            $matchingPairs = [];
+            if ($type === 'MATCHING') {
+                foreach (array_values($raw['table_rows'] ?? []) as $tableRow) {
+                    $cells = array_values($tableRow);
+                    if (count($cells) < 2) {
+                        continue;
+                    }
+                    $left = trim((string) ($cells[0] ?? ''));
+                    $right = trim((string) ($cells[1] ?? ''));
+                    if (preg_match('/^(?:premis|pernyataan|kolom kiri|soal)$/iu', $left) === 1
+                        && preg_match('/^(?:pasangan|target|jawaban|kolom kanan)$/iu', $right) === 1) {
+                        continue;
+                    }
+                    if ($left !== '' && $right !== '') {
+                        $matchingPairs[] = [
+                            'key' => 'P' . (count($matchingPairs) + 1),
+                            'left' => $left,
+                            'right' => $right,
+                        ];
+                    }
+                }
+            }
             $sourceAnswerKey = isset($answerKeys[(int) $number])
                 ? ['text' => (string) $answerKeys[(int) $number], 'status' => 'DETECTED_NEEDS_TEACHER_CONFIRMATION']
                 : (isset($answerKeyWarnings[(int) $number])
@@ -1814,6 +1853,14 @@ class DocxQuestionParser
                 unset($statement);
             } elseif ($type === 'TRUE_FALSE') {
                 // Answer keys are intentionally not extracted by the parser.
+            } elseif ($type === 'MATCHING') {
+                if (count($matchingPairs) < 2) {
+                    $errors[] = 'Soal menjodohkan memerlukan tabel dengan minimal dua baris premis dan pasangan.';
+                }
+            } elseif ($type === 'SHORT_ANSWER') {
+                if ($raw['options'] !== []) {
+                    $errors[] = 'Soal isian singkat tidak boleh memiliki opsi pilihan ganda.';
+                }
             } elseif ($type === 'ESSAY') {
                 if ($raw['options'] !== []) {
                     $errors[] = 'Soal uraian tidak boleh memiliki opsi pilihan ganda.';
@@ -1899,12 +1946,16 @@ class DocxQuestionParser
                     'is_correct' => (bool) ($option['is_correct'] ?? false),
                     'source_fragments' => array_values($option['source_fragments'] ?? []),
                 ], $mappedOptions),
+                'matching_pairs' => $matchingPairs,
                 'statements' => $mappedStatements,
                 'difficulty' => 'MEDIUM',
                 'stimulus' => $raw['stimulus'],
                 'source_locator' => $raw['locator'],
                 // Preserve the detected source key as review evidence alongside mapped answer flags.
                 'source_answer_key' => $sourceAnswerKey,
+                'accepted_answers' => ($type === 'SHORT_ANSWER' && !empty($sourceAnswerKey['text']))
+                    ? [(string) $sourceAnswerKey['text']]
+                    : [],
                 'errors' => array_values(array_unique($errors)),
                 'warnings' => $warningsForQuestion,
                 'status' => $errors === [] ? 'READY' : 'NEEDS_REVIEW',
@@ -2144,6 +2195,15 @@ class DocxQuestionParser
         array $statements,
         ?int $expectedSelections
     ): array {
+        if (in_array($type, ['MATCHING', 'SHORT_ANSWER'], true)) {
+            return [
+                'options' => $options,
+                'statements' => $statements,
+                'valid' => trim($answer) !== '',
+                'warning' => trim($answer) !== '' ? null : 'Kunci jawaban sumber kosong.',
+            ];
+        }
+
         foreach ($options as &$option) {
             $option['is_correct'] = false;
         }

@@ -1,4 +1,4 @@
-<div class="min-h-screen space-y-6 bg-slate-50/70 p-1">
+<div data-docx-import-root class="min-h-screen space-y-6 bg-slate-50/70 p-1">
     <div class="flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm md:flex-row md:items-center md:justify-between">
         <div>
             <div class="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-indigo-600">
@@ -6,6 +6,9 @@
                 <span class="text-slate-300">/</span>
                 <span>Import Microsoft Word</span>
             </div>
+
+
+
             <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 md:text-3xl">Import Soal dari Word</h1>
             <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-600">Unggah dokumen .docx, periksa setiap soal, tentukan apakah langsung diterbitkan atau disimpan sebagai DRAFT, lalu proses semuanya dalam satu batch.</p>
         </div>
@@ -135,19 +138,19 @@
                                 @if(!empty($question['source_section']))
                                     <p class="mt-0.5 text-[11px] text-slate-500">Bagian sumber: {{ $question['source_section'] }}</p>
                                 @endif
-                                <select wire:model="questions.{{ $index }}.question_type" aria-label="Jenis soal nomor sumber {{ $question['source_number'] }}" class="mt-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700">
+                                <select wire:change="updateQuestionField({{ $index }}, 'question_type', $event.target.value)" aria-label="Jenis soal nomor sumber {{ $question['source_number'] }}" class="mt-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700">
                                     <option value="MULTIPLE_CHOICE">Pilihan Ganda (PG)</option>
                                     <option value="MULTIPLE_RESPONSE">Pilihan Ganda Kompleks (PGK)</option>
                                     <option value="TRUE_FALSE">Benar/Salah tunggal</option>
                                     <option value="TRUE_FALSE_GROUP">Benar/Salah 3 pernyataan</option>
-                                    <option value="MATCHING" disabled>Menjodohkan — belum diaktifkan</option>
-                                    <option value="SHORT_ANSWER" disabled>Isian singkat — belum diaktifkan</option>
+                                    <option value="MATCHING">Menjodohkan</option>
+                                    <option value="SHORT_ANSWER">Isian singkat</option>
                                     <option value="ESSAY">Uraian / Esai (penilaian manual)</option>
                                 </select>
                             </div>
                         </div>
                         <label class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
-                            <input type="checkbox" wire:model="questions.{{ $index }}.publish_on_import" aria-label="Terbitkan soal nomor sumber {{ $question['source_number'] }} bila valid" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                            <input type="checkbox" wire:change="updateQuestionField({{ $index }}, 'publish_on_import', $event.target.value)" aria-label="Terbitkan soal nomor sumber {{ $question['source_number'] }} bila valid" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
                             <span>Terbitkan jika valid</span>
                         </label>
                         <p class="text-[11px] text-slate-500">Tidak dicentang = tetap disimpan sebagai DRAFT. Semua soal tetap disimpan; tidak ada pilihan lewati.</p>
@@ -158,7 +161,7 @@
                     <div>
                         <label class="mb-2 block text-xs font-bold uppercase tracking-wide text-slate-500">Area soal · teks dan gambar</label>
                         <div class="overflow-hidden rounded-xl border border-slate-300 bg-white focus-within:border-indigo-500 focus-within:ring-4 focus-within:ring-indigo-100">
-                            <textarea dir="{{ ($question['text_direction'] ?? 'auto') === 'rtl' ? 'rtl' : 'auto' }}" wire:model="questions.{{ $index }}.stem" rows="3" class="w-full resize-y border-0 bg-transparent px-4 py-3 text-sm leading-6 text-slate-900 placeholder:text-slate-400 outline-none focus:ring-0"></textarea>
+                            <textarea dir="{{ ($question['text_direction'] ?? 'auto') === 'rtl' ? 'rtl' : 'auto' }}" wire:change="updateQuestionField({{ $index }}, 'stem', $event.target.value)" rows="3" class="w-full resize-y border-0 bg-transparent px-4 py-3 text-sm leading-6 text-slate-900 placeholder:text-slate-400 outline-none focus:ring-0"></textarea>
 
                             @if(($question['stem_media_count'] ?? 0) > 0)
                                 @if(!empty($question['preview_stem_media']))
@@ -209,7 +212,7 @@
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div>
                             <label class="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-500">Tingkat kesulitan</label>
-                            <select wire:model="questions.{{ $index }}.difficulty" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none">
+                            <select wire:change="updateQuestionField({{ $index }}, 'difficulty', $event.target.value)" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none">
                                 <option value="EASY">Mudah</option>
                                 <option value="MEDIUM">Sedang</option>
                                 <option value="HARD">Sulit</option>
@@ -220,7 +223,7 @@
                     @if(!empty($question['stimulus']['content']))
                         <div class="rounded-xl border border-blue-200 bg-blue-50 p-4">
                             <div class="mb-1 text-xs font-bold uppercase text-blue-700">Stimulus bersama · {{ $question['stimulus']['id'] }}</div>
-                            <textarea dir="auto" wire:model="questions.{{ $index }}.stimulus.content" rows="3" class="w-full rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm leading-6 text-slate-700 focus:border-blue-500 focus:outline-none">{{ $question['stimulus']['content'] }}</textarea>
+                            <textarea dir="auto" wire:change="updateQuestionField({{ $index }}, 'stimulus.content', $event.target.value)" rows="3" class="w-full rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm leading-6 text-slate-700 focus:border-blue-500 focus:outline-none">{{ $question['stimulus']['content'] }}</textarea>
                         </div>
                     @endif
 
@@ -279,16 +282,16 @@
                                 <div class="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-[auto_1fr_auto] sm:items-center">
                                     <span class="text-sm font-extrabold text-slate-600">{{ $option['option_key'] }}.</span>
                                     <div class="min-w-0 space-y-2">
-                                        <input dir="auto" type="text" wire:model="questions.{{ $index }}.options.{{ $optionIndex }}.content" placeholder="{{ !empty($option['preview_media']) ? 'Pilihan berupa gambar' : 'Isi pilihan jawaban' }}" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none">
+                                        <input dir="auto" type="text" wire:change="updateQuestionField({{ $index }}, 'options.{{ $optionIndex }}.content', $event.target.value)" placeholder="{{ !empty($option['preview_media']) ? 'Pilihan berupa gambar' : 'Isi pilihan jawaban' }}" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none">
                                         @foreach(($option['preview_media'] ?? []) as $optionPreviewImage)
                                             <img src="{{ $optionPreviewImage['url'] }}" alt="Gambar pilihan {{ $option['option_key'] }}" class="max-h-64 max-w-full rounded-lg border border-slate-200 object-contain">
                                         @endforeach
                                     </div>
                                     <label class="inline-flex items-center gap-2 text-xs font-semibold text-emerald-700">
                                         @if($question['question_type'] === 'MULTIPLE_RESPONSE')
-                                            <input type="checkbox" value="1" wire:model="questions.{{ $index }}.options.{{ $optionIndex }}.is_correct" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                                            <input type="checkbox" value="1" wire:change="updateQuestionField({{ $index }}, 'options.{{ $optionIndex }}.is_correct', $event.target.checked)" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
                                         @else
-                                            <input type="radio" name="correct-{{ $index }}" value="1" wire:model="questions.{{ $index }}.options.{{ $optionIndex }}.is_correct" class="border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                                            <input type="radio" name="correct-{{ $index }}" value="1" wire:change="updateQuestionField({{ $index }}, 'options.{{ $optionIndex }}.is_correct', $event.target.checked)" class="border-slate-300 text-emerald-600 focus:ring-emerald-500">
                                         @endif
                                         Jawaban benar
                                     </label>
@@ -297,16 +300,50 @@
                         </div>
                     @endif
 
+                    @if($question['question_type'] === 'MATCHING')
+                        <div class="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
+                            <div class="text-xs font-bold uppercase tracking-wide text-indigo-800">Pasangan premis dan target</div>
+                            @foreach(($question['matching_pairs'] ?? []) as $pairIndex => $pair)
+                                <div class="grid gap-2 md:grid-cols-2">
+                                    <label class="text-xs font-semibold text-slate-700">Premis {{ $pairIndex + 1 }}
+                                        <input type="text" value="{{ $pair['left'] ?? '' }}" wire:change="updateQuestionField({{ $index }}, 'matching_pairs.{{ $pairIndex }}.left', $event.target.value)" class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                                    </label>
+                                    <label class="text-xs font-semibold text-slate-700">Pasangan {{ $pairIndex + 1 }}
+                                        <input type="text" value="{{ $pair['right'] ?? '' }}" wire:change="updateQuestionField({{ $index }}, 'matching_pairs.{{ $pairIndex }}.right', $event.target.value)" class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                                    </label>
+                                </div>
+                            @endforeach
+                            @if(count($question['matching_pairs'] ?? []) < 2)
+                                <p class="text-xs text-amber-800">Tabel DOCX harus memuat minimal dua baris pasangan. Lengkapi struktur melalui editor Bank Soal sebelum publikasi.</p>
+                            @endif
+                            <label class="flex items-center gap-2 text-xs font-semibold text-emerald-800">
+                                <input type="checkbox" {{ !empty($question['answer_key_confirmed']) ? 'checked' : '' }} wire:change="updateQuestionField({{ $index }}, 'answer_key_confirmed', $event.target.checked)" class="rounded border-slate-300">
+                                Pasangan jawaban sudah diperiksa Guru.
+                            </label>
+                        </div>
+                    @endif
+
+                    @if($question['question_type'] === 'SHORT_ANSWER')
+                        <div class="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
+                            <label class="block text-xs font-bold text-indigo-900">Variasi kunci jawaban isian singkat (satu jawaban per baris)</label>
+                            <textarea rows="3" wire:change="updateQuestionField({{ $index }}, 'accepted_answers', $event.target.value)" class="mt-2 w-full rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm" placeholder="Contoh: Jakarta&#10;DKI Jakarta">{{ implode("\n", $question['accepted_answers'] ?? []) }}</textarea>
+                            <label class="mt-3 flex items-center gap-2 text-xs font-semibold text-emerald-800">
+                                <input type="checkbox" {{ !empty($question['answer_key_confirmed']) ? 'checked' : '' }} wire:change="updateQuestionField({{ $index }}, 'answer_key_confirmed', $event.target.checked)" class="rounded border-slate-300">
+                                Kunci jawaban sudah diperiksa Guru.
+                            </label>
+                        </div>
+                    @endif
+
                     @if($question['question_type'] === 'ESSAY')
                         <div class="rounded-xl border border-amber-200 bg-amber-50 p-3">
                             <label class="mb-1 block text-xs font-bold text-amber-900">Pedoman penskoran / rubrik uraian (wajib untuk publikasi)</label>
-                            <textarea wire:model="questions.{{ $index }}.explanation" rows="3" class="w-full rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm text-slate-800" placeholder="Tuliskan kriteria jawaban dan pembagian skor"></textarea>
+                            <textarea wire:change="updateQuestionField({{ $index }}, 'explanation', $event.target.value)" rows="3" class="w-full rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm text-slate-800" placeholder="Tuliskan kriteria jawaban dan pembagian skor"></textarea>
                         </div>
                     @endif
 
                     @if($question['question_type'] === 'ESSAY')
                         <label class="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-700">
-                            <input type="checkbox" wire:model="questions.{{ $index }}.answer_key_confirmed" class="mt-0.5 rounded border-slate-300">
+                            <input type="checkbox" wire:change="updateQuestionField({{ $index }}, 'answer_key_confirmed', $event.target.value)" class="mt-0.5 rounded border-slate-300">
                             <span>Rubrik uraian sudah diperiksa.</span>
                         </label>
                     @endif
@@ -323,10 +360,10 @@
                                 <div class="grid gap-3 rounded-xl border border-slate-200 p-3 md:grid-cols-[1fr_auto] md:items-center">
                                     <div>
                                         <div class="mb-1 text-xs font-bold text-slate-500">Pernyataan {{ $statementIndex + 1 }}</div>
-                                        <input dir="auto" type="text" wire:model="questions.{{ $index }}.statements.{{ $statementIndex }}.text" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none">
+                                        <input dir="auto" type="text" wire:change="updateQuestionField({{ $index }}, 'statements.{{ $statementIndex }}.text', $event.target.value)" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none">
                                     </div>
                                     <div class="flex items-center gap-2">
-                                        <select wire:model="questions.{{ $index }}.statements.{{ $statementIndex }}.is_true" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
+                                        <select wire:change="updateQuestionField({{ $index }}, 'statements.{{ $statementIndex }}.is_true', $event.target.value)" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
                                             <option value="">Pilih kunci</option>
                                             <option value="1">Benar</option>
                                             <option value="0">Salah</option>
@@ -403,3 +440,31 @@
         </section>
     @endif
 </div>
+
+<script>
+(() => {
+    if (window.__niskalaDocxSessionKeepAlive) return;
+    window.__niskalaDocxSessionKeepAlive = true;
+    let refreshing = false;
+
+    const refreshCsrf = async () => {
+        const root = document.querySelector('[data-docx-import-root][wire\\:id]');
+        const componentId = root?.getAttribute('wire:id');
+        if (!componentId || !window.Livewire || refreshing) return;
+
+        refreshing = true;
+        try {
+            const token = await window.Livewire.find(componentId).call('refreshCsrfToken');
+            if (typeof token === 'string' && token !== '') {
+                document.querySelector('meta[name="csrf-token"]')?.setAttribute('content', token);
+            }
+        } catch (_) {
+            // A transient keep-alive failure must never interrupt the DOCX review.
+        } finally {
+            refreshing = false;
+        }
+    };
+
+    window.setInterval(refreshCsrf, 4 * 60 * 1000);
+})();
+</script>

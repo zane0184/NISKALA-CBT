@@ -23,6 +23,8 @@ class DocxQuestionDraftImporter
         'MULTIPLE_RESPONSE',
         'TRUE_FALSE',
         'TRUE_FALSE_GROUP',
+        'MATCHING',
+        'SHORT_ANSWER',
         'ESSAY',
     ];
 
@@ -258,6 +260,18 @@ class DocxQuestionDraftImporter
                     $metadata['grading_mode'] = 'MANUAL_REVIEW';
                 }
 
+                if (($row['question_type'] ?? null) === 'SHORT_ANSWER') {
+                    $acceptedAnswers = $row['accepted_answers'] ?? [];
+                    if (!is_array($acceptedAnswers) || $acceptedAnswers === []) {
+                        $sourceAnswer = trim(strip_tags((string) data_get($row, 'source_answer_key.text', '')));
+                        $acceptedAnswers = $sourceAnswer !== '' ? [$sourceAnswer] : [];
+                    }
+                    $metadata['accepted_answers'] = array_values(array_unique(array_filter(
+                        array_map(static fn ($answer): string => is_string($answer) ? trim(strip_tags($answer)) : '', is_array($acceptedAnswers) ? $acceptedAnswers : []),
+                        static fn (string $answer): bool => $answer !== ''
+                    )));
+                }
+
                 if (($row['question_type'] ?? null) === 'TRUE_FALSE_GROUP') {
                     $metadata['statement_items'] = array_map(
                         fn (array $statement): array => [
@@ -471,6 +485,42 @@ class DocxQuestionDraftImporter
                             ] : null,
                         ]);
                     }
+                }
+
+                if (($row['question_type'] ?? null) === 'MATCHING') {
+                    $pairs = array_values($row['matching_pairs'] ?? []);
+                    $pairCount = count($pairs);
+                    foreach ($pairs as $sequence => $pair) {
+                        $key = trim((string) ($pair['key'] ?? ('P' . ($sequence + 1))));
+                        QuestionOption::query()->create([
+                            'tenant_id' => $tenantId,
+                            'question_version_id' => $version->id,
+                            'option_key' => $key,
+                            'matching_key' => null,
+                            'content' => trim((string) ($pair['left'] ?? '')),
+                            'sequence' => $sequence + 1,
+                            'is_correct' => false,
+                            'score_weight' => 0.00,
+                            'metadata' => ['matching_side' => 'PREMISE'],
+                        ]);
+                    }
+                    foreach ($pairs as $sequence => $pair) {
+                        $key = trim((string) ($pair['key'] ?? ('P' . ($sequence + 1))));
+                        QuestionOption::query()->create([
+                            'tenant_id' => $tenantId,
+                            'question_version_id' => $version->id,
+                            'option_key' => null,
+                            'matching_key' => $key,
+                            'content' => trim((string) ($pair['right'] ?? '')),
+                            'sequence' => $pairCount + $sequence + 1,
+                            'is_correct' => false,
+                            'score_weight' => 0.00,
+                            'metadata' => ['matching_side' => 'TARGET'],
+                        ]);
+                    }
+                    $metadata = $version->metadata ?? [];
+                    $metadata['matching_pair_count'] = $pairCount;
+                    $version->forceFill(['metadata' => $metadata])->save();
                 }
 
                 // An intentionally empty mapping is a valid NOT_MAPPED state,
@@ -861,9 +911,23 @@ class DocxQuestionDraftImporter
     {
         $reasons = array_values(array_filter($row['source_review_reasons'] ?? [], 'is_string'));
         $type = $row['question_type'] ?? '';
-        if (in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE', 'TRUE_FALSE_GROUP'], true)
+        if (in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE', 'TRUE_FALSE_GROUP', 'MATCHING', 'SHORT_ANSWER'], true)
             && !in_array($row['answer_key_confirmed'] ?? false, [true, 1, '1'], true)) {
             $reasons[] = 'Kunci jawaban belum terdeteksi secara eksplisit dan valid.';
+        }
+        if ($type === 'SHORT_ANSWER') {
+            $answers = $row['accepted_answers'] ?? [];
+            if (!is_array($answers) || array_filter($answers, fn ($answer): bool => is_string($answer) && trim($answer) !== '') === []) {
+                $reasons[] = 'Minimal satu variasi kunci jawaban isian singkat wajib diisi.';
+            }
+        }
+        if ($type === 'MATCHING') {
+            $pairs = $row['matching_pairs'] ?? [];
+            if (count($pairs) < 2 || !collect($pairs)->every(fn (array $pair): bool =>
+                trim((string) ($pair['left'] ?? '')) !== '' && trim((string) ($pair['right'] ?? '')) !== ''
+            )) {
+                $reasons[] = 'Minimal dua pasangan premis dan target wajib lengkap.';
+            }
         }
         if ($type === 'ESSAY' && trim((string) ($row['explanation'] ?? '')) === '') {
             $reasons[] = 'Pedoman penskoran/rubrik belum diisi.';
@@ -1013,6 +1077,32 @@ class DocxQuestionDraftImporter
             foreach ($statements as $statement) {
                 if (trim((string) ($statement['text'] ?? '')) === '') {
                     throw ValidationException::withMessages(['docx' => $prefix . 'setiap pernyataan Benar/Salah harus memiliki teks.']);
+                }
+            }
+            return;
+        }
+
+        if ($type === 'SHORT_ANSWER') {
+            $acceptedAnswers = $row['accepted_answers'] ?? [];
+            $acceptedAnswers = is_array($acceptedAnswers) ? array_values(array_unique(array_filter(
+                array_map(static fn ($answer): string => is_string($answer) ? trim(strip_tags($answer)) : '', $acceptedAnswers),
+                static fn (string $answer): bool => $answer !== ''
+            ))) : [];
+            if ($acceptedAnswers === []) {
+                throw ValidationException::withMessages(['docx' => $prefix . 'isian singkat wajib memiliki minimal satu variasi kunci jawaban.']);
+            }
+            return;
+        }
+
+        if ($type === 'MATCHING') {
+            $pairs = $row['matching_pairs'] ?? [];
+            $keys = array_map(fn (array $pair): string => trim((string) ($pair['key'] ?? '')), $pairs);
+            if (count($pairs) < 2 || in_array('', $keys, true) || count(array_unique($keys)) !== count($keys)) {
+                throw ValidationException::withMessages(['docx' => $prefix . 'menjodohkan wajib memiliki minimal dua pasangan dengan ID unik.']);
+            }
+            foreach ($pairs as $pair) {
+                if (trim((string) ($pair['left'] ?? '')) === '' || trim((string) ($pair['right'] ?? '')) === '') {
+                    throw ValidationException::withMessages(['docx' => $prefix . 'setiap premis dan target pasangan wajib diisi.']);
                 }
             }
             return;
