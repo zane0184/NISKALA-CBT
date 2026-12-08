@@ -449,33 +449,59 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         // Move the test clock into the scheduled exam window.
         Carbon::setTestNow($start->copy()->addMinute());
 
-        $studentToken = $student->createToken('cbt-e2e-device')->plainTextToken;
-        // Sanctum checks the web guard before the bearer token. Clear the
-        // already-authenticated Guru session so this API request is the Siswa.
-        Auth::guard('web')->logout();
-        Auth::forgetGuards();
+        // Exercise the real browser-session path used by the student portal.
+        // No Sanctum personal-access token is issued or attached to these requests.
+        $this->actingAs($student, 'web');
+        $origin = rtrim((string) config('app.url'), '/');
+        $detailResponse = $this->get(route('student.exams.show', $exam->id));
+        $detailResponse->assertOk();
+        $this->assertMatchesRegularExpression('/data-device-binding="([^"]+)"/', $detailResponse->getContent());
+        preg_match('/data-device-binding="([^"]+)"/', $detailResponse->getContent(), $deviceMatch);
+        preg_match('/<meta name="csrf-token" content="([^"]+)"/', $detailResponse->getContent(), $csrfMatch);
+        $deviceId = html_entity_decode($deviceMatch[1] ?? '', ENT_QUOTES);
+        $csrfToken = html_entity_decode($csrfMatch[1] ?? '', ENT_QUOTES);
+        $this->assertNotSame('', $deviceId);
+        $this->assertNotSame('', $csrfToken);
 
-        $deviceId = 'cbt-e2e-device-001';
         $authHeaders = [
-            'Authorization' => 'Bearer '.$studentToken,
             'X-Device-Binding-ID' => $deviceId,
             'Accept' => 'application/json',
+            'X-Requested-With' => 'XMLHttpRequest',
+            'Origin' => $origin,
+            'Referer' => route('student.exams.show', $exam->id),
+            'X-CSRF-TOKEN' => $csrfToken,
         ];
 
         $startResponse = $this->withHeaders($authHeaders)
             ->postJson('/api/v1/exams/'.$exam->id.'/attempts', ['token' => $exam->token]);
-        $this->assertSame(201, $startResponse->status(), 'Student start attempt failed: '.$startResponse->getContent());
+        $this->assertSame(201, $startResponse->status(), 'Browser-session student start attempt failed: '.$startResponse->getContent());
         $startResponse->assertJsonPath('success', true);
 
         $attemptId = (string) $startResponse->json('data.id');
         $fenceGeneration = (string) $startResponse->json('data.fence_generation');
         $this->assertNotSame('', $attemptId);
         $this->assertSame('1', $fenceGeneration);
+        $attempt = ExamAttempt::query()->findOrFail($attemptId);
+        $sessionId = $this->app['session']->driver()->getId();
+        $this->assertSame('WEB_SESSION', $attempt->auth_session_type);
+        $this->assertSame(
+            hash_hmac('sha256', 'web-session:'.$sessionId, (string) config('app.key')),
+            $attempt->auth_session_hash,
+            'Attempt must be bound to the browser web-session ID, not a bearer token.'
+        );
 
         $answerHeaders = $authHeaders + [
             'X-CBT-Fence-Generation' => $fenceGeneration,
             'X-CBT-OFFLINE-RECOVERY' => '1',
         ];
+        $executionResponse = $this->withHeaders($answerHeaders)->getJson('/api/v1/exams/'.$exam->id.'/execution');
+        $executionResponse->assertOk()->assertJsonPath('success', true);
+        $this->assertCount($exam->snapshots()->count(), $executionResponse->json('data.questions'));
+        $answersReadResponse = $this->withHeaders($answerHeaders)->getJson('/api/v1/exams/'.$exam->id.'/attempts/'.$attemptId.'/answers');
+        $answersReadResponse->assertOk()->assertJsonPath('success', true);
+        foreach ($exam->snapshots()->pluck('media_ids')->flatten()->filter()->unique() as $mediaId) {
+            $this->withHeaders($answerHeaders)->get('/api/v1/media/'.$mediaId)->assertOk();
+        }
         foreach ($exam->snapshots()->orderBy('sequence')->get() as $snapshot) {
             $type = $snapshot->metadata['question_type'] ?? 'MULTIPLE_CHOICE';
             if ($type === 'SHORT_ANSWER') {
