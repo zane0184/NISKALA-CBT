@@ -160,34 +160,21 @@ class DocxRepairConcurrencyAndExamSnapshotIntegrationTest extends TestCase
         $this->assertSame('SHORT_ANSWER', $parsed['questions'][1]['question_type']);
         $this->assertSame('Jakarta', $parsed['questions'][1]['source_answer_key']['text']);
 
-        $rows = [];
-        foreach ($parsed['questions'] as $index => $row) {
-            $row['default_points'] = 50;
-            $row['answer_key_confirmed'] = true;
-            $row['source_review_required'] = !empty($row['errors']);
-            $row['source_review_reasons'] = array_values($row['errors'] ?? []);
-            $row['import_action'] = 'PUBLISH';
-            $row['included'] = true;
-            if ($row['question_type'] === 'SHORT_ANSWER') {
-                $row['accepted_answers'] = ['Jakarta', 'DKI Jakarta'];
-            }
-            $rows[] = $row;
-        }
-
-        $imported = app(DocxQuestionDraftImporter::class)->import(
-            $rows,
-            hash_file('sha256', $docxPath),
-            (string) $fixture['assignment']->id,
-            [],
-            [],
-            null,
-            null,
-            $docxPath,
-            [1, 2]
+        $upload = UploadedFile::fake()->createWithContent(
+            'matching-short.docx',
+            (string) file_get_contents($docxPath)
         );
+        Livewire::test(QuestionDocxImport::class)
+            ->set('selectedAssignmentId', (string) $fixture['assignment']->id)
+            ->set('file', $upload)
+            ->call('preview')
+            ->assertHasNoErrors()
+            ->assertSet('summary.total', 2)
+            ->call('importQuestions')
+            ->assertHasNoErrors();
 
-        $this->assertSame(2, $imported['imported']);
-        $this->assertSame(2, $imported['published']);
+        $this->assertSame(2, Question::query()->count());
+        $this->assertSame(2, QuestionVersion::query()->where('status', 'PUBLISHED')->count());
         $matchingVersion = QuestionVersion::query()->where('question_type', 'MATCHING')->sole();
         $shortAnswerVersion = QuestionVersion::query()->where('question_type', 'SHORT_ANSWER')->sole();
         $this->assertSame(['Jakarta', 'DKI Jakarta'], data_get($shortAnswerVersion->metadata, 'accepted_answers'));
