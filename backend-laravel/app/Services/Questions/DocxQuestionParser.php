@@ -1281,6 +1281,24 @@ class DocxQuestionParser
                 continue;
             }
 
+            // Capture descriptive short-answer keys before the generic answer-line
+            // discard below. This handles paragraph and table-row blocks uniformly.
+            if ($active !== null
+                && $this->resolveType($active) === 'SHORT_ANSWER'
+                && preg_match('/^(?:KUNCI(?:\s+JAWABAN)?|JAWABAN)\s*[:=]\s*(.+)$/iu', trim($text), $shortAnswerMatch) === 1) {
+                $answerValue = trim($shortAnswerMatch[1]);
+                if ($answerValue !== '') {
+                    $questionNumber = (int) $active['number'];
+                    if (isset($answerKeys[$questionNumber]) && $answerKeys[$questionNumber] !== $answerValue) {
+                        $answerKeyWarnings[$questionNumber] = 'Terdapat lebih dari satu kunci jawaban berbeda untuk nomor ini; kunci tidak dipilih otomatis.';
+                        unset($answerKeys[$questionNumber]);
+                    } elseif (!isset($answerKeyWarnings[$questionNumber])) {
+                        $answerKeys[$questionNumber] = $answerValue;
+                    }
+                }
+                continue;
+            }
+
             if (preg_match('/^(?:KUNCI(?:\s+JAWABAN)?|JAWABAN)\s*[:=]\s*.+$/iu', $text)) {
                 continue;
             }
@@ -1684,23 +1702,6 @@ class DocxQuestionParser
                 $active['table_unclassified'] = true;
                 if (empty($block['has_nested_table'])) {
                     $active['stem_parts'][] = $text;
-                }
-                continue;
-            }
-
-            // Short-answer keys may be written immediately after their question.
-            // Preserve them as source evidence; publication still requires teacher review.
-            if (($this->resolveType($active) === 'SHORT_ANSWER')
-                && preg_match('/^(?:KUNCI(?:\s+JAWABAN)?|JAWABAN)\s*[:=]\s*(.+)$/iu', trim($text), $shortAnswerMatch) === 1) {
-                $answerValue = trim($shortAnswerMatch[1]);
-                if ($answerValue !== '') {
-                    $questionNumber = (int) $active['number'];
-                    if (isset($answerKeys[$questionNumber]) && $answerKeys[$questionNumber] !== $answerValue) {
-                        $answerKeyWarnings[$questionNumber] = 'Terdapat lebih dari satu kunci jawaban berbeda untuk nomor ini; kunci tidak dipilih otomatis.';
-                        unset($answerKeys[$questionNumber]);
-                    } elseif (!isset($answerKeyWarnings[$questionNumber])) {
-                        $answerKeys[$questionNumber] = $answerValue;
-                    }
                 }
                 continue;
             }
