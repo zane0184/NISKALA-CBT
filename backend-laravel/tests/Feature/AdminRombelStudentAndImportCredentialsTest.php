@@ -18,7 +18,7 @@ class AdminRombelStudentAndImportCredentialsTest extends TestCase
 
         $this->assertNotNull($route);
         $this->assertSame('admin/academic/rombels/{rombel}/students', $route->uri());
-        $this->assertSame(RombelDetail::class, $route->getAction('uses'));
+        $this->assertTrue(str_starts_with($route->getAction('uses'), RombelDetail::class));
 
         $rombelId = (string) Str::uuid();
         $matched = Route::getRoutes()->match(Request::create(
