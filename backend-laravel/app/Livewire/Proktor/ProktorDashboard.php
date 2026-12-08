@@ -34,7 +34,6 @@ class ProktorDashboard extends Component
                 ->where('proctor_user_id', $user->id)
                 ->where('status', 'ACTIVE')
                 ->whereNull('revoked_at')
-                ->where('expires_at', '>', $now)
                 ->with(['exam:id,title,status,start_at,end_at'])
                 ->get()
                 ->filter(fn ($assignment) => $assignment->exam)
