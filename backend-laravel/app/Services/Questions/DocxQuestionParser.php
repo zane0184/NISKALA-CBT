@@ -1735,6 +1735,28 @@ class DocxQuestionParser
                 ];
             }
             $mappedStatements = array_values($raw['statements'] ?? []);
+            $matchingPairs = [];
+            if ($type === 'MATCHING') {
+                foreach (array_values($raw['table_rows'] ?? []) as $tableRow) {
+                    $cells = array_values($tableRow);
+                    if (count($cells) < 2) {
+                        continue;
+                    }
+                    $left = trim((string) ($cells[0] ?? ''));
+                    $right = trim((string) ($cells[1] ?? ''));
+                    if (preg_match('/^(?:premis|pernyataan|kolom kiri|soal)$/iu', $left) === 1
+                        && preg_match('/^(?:pasangan|target|jawaban|kolom kanan)$/iu', $right) === 1) {
+                        continue;
+                    }
+                    if ($left !== '' && $right !== '') {
+                        $matchingPairs[] = [
+                            'key' => 'P' . (count($matchingPairs) + 1),
+                            'left' => $left,
+                            'right' => $right,
+                        ];
+                    }
+                }
+            }
             $sourceAnswerKey = isset($answerKeys[(int) $number])
                 ? ['text' => (string) $answerKeys[(int) $number], 'status' => 'DETECTED_NEEDS_TEACHER_CONFIRMATION']
                 : (isset($answerKeyWarnings[(int) $number])
@@ -1814,6 +1836,14 @@ class DocxQuestionParser
                 unset($statement);
             } elseif ($type === 'TRUE_FALSE') {
                 // Answer keys are intentionally not extracted by the parser.
+            } elseif ($type === 'MATCHING') {
+                if (count($matchingPairs) < 2) {
+                    $errors[] = 'Soal menjodohkan memerlukan tabel dengan minimal dua baris premis dan pasangan.';
+                }
+            } elseif ($type === 'SHORT_ANSWER') {
+                if ($raw['options'] !== []) {
+                    $errors[] = 'Soal isian singkat tidak boleh memiliki opsi pilihan ganda.';
+                }
             } elseif ($type === 'ESSAY') {
                 if ($raw['options'] !== []) {
                     $errors[] = 'Soal uraian tidak boleh memiliki opsi pilihan ganda.';
@@ -1899,6 +1929,7 @@ class DocxQuestionParser
                     'is_correct' => (bool) ($option['is_correct'] ?? false),
                     'source_fragments' => array_values($option['source_fragments'] ?? []),
                 ], $mappedOptions),
+                'matching_pairs' => $matchingPairs,
                 'statements' => $mappedStatements,
                 'difficulty' => 'MEDIUM',
                 'stimulus' => $raw['stimulus'],
@@ -2144,6 +2175,15 @@ class DocxQuestionParser
         array $statements,
         ?int $expectedSelections
     ): array {
+        if (in_array($type, ['MATCHING', 'SHORT_ANSWER'], true)) {
+            return [
+                'options' => $options,
+                'statements' => $statements,
+                'valid' => trim($answer) !== '',
+                'warning' => trim($answer) !== '' ? null : 'Kunci jawaban sumber kosong.',
+            ];
+        }
+
         foreach ($options as &$option) {
             $option['is_correct'] = false;
         }
