@@ -284,7 +284,7 @@
     const requireCamera = app.dataset.requireCamera === '1';
     const initialAttemptStatus = app.dataset.attemptStatus || 'NOT_STARTED';
     const initialAttemptId = app.dataset.attemptId || null;
-    const csrf = document.querySelector('meta[name="csrf-token"]').content;
+    let csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
     const apiBase = `/api/v1/exams/${encodeURIComponent(examId)}`;
     const state = { attemptLocked: initialAttemptStatus === 'LOCKED', pendingViolationReason: null, airplaneGateActive: false, waitingForReconnect: false, hiddenSince: null, visibilityTimer: null, cameraStream: null, offlineDb: null, attemptId: initialAttemptId, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, submitting: false, submitOutcomeUnknown: false, expired: false };
     const el = id => document.getElementById(id);
@@ -294,25 +294,43 @@
         if (attemptScoped && state.attemptId && (!Number.isSafeInteger(state.fenceGeneration) || state.fenceGeneration < 1)) {
             throw new Error('Fencing generation belum dipulihkan secara durable. Permintaan ujian dihentikan untuk mencegah akses tanpa fence.');
         }
-        const headers = {
-            'Accept': 'application/json',
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-            'X-CSRF-TOKEN': csrf,
-            'X-Device-Binding-ID': deviceBinding,
-            ...(options.headers || {})
+        const method = String(options.method || 'GET').toUpperCase();
+        const mutating = !['GET', 'HEAD', 'OPTIONS'].includes(method);
+        const readXsrfCookie = () => {
+            const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
+            return match ? decodeURIComponent(match[1]) : '';
         };
-        if (attemptScoped && state.attemptId) headers['X-CBT-Fence-Generation'] = String(state.fenceGeneration);
-        if (deliveryMode === 'SEMI_ONLINE' && attemptScoped) {
-            headers['X-CBT-OFFLINE-RECOVERY'] = '1';
-        }
+        const buildHeaders = () => {
+            const headers = {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': csrf,
+                'X-XSRF-TOKEN': readXsrfCookie(),
+                'X-Device-Binding-ID': deviceBinding,
+                ...(options.headers || {})
+            };
+            if (attemptScoped && state.attemptId) headers['X-CBT-Fence-Generation'] = String(state.fenceGeneration);
+            if (deliveryMode === 'SEMI_ONLINE' && attemptScoped) headers['X-CBT-OFFLINE-RECOVERY'] = '1';
+            return headers;
+        };
+        const send = () => fetch(`${apiBase}${path}`, {
+            ...options, method, credentials: 'same-origin', headers: buildHeaders()
+        });
         let response;
         try {
-            response = await fetch(`${apiBase}${path}`, {
-                ...options,
-                credentials: 'same-origin',
-                headers
-            });
+            response = await send();
+            if (response.status === 419 && mutating) {
+                const csrfRefresh = await fetch('/sanctum/csrf-cookie', {
+                    method: 'GET', credentials: 'same-origin', headers: {
+                        'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'
+                    }
+                });
+                if (csrfRefresh.ok) {
+                    csrf = document.querySelector('meta[name="csrf-token"]')?.content || csrf;
+                    response = await send();
+                }
+            }
         } catch (networkError) {
             if (networkError instanceof TypeError || /NetworkError|Failed to fetch/i.test(String(networkError?.message || ''))) {
                 throw new Error('Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.');
@@ -321,9 +339,10 @@
         }
         const body = await response.json().catch(() => ({}));
         if (!response.ok || body.success === false) {
-            const message = response.status === 401 || response.status === 419
-                ? 'Sesi login Anda telah berakhir. Silakan login kembali untuk memulai ujian.'
-                : (body.message || body.error || `Permintaan gagal (${response.status})`);
+            let message = body.message || body.error || `Permintaan gagal (${response.status})`;
+            if (response.status === 419) message = 'Token keamanan halaman kedaluwarsa (419 CSRF). Segarkan halaman ujian, lalu coba mulai kembali.';
+            else if (response.status === 401 && body.code === 'AUTH_SESSION_REQUIRED') message = 'API tidak dapat membaca sesi browser di server (401 AUTH_SESSION_REQUIRED). Segarkan halaman dan login kembali; jika berulang, hubungi Admin.';
+            else if (response.status === 401) message = 'Sesi login belum terautentikasi pada API (401). Segarkan halaman dan login kembali.';
             const error = new Error(message);
             error.status = response.status; error.body = body; throw error;
         }
@@ -551,7 +570,7 @@
                 method: 'GET', credentials: 'same-origin', cache: 'no-store',
                 headers: { 'Accept': mime, 'X-Device-Binding-ID': deviceBinding, 'X-CBT-Fence-Generation': String(state.fenceGeneration) }
             });
-            if (!response.ok) throw new Error('Gambar/lampiran soal gagal diunduh (' + response.status + ').');
+            if (!response.ok) { console.warn('Media soal ' + mediaId + ' gagal diunduh (' + response.status + ').'); continue; }
             const responseMime = String(response.headers.get('Content-Type') || '').toLowerCase().split(';')[0].trim();
             const blob = await response.blob();
             if (responseMime !== mime || blob.type.toLowerCase().split(';')[0].trim() !== mime || blob.size > 10 * 1024 * 1024) {
@@ -1071,18 +1090,13 @@
         } catch (error) {
             el('download-progress-overlay')?.classList.add('hidden');
             el('start-button').disabled = false;
-            const sessionExpired = error.status === 401 || error.status === 419;
             const rawMessage = String(error.message || '');
-            const message = sessionExpired
-                ? 'Sesi login Anda telah berakhir. Silakan login kembali untuk memulai ujian.'
-                : ((!navigator.onLine || /NetworkError|Failed to fetch|Unauthenticated\./i.test(rawMessage))
-                    ? 'Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.'
-                    : rawMessage);
+            const message = (!navigator.onLine || /NetworkError|Failed to fetch|Unauthenticated\./i.test(rawMessage))
+                ? 'Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.'
+                : rawMessage;
             el('start-status').textContent = message;
             showError(message);
-            if (sessionExpired) {
-                window.setTimeout(() => window.location.assign(app.dataset.loginUrl), 1200);
-            } else if (error.status === 409) {
+            if (error.status === 409) {
                 showError('Attempt sedang aktif pada browser/perangkat lain. Jangan membuka ujian pada perangkat berbeda. Hubungi Guru atau Admin jika perangkat sebelumnya rusak.');
             }
         }
