@@ -429,6 +429,10 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             ->assertForbidden();
         $this->actingAs($user);
 
+        $exam->assessment->update(['activity_name' => 'Ujian Harian']);
+        $exam->update(['delivery_mode' => Exam::DELIVERY_MODE_SEMI_ONLINE]);
+        $this->assertSame(Exam::DELIVERY_MODE_SEMI_ONLINE, $exam->fresh()->delivery_mode);
+
         $publishComponent = Livewire::test(ExamManagement::class)
             ->call('lockExam', $exam->id);
 
@@ -439,9 +443,6 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'Guru publish action did not publish the exam. Flash error: '.(string) session('error').' Message: '.(string) session('message')
         );
         $this->assertNotNull($exam->locked_at);
-        $exam->assessment->update(['activity_name' => 'Ujian Harian']);
-        $exam->update(['delivery_mode' => Exam::DELIVERY_MODE_SEMI_ONLINE]);
-        $this->assertSame(Exam::DELIVERY_MODE_SEMI_ONLINE, $exam->fresh()->delivery_mode);
         $this->assertMatchesRegularExpression('/^[A-Z0-9]{6}$/', (string) $exam->token);
         $this->assertSame(1, $exam->participants()->count());
 
