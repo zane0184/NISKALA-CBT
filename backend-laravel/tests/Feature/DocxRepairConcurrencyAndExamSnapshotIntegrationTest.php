@@ -206,6 +206,20 @@ class DocxRepairConcurrencyAndExamSnapshotIntegrationTest extends TestCase
         $snapshots = $exam->snapshots()->orderBy('sequence')->get();
         $this->assertCount(2, $snapshots);
         $this->assertSame(['MATCHING', 'SHORT_ANSWER'], $snapshots->pluck('question_type')->sort()->values()->all());
+        $matchingSnapshot = $snapshots->firstWhere('question_type', 'MATCHING');
+        $this->assertCount(4, $matchingSnapshot->snapshot_options);
+        $this->assertSame(
+            ['P1', 'P2'],
+            collect($matchingSnapshot->snapshot_options)->filter(fn (array $option): bool =>
+                !empty($option['option_key']) && empty($option['matching_key'])
+            )->pluck('option_key')->values()->all()
+        );
+        $this->assertSame(
+            ['P1', 'P2'],
+            collect($matchingSnapshot->snapshot_options)->filter(fn (array $option): bool =>
+                empty($option['option_key']) && !empty($option['matching_key'])
+            )->pluck('matching_key')->values()->all()
+        );
         $shortSnapshot = $snapshots->firstWhere('question_type', 'SHORT_ANSWER');
         $this->assertSame(['Jakarta', 'DKI Jakarta'], data_get($shortSnapshot->metadata, 'accepted_answers'));
     }
