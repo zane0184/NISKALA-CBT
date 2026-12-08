@@ -565,7 +565,9 @@ class DocxQuestionParser
                         foreach ($xpath->query('./w:tc', $row) as $cellIndex => $cell) {
                             $paragraphTexts = [];
                             $cellFragments = [];
+                            $cellParagraphIndex = 0;
                             foreach ($xpath->query('.//w:p', $cell) as $paragraph) {
+                                $cellParagraphIndex++;
                                 $cellText = $this->paragraphText($paragraph, $xpath);
                                 if (trim($cellText) !== '') {
                                     $paragraphTexts[] = $cellText;
@@ -573,6 +575,14 @@ class DocxQuestionParser
                                 $rowHasMedia = $rowHasMedia || $xpath->query('.//w:drawing[.//a:blip] | .//w:pict[.//v:imagedata]', $paragraph)->length > 0;
                                 $rowHasMath = $rowHasMath || $xpath->query('.//m:oMath | .//m:oMathPara', $paragraph)->length > 0;
                                 $paragraphFragments = $this->extractSourceFragments($paragraph, $xpath, $relationships, $zip);
+                                foreach ($paragraphFragments as &$paragraphFragment) {
+                                    if (($paragraphFragment['kind'] ?? null) === 'IMAGE_REFERENCE') {
+                                        $paragraphFragment['table_row_index'] = $rowIndex + 1;
+                                        $paragraphFragment['table_cell_index'] = $cellIndex + 1;
+                                        $paragraphFragment['table_paragraph_index'] = $cellParagraphIndex;
+                                    }
+                                }
+                                unset($paragraphFragment);
                                 $cellFragments = array_merge($cellFragments, $paragraphFragments);
                                 $rowSourceFragments = array_merge($rowSourceFragments, $paragraphFragments);
                             }

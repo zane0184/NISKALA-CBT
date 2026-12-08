@@ -36,9 +36,12 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('position:fixed', $source);
         $this->assertStringContainsString('id="doubt-button"', $source);
         $this->assertStringContainsString('Petunjuk Persiapan Ujian', $source);
-        $this->assertStringContainsString('Langkah 1 (Internet Aktif)', $source);
-        $this->assertStringContainsString('Langkah 2 (Aktifkan Mode Pesawat)', $source);
-        $this->assertStringContainsString('Langkah 3 (Kirim Jawaban)', $source);
+        $this->assertStringContainsString('UJIAN SEMI-ONLINE — PAKAI MODE PESAWAT', $source);
+        $this->assertStringContainsString('UJIAN FULL ONLINE — INTERNET TETAP NYALA', $source);
+        $this->assertStringContainsString('Nyalakan Mode Pesawat SETELAH soal muncul di layar', $source);
+        $this->assertStringContainsString('matikan Mode Pesawat', $source);
+        $this->assertStringContainsString('Pastikan Wi-Fi / paket data tetap aktif', $source);
+        $this->assertStringContainsString('hingga muncul tanda', $source);
         $this->assertStringContainsString('Pastikan koneksi internet aktif dan stabil selama ujian berlangsung', $source);
         $this->assertStringContainsString('navigator.onLine', $source);
         $this->assertStringContainsString('readSemiOnlineBundle', $source);
@@ -55,6 +58,25 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString("'X-CSRF-TOKEN': csrf", $source);
         $this->assertStringContainsString('id="exam-image-lightbox"', $source);
         $this->assertStringContainsString('#question-stem img, #question-input img', $source);
+        $this->assertNotSame('', $compiled);
+    }
+
+    public function test_student_exam_list_shows_today_mode_notice_and_three_child_friendly_steps(): void
+    {
+        $viewPath = resource_path('views/student/exams/index.blade.php');
+        $source = file_get_contents($viewPath);
+
+        $this->assertIsString($source);
+        $compiled = Blade::compileString($source);
+
+        $this->assertStringContainsString('Petunjuk wajib ujian hari ini', $source);
+        $this->assertStringContainsString('resolveEffectiveDeliveryMode', $source);
+        $this->assertStringContainsString('UJIAN SEMI-ONLINE — PAKAI MODE PESAWAT', $source);
+        $this->assertStringContainsString('UJIAN FULL ONLINE — INTERNET TETAP NYALA', $source);
+        $this->assertStringContainsString('soal terunduh', $source);
+        $this->assertStringContainsString('Setelah soal terlihat di layar', $source);
+        $this->assertStringContainsString('Kumpulkan Jawaban', $source);
+        $this->assertStringContainsString('Jawaban tersimpan otomatis', $source);
         $this->assertNotSame('', $compiled);
     }
 }

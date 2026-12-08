@@ -18,6 +18,38 @@
             @endif
             <div class="student-welcome-orbit" aria-hidden="true"></div>
         </section>
+        @php($todayExamRows = $examRows->getCollection()->filter(function ($row) {
+            $start = $row['exam']->start_at;
+            $end = $row['exam']->end_at;
+            return $start && $start->lte(now()->endOfDay()) && (!$end || $end->gte(now()->startOfDay()));
+        }))
+        @if ($todayExamRows->isNotEmpty())
+            <section class="mb-6 space-y-4 rounded-2xl border-2 border-amber-400 bg-amber-50 p-4 shadow-sm sm:p-5" aria-label="Petunjuk wajib ujian hari ini">
+                <div><span class="inline-flex rounded-full bg-amber-700 px-3 py-1 text-xs font-black tracking-wide text-white">PENTING — BACA SEBELUM UJIAN</span>
+                    <h2 class="mt-2 text-xl font-extrabold text-amber-950">Ada ujian hari ini. Yuk, siapkan perangkatmu!</h2>
+                    <p class="mt-1 text-sm text-amber-900">Perhatikan cara internet yang benar untuk setiap ujian. Ikuti langkahnya satu per satu.</p></div>
+                @foreach ($todayExamRows as $todayRow)
+                    @php($todayDeliveryMode = $todayRow['participant']->resolveEffectiveDeliveryMode($todayRow['exam']))
+                    <article class="rounded-xl border border-amber-200 bg-white p-4"><h3 class="font-extrabold text-slate-900">{{ $todayRow['exam']->title }}</h3>
+                        @if ($todayDeliveryMode === 'SEMI_ONLINE')
+                            <span class="mt-2 inline-flex rounded-lg bg-red-700 px-3 py-2 text-sm font-black text-white">UJIAN SEMI-ONLINE — PAKAI MODE PESAWAT</span>
+                            <ol class="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-slate-800">
+                                <li><strong>Langkah 1:</strong> Biarkan internet menyala sekarang, lalu klik <strong>Masuk / Mulai Ujian</strong> agar soal terunduh ke perangkat.</li>
+                                <li><strong>Langkah 2:</strong> <strong>Nyalakan Mode Pesawat SETELAH soal muncul di layar.</strong> Jangan nyalakan sebelum soal terlihat! Lalu kerjakan soal sampai selesai.</li>
+                                <li><strong>Langkah 3:</strong> Setelah selesai menjawab semua soal, <strong>matikan Mode Pesawat</strong> agar internet menyala kembali, lalu tekan <strong>Kumpulkan Jawaban</strong>.</li>
+                            </ol>
+                        @else
+                            <span class="mt-2 inline-flex rounded-lg bg-blue-800 px-3 py-2 text-sm font-black text-white">UJIAN FULL ONLINE — INTERNET TETAP NYALA</span>
+                            <ol class="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-slate-800">
+                                <li><strong>Langkah 1:</strong> Pastikan Wi-Fi / paket data tetap aktif. <strong>Jangan nyalakan Mode Pesawat.</strong></li>
+                                <li><strong>Langkah 2:</strong> Kerjakan semua soal sampai selesai. Jawaban tersimpan otomatis.</li>
+                                <li><strong>Langkah 3:</strong> Tekan <strong>Kumpulkan Jawaban</strong> di akhir ujian hingga muncul tanda <strong>Ujian Selesai</strong>.</li>
+                            </ol>
+                        @endif
+                    </article>
+                @endforeach
+            </section>
+        @endif
         <section class="student-stat-grid" aria-label="Ringkasan ujian">
             <article class="student-stat-card"><span class="student-stat-icon">▤</span><span class="student-stat-label">Total ujian</span><strong>{{ $examRows->total() }}</strong><small>Ujian yang ditugaskan</small></article>
             <article class="student-stat-card"><span class="student-stat-icon is-blue">◷</span><span class="student-stat-label">Sedang berjalan</span><strong>{{ $examRows->getCollection()->where('statusLabel', 'Sedang dikerjakan')->count() }}</strong><small>Ujian yang dapat dilanjutkan</small></article>
@@ -52,6 +84,24 @@
                     <article class="student-exam-card">
                         <div class="student-exam-card-top"><span class="student-exam-subject">{{ $row['exam']->assessment?->subject?->name ?? 'Mata pelajaran' }}</span><span class="student-status-pill {{ $row['activeAttempt'] ? 'is-running' : ($row['statusLabel'] === 'Selesai' ? 'is-done' : '') }}">{{ $row['statusLabel'] }}</span></div>
                         <h3 dir="auto">{{ $row['exam']->title }}</h3>
+                        @php($rowDeliveryMode = $row['participant']->resolveEffectiveDeliveryMode($row['exam']))
+                        <div class="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                            @if ($rowDeliveryMode === 'SEMI_ONLINE')
+                                <span class="inline-flex rounded-lg bg-red-700 px-3 py-2 text-xs font-black text-white">UJIAN SEMI-ONLINE — PAKAI MODE PESAWAT</span>
+                                <ol class="mt-2 list-decimal space-y-1 pl-5 text-xs leading-relaxed text-slate-700">
+                                    <li>Internet tetap menyala, lalu klik <strong>Masuk / Mulai Ujian</strong> sampai soal terunduh.</li>
+                                    <li>Setelah soal terlihat di layar, baru nyalakan <strong>Mode Pesawat</strong>. Kerjakan sampai selesai.</li>
+                                    <li>Setelah selesai, matikan Mode Pesawat lalu tekan <strong>Kumpulkan Jawaban</strong>.</li>
+                                </ol>
+                            @else
+                                <span class="inline-flex rounded-lg bg-blue-800 px-3 py-2 text-xs font-black text-white">UJIAN FULL ONLINE — INTERNET TETAP NYALA</span>
+                                <ol class="mt-2 list-decimal space-y-1 pl-5 text-xs leading-relaxed text-slate-700">
+                                    <li>Wi-Fi / paket data harus tetap aktif. Jangan nyalakan Mode Pesawat.</li>
+                                    <li>Kerjakan semua soal sampai selesai; jawaban tersimpan otomatis.</li>
+                                    <li>Tekan <strong>Kumpulkan Jawaban</strong> sampai muncul tanda <strong>Ujian Selesai</strong>.</li>
+                                </ol>
+                            @endif
+                        </div>
                         <div class="student-exam-meta">
                             <div><span>Mulai</span><strong>{{ optional($row['exam']->start_at)->format('d M Y · H:i') }} WIB</strong></div>
                             <div><span>Selesai</span><strong>{{ optional($row['exam']->end_at)->format('d M Y · H:i') }} WIB</strong></div>

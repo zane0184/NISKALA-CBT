@@ -27,6 +27,54 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_real_docx_binary_extracts_images_inside_shared_stimulus_table_cells(): void
+    {
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', true);
+        $table = '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Gambar pada tabel stimulus </w:t>'
+            . '<w:drawing><a:blip r:embed="rIdTableImage"/></w:drawing></w:r></w:p></w:tc></w:tr></w:tbl>';
+        $path = $this->createRawDocx([
+            '<w:p><w:r><w:t>Bacalah stimulus berikut untuk menjawab soal nomor 1!</w:t></w:r></w:p>',
+            $table,
+            '<w:p><w:r><w:t>(PG) Informasi apa yang tampak pada stimulus?</w:t></w:r></w:p>',
+            '<w:p><w:r><w:t>A. Informasi pertama</w:t></w:r></w:p>',
+            '<w:p><w:r><w:t>B. Informasi kedua</w:t></w:r></w:p>',
+        ], ['word/media/table-stimulus.png' => $png], [
+            'rIdTableImage' => 'media/table-stimulus.png',
+        ]);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+        $this->assertSame(1, $parsed['total']);
+        $question = $parsed['questions'][0];
+        $imageFragment = collect($question['source_fragments'])->first(
+            fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE'
+        );
+
+        $this->assertNotNull($imageFragment);
+        $this->assertTrue($imageFragment['relationship_resolved']);
+        $this->assertTrue($imageFragment['media_valid']);
+        $this->assertSame(1, $imageFragment['table_cell_index']);
+        $this->assertSame(1, $imageFragment['table_row_index']);
+
+        $media = app(\App\Services\Questions\DocxQuestionMediaExtractor::class)
+            ->extractForQuestions($path, [$question]);
+        $this->assertSame('image/png', $media[$question['source_locator']['sequence']][0]['mime_type']);
+        $this->assertSame('rIdTableImage', $media[$question['source_locator']['sequence']][0]['relationship_id']);
+
+        $assetId = (string) \Illuminate\Support\Str::uuid();
+        $paragraphXml = collect($question['source_fragments'])->first(
+            fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'WORD_PARAGRAPH_OOXML'
+                && str_contains((string) ($fragment['xml'] ?? ''), 'rIdTableImage')
+        )['xml'];
+        $rendered = app(DocxInlineContentRenderer::class)->render([[
+            'type' => 'DOCX_PARAGRAPH',
+            'source_xml' => $paragraphXml,
+            'inline_media' => [['relationship_id' => 'rIdTableImage', 'media_asset_id' => $assetId]],
+        ]]);
+
+        $this->assertSame('image', $rendered[0]['runs'][0]['type']);
+        $this->assertSame($assetId, $rendered[0]['runs'][0]['media_id']);
+    }
+
     public function test_real_docx_binary_preserves_valid_missing_and_ambiguous_answer_key_states(): void
     {
         $path = $this->createDocx([
@@ -493,18 +541,22 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         return app(DocxInlineContentRenderer::class)->render($paragraphs);
     }
 
-    private function createRawDocx(array $paragraphXml): string
+    private function createRawDocx(array $paragraphXml, array $media = [], array $imageRelationships = []): string
     {
         $path = tempnam(sys_get_temp_dir(), 'cbt-docx-');
         if ($path === false) $this->fail('Unable to allocate a temporary DOCX path.');
         @unlink($path); $path .= '.docx'; $this->temporaryFiles[] = $path;
         $documentXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+            . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+            . ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+            . ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+            . ' xmlns:v="urn:schemas-microsoft-com:vml"><w:body>'
             . implode('', $paragraphXml) . '<w:sectPr/></w:body></w:document>';
         $contentTypes = '<?xml version="1.0" encoding="UTF-8"?>'
             . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
             . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
             . '<Default Extension="xml" ContentType="application/xml"/>'
+            . '<Default Extension="png" ContentType="image/png"/>'
             . '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
             . '</Types>';
         $relationships = '<?xml version="1.0" encoding="UTF-8"?>'
@@ -516,6 +568,20 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $zip->addFromString('[Content_Types].xml', $contentTypes);
         $zip->addFromString('_rels/.rels', $relationships);
         $zip->addFromString('word/document.xml', $documentXml);
+        if ($imageRelationships !== []) {
+            $relationshipXml = '<?xml version="1.0" encoding="UTF-8"?>'
+                . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">';
+            foreach ($imageRelationships as $id => $target) {
+                $relationshipXml .= '<Relationship Id="' . htmlspecialchars((string) $id, ENT_XML1)
+                    . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"'
+                    . ' Target="' . htmlspecialchars((string) $target, ENT_XML1) . '"/>';
+            }
+            $relationshipXml .= '</Relationships>';
+            $zip->addFromString('word/_rels/document.xml.rels', $relationshipXml);
+        }
+        foreach ($media as $name => $bytes) {
+            $zip->addFromString((string) $name, (string) $bytes);
+        }
         $zip->close();
         return $path;
     }
