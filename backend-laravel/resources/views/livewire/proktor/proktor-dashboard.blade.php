@@ -1,11 +1,11 @@
 <div class="space-y-6">
     <section class="rounded-2xl border border-emerald-200 bg-white p-6 shadow-sm">
         <div class="flex flex-wrap items-center gap-2">
-            <span class="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-extrabold text-amber-900">AKSES PENGAWAS SEMENTARA</span>
-            <span class="text-xs font-semibold text-textSecondary">Akun Guru · Penugasan per ujian</span>
+            <span class="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-900">{{ $scopeAssigned ? 'TUGAS MENGAWAS' : 'MONITORING UJIAN HARIAN' }}</span>
+            <span class="text-xs font-semibold text-textSecondary">Akun Guru · {{ $scopeAssigned ? 'Penugasan dari Admin Madrasah' : 'Ujian harian yang dibuat oleh Anda' }}</span>
         </div>
-        <h1 class="mt-3 text-2xl font-extrabold text-navy-900">Ruang Kendali Pengawas Ujian</h1>
-        <p class="mt-2 max-w-3xl text-sm leading-6 text-textSecondary">Pusat tugas pengawasan ujian yang diberikan Admin Madrasah. Anda hanya dapat membuka monitoring untuk ujian yang ditugaskan dan selama jendela waktu penugasan berlaku.</p>
+        <h1 class="mt-3 text-2xl font-extrabold text-navy-900">{{ $scopeAssigned ? 'Tugas Mengawas (Ujian Serentak)' : 'Monitoring Ujian Harian' }}</h1>
+        <p class="mt-2 max-w-3xl text-sm leading-6 text-textSecondary">{{ $scopeAssigned ? 'Daftar khusus ujian serentak yang ditugaskan oleh Admin Madrasah. Akses pengawasan mengikuti jendela waktu penugasan.' : 'Daftar ujian harian yang dibuat dan dikelola oleh Anda. Pilih ujian untuk membuka layar monitoring peserta.' }}</p>
         <div class="mt-5 grid gap-3 md:grid-cols-3">
             <div class="rounded-xl border border-cardBorder bg-contentBg p-4"><span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 font-extrabold text-emerald-800">1</span><h2 class="mt-3 text-sm font-bold text-navy-900">Cek Jadwal & Token</h2><p class="mt-1 text-xs leading-5 text-textSecondary">Pastikan jadwal dan masa tugas sesuai. Token mengikuti hak akses ujian dan tidak ditampilkan pada ringkasan monitoring saat ini.</p></div>
             <div class="rounded-xl border border-cardBorder bg-contentBg p-4"><span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 font-extrabold text-emerald-800">2</span><h2 class="mt-3 text-sm font-bold text-navy-900">Buka Layar Monitoring Peserta</h2><p class="mt-1 text-xs leading-5 text-textSecondary">Masuk ke layar pengawasan peserta ketika waktu tugas sudah dimulai.</p></div>
@@ -21,8 +21,30 @@
 
     <section class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-lg font-extrabold text-navy-900">Daftar Ruang Ujian</h2><p class="mt-1 text-sm text-textSecondary">Prioritas ditampilkan: sedang berlangsung, akan datang, lalu selesai.</p></div><span class="rounded-full bg-contentBg px-3 py-1 text-xs font-bold text-textSecondary">{{ $assignments->count() }} penugasan</span></div>
-        <div class="mt-5 space-y-4">
-            @forelse ($assignments as $assignment)
+        @if (!$scopeAssigned)
+            <div class="mt-5 space-y-4">
+                @forelse ($dailyExams as $exam)
+                    <article class="rounded-xl border border-cardBorder p-4 sm:p-5">
+                        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                            <div class="min-w-0 flex-1">
+                                <h3 class="text-base font-extrabold text-navy-900">{{ $exam->title }}</h3>
+                                <p class="mt-2 text-xs text-textSecondary">Jadwal: {{ $exam->start_at?->format('d/m/Y H:i') ?? 'Belum ditentukan' }} – {{ $exam->end_at?->format('d/m/Y H:i') ?? 'Belum ditentukan' }}</p>
+                                <div class="mt-4 grid grid-cols-3 gap-2">
+                                    <div class="rounded-lg bg-contentBg p-3"><p class="text-[10px] font-semibold text-textSecondary">Peserta</p><p class="mt-1 text-lg font-extrabold text-navy-900">{{ $exam->participant_total }}</p></div>
+                                    <div class="rounded-lg bg-emerald-50 p-3"><p class="text-[10px] font-semibold text-emerald-800">Mengerjakan</p><p class="mt-1 text-lg font-extrabold text-emerald-800">{{ $exam->participant_in_progress }}</p></div>
+                                    <div class="rounded-lg bg-indigo-50 p-3"><p class="text-[10px] font-semibold text-indigo-800">Selesai</p><p class="mt-1 text-lg font-extrabold text-indigo-800">{{ $exam->participant_submitted }}</p></div>
+                                </div>
+                            </div>
+                            <a href="{{ route('exams.monitoring', ['exam' => $exam->id]) }}" class="inline-flex w-full items-center justify-center rounded-xl bg-navy-900 px-5 py-3 text-sm font-extrabold text-white hover:bg-navy-800 lg:w-auto">Buka Monitoring Peserta</a>
+                        </div>
+                    </article>
+                @empty
+                    <div class="rounded-xl border border-dashed border-cardBorder p-8 text-center"><h3 class="font-bold text-navy-900">Belum ada ujian harian yang diterbitkan</h3><p class="mt-2 text-sm text-textSecondary">Ujian harian yang Anda buat dan terbitkan akan muncul di halaman ini.</p></div>
+                @endforelse
+            </div>
+        @else
+            <div class="mt-5 space-y-4">
+                @forelse ($assignments as $assignment)
                 <article class="rounded-xl border border-cardBorder p-4 sm:p-5">
                     <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                         <div class="min-w-0 flex-1">
@@ -59,6 +81,7 @@
             @empty
                 <div class="rounded-xl border border-dashed border-cardBorder p-8 text-center"><h3 class="font-bold text-navy-900">Belum ada penugasan pengawasan</h3><p class="mt-2 text-sm text-textSecondary">Penugasan yang aktif, belum dicabut, atau telah selesai akan muncul di sini setelah Admin Madrasah menetapkannya.</p></div>
             @endforelse
-        </div>
+            </div>
+        @endif
     </section>
 </div>
