@@ -586,6 +586,9 @@ class QuestionDocxImport extends Component
                 )));
                 $question['answer_key_confirmed'] = $question['accepted_answers'] !== []
                     && $sourceAnswerKeyStatus === 'DETECTED_NEEDS_TEACHER_CONFIRMATION';
+                if ($question['answer_key_confirmed']) {
+                    $question['source_answer_key']['status'] = 'APPLIED_AUTOMATICALLY';
+                }
             }
             if (($question['question_type'] ?? null) === 'MATCHING') {
                 $question['matching_pairs'] = array_values($question['matching_pairs'] ?? []);
@@ -593,6 +596,12 @@ class QuestionDocxImport extends Component
                     && collect($question['matching_pairs'])->every(fn (array $pair): bool =>
                         trim((string) ($pair['left'] ?? '')) !== '' && trim((string) ($pair['right'] ?? '')) !== ''
                     );
+                if ($question['answer_key_confirmed']) {
+                    $question['source_answer_key'] = [
+                        'status' => 'APPLIED_AUTOMATICALLY',
+                        'text' => 'Pasangan dipetakan dari tabel Word',
+                    ];
+                }
             }
             if (($question['question_type'] ?? null) === 'TRUE_FALSE_GROUP') {
                 $question['statements'] = array_map(function (array $statement): array {
