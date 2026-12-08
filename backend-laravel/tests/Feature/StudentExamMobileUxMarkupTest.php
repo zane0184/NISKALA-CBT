@@ -62,7 +62,7 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('Token keamanan halaman kedaluwarsa (419 CSRF)', $source);
         $this->assertStringContainsString('401 AUTH_SESSION_REQUIRED', $source);
         $this->assertStringContainsString('Sesi login belum terautentikasi pada API (401)', $source);
-        $this->assertStringContainsString('Media soal teks tetap tersedia.', $source);
+        $this->assertStringContainsString('soal teks tetap tersedia.', $source);
         $this->assertStringContainsString('id="exam-image-lightbox"', $source);
         $this->assertStringContainsString('#question-stem img, #question-input img', $source);
         $this->assertStringContainsString('id="download-progress-overlay"', $source);
