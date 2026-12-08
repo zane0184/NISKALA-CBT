@@ -9,23 +9,26 @@
             <div class="p-5 bg-emerald-50/70 border-b border-emerald-100 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
                 <div>
                     <h2 class="text-lg font-bold text-emerald-900">Kredensial awal {{ $importCredentialsLabel }} berhasil dibuat</h2>
-                    <p class="text-xs text-emerald-800 mt-1">Simpan atau unduh file Excel ini sekarang. Password hanya ditampilkan satu kali dan tidak dapat dipulihkan setelah daftar ini ditutup.</p>
+                    <p class="text-xs text-emerald-800 mt-1">Unduh atau salin kredensial selama 30 menit. Tutup daftar ini untuk menghapus cache kredensial.</p>
                     <p class="text-xs text-emerald-800 mt-1">Login menggunakan NIP untuk Guru PNS/PPPK, NIK untuk Guru Honorer, dan NISN untuk Siswa.</p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <button type="button" wire:click="downloadImportCredentialsXlsx" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold">Unduh Daftar Akun (.xlsx)</button>
+                    <button type="button" wire:click="downloadImportCredentialsXlsx" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold">Unduh Excel (.xlsx)</button>
+                    <button type="button" id="download-import-credentials-csv" data-credentials="{{ base64_encode(json_encode($importCredentials, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)) }}" class="px-4 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-bold">Unduh CSV</button>
+                    <button type="button" id="copy-import-credentials" data-credentials="{{ base64_encode(json_encode($importCredentials, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)) }}" class="px-4 py-2.5 rounded-xl border border-emerald-300 bg-white text-emerald-900 text-sm font-semibold">Salin Semua</button>
                     <button type="button" wire:click="clearImportCredentials" wire:confirm="Tutup daftar password sekali tampil? Pastikan file Excel sudah disimpan." class="px-4 py-2.5 rounded-xl border border-emerald-300 bg-white text-emerald-900 text-sm font-semibold">Tutup & Hapus Tampilan</button>
                 </div>
             </div>
             <div class="max-h-[480px] overflow-auto">
                 <table class="min-w-full text-sm">
-                    <thead class="sticky top-0 bg-gray-50 z-10"><tr><th class="px-4 py-3 text-left">Nama</th><th class="px-4 py-3 text-left">Identitas Login</th><th class="px-4 py-3 text-left">Jenis</th><th class="px-4 py-3 text-left">Password Awal</th></tr></thead>
+                    <thead class="sticky top-0 bg-gray-50 z-10"><tr><th class="px-4 py-3 text-left">Nama</th><th class="px-4 py-3 text-left">NISN</th><th class="px-4 py-3 text-left">Kelas / Rombel</th><th class="px-4 py-3 text-left">Username</th><th class="px-4 py-3 text-left">Password Awal</th></tr></thead>
                     <tbody class="divide-y divide-cardBorder">
                         @foreach($importCredentials as $credential)
                             <tr>
                                 <td class="px-4 py-3 font-semibold">{{ $credential['name'] }}</td>
                                 <td class="px-4 py-3 font-mono">{{ $credential['login_identifier'] }}</td>
-                                <td class="px-4 py-3">{{ $credential['identifier_type'] }}</td>
+                                <td class="px-4 py-3">{{ $credential['rombel_name'] ?? '—' }}</td>
+                                <td class="px-4 py-3 font-mono">{{ $credential['username'] ?? $credential['login_identifier'] }}</td>
                                 <td class="px-4 py-3 font-mono select-all">{{ $credential['password'] }}</td>
                             </tr>
                         @endforeach
@@ -35,6 +38,50 @@
             <div class="px-5 py-3 bg-amber-50 border-t border-amber-100 text-xs text-amber-900">Peringatan: jangan bagikan file atau password melalui grup publik. Berikan kredensial kepada pemilik akun melalui kanal yang aman.</div>
         </section>
     @endif
+@if($showImportCredentials && count($importCredentials))
+    <script>
+        (() => {
+            const decodeCredentials = encoded => {
+                const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
+                return JSON.parse(new TextDecoder().decode(bytes));
+            };
+            const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+            const rowsFor = credentials => [
+                ['Nama', 'NISN', 'Kelas/Rombel', 'Username', 'Password Awal'],
+                ...credentials.map(item => [item.name, item.login_identifier, item.rombel_name, item.username, item.password])
+            ];
+            document.getElementById('download-import-credentials-csv')?.addEventListener('click', event => {
+                const credentials = decodeCredentials(event.currentTarget.dataset.credentials);
+                const csv = '\\uFEFF' + rowsFor(credentials).map(row => row.map(csvCell).join(',')).join('\\r\\n');
+                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = 'kredensial-import-siswa.csv';
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                URL.revokeObjectURL(url);
+            });
+            document.getElementById('copy-import-credentials')?.addEventListener('click', async event => {
+                const credentials = decodeCredentials(event.currentTarget.dataset.credentials);
+                const text = rowsFor(credentials).map(row => row.join('\\t')).join('\\n');
+                try {
+                    await navigator.clipboard.writeText(text);
+                } catch (error) {
+                    const field = document.createElement('textarea');
+                    field.value = text;
+                    field.style.position = 'fixed';
+                    field.style.opacity = '0';
+                    document.body.appendChild(field);
+                    field.select();
+                    document.execCommand('copy');
+                    field.remove();
+                }
+            });
+        })();
+    </script>
+@endif
     <div class="bg-white border border-cardBorder rounded-2xl shadow-sm overflow-hidden">
         <div class="p-4 md:p-6 border-b border-cardBorder bg-gray-50/50 space-y-3">
             <input wire:model.live="search" type="text" placeholder="Cari nama, identitas login (NIP/NIK/NISN), username, atau email..." class="w-full border border-cardBorder rounded-xl px-4 py-2 text-sm">
