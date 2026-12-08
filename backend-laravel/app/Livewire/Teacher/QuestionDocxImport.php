@@ -908,6 +908,13 @@ class QuestionDocxImport extends Component
         return redirect()->route('teacher.questions.index');
     }
 
+    public function refreshCsrfToken(): string
+    {
+        $this->authorizeAccess();
+
+        return csrf_token();
+    }
+
     public function downloadTemplate()
     {
         $this->authorizeAccess();
