@@ -1,4 +1,4 @@
-<div class="min-h-screen space-y-6 bg-slate-50/70 p-1">
+<div data-docx-import-root class="min-h-screen space-y-6 bg-slate-50/70 p-1">
     <div class="flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm md:flex-row md:items-center md:justify-between">
         <div>
             <div class="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-indigo-600">
@@ -445,24 +445,23 @@
 (() => {
     if (window.__niskalaDocxSessionKeepAlive) return;
     window.__niskalaDocxSessionKeepAlive = true;
+    let refreshing = false;
 
     const refreshCsrf = async () => {
+        const root = document.querySelector('[data-docx-import-root][wire\\:id]');
+        const componentId = root?.getAttribute('wire:id');
+        if (!componentId || !window.Livewire || refreshing) return;
+
+        refreshing = true;
         try {
-            const response = await fetch(window.location.href, {
-                method: 'GET',
-                credentials: 'same-origin',
-                cache: 'no-store',
-                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html' },
-            });
-            if (!response.ok || !response.url.includes(window.location.host)) return;
-            const html = await response.text();
-            const documentCopy = new DOMParser().parseFromString(html, 'text/html');
-            const token = documentCopy.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-            if (!token) return;
-            document.querySelector('meta[name="csrf-token"]')?.setAttribute('content', token);
-            document.querySelectorAll('input[name="_token"]').forEach((input) => { input.value = token; });
+            const token = await window.Livewire.find(componentId).call('refreshCsrfToken');
+            if (typeof token === 'string' && token !== '') {
+                document.querySelector('meta[name="csrf-token"]')?.setAttribute('content', token);
+            }
         } catch (_) {
             // A transient keep-alive failure must never interrupt the DOCX review.
+        } finally {
+            refreshing = false;
         }
     };
 
