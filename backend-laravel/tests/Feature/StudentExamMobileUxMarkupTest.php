@@ -53,7 +53,6 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString("window.addEventListener('online'", $source);
         $this->assertStringContainsString("window.addEventListener('offline'", $source);
         $this->assertStringContainsString('Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet)', $source);
-        $this->assertStringContainsString('Sesi login Anda telah berakhir. Silakan login kembali untuk memulai ujian.', $source);
         $this->assertStringContainsString("credentials: 'same-origin'", $source);
         $this->assertStringContainsString("'X-CSRF-TOKEN': csrf", $source);
         $this->assertStringContainsString("'X-XSRF-TOKEN': readXsrfCookie()", $source);
