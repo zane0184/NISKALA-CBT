@@ -708,6 +708,8 @@
                 <div>
                     <h3 id="bulk-copy-title" class="text-lg font-bold text-navy-900">Salin Mapel Soal</h3>
                     <p class="mt-1 text-sm text-textSecondary">Salin satu paket soal dari penugasan sumber ke penugasan aktif lain milik Anda. Seluruh salinan disimpan sebagai DRAFT.</p>
+                    @error('bulkCopySourceAssignmentId') <p role="alert" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{{ $message }}</p> @enderror
+                    @error('bulkCopyTargetAssignmentId') <p role="alert" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{{ $message }}</p> @enderror
                 </div>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <label class="block space-y-1">
@@ -758,6 +760,7 @@
             <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 border border-cardBorder">
                 <h3 class="text-lg font-bold text-navy-900">Salin Soal Antar-Rombel Setingkat</h3>
                 <p class="text-sm text-textSecondary">Soal <strong class="font-mono text-navy-900">{{ $copyingQuestionCode }}</strong> hanya dapat disalin ke rombel aktif dengan mata pelajaran dan tingkat kelas yang sama.</p>
+                @error('copyTargetAssignmentId') <p role="alert" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{{ $message }}</p> @enderror
                 @if($copyTargetAcademicYears->isNotEmpty())
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <label class="block space-y-1">
