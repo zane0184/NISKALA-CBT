@@ -67,7 +67,12 @@ class ExamAnswerController extends Controller
                 return response()->json(['success' => false, 'message' => 'Attempt not found for this participant.'], 404);
             }
 
-            if (!app(AttemptAuthSessionBinding::class)->matches($lockedAttempt, $request)) {
+            $offlineRecovery = $request->header('X-CBT-OFFLINE-RECOVERY') === '1'
+                && $lockedAttempt->status === 'IN_PROGRESS'
+                && $lockedAttempt->device_fingerprint
+                && hash_equals((string) $lockedAttempt->device_fingerprint, (string) $deviceId)
+                && app(AttemptDeviceLeaseService::class)->requestFenceMatches($lockedAttempt, $request);
+            if (!app(AttemptAuthSessionBinding::class)->matches($lockedAttempt, $request) && !$offlineRecovery) {
                 return response()->json(['success' => false, 'code' => 'ATTEMPT_SESSION_MISMATCH', 'message' => 'Attempt terikat pada sesi autentikasi lain.'], 409);
             }
 
@@ -202,7 +207,12 @@ class ExamAnswerController extends Controller
                 return response()->json(['success' => false, 'message' => 'Unauthorized attempt.'], 404);
             }
 
-            if (!app(AttemptAuthSessionBinding::class)->matches($lockedAttempt, $request)) {
+            $offlineRecovery = $request->header('X-CBT-OFFLINE-RECOVERY') === '1'
+                && $lockedAttempt->status === 'IN_PROGRESS'
+                && $lockedAttempt->device_fingerprint
+                && hash_equals((string) $lockedAttempt->device_fingerprint, (string) $deviceId)
+                && app(AttemptDeviceLeaseService::class)->requestFenceMatches($lockedAttempt, $request);
+            if (!app(AttemptAuthSessionBinding::class)->matches($lockedAttempt, $request) && !$offlineRecovery) {
                 return response()->json(['success' => false, 'code' => 'ATTEMPT_SESSION_MISMATCH', 'message' => 'Attempt terikat pada sesi autentikasi lain.'], 409);
             }
 
