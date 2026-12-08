@@ -221,8 +221,8 @@ class ExamPolicy
             return false;
         }
 
-        // Admin Madrasah has read-only operational monitoring across this database.
-        if ($user->hasExactRole('ADMIN_MADRASAH')) {
+        // Madrasah leadership and supervisors have read-only operational monitoring.
+        if ($user->hasExactlyOneOfRoles(['ADMIN_MADRASAH', 'KAMAD', 'PENGAWAS_MADRASAH'])) {
             return $exam->locked_at !== null && in_array($exam->status, ['PUBLISHED', 'CLOSED'], true);
         }
 

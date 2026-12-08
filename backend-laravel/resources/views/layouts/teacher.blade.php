@@ -146,8 +146,8 @@
                     <a href="{{ route('teacher.questions.index') }}" class="portal-nav-link {{ request()->routeIs('teacher.questions.index') ? 'active' : '' }}"><span>▧</span> Bank Soal</a>
                     <a href="{{ route('teacher.exams.index') }}" class="portal-nav-link {{ request()->routeIs('teacher.exams.index') ? 'active' : '' }}"><span>▣</span> Asesmen & Ujian</a>
                     @if(auth()->user()?->hasPermission('exam.monitor'))
-                        <a href="{{ route('teacher.proctor') }}" class="portal-nav-link {{ request()->routeIs('teacher.proctor') ? 'active' : '' }}"><span>◷</span> Monitoring Ujian Harian</a>
-                        <a href="{{ route('teacher.proctor') }}?scope=assigned" class="portal-nav-link {{ request()->fullUrlIs('*scope=assigned*') ? 'active' : '' }}"><span>◉</span> Tugas Mengawas (Ujian Serentak)</a>
+                        <a href="{{ route('teacher.proctor') }}" class="portal-nav-link {{ request()->routeIs('teacher.proctor') && request()->query('scope') !== 'assigned' ? 'active' : '' }}"><span>◷</span> Monitoring Ujian Harian</a>
+                        <a href="{{ route('teacher.proctor', ['scope' => 'assigned']) }}" class="portal-nav-link {{ request()->routeIs('teacher.proctor') && request()->query('scope') === 'assigned' ? 'active' : '' }}"><span>◉</span> Tugas Mengawas (Ujian Serentak)</a>
                     @endif
                 </div></details>
                 <details class="teacher-sidebar-group" open><summary>Hasil dan Analitik</summary><div class="space-y-1">

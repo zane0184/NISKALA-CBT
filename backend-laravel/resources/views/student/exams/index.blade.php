@@ -119,7 +119,7 @@
                         @endif
                         <div class="student-exam-card-footer"><span class="student-exam-footnote">{{ $row['exam']->timezone ?: 'Waktu server madrasah' }}</span>
                             @if ($row['canOpen'])
-                                <a href="{{ route('student.exams.show', $row['exam']->id) }}" class="student-action-button">{{ $row['activeAttempt'] ? 'Lanjutkan ujian' : 'Lihat detail ujian' }} <span aria-hidden="true">→</span></a>
+                                <a href="{{ route('student.exams.show', $row['exam']->id) }}" data-student-exam-detail data-offline-attempt-id="{{ $row['activeAttempt']?->id ?? '' }}" class="student-action-button">{{ $row['activeAttempt'] ? 'Lanjutkan ujian' : 'Lihat detail ujian' }} <span aria-hidden="true">→</span></a>
                             @elseif ($row['resultAvailable'] && $row['latestAttempt'])
                                 <a href="{{ route('student.results.show', $row['latestAttempt']->id) }}" class="student-action-button is-result">Lihat hasil ujian <span aria-hidden="true">→</span></a>
                             @else
@@ -132,3 +132,54 @@
         @endif
         <p class="student-time-note"><span aria-hidden="true">◷</span> Jadwal resmi dan batas waktu mengikuti waktu server madrasah (WIB).</p>
     </main>
+
+<script>
+    (() => {
+        const offlineMessage = 'Matikan Mode Pesawat terlebih dahulu sebelum masuk ke ruang ujian agar soal dapat diunduh ke HP.';
+
+        function hasSavedBundle(attemptId) {
+            return new Promise(resolve => {
+                if (!window.indexedDB || !attemptId) return resolve(false);
+                const request = indexedDB.open('niskala_cbt_offline_db', 1);
+                request.onupgradeneeded = () => {
+                    const db = request.result;
+                    if (!db.objectStoreNames.contains('bundles')) db.createObjectStore('bundles', { keyPath: 'key' });
+                    if (!db.objectStoreNames.contains('answers')) db.createObjectStore('answers', { keyPath: 'key' });
+                };
+                request.onerror = () => resolve(false);
+                request.onsuccess = () => {
+                    const db = request.result;
+                    if (!db.objectStoreNames.contains('bundles')) {
+                        db.close();
+                        return resolve(false);
+                    }
+                    const transaction = db.transaction(['bundles'], 'readonly');
+                    const lookup = transaction.objectStore('bundles').get(String(attemptId));
+                    lookup.onsuccess = () => {
+                        const found = Boolean(lookup.result && lookup.result.bundle);
+                        db.close();
+                        resolve(found);
+                    };
+                    lookup.onerror = () => {
+                        db.close();
+                        resolve(false);
+                    };
+                };
+            });
+        }
+
+        document.addEventListener('click', async event => {
+            const link = event.target.closest('a[data-student-exam-detail]');
+            if (!link || navigator.onLine !== false) return;
+
+            event.preventDefault();
+            const attemptId = link.dataset.offlineAttemptId || '';
+            if (!attemptId || !await hasSavedBundle(attemptId)) {
+                window.alert(offlineMessage);
+                return;
+            }
+
+            window.location.assign(link.href);
+        });
+    })();
+</script>
