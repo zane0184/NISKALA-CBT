@@ -566,23 +566,28 @@
         for (const [mediaId, media] of mediaById) {
             const mime = String(media.mime_type).toLowerCase().split(';')[0].trim();
             if (!supported.has(mime)) continue;
-            const response = await fetch('/api/v1/media/' + encodeURIComponent(mediaId), {
-                method: 'GET', credentials: 'same-origin', cache: 'no-store',
-                headers: { 'Accept': mime, 'X-Device-Binding-ID': deviceBinding, 'X-CBT-Fence-Generation': String(state.fenceGeneration) }
-            });
-            if (!response.ok) { console.warn('Media soal ' + mediaId + ' gagal diunduh (' + response.status + ').'); continue; }
-            const responseMime = String(response.headers.get('Content-Type') || '').toLowerCase().split(';')[0].trim();
-            const blob = await response.blob();
-            if (responseMime !== mime || blob.type.toLowerCase().split(';')[0].trim() !== mime || blob.size > 10 * 1024 * 1024) {
-                throw new Error('Pemeriksaan jenis atau ukuran media soal gagal.');
+            try {
+                const response = await fetch('/api/v1/media/' + encodeURIComponent(mediaId), {
+                    method: 'GET', credentials: 'same-origin', cache: 'no-store',
+                    headers: { 'Accept': mime, 'X-Requested-With': 'XMLHttpRequest', 'X-Device-Binding-ID': deviceBinding, 'X-CBT-Fence-Generation': String(state.fenceGeneration) }
+                });
+                if (!response.ok) { console.warn('Media soal ' + mediaId + ' gagal diunduh (' + response.status + ').'); continue; }
+                const responseMime = String(response.headers.get('Content-Type') || '').toLowerCase().split(';')[0].trim();
+                const blob = await response.blob();
+                if (responseMime !== mime || blob.type.toLowerCase().split(';')[0].trim() !== mime || blob.size > 10 * 1024 * 1024) {
+                    console.warn('Validasi media soal ' + mediaId + ' gagal; paket teks tetap dilanjutkan.');
+                    continue;
+                }
+                const integrityHash = await sha256BlobHex(blob);
+                await new Promise((resolve, reject) => {
+                    const tx = state.offlineDb.transaction(['media'], 'readwrite');
+                    tx.objectStore('media').put({ key: mediaId, blob, mime, integrityHash, algorithm: 'SHA-256', updatedAt: Date.now() });
+                    tx.oncomplete = resolve;
+                    tx.onerror = () => reject(tx.error || new Error('Media soal gagal disimpan ke perangkat.'));
+                });
+            } catch (mediaError) {
+                console.warn('Media soal ' + mediaId + ' tidak dapat disimpan; soal teks tetap tersedia.', mediaError);
             }
-            const integrityHash = await sha256BlobHex(blob);
-            await new Promise((resolve, reject) => {
-                const tx = state.offlineDb.transaction(['media'], 'readwrite');
-                tx.objectStore('media').put({ key: mediaId, blob, mime, integrityHash, algorithm: 'SHA-256', updatedAt: Date.now() });
-                tx.oncomplete = resolve;
-                tx.onerror = () => reject(tx.error || new Error('Media soal gagal disimpan ke perangkat.'));
-            });
         }
     }
 
