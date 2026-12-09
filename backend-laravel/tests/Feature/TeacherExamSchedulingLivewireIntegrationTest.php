@@ -556,20 +556,26 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $this->assertNotNull($persistedLease->expires_at, 'New DeviceLease must have an expiry.');
         $this->assertGreaterThan(now()->timestamp, strtotime((string) $persistedLease->expires_at), 'New DeviceLease must not be expired at creation.');
 
-        // Keep the encrypted browser cookie jar established by the page and start
-        // requests; withCredentials() replays that same cookie on every API call.
-        $executionResponse = $this->withCredentials()
-            ->withHeaders($answerHeaders)
+        // Replay the exact encrypted session cookie returned by the start response,
+        // as a browser sends it. Avoid re-encrypting the already encrypted value.
+        $sessionCookie = collect($startResponse->headers->getCookies())
+            ->first(fn ($cookie) => $cookie->getName() === config('session.cookie'));
+        $this->assertNotNull($sessionCookie, 'Start response must return the encrypted browser session cookie.');
+        $browserHeaders = [
+            ...$answerHeaders,
+            'Cookie' => config('session.cookie').'='.$sessionCookie->getValue(),
+        ];
+        $executionResponse = $this->withHeaders($browserHeaders)
             ->getJson('/api/v1/exams/'.$exam->id.'/execution');
 
         $this->assertSame(200, $executionResponse->status(), 'Browser-session execution failed: '.$executionResponse->getContent());
         $executionResponse->assertJsonPath('success', true);
         $this->assertCount($exam->snapshots()->count(), $executionResponse->json('data.questions'));
-        $answersReadResponse = $this->withCredentials()->withHeaders($answerHeaders)->getJson('/api/v1/exams/'.$exam->id.'/attempts/'.$attemptId.'/answers');
+        $answersReadResponse = $this->withHeaders($browserHeaders)->getJson('/api/v1/exams/'.$exam->id.'/attempts/'.$attemptId.'/answers');
         $answersReadResponse->assertOk()->assertJsonPath('success', true);
         $mediaIds = $exam->snapshots()->get()->flatMap(fn ($snapshot) => collect($snapshot->snapshot_media ?? [])->pluck('id'))->filter()->unique();
         foreach ($mediaIds as $mediaId) {
-            $this->withHeaders($answerHeaders)->get('/api/v1/media/'.$mediaId)->assertOk();
+            $this->withHeaders($browserHeaders)->get('/api/v1/media/'.$mediaId)->assertOk();
         }
         foreach ($exam->snapshots()->orderBy('sequence')->get() as $snapshot) {
             $type = $snapshot->metadata['question_type'] ?? 'MULTIPLE_CHOICE';
@@ -582,7 +588,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
                 $answerPayload = ['selected_option_id' => $correctOption['id']];
             }
 
-            $answerResponse = $this->withCredentials()->withHeaders($answerHeaders)->putJson(
+            $answerResponse = $this->withHeaders($browserHeaders)->putJson(
                 '/api/v1/exams/'.$exam->id.'/attempts/'.$attemptId.'/answers/'.$snapshot->id,
                 [
                     'client_request_id' => (string) Str::uuid(),
