@@ -347,7 +347,9 @@
             const backendMessage = typeof body.message === 'string' ? body.message : (typeof body.error === 'string' ? body.error : '');
             let message = backendMessage || `Permintaan gagal (${response.status})`;
             if (response.status === 419) message = `Token keamanan halaman kedaluwarsa (419 CSRF). ${backendCode ? '[' + backendCode + '] ' : ''}${backendMessage || 'Segarkan halaman ujian, lalu coba mulai kembali.'}`;
-            else if (response.status === 401) {
+            else if (response.status === 401 && backendCode === 'AUTH_SESSION_REQUIRED') {
+                message = 'Sesi login belum terautentikasi pada API (401) [401 AUTH_SESSION_REQUIRED]. API tidak dapat membaca sesi browser di server. Segarkan halaman dan login kembali; jika berulang, hubungi Admin.';
+            } else if (response.status === 401) {
                 const diagnosticCode = backendCode ? ` [${backendCode}]` : '';
                 const diagnosticMessage = backendMessage || 'Segarkan halaman dan login kembali; jika berulang, hubungi Admin.';
                 message = `Sesi login belum terautentikasi pada API (401).${diagnosticCode} ${diagnosticMessage}`;
