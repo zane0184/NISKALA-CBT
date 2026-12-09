@@ -5,6 +5,9 @@ use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
 use Laravel\Sanctum\Sanctum;
 
+$appUrl = trim((string) env('APP_URL', ''));
+$appUrlHost = $appUrl !== '' ? parse_url($appUrl, PHP_URL_HOST) : null;
+$appUrlPort = $appUrl !== '' ? parse_url($appUrl, PHP_URL_PORT) : null;
 return [
 
     /*
@@ -23,14 +26,25 @@ return [
         array_merge(
             explode(',', (string) env('SANCTUM_STATEFUL_DOMAINS', '')),
             [
+                // Local development hosts.
                 'localhost',
                 'localhost:3000',
+                'localhost:8000',
                 '127.0.0.1',
                 '127.0.0.1:8000',
+                '127.0.0.1:8080',
                 '::1',
-                Sanctum::currentApplicationUrlWithPort(),
-                Sanctum::currentRequestHost(),
             ],
+            // Sanctum returns comma-prefixed values; split them so the dynamic
+            // current-request-host placeholder is preserved as its own entry.
+            explode(',', Sanctum::currentApplicationUrlWithPort()),
+            explode(',', Sanctum::currentRequestHost()),
+            $appUrlHost ? [
+                $appUrlHost,
+                $appUrlHost.':443',
+                $appUrlHost.':80',
+                $appUrlHost && $appUrlPort ? $appUrlHost.':'.$appUrlPort : null,
+            ] : [],
         ),
     )))),
 

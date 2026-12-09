@@ -300,6 +300,16 @@
             const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
             return match ? decodeURIComponent(match[1]) : '';
         };
+        const refreshCsrfCookie = async () => {
+            const refreshed = await fetch('/sanctum/csrf-cookie', {
+                method: 'GET', credentials: 'same-origin', headers: {
+                    'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'
+                }
+            });
+            if (!refreshed.ok) return false;
+            csrf = document.querySelector('meta[name="csrf-token"]')?.content || csrf;
+            return readXsrfCookie() !== '';
+        };
         const buildHeaders = () => {
             const headers = {
                 'Accept': 'application/json',
@@ -319,17 +329,11 @@
         });
         let response;
         try {
+            if (mutating && !readXsrfCookie()) await refreshCsrfCookie();
             response = await send();
             if (response.status === 419 && mutating) {
-                const csrfRefresh = await fetch('/sanctum/csrf-cookie', {
-                    method: 'GET', credentials: 'same-origin', headers: {
-                        'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'
-                    }
-                });
-                if (csrfRefresh.ok) {
-                    csrf = document.querySelector('meta[name="csrf-token"]')?.content || csrf;
-                    response = await send();
-                }
+                const csrfRefreshed = await refreshCsrfCookie();
+                if (csrfRefreshed) response = await send();
             }
         } catch (networkError) {
             if (networkError instanceof TypeError || /NetworkError|Failed to fetch/i.test(String(networkError?.message || ''))) {
@@ -339,10 +343,17 @@
         }
         const body = await response.json().catch(() => ({}));
         if (!response.ok || body.success === false) {
-            let message = body.message || body.error || `Permintaan gagal (${response.status})`;
-            if (response.status === 419) message = 'Token keamanan halaman kedaluwarsa (419 CSRF). Segarkan halaman ujian, lalu coba mulai kembali.';
-            else if (response.status === 401 && body.code === 'AUTH_SESSION_REQUIRED') message = 'API tidak dapat membaca sesi browser di server (401 AUTH_SESSION_REQUIRED). Segarkan halaman dan login kembali; jika berulang, hubungi Admin.';
-            else if (response.status === 401) message = 'Sesi login belum terautentikasi pada API (401). Segarkan halaman dan login kembali.';
+            const backendCode = typeof body.code === 'string' ? body.code : '';
+            const backendMessage = typeof body.message === 'string' ? body.message : (typeof body.error === 'string' ? body.error : '');
+            let message = backendMessage || `Permintaan gagal (${response.status})`;
+            if (response.status === 419) message = `Token keamanan halaman kedaluwarsa (419 CSRF). ${backendCode ? '[' + backendCode + '] ' : ''}${backendMessage || 'Segarkan halaman ujian, lalu coba mulai kembali.'}`;
+            else if (response.status === 401 && backendCode === 'AUTH_SESSION_REQUIRED') {
+                message = 'Sesi login belum terautentikasi pada API (401) [401 AUTH_SESSION_REQUIRED]. API tidak dapat membaca sesi browser di server. Segarkan halaman dan login kembali; jika berulang, hubungi Admin.';
+            } else if (response.status === 401) {
+                const diagnosticCode = backendCode ? ` [${backendCode}]` : '';
+                const diagnosticMessage = backendMessage || 'Segarkan halaman dan login kembali; jika berulang, hubungi Admin.';
+                message = `Sesi login belum terautentikasi pada API (401).${diagnosticCode} ${diagnosticMessage}`;
+            }
             const error = new Error(message);
             error.status = response.status; error.body = body; throw error;
         }

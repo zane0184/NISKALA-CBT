@@ -9,6 +9,25 @@ use App\Console\Commands\LocalDataIntegrityPreflightCommand;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 
+if (! class_exists(NiskalaEnsureFrontendRequestsAreStateful::class, false)) {
+    class NiskalaEnsureFrontendRequestsAreStateful extends \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful
+    {
+        public function handle($request, $next)
+        {
+            $routeMiddleware = $request->route()?->gatherMiddleware() ?? [];
+    
+            // Routes that explicitly include the web group already decrypt cookies
+            // and start the session. Do not run Sanctum's stateful cookie/session
+            // pipeline a second time for those routes.
+            if (in_array('web', $routeMiddleware, true)) {
+                return $next($request);
+            }
+    
+            return parent::handle($request, $next);
+        }
+    }
+}
+
 return Application::configure(basePath: dirname(__DIR__))
     ->withCommands([
         LoginIdentityPreflightCommand::class,
@@ -34,6 +53,9 @@ return Application::configure(basePath: dirname(__DIR__))
                 | Request::HEADER_X_FORWARDED_AWS_ELB,
         );
         $middleware->statefulApi();
+        $middleware->api(replace: [
+            \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class => \NiskalaEnsureFrontendRequestsAreStateful::class,
+        ]);
         $middleware->alias([
             'tenant' => \App\Http\Middleware\IdentifyTenant::class,
             'prevent_reinstall' => \App\Http\Middleware\PreventReinstallation::class,
