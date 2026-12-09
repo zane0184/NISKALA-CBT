@@ -490,6 +490,20 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'Attempt must be bound to the browser web-session ID, not a bearer token.'
         );
 
+        // Inspect the persisted lease without Eloquent tenant scopes so a failing
+        // execution assertion distinguishes a missing/mismatched lease from a
+        // tenant-context visibility problem.
+        $persistedLease = DB::table('device_leases')
+            ->where('exam_attempt_id', $attemptId)
+            ->where('fence_generation', 1)
+            ->first();
+        $this->assertNotNull($persistedLease, 'POST /attempts must persist the generation-1 DeviceLease.');
+        $this->assertSame((string) $attempt->tenant_id, (string) $persistedLease->tenant_id, 'DeviceLease tenant must match its Attempt.');
+        $this->assertSame('ACTIVE', $persistedLease->status, 'New DeviceLease must be ACTIVE.');
+        $this->assertSame($attempt->auth_session_hash, $persistedLease->auth_session_hash, 'DeviceLease must persist the exact browser-session hash.');
+        $this->assertNotNull($persistedLease->expires_at, 'New DeviceLease must have an expiry.');
+        $this->assertGreaterThan(now()->timestamp, strtotime((string) $persistedLease->expires_at), 'New DeviceLease must not be expired at creation.');
+
         $answerHeaders = $authHeaders + [
             'X-CBT-Fence-Generation' => $fenceGeneration,
             'X-CBT-OFFLINE-RECOVERY' => '1',
