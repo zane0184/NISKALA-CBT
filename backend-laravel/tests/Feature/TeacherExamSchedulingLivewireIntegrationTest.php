@@ -516,10 +516,14 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $this->assertNotNull($persistedLease->expires_at, 'New DeviceLease must have an expiry.');
         $this->assertGreaterThan(now()->timestamp, strtotime((string) $persistedLease->expires_at), 'New DeviceLease must not be expired at creation.');
 
-        // The response cookie is already encrypted by EncryptCookies. Recreate the
-        // browser cookie from the raw session ID so the test client encrypts it once,
-        // then the middleware decrypts it on the next independent request.
-        $executionResponse = $this->withCookie(config('session.cookie'), $sessionId)
+        // Reuse the exact encrypted session cookie emitted by the start response.
+        // Passing it as unencrypted test input prevents the HTTP test helper from
+        // changing the browser cookie before EncryptCookies decrypts it.
+        $sessionCookie = collect($startResponse->headers->getCookies())
+            ->first(fn ($cookie) => $cookie->getName() === config('session.cookie'));
+        $this->assertNotNull($sessionCookie, 'Start attempt must return the browser session cookie.');
+
+        $executionResponse = $this->withUnencryptedCookie(config('session.cookie'), $sessionCookie->getValue())
             ->withHeaders($answerHeaders)
             ->getJson('/api/v1/exams/'.$exam->id.'/execution');
 
