@@ -95,8 +95,8 @@ Route::prefix('v1')->group(function () {
             Route::post('/exams/{exam}/monitoring/attempts/{attempt}/force-submit', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'forceSubmit'])->middleware(['web', 'throttle:10,1']);
         });
 
-        // Browser-session endpoints for the student exam runner. StartSession is
-        // applied before auth:web so the existing portal login is recognized.
+        // Browser-session endpoints for the student exam runner. The web session,
+        // cookie decryption and CSRF pipeline must run before auth:sanctum,web.
         Route::middleware(['web', 'auth:sanctum,web', 'active.user', 'license'])->group(function () {
             Route::get('/exams/{exam}/execution', [\App\Http\Controllers\Api\V1\ExamAttemptController::class, 'execution'])->middleware(['web']);
             Route::apiResource('exams.attempts', \App\Http\Controllers\Api\V1\ExamAttemptController::class)->only(['store', 'show'])->middleware(['web']);

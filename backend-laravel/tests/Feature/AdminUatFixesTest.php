@@ -90,7 +90,8 @@ class AdminUatFixesTest extends TestCase
 
         $this->assertIsString($bootstrap);
         $this->assertStringContainsString('$middleware->trustProxies(', $bootstrap);
-        $this->assertStringContainsString("at: '*'", $bootstrap);
+        $this->assertStringContainsString("env('TRUSTED_PROXIES', '*')", $bootstrap);
+        $this->assertStringContainsString('at: $trustedProxies', $bootstrap);
         $this->assertStringContainsString('HEADER_X_FORWARDED_PROTO', $bootstrap);
         $this->assertStringContainsString('HEADER_X_FORWARDED_HOST', $bootstrap);
 

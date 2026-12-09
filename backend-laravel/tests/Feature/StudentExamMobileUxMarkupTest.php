@@ -54,6 +54,9 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString("window.addEventListener('offline'", $source);
         $this->assertStringContainsString('Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet)', $source);
         $this->assertStringContainsString("credentials: 'same-origin'", $source);
+        $this->assertStringContainsString("referrerPolicy: 'strict-origin-when-cross-origin'", $source);
+        $this->assertStringContainsString("'Accept': 'application/json'", $source);
+        $this->assertStringContainsString("'X-Requested-With': 'XMLHttpRequest'", $source);
         $this->assertStringContainsString("'X-CSRF-TOKEN': csrf", $source);
         $this->assertStringContainsString("'X-XSRF-TOKEN': readXsrfCookie()", $source);
         $this->assertStringContainsString('<meta name="csrf-token" content="{{ csrf_token() }}">', $source);
@@ -87,6 +90,20 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('sha256BlobHex(blob)', $source);
         $this->assertStringContainsString("'COMPLEX_MULTIPLE_CHOICE'].includes(type)", $source);
         $this->assertNotSame('', $compiled);
+    }
+
+    public function test_reverse_proxy_forwarded_headers_and_dynamic_trust_configuration_are_present(): void
+    {
+        $source = file_get_contents(base_path('bootstrap/app.php'));
+
+        $this->assertIsString($source);
+        $this->assertStringContainsString("env('TRUSTED_PROXIES', '*')", $source);
+        $this->assertStringContainsString('HEADER_X_FORWARDED_PROTO', $source);
+        $this->assertStringContainsString('HEADER_X_FORWARDED_HOST', $source);
+        $this->assertStringContainsString('HEADER_X_FORWARDED_PORT', $source);
+        $this->assertStringContainsString('StartSession::class', $source);
+        $this->assertStringContainsString('PreventRequestForgery::class', $source);
+        $this->assertStringContainsString('ValidateCsrfToken::class', $source);
     }
 
     public function test_student_exam_list_shows_today_mode_notice_and_three_child_friendly_steps(): void

@@ -341,7 +341,7 @@
             // errors cannot be mislabeled as an offline network failure.
             const url = `${apiBase}${path}`;
             const requestOptions = {
-                ...options, method, credentials: 'same-origin', headers: buildHeaders()
+                ...options, method, credentials: 'same-origin', referrerPolicy: deliveryMode === 'SEMI_ONLINE' ? 'strict-origin-when-cross-origin' : options.referrerPolicy, headers: buildHeaders()
             };
             try {
                 return await fetch(url, requestOptions);
@@ -604,8 +604,8 @@
             if (!supported.has(mime)) continue;
             try {
                 const response = await fetch('/api/v1/media/' + encodeURIComponent(mediaId), {
-                    method: 'GET', credentials: 'same-origin', cache: 'no-store',
-                    headers: { 'Accept': mime, 'X-Requested-With': 'XMLHttpRequest', 'X-Device-Binding-ID': deviceBinding, 'X-CBT-Fence-Generation': String(state.fenceGeneration) }
+                    method: 'GET', credentials: 'same-origin', referrerPolicy: 'strict-origin-when-cross-origin', cache: 'no-store',
+                    headers: { 'Accept': 'application/json, ' + mime, 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf, 'X-Device-Binding-ID': deviceBinding, 'X-CBT-Fence-Generation': String(state.fenceGeneration) }
                 });
                 if (!response.ok) { console.warn('Media soal ' + mediaId + ' gagal diunduh (' + response.status + ').'); continue; }
                 const responseMime = String(response.headers.get('Content-Type') || '').toLowerCase().split(';')[0].trim();
@@ -652,7 +652,7 @@
     async function questionMediaResponse(mediaId, mime, headers) {
         const cached = await readCachedSemiOnlineMedia(mediaId);
         if (cached) return new Response(cached, { status: 200, headers: { 'Content-Type': mime } });
-        return fetch('/api/v1/media/' + encodeURIComponent(mediaId), { method: 'GET', credentials: 'same-origin', headers, cache: 'no-store' });
+        return fetch('/api/v1/media/' + encodeURIComponent(mediaId), { method: 'GET', credentials: 'same-origin', referrerPolicy: deliveryMode === 'SEMI_ONLINE' ? 'strict-origin-when-cross-origin' : undefined, headers: deliveryMode === 'SEMI_ONLINE' ? { ...headers, 'Accept': 'application/json, */*', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf } : headers, cache: 'no-store' });
     }
 
     async function readSemiOnlineBundle(attemptId) {
@@ -769,7 +769,7 @@
         if (el('server-locked-reason')) el('server-locked-reason').textContent = reason;
         try {
             const response = await fetch('/api/v1/student/attempts/' + encodeURIComponent(state.attemptId) + '/violation-lock', {
-                method: 'POST', credentials: 'same-origin',
+                method: 'POST', credentials: 'same-origin', referrerPolicy: deliveryMode === 'SEMI_ONLINE' ? 'strict-origin-when-cross-origin' : undefined,
                 headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf },
                 body: JSON.stringify({ reason })
             });
@@ -791,7 +791,7 @@
         feedback.textContent = 'Memeriksa status kunci dan sesi pada server…';
         try {
             const response = await fetch('/api/v1/student/attempts/' + encodeURIComponent(state.attemptId) + '/resume', {
-                method: 'POST', credentials: 'same-origin',
+                method: 'POST', credentials: 'same-origin', referrerPolicy: deliveryMode === 'SEMI_ONLINE' ? 'strict-origin-when-cross-origin' : undefined,
                 headers: {
                     'Accept': 'application/json', 'Content-Type': 'application/json',
                     'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf,
