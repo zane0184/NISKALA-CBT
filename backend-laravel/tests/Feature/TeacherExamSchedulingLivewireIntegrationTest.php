@@ -512,10 +512,10 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         // Temporary, non-secret diagnostics: inspect the actual GET request after
         // the route middleware has run. Never print raw session IDs or full hashes.
         $executionRequest = app('request');
-        $executionIdentity = app(\\App\\Services\\AttemptAuthSessionBinding::class)->identity($executionRequest);
+        $executionIdentity = app(\App\Services\\AttemptAuthSessionBinding::class)->identity($executionRequest);
         $identityType = $executionIdentity['type'] ?? 'NULL';
         $identityHashPrefix = isset($executionIdentity['hash']) ? substr($executionIdentity['hash'], 0, 8) : 'NULL';
-        $eloquentLease = \\App\\Models\\DeviceLease::query()->withoutGlobalScope('tenant')
+        $eloquentLease = \App\Models\\DeviceLease::query()->withoutGlobalScope('tenant')
             ->where('tenant_id', $attempt->tenant_id)
             ->where('exam_attempt_id', $attemptId)
             ->where('fence_generation', (int) $fenceGeneration)
@@ -539,7 +539,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             hash_equals((string) $attempt->device_fingerprint, (string) ($answerHeaders['X-Device-Binding-ID'] ?? '')) ? 'yes' : 'no',
             (string) ($answerHeaders['X-CBT-Fence-Generation'] ?? 'missing')
         );
-        fwrite(STDERR, $diagnostic."\\n");
+        fwrite(STDERR, $diagnostic."\n");
         $this->assertNotNull($executionIdentity, $diagnostic);
         $this->assertSame($attempt->auth_session_type, $identityType, $diagnostic);
         $this->assertSame(substr((string) $attempt->auth_session_hash, 0, 8), $identityHashPrefix, $diagnostic);
