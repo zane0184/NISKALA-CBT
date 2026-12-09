@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class SanctumDeploymentStatefulDomainsTest extends TestCase
