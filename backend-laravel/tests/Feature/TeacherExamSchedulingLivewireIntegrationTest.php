@@ -55,7 +55,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         }
 
         foreach (['min15jakarta.sch.id', 'niskala.min15jakarta.sch.id'] as $host) {
-            $request = \Illuminate\\Http\\Request::create('https://'.$host.'/api/v1/exams/1/attempts', 'POST', [], [], [], [
+            $request = \Illuminate\Http\Request::create('https://'.$host.'/api/v1/exams/1/attempts', 'POST', [], [], [], [
                 'HTTP_HOST' => $host,
                 'HTTP_X_FORWARDED_PROTO' => 'https',
                 'HTTP_X_FORWARDED_PORT' => '443',
@@ -63,19 +63,19 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
                 'HTTP_REFERER' => 'https://min15jakarta.sch.id/exams/1',
             ]);
             $this->assertTrue(
-                \Laravel\\Sanctum\\Http\\Middleware\\EnsureFrontendRequestsAreStateful::fromFrontend($request),
+                \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::fromFrontend($request),
                 'Expected the configured HTTPS browser origin to be stateful for '.$host.'.',
             );
         }
 
-        $foreign = \Illuminate\\Http\\Request::create('https://niskala.min15jakarta.sch.id/api/v1/exams/1/attempts', 'POST', [], [], [], [
+        $foreign = \Illuminate\Http\Request::create('https://niskala.min15jakarta.sch.id/api/v1/exams/1/attempts', 'POST', [], [], [], [
             'HTTP_HOST' => 'niskala.min15jakarta.sch.id',
             'HTTP_X_FORWARDED_PROTO' => 'https',
             'HTTP_X_FORWARDED_PORT' => '443',
             'HTTP_ORIGIN' => 'https://example.test',
             'HTTP_REFERER' => 'https://example.test/exams/1',
         ]);
-        $this->assertFalse(\Laravel\\Sanctum\\Http\\Middleware\\EnsureFrontendRequestsAreStateful::fromFrontend($foreign));
+        $this->assertFalse(\Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::fromFrontend($foreign));
     }
 
     protected function tearDown(): void
@@ -967,8 +967,8 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             ->set('selectedAssessmentScopeOptionId', $taxonomy['SCOPE']->id)
             ->set('selectedInstrumentTypeOptionId', $taxonomy['INSTRUMENT']->id)
             ->set('selectedDeliveryModeOptionId', $taxonomy['DELIVERY_MODE']->id)
-            ->set('startAt', $start->format('Y-m-d\\TH:i'))
-            ->set('endAt', $end->format('Y-m-d\\TH:i'));
+            ->set('startAt', $start->format('Y-m-d\TH:i'))
+            ->set('endAt', $end->format('Y-m-d\TH:i'));
 
         // Keep the automatic CP + TP + ATP selections and persist all mappings.
         $component->call('saveExam')->assertHasNoErrors();
