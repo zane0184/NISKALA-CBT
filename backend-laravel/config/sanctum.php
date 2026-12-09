@@ -1,9 +1,13 @@
 <?php
 
-use Illuminate\Cookie\Middleware\EncryptCookies;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
-use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
-use Laravel\Sanctum\Sanctum;
+use Illuminate\\Cookie\\Middleware\\EncryptCookies;
+use Illuminate\\Foundation\\Http\\Middleware\\ValidateCsrfToken;
+use Laravel\\Sanctum\\Http\\Middleware\\AuthenticateSession;
+use Laravel\\Sanctum\\Sanctum;
+
+$appUrl = trim((string) env('APP_URL', ''));
+$appUrlHost = $appUrl !== '' ? parse_url($appUrl, PHP_URL_HOST) : null;
+$appUrlPort = $appUrl !== '' ? parse_url($appUrl, PHP_URL_PORT) : null;
 
 return [
 
@@ -18,51 +22,36 @@ return [
     |
     */
 
-    'stateful' => (static function (): array {
-        $officialHosts = [
-            'min15jakarta.sch.id', 'niskala.min15jakarta.sch.id',
-            'rdmdigital.id', 'portal.rdmdigital.id',
-            'localhost', '127.0.0.1', '[::1]',
-        ];
-        $configured = array_filter(array_map('trim', explode(',', (string) env('SANCTUM_STATEFUL_DOMAINS', ''))));
-        $appUrl = trim((string) env('APP_URL', ''));
-        $appHost = $appUrl !== '' ? parse_url($appUrl, PHP_URL_HOST) : null;
-        $appPort = $appUrl !== '' ? parse_url($appUrl, PHP_URL_PORT) : null;
-        $candidates = array_merge($officialHosts, $configured, [
-            Sanctum::currentApplicationUrlWithPort(),
-            Sanctum::currentRequestHost(),
-            $appHost,
-            $appHost && $appPort ? $appHost.':'.$appPort : null,
-        ]);
-        $ports = ['443', '80', '8000', '8080'];
-        $validated = [];
-
-        foreach ($candidates as $candidate) {
-            if (!is_string($candidate)) continue;
-            $candidate = strtolower(trim($candidate));
-            $candidate = preg_replace('#^https?://#', '', $candidate);
-            $candidate = trim(explode('/', $candidate, 2)[0]);
-            if ($candidate === '' || preg_match('/[\\s,\\/@]/', $candidate)) continue;
-
-            $host = parse_url('http://'.$candidate, PHP_URL_HOST);
-            $port = parse_url('http://'.$candidate, PHP_URL_PORT);
-            if (!is_string($host) || $host === '') continue;
-
-            $isLocal = in_array($host, ['localhost', '127.0.0.1', '[::1]', '::1'], true);
-            $isOfficial = in_array($host, $officialHosts, true);
-            $isConfigured = in_array($candidate, $configured, true)
-                || $candidate === $appHost
-                || ($appHost && $appPort && $candidate === $appHost.':'.$appPort);
-            $isIp = filter_var(trim($host, '[]'), FILTER_VALIDATE_IP) !== false;
-            if (!$isLocal && !$isOfficial && !$isConfigured && !$isIp) continue;
-
-            $validated[] = $host;
-            if ($port !== null) $validated[] = $host.':'.$port;
-            foreach ($ports as $standardPort) $validated[] = $host.':'.$standardPort;
-        }
-
-        return array_values(array_unique($validated));
-    })(),
+    'stateful' => array_values(array_unique(array_filter(array_map(
+        'trim',
+        array_merge(
+            explode(',', (string) env('SANCTUM_STATEFUL_DOMAINS', '')),
+            [
+                // Keep Laravel/Sanctum's complete local defaults unchanged.
+                'localhost',
+                'localhost:3000',
+                '127.0.0.1',
+                '127.0.0.1:8000',
+                '::1',
+                Sanctum::currentApplicationUrlWithPort(),
+                Sanctum::currentRequestHost(),
+            ],
+            [
+                // Official deployment origins (include HTTPS default port).
+                'min15jakarta.sch.id',
+                'min15jakarta.sch.id:443',
+                'niskala.min15jakarta.sch.id',
+                'niskala.min15jakarta.sch.id:443',
+                'rdmdigital.id',
+                'rdmdigital.id:443',
+                'portal.rdmdigital.id',
+                'portal.rdmdigital.id:443',
+                // Retain local APP_URL host and its explicit port, if present.
+                $appUrlHost,
+                $appUrlHost && $appUrlPort ? $appUrlHost.':'.$appUrlPort : null,
+            ],
+        ),
+    )))),
 
     /*
     |--------------------------------------------------------------------------
