@@ -24,16 +24,20 @@ class SanctumDeploymentStatefulDomainsTest extends TestCase
                 [
                     'HTTP_HOST' => $host,
                     'HTTP_ORIGIN' => 'https://'.$host,
+                    'HTTP_X_FORWARDED_PROTO' => 'https',
+                    'HTTP_X_FORWARDED_HOST' => $host,
+                    'HTTP_X_FORWARDED_PORT' => '443',
+                    'REMOTE_ADDR' => '127.0.0.1',
                 ],
             );
 
-            $this->app->instance('request', $request);
+            $request->setTrustedProxies(['127.0.0.1'], Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_HOST | Request::HEADER_X_FORWARDED_PORT | Request::HEADER_X_FORWARDED_PROTO);
             $sanctum = require config_path('sanctum.php');
             config(['sanctum.stateful' => $sanctum['stateful']]);
 
-            $this->assertContains($host, $sanctum['stateful']);
-            $this->assertContains($host.':443', $sanctum['stateful']);
-            $this->assertContains($host.':80', $sanctum['stateful']);
+            $this->assertContains(Sanctum::$currentRequestHostPlaceholder, $sanctum['stateful']);
+            $this->assertSame($host, $request->getHttpHost());
+            $this->assertTrue($request->isSecure());
             $this->assertTrue(EnsureFrontendRequestsAreStateful::fromFrontend($request));
         }
     }
@@ -51,14 +55,18 @@ class SanctumDeploymentStatefulDomainsTest extends TestCase
             [
                 'HTTP_HOST' => $host,
                 'HTTP_ORIGIN' => 'https://'.$attackerHost,
+                'HTTP_X_FORWARDED_PROTO' => 'https',
+                'HTTP_X_FORWARDED_HOST' => $host,
+                'HTTP_X_FORWARDED_PORT' => '443',
+                'REMOTE_ADDR' => '127.0.0.1',
             ],
         );
 
-        $this->app->instance('request', $request);
+        $request->setTrustedProxies(['127.0.0.1'], Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_HOST | Request::HEADER_X_FORWARDED_PORT | Request::HEADER_X_FORWARDED_PROTO);
         $sanctum = require config_path('sanctum.php');
         config(['sanctum.stateful' => $sanctum['stateful']]);
 
-        $this->assertContains($host, $sanctum['stateful']);
+        $this->assertContains(Sanctum::$currentRequestHostPlaceholder, $sanctum['stateful']);
         $this->assertNotContains($attackerHost, $sanctum['stateful']);
         $this->assertFalse(EnsureFrontendRequestsAreStateful::fromFrontend($request));
     }
