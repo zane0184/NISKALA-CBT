@@ -492,8 +492,13 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         config(['session.driver' => 'file', 'session.files' => $sessionDirectory]);
         $this->app['session']->forgetDrivers();
         $this->actingAs($student, 'web');
-        $origin = rtrim((string) config('app.url'), '/');
-        $detailResponse = $this->get(route('student.exams.show', $exam->id));
+        $origin = 'https://min15jakarta.sch.id';
+        $proxyHeaders = [
+            'Host' => 'niskala.min15jakarta.sch.id',
+            'X-Forwarded-Proto' => 'https',
+            'X-Forwarded-Port' => '443',
+        ];
+        $detailResponse = $this->withHeaders($proxyHeaders)->get(route('student.exams.show', $exam->id));
         $detailResponse->assertOk();
         $this->assertMatchesRegularExpression('/data-device-binding="([^"]+)"/', $detailResponse->getContent());
         preg_match('/data-device-binding="([^"]+)"/', $detailResponse->getContent(), $deviceMatch);
@@ -508,14 +513,15 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'Accept' => 'application/json',
             'X-Requested-With' => 'XMLHttpRequest',
             'Origin' => $origin,
-            'Referer' => route('student.exams.show', $exam->id),
+            'Referer' => $origin.'/exams/'.$exam->id,
+            ...$proxyHeaders,
             'X-CSRF-TOKEN' => $csrfToken,
         ];
 
         // Keep the authenticated browser headers for all subsequent attempt requests.
         $answerHeaders = $authHeaders;
 
-        $startResponse = $this->withHeaders($authHeaders)
+        $startResponse = $this->withCredentials()->withHeaders($authHeaders)
             ->postJson('/api/v1/exams/'.$exam->id.'/attempts', ['token' => $exam->token]);
         $this->assertSame(201, $startResponse->status(), 'Browser-session student start attempt failed: '.$startResponse->getContent());
         $startResponse->assertJsonPath('success', true);
