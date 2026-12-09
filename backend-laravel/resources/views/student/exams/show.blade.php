@@ -652,7 +652,7 @@
     async function questionMediaResponse(mediaId, mime, headers) {
         const cached = await readCachedSemiOnlineMedia(mediaId);
         if (cached) return new Response(cached, { status: 200, headers: { 'Content-Type': mime } });
-        return fetch('/api/v1/media/' + encodeURIComponent(mediaId), { method: 'GET', credentials: 'same-origin', referrerPolicy: deliveryMode === 'SEMI_ONLINE' ? 'strict-origin-when-cross-origin' : undefined, headers: { ...headers, 'Accept': 'application/json, */*', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf }, cache: 'no-store' });
+        return fetch('/api/v1/media/' + encodeURIComponent(mediaId), { method: 'GET', credentials: 'same-origin', referrerPolicy: deliveryMode === 'SEMI_ONLINE' ? 'strict-origin-when-cross-origin' : undefined, headers: deliveryMode === 'SEMI_ONLINE' ? { ...headers, 'Accept': 'application/json, */*', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf } : headers, cache: 'no-store' });
     }
 
     async function readSemiOnlineBundle(attemptId) {
