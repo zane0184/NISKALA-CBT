@@ -556,11 +556,9 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $this->assertNotNull($persistedLease->expires_at, 'New DeviceLease must have an expiry.');
         $this->assertGreaterThan(now()->timestamp, strtotime((string) $persistedLease->expires_at), 'New DeviceLease must not be expired at creation.');
 
-        // JSON test requests omit cookies unless withCredentials() is enabled.
-        // Re-send the same raw browser session ID; the test client applies Laravel's
-        // cookie prefix/encryption before EncryptCookies validates it.
+        // Keep the encrypted browser cookie jar established by the page and start
+        // requests; withCredentials() replays that same cookie on every API call.
         $executionResponse = $this->withCredentials()
-            ->withCookie(config('session.cookie'), $sessionId)
             ->withHeaders($answerHeaders)
             ->getJson('/api/v1/exams/'.$exam->id.'/execution');
 
