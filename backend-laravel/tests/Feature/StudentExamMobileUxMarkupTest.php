@@ -61,7 +61,9 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('const requestOptions = {', $source);
         $this->assertStringContainsString('// The CSRF token rendered with this page is sufficient for the initial', $source);
         $this->assertStringNotContainsString('if (mutating && !readXsrfCookie()) await refreshCsrfCookie();', $source);
-        $this->assertStringNotContainsString('/Failed to fetch|Unauthenticated\\./i.test(rawMessage)', $source);
+        $this->assertStringContainsString("if (mutating && deliveryMode !== 'SEMI_ONLINE' && !readXsrfCookie())", $source);
+        $this->assertStringContainsString("const message = deliveryMode === 'SEMI_ONLINE'", $source);
+        $this->assertStringContainsString("error.isNetworkError === true", $source);
         $this->assertStringContainsString("fetch('/sanctum/csrf-cookie'", $source);
         $this->assertStringContainsString("response.status === 419 && mutating", $source);
         $this->assertStringContainsString('Token keamanan halaman kedaluwarsa (419 CSRF)', $source);
