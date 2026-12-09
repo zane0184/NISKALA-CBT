@@ -9,8 +9,6 @@ use App\Models\ExamParticipant;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
-use App\Services\ActiveExamLoginGuard;
-use App\Services\AttemptDeviceLeaseService;
 use App\Services\AuditService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -108,7 +106,8 @@ class StudentExamSessionWithoutOriginTest extends TestCase
             ['label' => 'Siswa'],
         );
 
-        $student = User::factory()->create(['is_active' => true]);
+        $student = User::factory()->create();
+        $student->forceFill(['is_active' => true])->save();
         $student->roles()->attach($studentRole->id);
 
         $exam = Exam::factory()->create([
@@ -131,12 +130,6 @@ class StudentExamSessionWithoutOriginTest extends TestCase
         Gate::define('startAttempt', fn () => true);
         $this->withoutMiddleware(EnsureLicenseActive::class);
 
-        $this->mock(ActiveExamLoginGuard::class, function ($mock): void {
-            $mock->shouldReceive('hasActiveAttempt')->once()->andReturnFalse();
-        });
-        $this->mock(AttemptDeviceLeaseService::class, function ($mock): void {
-            $mock->shouldReceive('createForAttempt')->once()->andReturnTrue();
-        });
         $this->mock(AuditService::class, function ($mock): void {
             $mock->shouldReceive('log')->twice();
         });
