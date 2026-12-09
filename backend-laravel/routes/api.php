@@ -96,9 +96,8 @@ Route::prefix('v1')->group(function () {
         });
 
         // Browser-session endpoints for the student exam runner. The web session,
-        // cookie decryption and CSRF pipeline must run before auth:web; Sanctum remains
-        // a fallback for clients presenting a valid personal access token.
-        Route::middleware(['web', 'auth:web,sanctum', 'active.user', 'license'])->group(function () {
+        // cookie decryption and CSRF pipeline must run before auth:sanctum,web.
+        Route::middleware(['web', 'auth:sanctum,web', 'active.user', 'license'])->group(function () {
             Route::get('/exams/{exam}/execution', [\App\Http\Controllers\Api\V1\ExamAttemptController::class, 'execution'])->middleware(['web']);
             Route::apiResource('exams.attempts', \App\Http\Controllers\Api\V1\ExamAttemptController::class)->only(['store', 'show'])->middleware(['web']);
             Route::post('/exams/{exam}/attempts/{attempt}/heartbeat', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'heartbeat'])
