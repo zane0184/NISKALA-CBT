@@ -504,11 +504,19 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $this->assertNotNull($persistedLease->expires_at, 'New DeviceLease must have an expiry.');
         $this->assertGreaterThan(now()->timestamp, strtotime((string) $persistedLease->expires_at), 'New DeviceLease must not be expired at creation.');
 
+        // Laravel's array session driver does not behave like a browser cookie jar
+        // between independent test requests. Carry the session cookie returned by
+        // POST /attempts into GET /execution, matching credentials: 'same-origin'.
+        $sessionCookie = $startResponse->getCookie(config('session.cookie'));
+        $this->assertNotNull($sessionCookie, 'POST /attempts must return the browser session cookie.');
+
         $answerHeaders = $authHeaders + [
             'X-CBT-Fence-Generation' => $fenceGeneration,
             'X-CBT-OFFLINE-RECOVERY' => '1',
         ];
-        $executionResponse = $this->withHeaders($answerHeaders)->getJson('/api/v1/exams/'.$exam->id.'/execution');
+        $executionResponse = $this->withCookie(config('session.cookie'), $sessionCookie->getValue())
+            ->withHeaders($answerHeaders)
+            ->getJson('/api/v1/exams/'.$exam->id.'/execution');
         // Temporary, non-secret diagnostics: inspect the actual GET request after
         // the route middleware has run. Never print raw session IDs or full hashes.
         $executionRequest = app('request');
