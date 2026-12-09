@@ -331,7 +331,7 @@
         try {
             if (mutating && !readXsrfCookie()) await refreshCsrfCookie();
             response = await send();
-            if ((response.status === 419 || response.status === 401) && mutating) {
+            if (response.status === 419 && mutating || response.status === 401 && mutating) {
                 if (await refreshCsrfCookie()) response = await send();
             }
         } catch (networkError) {
