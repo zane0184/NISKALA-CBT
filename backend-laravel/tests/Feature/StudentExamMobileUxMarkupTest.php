@@ -59,7 +59,7 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('<meta name="csrf-token" content="{{ csrf_token() }}">', $source);
         $this->assertStringContainsString('networkError.isNetworkError = true', $source);
         $this->assertStringContainsString('const requestOptions = {', $source);
-        $this->assertStringContainsString('// The CSRF token rendered with this page is sufficient for the initial', $source);
+        $this->assertStringContainsString('// Semi-Online starts with the CSRF token rendered by Blade and must not', $source);
         $this->assertStringNotContainsString('if (mutating && !readXsrfCookie()) await refreshCsrfCookie();', $source);
         $this->assertStringContainsString("if (mutating && deliveryMode !== 'SEMI_ONLINE' && !readXsrfCookie())", $source);
         $this->assertStringContainsString("const message = deliveryMode === 'SEMI_ONLINE'", $source);
