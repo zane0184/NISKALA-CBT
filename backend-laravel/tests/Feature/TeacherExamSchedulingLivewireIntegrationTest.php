@@ -536,10 +536,12 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         // request, including execution, answer reads/writes, and final submission.
         $answerHeaders['X-CBT-Fence-Generation'] = $fenceGeneration;
         $attempt = ExamAttempt::query()->findOrFail($attemptId);
-        // StartSession may rotate the session identifier while processing the
-        // first stateful JSON request. Re-read the active raw ID after the
-        // response so the assertion and all subsequent cookies use that ID.
-        $sessionId = $this->app['session']->driver()->getId();
+        // Read the exact session cookie emitted by the stateful API response.
+        // Decrypt it before passing it to withCookie(), which encrypts test cookies.
+        $sessionCookie = collect($startResponse->headers->getCookies())
+            ->first(fn ($cookie) => $cookie->getName() === config('session.cookie'));
+        $this->assertNotNull($sessionCookie, 'Stateful attempt start must return the browser session cookie.');
+        $sessionId = \\Illuminate\\Support\\Facades\\Crypt::decryptString($sessionCookie->getValue());
         $this->assertSame('WEB_SESSION', $attempt->auth_session_type);
         $this->assertSame(
             hash_hmac('sha256', 'web-session:'.$sessionId, (string) config('app.key')),
@@ -561,17 +563,19 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $this->assertNotNull($persistedLease->expires_at, 'New DeviceLease must have an expiry.');
         $this->assertGreaterThan(now()->timestamp, strtotime((string) $persistedLease->expires_at), 'New DeviceLease must not be expired at creation.');
 
-        $executionResponse = $this->withHeaders($answerHeaders)
-            ->getJson('/api/v1/exams/'.$exam->id.'/execution');
+        $executionResponse = $this->withCredentials()->withCookie(config('session.cookie'), $sessionId)
+            ->withHeaders($answerHeaders)->getJson('/api/v1/exams/'.$exam->id.'/execution');
 
         $this->assertSame(200, $executionResponse->status(), 'Browser-session execution failed: '.$executionResponse->getContent());
         $executionResponse->assertJsonPath('success', true);
         $this->assertCount($exam->snapshots()->count(), $executionResponse->json('data.questions'));
-        $answersReadResponse = $this->withHeaders($answerHeaders)->getJson('/api/v1/exams/'.$exam->id.'/attempts/'.$attemptId.'/answers');
+        $answersReadResponse = $this->withCredentials()->withCookie(config('session.cookie'), $sessionId)
+            ->withHeaders($answerHeaders)->getJson('/api/v1/exams/'.$exam->id.'/attempts/'.$attemptId.'/answers');
         $answersReadResponse->assertOk()->assertJsonPath('success', true);
         $mediaIds = $exam->snapshots()->get()->flatMap(fn ($snapshot) => collect($snapshot->snapshot_media ?? [])->pluck('id'))->filter()->unique();
         foreach ($mediaIds as $mediaId) {
-            $this->withHeaders($answerHeaders)->get('/api/v1/media/'.$mediaId)->assertOk();
+            $this->withCredentials()->withCookie(config('session.cookie'), $sessionId)
+                ->withHeaders($answerHeaders)->get('/api/v1/media/'.$mediaId)->assertOk();
         }
         foreach ($exam->snapshots()->orderBy('sequence')->get() as $snapshot) {
             $type = $snapshot->metadata['question_type'] ?? 'MULTIPLE_CHOICE';
@@ -584,7 +588,8 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
                 $answerPayload = ['selected_option_id' => $correctOption['id']];
             }
 
-            $answerResponse = $this->withHeaders($answerHeaders)->putJson(
+            $answerResponse = $this->withCredentials()->withCookie(config('session.cookie'), $sessionId)
+                ->withHeaders($answerHeaders)->putJson(
                 '/api/v1/exams/'.$exam->id.'/attempts/'.$attemptId.'/answers/'.$snapshot->id,
                 [
                     'client_request_id' => (string) Str::uuid(),
@@ -596,7 +601,8 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             $answerResponse->assertOk()->assertJsonPath('success', true);
         }
 
-        $submitResponse = $this->withHeaders($answerHeaders)->postJson(
+        $submitResponse = $this->withCredentials()->withCookie(config('session.cookie'), $sessionId)
+            ->withHeaders($answerHeaders)->postJson(
             '/api/v1/exams/'.$exam->id.'/attempts/'.$attemptId.'/submit'
         );
         $submitResponse->assertOk()
