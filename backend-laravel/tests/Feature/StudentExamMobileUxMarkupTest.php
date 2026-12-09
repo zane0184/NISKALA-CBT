@@ -56,6 +56,12 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString("credentials: 'same-origin'", $source);
         $this->assertStringContainsString("'X-CSRF-TOKEN': csrf", $source);
         $this->assertStringContainsString("'X-XSRF-TOKEN': readXsrfCookie()", $source);
+        $this->assertStringContainsString('<meta name="csrf-token" content="{{ csrf_token() }}">', $source);
+        $this->assertStringContainsString('networkError.isNetworkError = true', $source);
+        $this->assertStringContainsString('const requestOptions = {', $source);
+        $this->assertStringContainsString('// The CSRF token rendered with this page is sufficient for the initial', $source);
+        $this->assertStringNotContainsString('if (mutating && !readXsrfCookie()) await refreshCsrfCookie();', $source);
+        $this->assertStringNotContainsString('/Failed to fetch|Unauthenticated\\./i.test(rawMessage)', $source);
         $this->assertStringContainsString("fetch('/sanctum/csrf-cookie'", $source);
         $this->assertStringContainsString("response.status === 419 && mutating", $source);
         $this->assertStringContainsString('Token keamanan halaman kedaluwarsa (419 CSRF)', $source);
