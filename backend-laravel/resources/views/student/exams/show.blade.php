@@ -301,14 +301,23 @@
             return match ? decodeURIComponent(match[1]) : '';
         };
         const refreshCsrfCookie = async () => {
-            const refreshed = await fetch('/sanctum/csrf-cookie', {
-                method: 'GET', credentials: 'same-origin', headers: {
-                    'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'
-                }
-            });
-            if (!refreshed.ok) return false;
-            csrf = document.querySelector('meta[name="csrf-token"]')?.content || csrf;
-            return readXsrfCookie() !== '';
+            // Refresh is a recovery path only. A missing XSRF cookie must never
+            // block the first attempt POST when the rendered CSRF meta token exists.
+            try {
+                const refreshed = await fetch('/sanctum/csrf-cookie', {
+                    method: 'GET', credentials: 'same-origin', headers: {
+                        'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'
+                    }
+                });
+                if (!refreshed.ok) return false;
+                csrf = document.querySelector('meta[name="csrf-token"]')?.content || csrf;
+                return readXsrfCookie() !== '';
+            } catch (refreshError) {
+                // Semi-Online keeps the original 419 diagnostic when the optional
+                // refresh path is unavailable. Preserve the existing Online path.
+                if (deliveryMode === 'SEMI_ONLINE') return false;
+                throw refreshError;
+            }
         };
         const buildHeaders = () => {
             const headers = {
@@ -324,23 +333,39 @@
             if (deliveryMode === 'SEMI_ONLINE' && attemptScoped) headers['X-CBT-OFFLINE-RECOVERY'] = '1';
             return headers;
         };
-        const send = () => fetch(`${apiBase}${path}`, {
-            ...options, method, credentials: 'same-origin', headers: buildHeaders()
-        });
-        let response;
-        try {
-            if (mutating && !readXsrfCookie()) await refreshCsrfCookie();
-            response = await send();
-            if (response.status === 419 && mutating) {
-                const csrfRefreshed = await refreshCsrfCookie();
-                if (csrfRefreshed) response = await send();
+        const send = async () => {
+            if (mutating && deliveryMode === 'SEMI_ONLINE' && !csrf) {
+                throw new Error('Token keamanan halaman tidak tersedia. Muat ulang halaman ujian sebelum memulai.');
             }
-        } catch (networkError) {
-            if (networkError instanceof TypeError || /NetworkError|Failed to fetch/i.test(String(networkError?.message || ''))) {
-                throw new Error('Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.');
+            // Build request data before the fetch try/catch so JavaScript/runtime
+            // errors cannot be mislabeled as an offline network failure.
+            const url = `${apiBase}${path}`;
+            const requestOptions = {
+                ...options, method, credentials: 'same-origin', headers: buildHeaders()
+            };
+            try {
+                return await fetch(url, requestOptions);
+            } catch (fetchError) {
+                if (deliveryMode === 'SEMI_ONLINE' && fetchError instanceof TypeError) {
+                    const networkError = new Error('Koneksi jaringan gagal saat menghubungi server.');
+                    networkError.isNetworkError = true;
+                    networkError.cause = fetchError;
+                    throw networkError;
+                }
+                throw fetchError;
             }
-            throw networkError;
+        };
+        // Semi-Online starts with the CSRF token rendered by Blade and must not
+        // depend on a speculative cookie-refresh request. Preserve the existing
+        // Online preflight behavior and camera flow.
+        if (mutating && deliveryMode !== 'SEMI_ONLINE' && !readXsrfCookie()) await refreshCsrfCookie();
+        let response = await send();
+        if (response.status === 419 && mutating && deliveryMode !== 'SEMI_ONLINE') {
+            const csrfRefreshed = await refreshCsrfCookie();
+            if (csrfRefreshed) response = await send();
         }
+        // For Semi-Online, keep the original 419 response and ask for a page
+        // reload; do not depend on the optional Sanctum cookie endpoint.
         const body = await response.json().catch(() => ({}));
         if (!response.ok || body.success === false) {
             const backendCode = typeof body.code === 'string' ? body.code : '';
@@ -1106,10 +1131,14 @@
         } catch (error) {
             el('download-progress-overlay')?.classList.add('hidden');
             el('start-button').disabled = false;
-            const rawMessage = String(error.message || '');
-            const message = (!navigator.onLine || /NetworkError|Failed to fetch|Unauthenticated\./i.test(rawMessage))
-                ? 'Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.'
-                : rawMessage;
+            const rawMessage = String(error.message || 'Terjadi kesalahan saat menyiapkan ujian.');
+            const message = deliveryMode === 'SEMI_ONLINE'
+                ? (error.isNetworkError === true
+                    ? 'Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.'
+                    : rawMessage)
+                : ((!navigator.onLine || /NetworkError|Failed to fetch|Unauthenticated\\./i.test(rawMessage))
+                    ? 'Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.'
+                    : rawMessage);
             el('start-status').textContent = message;
             showError(message);
             if (error.status === 409) {

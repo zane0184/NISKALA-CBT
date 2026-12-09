@@ -56,8 +56,18 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString("credentials: 'same-origin'", $source);
         $this->assertStringContainsString("'X-CSRF-TOKEN': csrf", $source);
         $this->assertStringContainsString("'X-XSRF-TOKEN': readXsrfCookie()", $source);
+        $this->assertStringContainsString('<meta name="csrf-token" content="{{ csrf_token() }}">', $source);
+        $this->assertStringContainsString('networkError.isNetworkError = true', $source);
+        $this->assertStringContainsString('const requestOptions = {', $source);
+        $this->assertStringContainsString('// Semi-Online starts with the CSRF token rendered by Blade and must not', $source);
+        $this->assertStringNotContainsString('if (mutating && !readXsrfCookie()) await refreshCsrfCookie();', $source);
+        $this->assertStringContainsString("if (mutating && deliveryMode !== 'SEMI_ONLINE' && !readXsrfCookie())", $source);
+        $this->assertStringContainsString("const message = deliveryMode === 'SEMI_ONLINE'", $source);
+        $this->assertStringContainsString("error.isNetworkError === true", $source);
         $this->assertStringContainsString("fetch('/sanctum/csrf-cookie'", $source);
         $this->assertStringContainsString("response.status === 419 && mutating", $source);
+        $this->assertStringContainsString("response.status === 419 && mutating && deliveryMode !== 'SEMI_ONLINE'", $source);
+        $this->assertStringContainsString('// reload; do not depend on the optional Sanctum cookie endpoint.', $source);
         $this->assertStringContainsString('Token keamanan halaman kedaluwarsa (419 CSRF)', $source);
         $this->assertStringContainsString('401 AUTH_SESSION_REQUIRED', $source);
         $this->assertStringContainsString('Sesi login belum terautentikasi pada API (401)', $source);
