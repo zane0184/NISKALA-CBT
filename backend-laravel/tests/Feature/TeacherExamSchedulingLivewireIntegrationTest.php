@@ -508,6 +508,43 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'X-CBT-Fence-Generation' => $fenceGeneration,
             'X-CBT-OFFLINE-RECOVERY' => '1',
         ];
+        // Temporary, non-secret diagnostics: compare the exact identity and lease
+        // visibility at the GET boundary. Never print raw session IDs or full hashes.
+        $executionRequest = app('request');
+        $executionIdentity = app(\\App\\Services\\AttemptAuthSessionBinding::class)->identity($executionRequest);
+        $identityType = $executionIdentity['type'] ?? 'NULL';
+        $identityHashPrefix = isset($executionIdentity['hash']) ? substr($executionIdentity['hash'], 0, 8) : 'NULL';
+        $eloquentLease = \\App\\Models\\DeviceLease::query()->withoutGlobalScope('tenant')
+            ->where('tenant_id', $attempt->tenant_id)
+            ->where('exam_attempt_id', $attemptId)
+            ->where('fence_generation', (int) $fenceGeneration)
+            ->where('status', 'ACTIVE')
+            ->first();
+        $rawLease = DB::table('device_leases')
+            ->where('tenant_id', $attempt->tenant_id)
+            ->where('exam_attempt_id', $attemptId)
+            ->where('fence_generation', (int) $fenceGeneration)
+            ->where('status', 'ACTIVE')
+            ->first();
+        $diagnostic = sprintf(
+            'GET identity type=%s hash_prefix=%s attempt_type=%s attempt_hash_prefix=%s has_session=%s eloquent_lease=%s raw_lease=%s device_header_match=%s fence_header=%s',
+            $identityType,
+            $identityHashPrefix,
+            (string) $attempt->auth_session_type,
+            substr((string) $attempt->auth_session_hash, 0, 8),
+            $executionRequest->hasSession() ? 'yes' : 'no',
+            $eloquentLease ? 'yes' : 'no',
+            $rawLease ? 'yes' : 'no',
+            hash_equals((string) $attempt->device_fingerprint, (string) ($answerHeaders['X-Device-Binding-ID'] ?? '')) ? 'yes' : 'no',
+            (string) ($answerHeaders['X-CBT-Fence-Generation'] ?? 'missing')
+        );
+        fwrite(STDERR, $diagnostic."\\n");
+        $this->assertNotNull($executionIdentity, $diagnostic);
+        $this->assertSame($attempt->auth_session_type, $identityType, $diagnostic);
+        $this->assertSame(substr((string) $attempt->auth_session_hash, 0, 8), $identityHashPrefix, $diagnostic);
+        $this->assertNotNull($eloquentLease, $diagnostic);
+        $this->assertNotNull($rawLease, $diagnostic);
+
         $executionResponse = $this->withHeaders($answerHeaders)->getJson('/api/v1/exams/'.$exam->id.'/execution');
         $this->assertSame(200, $executionResponse->status(), 'Browser-session execution failed: '.$executionResponse->getContent());
         $executionResponse->assertJsonPath('success', true);
