@@ -508,8 +508,9 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'X-CBT-Fence-Generation' => $fenceGeneration,
             'X-CBT-OFFLINE-RECOVERY' => '1',
         ];
-        // Temporary, non-secret diagnostics: compare the exact identity and lease
-        // visibility at the GET boundary. Never print raw session IDs or full hashes.
+        $executionResponse = $this->withHeaders($answerHeaders)->getJson('/api/v1/exams/'.$exam->id.'/execution');
+        // Temporary, non-secret diagnostics: inspect the actual GET request after
+        // the route middleware has run. Never print raw session IDs or full hashes.
         $executionRequest = app('request');
         $executionIdentity = app(\\App\\Services\\AttemptAuthSessionBinding::class)->identity($executionRequest);
         $identityType = $executionIdentity['type'] ?? 'NULL';
@@ -545,7 +546,6 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $this->assertNotNull($eloquentLease, $diagnostic);
         $this->assertNotNull($rawLease, $diagnostic);
 
-        $executionResponse = $this->withHeaders($answerHeaders)->getJson('/api/v1/exams/'.$exam->id.'/execution');
         $this->assertSame(200, $executionResponse->status(), 'Browser-session execution failed: '.$executionResponse->getContent());
         $executionResponse->assertJsonPath('success', true);
         $this->assertCount($exam->snapshots()->count(), $executionResponse->json('data.questions'));
