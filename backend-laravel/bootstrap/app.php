@@ -9,7 +9,7 @@ use App\Console\Commands\LocalDataIntegrityPreflightCommand;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 
-class NiskalaEnsureFrontendRequestsAreStateful extends \\Laravel\\Sanctum\\Http\\Middleware\\EnsureFrontendRequestsAreStateful
+class NiskalaEnsureFrontendRequestsAreStateful extends \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful
 {
     public function handle($request, $next)
     {
@@ -52,7 +52,7 @@ return Application::configure(basePath: dirname(__DIR__))
         );
         $middleware->statefulApi();
         $middleware->api(replace: [
-            \\Laravel\\Sanctum\\Http\\Middleware\\EnsureFrontendRequestsAreStateful::class => \\NiskalaEnsureFrontendRequestsAreStateful::class,
+            \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class => \NiskalaEnsureFrontendRequestsAreStateful::class,
         ]);
         $middleware->alias([
             'tenant' => \App\Http\Middleware\IdentifyTenant::class,
