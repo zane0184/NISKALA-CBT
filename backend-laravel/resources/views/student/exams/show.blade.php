@@ -360,15 +360,12 @@
         // Online preflight behavior and camera flow.
         if (mutating && deliveryMode !== 'SEMI_ONLINE' && !readXsrfCookie()) await refreshCsrfCookie();
         let response = await send();
-        if (response.status === 419 && mutating) {
-            let csrfRefreshed = false;
-            try {
-                csrfRefreshed = await refreshCsrfCookie();
-            } catch (refreshError) {
-                if (deliveryMode !== 'SEMI_ONLINE') throw refreshError;
-            }
+        if (response.status === 419 && mutating && deliveryMode !== 'SEMI_ONLINE') {
+            const csrfRefreshed = await refreshCsrfCookie();
             if (csrfRefreshed) response = await send();
         }
+        // For Semi-Online, keep the original 419 response and ask for a page
+        // reload; do not depend on the optional Sanctum cookie endpoint.
         const body = await response.json().catch(() => ({}));
         if (!response.ok || body.success === false) {
             const backendCode = typeof body.code === 'string' ? body.code : '';
