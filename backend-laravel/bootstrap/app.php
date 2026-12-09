@@ -9,20 +9,22 @@ use App\Console\Commands\LocalDataIntegrityPreflightCommand;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 
-class NiskalaEnsureFrontendRequestsAreStateful extends \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful
-{
-    public function handle($request, $next)
+if (! class_exists(NiskalaEnsureFrontendRequestsAreStateful::class, false)) {
+    class NiskalaEnsureFrontendRequestsAreStateful extends \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful
     {
-        $routeMiddleware = $request->route()?->gatherMiddleware() ?? [];
-
-        // Routes that explicitly include the web group already decrypt cookies
-        // and start the session. Do not run Sanctum's stateful cookie/session
-        // pipeline a second time for those routes.
-        if (in_array('web', $routeMiddleware, true)) {
-            return $next($request);
+        public function handle($request, $next)
+        {
+            $routeMiddleware = $request->route()?->gatherMiddleware() ?? [];
+    
+            // Routes that explicitly include the web group already decrypt cookies
+            // and start the session. Do not run Sanctum's stateful cookie/session
+            // pipeline a second time for those routes.
+            if (in_array('web', $routeMiddleware, true)) {
+                return $next($request);
+            }
+    
+            return parent::handle($request, $next);
         }
-
-        return parent::handle($request, $next);
     }
 }
 
