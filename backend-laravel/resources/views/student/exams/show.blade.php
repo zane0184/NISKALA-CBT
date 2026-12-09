@@ -331,6 +331,10 @@
         try {
             if (mutating && !readXsrfCookie()) await refreshCsrfCookie();
             response = await send();
+            if (response.status === 419 && mutating) {
+                const csrfRefreshed = await refreshCsrfCookie();
+                if (csrfRefreshed) response = await send();
+            }
         } catch (networkError) {
             if (networkError instanceof TypeError || /NetworkError|Failed to fetch/i.test(String(networkError?.message || ''))) {
                 throw new Error('Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.');
