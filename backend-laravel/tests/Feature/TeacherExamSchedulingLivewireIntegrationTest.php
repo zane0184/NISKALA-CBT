@@ -34,10 +34,12 @@ use App\Models\TeacherSubjectAssignment;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 use Livewire\Livewire;
 use App\Services\ExamSnapshotService;
 use App\Services\Reporting\ExamResultReportService;
@@ -1022,7 +1024,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         foreach (['min15jakarta.sch.id', 'niskala.min15jakarta.sch.id'] as $host) {
             $this->assertContains($host, $statefulDomains);
 
-            $request = \\Illuminate\\Http\\Request::create(
+            $request = Request::create(
                 'https://'.$host.'/api/v1/exams/1/attempts',
                 'POST',
                 [],
@@ -1036,12 +1038,12 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             );
 
             $this->assertTrue(
-                \\Laravel\\Sanctum\\Http\\Middleware\\EnsureFrontendRequestsAreStateful::fromFrontend($request),
+                EnsureFrontendRequestsAreStateful::fromFrontend($request),
                 'Expected HTTPS browser origin to be stateful for '.$host.'.',
             );
         }
 
-        $foreign = \\Illuminate\\Http\\Request::create(
+        $foreign = Request::create(
             'https://niskala.min15jakarta.sch.id/api/v1/exams/1/attempts',
             'POST',
             [],
@@ -1055,7 +1057,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         );
 
         $this->assertFalse(
-            \\Laravel\\Sanctum\\Http\\Middleware\\EnsureFrontendRequestsAreStateful::fromFrontend($foreign),
+            EnsureFrontendRequestsAreStateful::fromFrontend($foreign),
         );
     }
 
