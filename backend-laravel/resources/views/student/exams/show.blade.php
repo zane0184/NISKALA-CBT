@@ -331,9 +331,6 @@
         try {
             if (mutating && !readXsrfCookie()) await refreshCsrfCookie();
             response = await send();
-            if (response.status === 419 && mutating || response.status === 401 && mutating) {
-                if (await refreshCsrfCookie()) response = await send();
-            }
         } catch (networkError) {
             if (networkError instanceof TypeError || /NetworkError|Failed to fetch/i.test(String(networkError?.message || ''))) {
                 throw new Error('Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.');
@@ -347,7 +344,6 @@
             let message = backendMessage || `Permintaan gagal (${response.status})`;
             if (response.status === 419) message = `Token keamanan halaman kedaluwarsa (419 CSRF). ${backendCode ? '[' + backendCode + '] ' : ''}${backendMessage || 'Segarkan halaman ujian, lalu coba mulai kembali.'}`;
             else if (response.status === 401 && backendCode === 'AUTH_SESSION_REQUIRED') message = 'API tidak dapat membaca sesi browser di server (401 AUTH_SESSION_REQUIRED). Segarkan halaman dan login kembali; jika berulang, hubungi Admin.';
-            else if (response.status === 401 && backendCode === 'AUTH_SESSION_REQUIRED') message = 'API tidak dapat membaca sesi browser di server (401 AUTH_SESSION_REQUIRED). Sesi login belum terautentikasi pada API (401). Segarkan halaman dan login kembali; jika berulang, hubungi Admin.';
             else if (response.status === 401) message = `Autentikasi API gagal (401)${backendCode ? ' [' + backendCode + ']' : ''}: ${backendMessage || 'Tidak ada detail pesan dari backend.'}`;
             const error = new Error(message);
             error.status = response.status; error.body = body; throw error;

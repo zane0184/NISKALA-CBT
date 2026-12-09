@@ -3,66 +3,63 @@
 namespace Tests\Feature;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 use Tests\TestCase;
 
 class SanctumDeploymentStatefulDomainsTest extends TestCase
 {
-    public function test_only_active_cbt_deployment_origins_are_stateful(): void
+    public function test_current_madrasah_host_is_stateful_with_reverse_proxy_ports(): void
     {
-        $statefulDomains = config('sanctum.stateful');
-
-        $this->assertContains('niskala.min15jakarta.sch.id', $statefulDomains);
-        $this->assertContains('niskala.min15jakarta.sch.id:443', $statefulDomains);
-
         foreach ([
-            'https://niskala.min15jakarta.sch.id',
-            'https://niskala.min15jakarta.sch.id:443',
-        ] as $origin) {
+            'madrasah-'.Str::uuid().'.test',
+            'madrasah-'.Str::uuid().'.test',
+        ] as $host) {
             $request = Request::create(
-                $origin.'/api/v1/exams/1/attempts',
+                'https://'.$host.'/api/v1/exams/1/attempts',
                 'POST',
                 [],
                 [],
                 [],
                 [
-                    'HTTP_HOST' => 'niskala.min15jakarta.sch.id',
-                    'HTTP_ORIGIN' => $origin,
-                    'HTTP_REFERER' => $origin.'/exams/1',
+                    'HTTP_HOST' => $host,
+                    'HTTP_ORIGIN' => 'https://'.$host,
                 ],
             );
 
-            $this->assertTrue(
-                EnsureFrontendRequestsAreStateful::fromFrontend($request),
-                'Expected active CBT deployment origin to be stateful: '.$origin,
-            );
+            $this->app->instance('request', $request);
+            $sanctum = require config_path('sanctum.php');
+            config(['sanctum.stateful' => $sanctum['stateful']]);
+
+            $this->assertContains($host, $sanctum['stateful']);
+            $this->assertContains($host.':443', $sanctum['stateful']);
+            $this->assertContains($host.':80', $sanctum['stateful']);
+            $this->assertTrue(EnsureFrontendRequestsAreStateful::fromFrontend($request));
         }
+    }
 
-        foreach ([
-            'https://min15jakarta.sch.id',
-            'https://rdmdigital.id',
-            'https://example.test',
-        ] as $origin) {
-            $host = parse_url($origin, PHP_URL_HOST);
-            $this->assertNotContains($host, $statefulDomains);
+    public function test_third_party_origin_different_from_current_host_is_rejected(): void
+    {
+        $host = 'madrasah-'.Str::uuid().'.test';
+        $attackerHost = 'attacker-'.Str::uuid().'.test';
+        $request = Request::create(
+            'https://'.$host.'/api/v1/exams/1/attempts',
+            'POST',
+            [],
+            [],
+            [],
+            [
+                'HTTP_HOST' => $host,
+                'HTTP_ORIGIN' => 'https://'.$attackerHost,
+            ],
+        );
 
-            $request = Request::create(
-                'https://niskala.min15jakarta.sch.id/api/v1/exams/1/attempts',
-                'POST',
-                [],
-                [],
-                [],
-                [
-                    'HTTP_HOST' => 'niskala.min15jakarta.sch.id',
-                    'HTTP_ORIGIN' => $origin,
-                    'HTTP_REFERER' => $origin.'/exams/1',
-                ],
-            );
+        $this->app->instance('request', $request);
+        $sanctum = require config_path('sanctum.php');
+        config(['sanctum.stateful' => $sanctum['stateful']]);
 
-            $this->assertFalse(
-                EnsureFrontendRequestsAreStateful::fromFrontend($request),
-                'Expected non-CBT origin to be rejected: '.$origin,
-            );
-        }
+        $this->assertContains($host, $sanctum['stateful']);
+        $this->assertNotContains($attackerHost, $sanctum['stateful']);
+        $this->assertFalse(EnsureFrontendRequestsAreStateful::fromFrontend($request));
     }
 }

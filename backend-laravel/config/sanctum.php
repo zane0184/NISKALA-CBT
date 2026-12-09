@@ -8,6 +8,7 @@ use Laravel\Sanctum\Sanctum;
 $appUrl = trim((string) env('APP_URL', ''));
 $appUrlHost = $appUrl !== '' ? parse_url($appUrl, PHP_URL_HOST) : null;
 $appUrlPort = $appUrl !== '' ? parse_url($appUrl, PHP_URL_PORT) : null;
+$requestHost = trim((string) Sanctum::currentRequestHost());
 
 return [
 
@@ -35,13 +36,13 @@ return [
                 '::1',
                 Sanctum::currentApplicationUrlWithPort(),
                 Sanctum::currentRequestHost(),
-            ],
-            [
-                // Active CBT deployment only (include HTTPS default port).
-                'niskala.min15jakarta.sch.id',
-                'niskala.min15jakarta.sch.id:443',
-                // Retain local APP_URL host and its explicit port, if present.
+                // Add reverse-proxy defaults for the active request host.
+                $requestHost !== '' ? $requestHost.':443' : null,
+                $requestHost !== '' ? $requestHost.':80' : null,
+                // APP_URL host and reverse-proxy defaults remain installation-specific.
                 $appUrlHost,
+                $appUrlHost ? $appUrlHost.':443' : null,
+                $appUrlHost ? $appUrlHost.':80' : null,
                 $appUrlHost && $appUrlPort ? $appUrlHost.':'.$appUrlPort : null,
             ],
         ),
