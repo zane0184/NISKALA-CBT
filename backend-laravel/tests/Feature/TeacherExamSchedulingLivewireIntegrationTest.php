@@ -495,7 +495,8 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'X-CBT-OFFLINE-RECOVERY' => '1',
         ];
         $executionResponse = $this->withHeaders($answerHeaders)->getJson('/api/v1/exams/'.$exam->id.'/execution');
-        $executionResponse->assertOk()->assertJsonPath('success', true);
+        $this->assertSame(200, $executionResponse->status(), 'Browser-session execution failed: '.$executionResponse->getContent());
+        $executionResponse->assertJsonPath('success', true);
         $this->assertCount($exam->snapshots()->count(), $executionResponse->json('data.questions'));
         $answersReadResponse = $this->withHeaders($answerHeaders)->getJson('/api/v1/exams/'.$exam->id.'/attempts/'.$attemptId.'/answers');
         $answersReadResponse->assertOk()->assertJsonPath('success', true);
