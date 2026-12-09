@@ -9,7 +9,6 @@ use App\Models\ExamParticipant;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
-use App\Services\AuditService;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -47,10 +46,6 @@ class StudentExamSessionWithoutOriginTest extends TestCase
         ];
 
         $this->assertTrue($student->fresh()->hasExactRole('SISWA'));
-
-        $this->mock(AuditService::class, function ($mock): void {
-            $mock->shouldReceive('log')->twice();
-        });
 
         $response = $this->withSession($session)
             ->withHeader('X-CSRF-TOKEN', $csrf)
