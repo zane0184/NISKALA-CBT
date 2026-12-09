@@ -91,7 +91,17 @@ class StudentDualLoginProtectionTest extends TestCase
         $roster->shouldReceive('isCurrentMember')->andReturn(true);
         $this->app->instance(ExamRosterService::class, $roster);
 
-        $response = $this->withSession(['_token' => 'wave7-csrf-token'])
+        $host = 'madrasah-'.\\Illuminate\\Support\\Str::uuid().'.test';
+        $response = $this->withServerVariables([
+            'HTTP_HOST' => $host,
+            'HTTPS' => 'on',
+            'SERVER_PORT' => '443',
+            'HTTP_ORIGIN' => 'https://'.$host,
+            'HTTP_X_FORWARDED_PROTO' => 'https',
+            'HTTP_X_FORWARDED_HOST' => $host,
+            'HTTP_X_FORWARDED_PORT' => '443',
+            'REMOTE_ADDR' => '127.0.0.1',
+        ])->withSession(['_token' => 'wave7-csrf-token'])
             ->actingAs($this->student, 'web')
             ->withHeaders([
                 'Accept' => 'application/json',
@@ -108,6 +118,8 @@ class StudentDualLoginProtectionTest extends TestCase
 
         $this->assertSame(1, ExamAttempt::query()->where('exam_id', $exam->id)->count());
         $this->assertSame('WEB_SESSION', ExamAttempt::query()->where('exam_id', $exam->id)->value('auth_session_type'));
+        $this->assertSame($host, request()->getHttpHost());
+        $this->assertTrue(request()->isSecure());
     }
 
     public function test_api_login_is_rejected_while_student_has_an_active_attempt(): void
