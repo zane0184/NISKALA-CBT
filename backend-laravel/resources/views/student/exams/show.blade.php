@@ -305,8 +305,8 @@
             // block the first attempt POST when the rendered CSRF meta token exists.
             try {
                 const refreshed = await fetch('/sanctum/csrf-cookie', {
-                    method: 'GET', credentials: 'same-origin', referrerPolicy: 'strict-origin-when-cross-origin', headers: {
-                        'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf
+                    method: 'GET', credentials: 'same-origin', headers: {
+                        'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'
                     }
                 });
                 if (!refreshed.ok) return false;
@@ -341,7 +341,7 @@
             // errors cannot be mislabeled as an offline network failure.
             const url = `${apiBase}${path}`;
             const requestOptions = {
-                ...options, method, credentials: 'same-origin', referrerPolicy: 'strict-origin-when-cross-origin', headers: buildHeaders()
+                ...options, method, credentials: 'same-origin', referrerPolicy: deliveryMode === 'SEMI_ONLINE' ? 'strict-origin-when-cross-origin' : options.referrerPolicy, headers: buildHeaders()
             };
             try {
                 return await fetch(url, requestOptions);
@@ -652,7 +652,7 @@
     async function questionMediaResponse(mediaId, mime, headers) {
         const cached = await readCachedSemiOnlineMedia(mediaId);
         if (cached) return new Response(cached, { status: 200, headers: { 'Content-Type': mime } });
-        return fetch('/api/v1/media/' + encodeURIComponent(mediaId), { method: 'GET', credentials: 'same-origin', referrerPolicy: 'strict-origin-when-cross-origin', headers: { ...headers, 'Accept': 'application/json, */*', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf }, cache: 'no-store' });
+        return fetch('/api/v1/media/' + encodeURIComponent(mediaId), { method: 'GET', credentials: 'same-origin', referrerPolicy: deliveryMode === 'SEMI_ONLINE' ? 'strict-origin-when-cross-origin' : undefined, headers: { ...headers, 'Accept': 'application/json, */*', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf }, cache: 'no-store' });
     }
 
     async function readSemiOnlineBundle(attemptId) {
@@ -769,7 +769,7 @@
         if (el('server-locked-reason')) el('server-locked-reason').textContent = reason;
         try {
             const response = await fetch('/api/v1/student/attempts/' + encodeURIComponent(state.attemptId) + '/violation-lock', {
-                method: 'POST', credentials: 'same-origin', referrerPolicy: 'strict-origin-when-cross-origin',
+                method: 'POST', credentials: 'same-origin', referrerPolicy: deliveryMode === 'SEMI_ONLINE' ? 'strict-origin-when-cross-origin' : undefined,
                 headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf },
                 body: JSON.stringify({ reason })
             });
@@ -791,7 +791,7 @@
         feedback.textContent = 'Memeriksa status kunci dan sesi pada server…';
         try {
             const response = await fetch('/api/v1/student/attempts/' + encodeURIComponent(state.attemptId) + '/resume', {
-                method: 'POST', credentials: 'same-origin', referrerPolicy: 'strict-origin-when-cross-origin',
+                method: 'POST', credentials: 'same-origin', referrerPolicy: deliveryMode === 'SEMI_ONLINE' ? 'strict-origin-when-cross-origin' : undefined,
                 headers: {
                     'Accept': 'application/json', 'Content-Type': 'application/json',
                     'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf,
