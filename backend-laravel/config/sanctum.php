@@ -8,8 +8,6 @@ use Laravel\Sanctum\Sanctum;
 $appUrl = trim((string) env('APP_URL', ''));
 $appUrlHost = $appUrl !== '' ? parse_url($appUrl, PHP_URL_HOST) : null;
 $appUrlPort = $appUrl !== '' ? parse_url($appUrl, PHP_URL_PORT) : null;
-$requestHost = trim((string) Sanctum::currentRequestHost());
-
 return [
 
     /*
@@ -28,23 +26,25 @@ return [
         array_merge(
             explode(',', (string) env('SANCTUM_STATEFUL_DOMAINS', '')),
             [
-                // Keep Laravel/Sanctum's complete local defaults unchanged.
+                // Local development hosts.
                 'localhost',
                 'localhost:3000',
+                'localhost:8000',
                 '127.0.0.1',
                 '127.0.0.1:8000',
+                '127.0.0.1:8080',
                 '::1',
-                Sanctum::currentApplicationUrlWithPort(),
-                Sanctum::currentRequestHost(),
-                // Add reverse-proxy defaults for the active request host.
-                $requestHost !== '' ? $requestHost.':443' : null,
-                $requestHost !== '' ? $requestHost.':80' : null,
-                // APP_URL host and reverse-proxy defaults remain installation-specific.
-                $appUrlHost,
-                $appUrlHost ? $appUrlHost.':443' : null,
-                $appUrlHost ? $appUrlHost.':80' : null,
-                $appUrlHost && $appUrlPort ? $appUrlHost.':'.$appUrlPort : null,
             ],
+            // Sanctum returns comma-prefixed values; split them so the dynamic
+            // current-request-host placeholder is preserved as its own entry.
+            explode(',', Sanctum::currentApplicationUrlWithPort()),
+            explode(',', Sanctum::currentRequestHost()),
+            $appUrlHost ? [
+                $appUrlHost,
+                $appUrlHost.':443',
+                $appUrlHost.':80',
+                $appUrlHost && $appUrlPort ? $appUrlHost.':'.$appUrlPort : null,
+            ] : [],
         ),
     )))),
 
