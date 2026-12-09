@@ -66,6 +66,8 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString("error.isNetworkError === true", $source);
         $this->assertStringContainsString("fetch('/sanctum/csrf-cookie'", $source);
         $this->assertStringContainsString("response.status === 419 && mutating", $source);
+        $this->assertStringContainsString("response.status === 419 && mutating && deliveryMode !== 'SEMI_ONLINE'", $source);
+        $this->assertStringContainsString('// reload; do not depend on the optional Sanctum cookie endpoint.', $source);
         $this->assertStringContainsString('Token keamanan halaman kedaluwarsa (419 CSRF)', $source);
         $this->assertStringContainsString('401 AUTH_SESSION_REQUIRED', $source);
         $this->assertStringContainsString('Sesi login belum terautentikasi pada API (401)', $source);
