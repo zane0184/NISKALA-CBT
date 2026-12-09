@@ -514,7 +514,9 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'X-CBT-Fence-Generation' => $fenceGeneration,
             'X-CBT-OFFLINE-RECOVERY' => '1',
         ];
-        $executionResponse = $this->withCookie(config('session.cookie'), $sessionCookie->getValue())
+        // The response cookie is already encrypted by EncryptCookies. Avoid
+        // Laravel's test-client withCookie() re-encrypting it a second time.
+        $executionResponse = $this->withUnencryptedCookie(config('session.cookie'), $sessionCookie->getValue())
             ->withHeaders($answerHeaders)
             ->getJson('/api/v1/exams/'.$exam->id.'/execution');
         // Temporary, non-secret diagnostics: inspect the actual GET request after
