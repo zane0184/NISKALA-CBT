@@ -481,6 +481,9 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'X-CSRF-TOKEN' => $csrfToken,
         ];
 
+        // Keep the authenticated browser headers for all subsequent attempt requests.
+        $answerHeaders = $authHeaders;
+
         $startResponse = $this->withHeaders($authHeaders)
             ->postJson('/api/v1/exams/'.$exam->id.'/attempts', ['token' => $exam->token]);
         $this->assertSame(201, $startResponse->status(), 'Browser-session student start attempt failed: '.$startResponse->getContent());
