@@ -450,7 +450,16 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         Carbon::setTestNow($start->copy()->addMinute());
 
         // Exercise the real browser-session path used by the student portal.
-        // No Sanctum personal-access token is issued or attached to these requests.
+        // The array session driver creates a fresh in-memory session for each
+        // independent HTTP test request, so it cannot model a browser cookie jar.
+        // Use a disposable file-backed session store to preserve the same session
+        // ID across the start and execution requests, as a real browser does.
+        $sessionDirectory = storage_path('framework/testing/sessions');
+        if (! is_dir($sessionDirectory)) {
+            mkdir($sessionDirectory, 0777, true);
+        }
+        config(['session.driver' => 'file', 'session.files' => $sessionDirectory]);
+        $this->app['session']->forgetDrivers();
         $this->actingAs($student, 'web');
         $origin = rtrim((string) config('app.url'), '/');
         $detailResponse = $this->get(route('student.exams.show', $exam->id));
