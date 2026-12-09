@@ -102,6 +102,7 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('HEADER_X_FORWARDED_HOST', $source);
         $this->assertStringContainsString('HEADER_X_FORWARDED_PORT', $source);
         $this->assertStringContainsString('StartSession::class', $source);
+        $this->assertStringContainsString('PreventRequestForgery::class', $source);
         $this->assertStringContainsString('ValidateCsrfToken::class', $source);
     }
 
