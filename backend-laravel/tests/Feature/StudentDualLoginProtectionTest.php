@@ -91,7 +91,7 @@ class StudentDualLoginProtectionTest extends TestCase
         $roster->shouldReceive('isCurrentMember')->andReturn(true);
         $this->app->instance(ExamRosterService::class, $roster);
 
-        $host = 'madrasah-'.\\Illuminate\\Support\\Str::uuid().'.test';
+        $host = 'madrasah-'.\Illuminate\Support\Str::uuid().'.test';
         $response = $this->withServerVariables([
             'HTTP_HOST' => $host,
             'HTTPS' => 'on',
