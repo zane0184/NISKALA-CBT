@@ -541,7 +541,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $sessionCookie = collect($startResponse->headers->getCookies())
             ->first(fn ($cookie) => $cookie->getName() === config('session.cookie'));
         $this->assertNotNull($sessionCookie, 'Stateful attempt start must return the browser session cookie.');
-        $sessionId = \\Illuminate\\Support\\Facades\\Crypt::decryptString($sessionCookie->getValue());
+        $sessionId = \Illuminate\Support\Facades\Crypt::decryptString($sessionCookie->getValue());
         $this->assertSame('WEB_SESSION', $attempt->auth_session_type);
         $this->assertSame(
             hash_hmac('sha256', 'web-session:'.$sessionId, (string) config('app.key')),
