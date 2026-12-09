@@ -95,18 +95,18 @@ Route::prefix('v1')->group(function () {
             Route::post('/exams/{exam}/monitoring/attempts/{attempt}/force-submit', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'forceSubmit'])->middleware(['web', 'throttle:10,1']);
         });
 
-        // Browser-session endpoints use Sanctum's stateful API middleware to start
-        // the web session exactly once before resolving the authenticated user.
-        Route::middleware(['auth:sanctum,web', 'active.user', 'license'])->group(function () {
-            Route::get('/exams/{exam}/execution', [\App\Http\Controllers\Api\V1\ExamAttemptController::class, 'execution']);
-            Route::apiResource('exams.attempts', \App\Http\Controllers\Api\V1\ExamAttemptController::class)->only(['store', 'show']);
+        // Browser-session endpoints for the student exam runner. StartSession is
+        // applied before auth:web so the existing portal login is recognized.
+        Route::middleware(['web', 'auth:sanctum,web', 'active.user', 'license'])->group(function () {
+            Route::get('/exams/{exam}/execution', [\App\Http\Controllers\Api\V1\ExamAttemptController::class, 'execution'])->middleware(['web']);
+            Route::apiResource('exams.attempts', \App\Http\Controllers\Api\V1\ExamAttemptController::class)->only(['store', 'show'])->middleware(['web']);
             Route::post('/exams/{exam}/attempts/{attempt}/heartbeat', [\App\Http\Controllers\Api\V1\MonitoringController::class, 'heartbeat'])
-                ->middleware(['throttle:30,1']); // Web session or Sanctum student runner heartbeat
-            Route::get('/exams/{exam}/attempts/{attempt}/answers', [\App\Http\Controllers\Api\V1\ExamAnswerController::class, 'index']);
-            Route::put('/exams/{exam}/attempts/{attempt}/answers/{snapshot}', [\App\Http\Controllers\Api\V1\ExamAnswerController::class, 'update']);
-            Route::post('/exams/{exam}/attempts/{attempt}/submit', [\App\Http\Controllers\Api\V1\ExamAttemptController::class, 'submit']);
-            Route::post('/student/attempts/{attempt}/violation-lock', [\App\Http\Controllers\StudentExamController::class, 'reportViolationLock'])->middleware(['throttle:10,1']);
-            Route::post('/student/attempts/{attempt}/resume', [\App\Http\Controllers\StudentExamController::class, 'resumeAfterProctorUnlock'])->middleware(['throttle:5,1']);
+                ->middleware(['web', 'throttle:30,1']); // Web session or Sanctum student runner heartbeat
+            Route::get('/exams/{exam}/attempts/{attempt}/answers', [\App\Http\Controllers\Api\V1\ExamAnswerController::class, 'index'])->middleware(['web']);
+            Route::put('/exams/{exam}/attempts/{attempt}/answers/{snapshot}', [\App\Http\Controllers\Api\V1\ExamAnswerController::class, 'update'])->middleware(['web']);
+            Route::post('/exams/{exam}/attempts/{attempt}/submit', [\App\Http\Controllers\Api\V1\ExamAttemptController::class, 'submit'])->middleware(['web']);
+            Route::post('/student/attempts/{attempt}/violation-lock', [\App\Http\Controllers\StudentExamController::class, 'reportViolationLock'])->middleware(['web', 'throttle:10,1']);
+            Route::post('/student/attempts/{attempt}/resume', [\App\Http\Controllers\StudentExamController::class, 'resumeAfterProctorUnlock'])->middleware(['web', 'throttle:5,1']);
         });
 
         Route::middleware(['auth:sanctum', 'active.user', 'license'])->group(function () {
