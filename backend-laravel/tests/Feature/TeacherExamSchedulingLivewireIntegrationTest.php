@@ -538,6 +538,10 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         // request, including execution, answer reads/writes, and final submission.
         $answerHeaders['X-CBT-Fence-Generation'] = $fenceGeneration;
         $attempt = ExamAttempt::query()->findOrFail($attemptId);
+        // StartSession may rotate the session identifier while processing the
+        // first stateful JSON request. Re-read the active raw ID after the
+        // response so the assertion and all subsequent cookies use that ID.
+        $sessionId = $this->app['session']->driver()->getId();
         $this->assertSame('WEB_SESSION', $attempt->auth_session_type);
         $this->assertSame(
             hash_hmac('sha256', 'web-session:'.$sessionId, (string) config('app.key')),
