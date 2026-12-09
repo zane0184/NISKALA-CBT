@@ -564,18 +564,18 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $this->assertNotNull($persistedLease->expires_at, 'New DeviceLease must have an expiry.');
         $this->assertGreaterThan(now()->timestamp, strtotime((string) $persistedLease->expires_at), 'New DeviceLease must not be expired at creation.');
 
-        $executionResponse = $this->withCredentials()->withCookie(config('session.cookie'), $sessionId)
+        $executionResponse = $this->withCredentials()->withUnencryptedCookie(config('session.cookie'), $sessionCookie->getValue())
             ->withHeaders($answerHeaders)->getJson('/api/v1/exams/'.$exam->id.'/execution');
 
         $this->assertSame(200, $executionResponse->status(), 'Browser-session execution failed: '.$executionResponse->getContent());
         $executionResponse->assertJsonPath('success', true);
         $this->assertCount($exam->snapshots()->count(), $executionResponse->json('data.questions'));
-        $answersReadResponse = $this->withCredentials()->withCookie(config('session.cookie'), $sessionId)
+        $answersReadResponse = $this->withCredentials()->withUnencryptedCookie(config('session.cookie'), $sessionCookie->getValue())
             ->withHeaders($answerHeaders)->getJson('/api/v1/exams/'.$exam->id.'/attempts/'.$attemptId.'/answers');
         $answersReadResponse->assertOk()->assertJsonPath('success', true);
         $mediaIds = $exam->snapshots()->get()->flatMap(fn ($snapshot) => collect($snapshot->snapshot_media ?? [])->pluck('id'))->filter()->unique();
         foreach ($mediaIds as $mediaId) {
-            $this->withCredentials()->withCookie(config('session.cookie'), $sessionId)
+            $this->withCredentials()->withUnencryptedCookie(config('session.cookie'), $sessionCookie->getValue())
                 ->withHeaders($answerHeaders)->get('/api/v1/media/'.$mediaId)->assertOk();
         }
         foreach ($exam->snapshots()->orderBy('sequence')->get() as $snapshot) {
@@ -589,7 +589,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
                 $answerPayload = ['selected_option_id' => $correctOption['id']];
             }
 
-            $answerResponse = $this->withCredentials()->withCookie(config('session.cookie'), $sessionId)
+            $answerResponse = $this->withCredentials()->withUnencryptedCookie(config('session.cookie'), $sessionCookie->getValue())
                 ->withHeaders($answerHeaders)->putJson(
                 '/api/v1/exams/'.$exam->id.'/attempts/'.$attemptId.'/answers/'.$snapshot->id,
                 [
@@ -602,7 +602,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             $answerResponse->assertOk()->assertJsonPath('success', true);
         }
 
-        $submitResponse = $this->withCredentials()->withCookie(config('session.cookie'), $sessionId)
+        $submitResponse = $this->withCredentials()->withUnencryptedCookie(config('session.cookie'), $sessionCookie->getValue())
             ->withHeaders($answerHeaders)->postJson(
             '/api/v1/exams/'.$exam->id.'/attempts/'.$attemptId.'/submit'
         );
