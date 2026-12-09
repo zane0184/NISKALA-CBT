@@ -493,6 +493,9 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $fenceGeneration = (string) $startResponse->json('data.fence_generation');
         $this->assertNotSame('', $attemptId);
         $this->assertSame('1', $fenceGeneration);
+        // The runner sends the active fencing generation on every attempt-scoped
+        // request, including execution, answer reads/writes, and final submission.
+        $answerHeaders['X-CBT-Fence-Generation'] = $fenceGeneration;
         $attempt = ExamAttempt::query()->findOrFail($attemptId);
         $sessionId = $this->app['session']->driver()->getId();
         $this->assertSame('WEB_SESSION', $attempt->auth_session_type);
@@ -527,7 +530,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $this->assertSame(200, $executionResponse->status(), 'Browser-session execution failed: '.$executionResponse->getContent());
         $executionResponse->assertJsonPath('success', true);
         $this->assertCount($exam->snapshots()->count(), $executionResponse->json('data.questions'));
-        $answersReadResponse = $this->withHeaders($answerHeaders)->getJson('/api/v1/exams/'.$exam->id.'/attempts/'.$attemptId.'/answers');
+        $answersReadResponse = $this->withCredentials()->withHeaders($answerHeaders)->getJson('/api/v1/exams/'.$exam->id.'/attempts/'.$attemptId.'/answers');
         $answersReadResponse->assertOk()->assertJsonPath('success', true);
         $mediaIds = $exam->snapshots()->get()->flatMap(fn ($snapshot) => collect($snapshot->snapshot_media ?? [])->pluck('id'))->filter()->unique();
         foreach ($mediaIds as $mediaId) {
@@ -544,7 +547,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
                 $answerPayload = ['selected_option_id' => $correctOption['id']];
             }
 
-            $answerResponse = $this->withHeaders($answerHeaders)->putJson(
+            $answerResponse = $this->withCredentials()->withHeaders($answerHeaders)->putJson(
                 '/api/v1/exams/'.$exam->id.'/attempts/'.$attemptId.'/answers/'.$snapshot->id,
                 [
                     'client_request_id' => (string) Str::uuid(),
@@ -556,7 +559,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             $answerResponse->assertOk()->assertJsonPath('success', true);
         }
 
-        $submitResponse = $this->withHeaders($answerHeaders)->postJson(
+        $submitResponse = $this->withCredentials()->withHeaders($answerHeaders)->postJson(
             '/api/v1/exams/'.$exam->id.'/attempts/'.$attemptId.'/submit'
         );
         $submitResponse->assertOk()
