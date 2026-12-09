@@ -346,7 +346,7 @@
                 return await fetch(url, requestOptions);
             } catch (fetchError) {
                 if (fetchError instanceof TypeError) {
-                    const networkError = new Error('Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.');
+                    const networkError = new Error('Koneksi jaringan gagal saat menghubungi server.');
                     networkError.isNetworkError = true;
                     networkError.cause = fetchError;
                     throw networkError;
@@ -1128,7 +1128,7 @@
             el('start-button').disabled = false;
             const rawMessage = String(error.message || 'Terjadi kesalahan saat menyiapkan ujian.');
             const message = error.isNetworkError === true
-                ? rawMessage
+                ? 'Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.'
                 : rawMessage;
             el('start-status').textContent = message;
             showError(message);
