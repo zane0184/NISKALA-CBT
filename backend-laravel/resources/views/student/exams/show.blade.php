@@ -301,14 +301,22 @@
             return match ? decodeURIComponent(match[1]) : '';
         };
         const refreshCsrfCookie = async () => {
-            const refreshed = await fetch('/sanctum/csrf-cookie', {
-                method: 'GET', credentials: 'same-origin', headers: {
-                    'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'
-                }
-            });
-            if (!refreshed.ok) return false;
-            csrf = document.querySelector('meta[name="csrf-token"]')?.content || csrf;
-            return readXsrfCookie() !== '';
+            // Refresh is a recovery path only. A missing XSRF cookie must never
+            // block the first attempt POST when the rendered CSRF meta token exists.
+            try {
+                const refreshed = await fetch('/sanctum/csrf-cookie', {
+                    method: 'GET', credentials: 'same-origin', headers: {
+                        'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'
+                    }
+                });
+                if (!refreshed.ok) return false;
+                csrf = document.querySelector('meta[name="csrf-token"]')?.content || csrf;
+                return readXsrfCookie() !== '';
+            } catch (_) {
+                // Preserve the original HTTP 419 response; refresh failure is not
+                // evidence that the device has lost its internet connection.
+                return false;
+            }
         };
         const buildHeaders = () => {
             const headers = {
@@ -324,22 +332,34 @@
             if (deliveryMode === 'SEMI_ONLINE' && attemptScoped) headers['X-CBT-OFFLINE-RECOVERY'] = '1';
             return headers;
         };
-        const send = () => fetch(`${apiBase}${path}`, {
-            ...options, method, credentials: 'same-origin', headers: buildHeaders()
-        });
-        let response;
-        try {
-            if (mutating && !readXsrfCookie()) await refreshCsrfCookie();
-            response = await send();
-            if (response.status === 419 && mutating) {
-                const csrfRefreshed = await refreshCsrfCookie();
-                if (csrfRefreshed) response = await send();
+        const send = async () => {
+            if (mutating && !csrf) {
+                throw new Error('Token keamanan halaman tidak tersedia. Muat ulang halaman ujian sebelum memulai.');
             }
-        } catch (networkError) {
-            if (networkError instanceof TypeError || /NetworkError|Failed to fetch/i.test(String(networkError?.message || ''))) {
-                throw new Error('Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.');
+            // Build request data before the fetch try/catch so JavaScript/runtime
+            // errors cannot be mislabeled as an offline network failure.
+            const url = `${apiBase}${path}`;
+            const requestOptions = {
+                ...options, method, credentials: 'same-origin', headers: buildHeaders()
+            };
+            try {
+                return await fetch(url, requestOptions);
+            } catch (fetchError) {
+                if (fetchError instanceof TypeError) {
+                    const networkError = new Error('Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.');
+                    networkError.isNetworkError = true;
+                    networkError.cause = fetchError;
+                    throw networkError;
+                }
+                throw fetchError;
             }
-            throw networkError;
+        };
+        // The CSRF token rendered with this page is sufficient for the initial
+        // POST /attempts. Do not make a speculative /sanctum/csrf-cookie request.
+        let response = await send();
+        if (response.status === 419 && mutating) {
+            const csrfRefreshed = await refreshCsrfCookie();
+            if (csrfRefreshed) response = await send();
         }
         const body = await response.json().catch(() => ({}));
         if (!response.ok || body.success === false) {
@@ -1106,9 +1126,9 @@
         } catch (error) {
             el('download-progress-overlay')?.classList.add('hidden');
             el('start-button').disabled = false;
-            const rawMessage = String(error.message || '');
-            const message = (!navigator.onLine || /NetworkError|Failed to fetch|Unauthenticated\./i.test(rawMessage))
-                ? 'Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.'
+            const rawMessage = String(error.message || 'Terjadi kesalahan saat menyiapkan ujian.');
+            const message = error.isNetworkError === true
+                ? rawMessage
                 : rawMessage;
             el('start-status').textContent = message;
             showError(message);
