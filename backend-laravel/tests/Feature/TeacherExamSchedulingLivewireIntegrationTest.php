@@ -47,6 +47,37 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_sanctum_stateful_detection_accepts_https_proxy_domains_and_rejects_foreign_origin(): void
+    {
+        $domains = config('sanctum.stateful');
+        foreach (['min15jakarta.sch.id', 'min15jakarta.sch.id:443', 'niskala.min15jakarta.sch.id', 'niskala.min15jakarta.sch.id:443'] as $domain) {
+            $this->assertContains($domain, $domains);
+        }
+
+        foreach (['min15jakarta.sch.id', 'niskala.min15jakarta.sch.id'] as $host) {
+            $request = \\Illuminate\\Http\\Request::create('https://'.$host.'/api/v1/exams/1/attempts', 'POST', [], [], [], [
+                'HTTP_HOST' => $host,
+                'HTTP_X_FORWARDED_PROTO' => 'https',
+                'HTTP_X_FORWARDED_PORT' => '443',
+                'HTTP_ORIGIN' => 'https://min15jakarta.sch.id',
+                'HTTP_REFERER' => 'https://min15jakarta.sch.id/exams/1',
+            ]);
+            $this->assertTrue(
+                \\Laravel\\Sanctum\\Http\\Middleware\\EnsureFrontendRequestsAreStateful::fromFrontend($request),
+                'Expected the configured HTTPS browser origin to be stateful for '.$host.'.',
+            );
+        }
+
+        $foreign = \\Illuminate\\Http\\Request::create('https://niskala.min15jakarta.sch.id/api/v1/exams/1/attempts', 'POST', [], [], [], [
+            'HTTP_HOST' => 'niskala.min15jakarta.sch.id',
+            'HTTP_X_FORWARDED_PROTO' => 'https',
+            'HTTP_X_FORWARDED_PORT' => '443',
+            'HTTP_ORIGIN' => 'https://example.test',
+            'HTTP_REFERER' => 'https://example.test/exams/1',
+        ]);
+        $this->assertFalse(\\Laravel\\Sanctum\\Http\\Middleware\\EnsureFrontendRequestsAreStateful::fromFrontend($foreign));
+    }
+
     protected function tearDown(): void
     {
         Carbon::setTestNow();
