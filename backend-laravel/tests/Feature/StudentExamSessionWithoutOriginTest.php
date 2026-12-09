@@ -46,6 +46,8 @@ class StudentExamSessionWithoutOriginTest extends TestCase
             '_token' => $csrf,
         ];
 
+        $this->assertTrue($student->fresh()->hasExactRole('SISWA'));
+
         $this->mock(AuditService::class, function ($mock): void {
             $mock->shouldReceive('log')->twice();
         });
@@ -55,7 +57,8 @@ class StudentExamSessionWithoutOriginTest extends TestCase
             ->withHeader('X-Device-Binding-ID', (string) Str::uuid())
             ->postJson('/api/v1/exams/'.$exam->id.'/attempts');
 
-        $response->assertCreated()->assertJsonPath('success', true);
+        $this->assertSame(201, $response->status(), $response->getContent());
+        $response->assertJsonPath('success', true);
         $this->assertDatabaseHas('exam_attempts', [
             'exam_id' => $exam->id,
             'auth_session_type' => 'WEB_SESSION',
