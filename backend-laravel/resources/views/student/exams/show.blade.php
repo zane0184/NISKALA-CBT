@@ -312,10 +312,11 @@
                 if (!refreshed.ok) return false;
                 csrf = document.querySelector('meta[name="csrf-token"]')?.content || csrf;
                 return readXsrfCookie() !== '';
-            } catch (_) {
-                // Preserve the original HTTP 419 response; refresh failure is not
-                // evidence that the device has lost its internet connection.
-                return false;
+            } catch (refreshError) {
+                // Semi-Online keeps the original 419 diagnostic when the optional
+                // refresh path is unavailable. Preserve the existing Online path.
+                if (deliveryMode === 'SEMI_ONLINE') return false;
+                throw refreshError;
             }
         };
         const buildHeaders = () => {
@@ -333,7 +334,7 @@
             return headers;
         };
         const send = async () => {
-            if (mutating && !csrf) {
+            if (mutating && deliveryMode === 'SEMI_ONLINE' && !csrf) {
                 throw new Error('Token keamanan halaman tidak tersedia. Muat ulang halaman ujian sebelum memulai.');
             }
             // Build request data before the fetch try/catch so JavaScript/runtime
@@ -345,7 +346,7 @@
             try {
                 return await fetch(url, requestOptions);
             } catch (fetchError) {
-                if (fetchError instanceof TypeError) {
+                if (deliveryMode === 'SEMI_ONLINE' && fetchError instanceof TypeError) {
                     const networkError = new Error('Koneksi jaringan gagal saat menghubungi server.');
                     networkError.isNetworkError = true;
                     networkError.cause = fetchError;
@@ -354,11 +355,18 @@
                 throw fetchError;
             }
         };
-        // The CSRF token rendered with this page is sufficient for the initial
-        // POST /attempts. Do not make a speculative /sanctum/csrf-cookie request.
+        // Semi-Online starts with the CSRF token rendered by Blade and must not
+        // depend on a speculative cookie-refresh request. Preserve the existing
+        // Online preflight behavior and camera flow.
+        if (mutating && deliveryMode !== 'SEMI_ONLINE' && !readXsrfCookie()) await refreshCsrfCookie();
         let response = await send();
         if (response.status === 419 && mutating) {
-            const csrfRefreshed = await refreshCsrfCookie();
+            let csrfRefreshed = false;
+            try {
+                csrfRefreshed = await refreshCsrfCookie();
+            } catch (refreshError) {
+                if (deliveryMode !== 'SEMI_ONLINE') throw refreshError;
+            }
             if (csrfRefreshed) response = await send();
         }
         const body = await response.json().catch(() => ({}));
@@ -1127,9 +1135,13 @@
             el('download-progress-overlay')?.classList.add('hidden');
             el('start-button').disabled = false;
             const rawMessage = String(error.message || 'Terjadi kesalahan saat menyiapkan ujian.');
-            const message = error.isNetworkError === true
-                ? 'Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.'
-                : rawMessage;
+            const message = deliveryMode === 'SEMI_ONLINE'
+                ? (error.isNetworkError === true
+                    ? 'Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.'
+                    : rawMessage)
+                : ((!navigator.onLine || /NetworkError|Failed to fetch|Unauthenticated\\./i.test(rawMessage))
+                    ? 'Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.'
+                    : rawMessage);
             el('start-status').textContent = message;
             showError(message);
             if (error.status === 409) {
