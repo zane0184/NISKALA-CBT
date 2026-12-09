@@ -74,7 +74,7 @@ class AttemptDeviceLeaseService
             return false;
         }
 
-        $lease = DeviceLease::query()
+        $lease = DeviceLease::query()->withoutGlobalScope('tenant')
             ->where('tenant_id', $attempt->tenant_id)
             ->where('exam_attempt_id', $attempt->id)
             ->where('fence_generation', $attempt->fence_generation)
@@ -90,7 +90,7 @@ class AttemptDeviceLeaseService
 
         if (!$lease->expires_at || $lease->expires_at->lte($now)) {
             $lease->update(['status' => 'EXPIRED', 'released_at' => $now]);
-            DeviceLease::query()
+            DeviceLease::query()->withoutGlobalScope('tenant')
                 ->where('tenant_id', $attempt->tenant_id)
                 ->where('exam_attempt_id', $attempt->id)
                 ->where('status', 'ACTIVE')
@@ -145,7 +145,7 @@ class AttemptDeviceLeaseService
             return false;
         }
 
-        return DeviceLease::query()
+        return DeviceLease::query()->withoutGlobalScope('tenant')
             ->where('tenant_id', $attempt->tenant_id)
             ->where('exam_attempt_id', $attempt->id)
             ->where('fence_generation', $attempt->fence_generation)
@@ -157,7 +157,7 @@ class AttemptDeviceLeaseService
 
     public function release(ExamAttempt $attempt, string $reason): void
     {
-        DeviceLease::query()
+        DeviceLease::query()->withoutGlobalScope('tenant')
             ->where('tenant_id', $attempt->tenant_id)
             ->where('exam_attempt_id', $attempt->id)
             ->where('status', 'ACTIVE')
@@ -191,7 +191,7 @@ class AttemptDeviceLeaseService
         }
 
         $now = now();
-        $leases = DeviceLease::query()
+        $leases = DeviceLease::query()->withoutGlobalScope('tenant')
             ->where('tenant_id', $attempt->tenant_id)
             ->where('exam_attempt_id', $attempt->id)
             ->where('fence_generation', (int) $attempt->fence_generation)
@@ -246,7 +246,7 @@ class AttemptDeviceLeaseService
         }
 
         $previousGeneration = (int) $attempt->fence_generation - 1;
-        $authorizedReleaseExists = DeviceLease::query()
+        $authorizedReleaseExists = DeviceLease::query()->withoutGlobalScope('tenant')
             ->where('tenant_id', $attempt->tenant_id)
             ->where('exam_attempt_id', $attempt->id)
             ->where('fence_generation', $previousGeneration)
@@ -254,7 +254,7 @@ class AttemptDeviceLeaseService
             ->where('release_reason', 'AUTHORIZED_DEVICE_TAKEOVER')
             ->exists();
 
-        $activeLeaseExists = DeviceLease::query()
+        $activeLeaseExists = DeviceLease::query()->withoutGlobalScope('tenant')
             ->where('tenant_id', $attempt->tenant_id)
             ->where('exam_attempt_id', $attempt->id)
             ->where('status', 'ACTIVE')
@@ -280,7 +280,7 @@ class AttemptDeviceLeaseService
     public function revokeForTerminalControl(ExamAttempt $attempt, string $reason, string $actorId): void
     {
         $now = now();
-        DeviceLease::query()
+        DeviceLease::query()->withoutGlobalScope('tenant')
             ->where('tenant_id', $attempt->tenant_id)
             ->where('exam_attempt_id', $attempt->id)
             ->whereIn('status', ['ACTIVE', 'EXPIRED'])
