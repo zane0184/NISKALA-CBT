@@ -9,7 +9,7 @@ use App\Models\ExamParticipant;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -26,8 +26,8 @@ class StudentExamSessionWithoutOriginTest extends TestCase
 
         // Laravel intentionally skips CSRF verification in unit tests. Bind the
         // same web middleware with only that test shortcut disabled.
-        $this->app->bind(ValidateCsrfToken::class, function ($app) {
-            return new class($app, $app['encrypter']) extends ValidateCsrfToken {
+        $this->app->bind(PreventRequestForgery::class, function ($app) {
+            return new class($app, $app['encrypter']) extends PreventRequestForgery {
                 protected function runningUnitTests(): bool
                 {
                     return false;
