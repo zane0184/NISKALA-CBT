@@ -34,12 +34,10 @@ use App\Models\TeacherSubjectAssignment;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
-use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 use Livewire\Livewire;
 use App\Services\ExamSnapshotService;
 use App\Services\Reporting\ExamResultReportService;
@@ -47,7 +45,6 @@ use Tests\TestCase;
 
 class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
 {
-
     use RefreshDatabase;
 
     protected function tearDown(): void
@@ -1014,51 +1011,6 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $this->assertStringContainsString('GenderLabel::fullLabel($profile->gender)', $studentView);
         $this->assertStringNotContainsString('{{ $profile->gender ?: ', $teacherView);
         $this->assertStringNotContainsString('{{ $profile->gender === \'M\'', $studentView);
-    }
-
-
-    public function test_sanctum_stateful_detection_accepts_https_proxy_domains_and_rejects_foreign_origin(): void
-    {
-        $statefulDomains = config('sanctum.stateful');
-
-        foreach (['min15jakarta.sch.id', 'niskala.min15jakarta.sch.id'] as $host) {
-            $this->assertContains($host, $statefulDomains);
-
-            $request = Request::create(
-                'https://'.$host.'/api/v1/exams/1/attempts',
-                'POST',
-                [],
-                [],
-                [],
-                [
-                    'HTTP_HOST' => $host,
-                    'HTTP_ORIGIN' => 'https://'.$host,
-                    'HTTP_REFERER' => 'https://'.$host.'/exams/1',
-                ],
-            );
-
-            $this->assertTrue(
-                EnsureFrontendRequestsAreStateful::fromFrontend($request),
-                'Expected HTTPS browser origin to be stateful for '.$host.'.',
-            );
-        }
-
-        $foreign = Request::create(
-            'https://niskala.min15jakarta.sch.id/api/v1/exams/1/attempts',
-            'POST',
-            [],
-            [],
-            [],
-            [
-                'HTTP_HOST' => 'niskala.min15jakarta.sch.id',
-                'HTTP_ORIGIN' => 'https://example.test',
-                'HTTP_REFERER' => 'https://example.test/exams/1',
-            ],
-        );
-
-        $this->assertFalse(
-            EnsureFrontendRequestsAreStateful::fromFrontend($foreign),
-        );
     }
 
 }

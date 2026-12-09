@@ -37,15 +37,9 @@ return [
                 Sanctum::currentRequestHost(),
             ],
             [
-                // Official deployment origins (include HTTPS default port).
-                'min15jakarta.sch.id',
-                'min15jakarta.sch.id:443',
+                // Active CBT deployment only (include HTTPS default port).
                 'niskala.min15jakarta.sch.id',
                 'niskala.min15jakarta.sch.id:443',
-                'rdmdigital.id',
-                'rdmdigital.id:443',
-                'portal.rdmdigital.id',
-                'portal.rdmdigital.id:443',
                 // Retain local APP_URL host and its explicit port, if present.
                 $appUrlHost,
                 $appUrlHost && $appUrlPort ? $appUrlHost.':'.$appUrlPort : null,
