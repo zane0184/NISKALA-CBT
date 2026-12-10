@@ -127,6 +127,10 @@
         @media (prefers-reduced-motion:reduce) { .download-progress-spinner { animation:none; } .download-progress-fill { transition:none; } }
         @media print { body { display: none !important; } }
         @media (max-width:1023.98px) {
+            .student-exam-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+            .student-exam-summary>div { min-width:0; padding:.8rem; border:1px solid #e2e8f0; border-radius:.85rem; background:#f8fafc; }
+            .student-exam-summary dt { color:#64748b; font-size:.72rem; }
+            .student-exam-summary dd { margin-top:.25rem; color:#0f172a; font-size:.9rem; font-weight:800; overflow-wrap:anywhere; }
             .student-exam-page .student-topbar-inner { min-height:56px; gap:.65rem; padding:.45rem .85rem; }
             .student-exam-page .student-topbar-inner>div { min-width:0; flex:1; }
             .student-exam-page .student-topbar-inner h1 { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.9rem; }
@@ -196,7 +200,13 @@
                 <div class="rounded-xl bg-blue-50 px-4 py-3 text-blue-900"><div class="text-xs">Durasi</div><div class="text-xl font-bold">{{ ceil($exam->duration_seconds / 60) }} menit</div></div>
             </div>
             <div dir="auto" class="prose mt-6 max-w-none whitespace-pre-line text-slate-700">{{ $exam->instructions ?: 'Bacalah setiap soal dengan teliti dan periksa kembali jawaban sebelum mengirim ujian.' }}</div>
-            <dl class="mt-6 grid gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-2">
+            <dl class="student-exam-summary mt-5 grid grid-cols-2 gap-3" aria-label="Ringkasan ujian">
+                <div><dt>Durasi</dt><dd class="tabular-nums">{{ ceil($exam->duration_seconds / 60) }} menit</dd></div>
+                <div><dt>Jumlah Soal</dt><dd class="tabular-nums">{{ $exam->questions_count ?? $exam->question_count ?? '—' }}</dd></div>
+                <div><dt>Mode Ujian</dt><dd>{{ $deliveryMode === 'SEMI_ONLINE' ? 'Semi-Online' : 'Full Online' }}</dd></div>
+                <div><dt>Status</dt><dd>{{ ucfirst(strtolower(str_replace('_', ' ', $attemptStatus ?? 'Belum dimulai'))) }}</dd></div>
+            </dl>
+            <dl class="mt-4 grid gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-2">
                 <div><dt class="text-slate-500">Jadwal mulai reguler (WIB)</dt><dd class="font-semibold">{{ optional($exam->start_at)->timezone('Asia/Jakarta')->format('d/m/Y H:i') }}</dd></div>
                 <div><dt class="text-slate-500">Jadwal selesai reguler (WIB)</dt><dd class="font-semibold">{{ optional($exam->end_at)->timezone('Asia/Jakarta')->format('d/m/Y H:i') }}</dd></div>
                 <div><dt class="text-slate-500">Percobaan</dt><dd class="font-semibold">{{ $attemptCount }} / {{ $attemptLimit }}</dd></div>
