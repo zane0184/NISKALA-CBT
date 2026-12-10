@@ -232,10 +232,13 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                     const style = getComputedStyle(root);
                     return {
                         maxScroll: Math.max(0, root.scrollHeight - window.innerHeight),
+                        scrollingElement: document.scrollingElement?.tagName || null,
                         overflowY: style.overflowY,
                         bodyOverflowY: getComputedStyle(body).overflowY,
                         overscrollBehaviorY: style.overscrollBehaviorY,
-                        touchAction: style.touchAction
+                        bodyOverscrollBehaviorY: getComputedStyle(body).overscrollBehaviorY,
+                        touchAction: style.touchAction,
+                        bodyTouchAction: getComputedStyle(body).touchAction
                     };
                 }""")
                 assert offline_scroll_contract["maxScroll"] > 0, f"mobile exam fixture must include question content taller than 844px: {offline_scroll_contract}"
