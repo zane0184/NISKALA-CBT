@@ -239,9 +239,19 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                     };
                 }""")
                 assert offline_scroll_contract["maxScroll"] > 0, f"mobile exam fixture must include question content taller than 844px: {offline_scroll_contract}"
+                question_stem = page.locator("#question-stem")
+                question_stem.scroll_into_view_if_needed()
+                stem_box = question_stem.bounding_box()
+                assert stem_box is not None, "long question stem must be present for the offline scroll interaction"
+                wheel_x = max(1, min(389, stem_box["x"] + min(stem_box["width"] / 2, 180)))
+                wheel_y = max(1, min(843, stem_box["y"] + min(stem_box["height"] / 2, 180)))
+                page.mouse.move(wheel_x, wheel_y)
+                scroll_before_wheel = page.evaluate("window.scrollY")
                 page.mouse.wheel(0, 700)
+                page.wait_for_timeout(100)
+                offline_scroll_contract["scrollBeforeWheel"] = scroll_before_wheel
                 offline_scroll_contract["scrolledY"] = page.evaluate("window.scrollY")
-                assert offline_scroll_contract["scrolledY"] > 0, f"real browser scrolling must advance window.scrollY while airplane mode is active: {offline_scroll_contract}"
+                assert offline_scroll_contract["scrolledY"] > scroll_before_wheel, f"real mouse-wheel scrolling over long question content must advance the page while airplane mode is active: {offline_scroll_contract}"
                 assert offline_scroll_contract["overflowY"] == "auto" and offline_scroll_contract["bodyOverflowY"] == "auto", f"offline lock must retain vertical overflow scrolling: {offline_scroll_contract}"
                 assert offline_scroll_contract["overscrollBehaviorY"] == "none", f"offline lock must suppress browser pull-to-refresh: {offline_scroll_contract}"
                 assert offline_scroll_contract["touchAction"] == "pan-y", f"offline lock must explicitly preserve native vertical touch scrolling: {offline_scroll_contract}"
