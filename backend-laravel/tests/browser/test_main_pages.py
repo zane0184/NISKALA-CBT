@@ -248,7 +248,7 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert offline_scroll_contract["rootPosition"] == "static" and offline_scroll_contract["bodyPosition"] == "static", f"root/body must not be fixed while offline: {offline_scroll_contract}"
                 assert offline_scroll_contract["overscrollBehaviorY"] == "none", f"offline lock must suppress browser pull-to-refresh: {offline_scroll_contract}"
                 assert "event.cancelable" in runner_source
-                assert "if (deliveryMode === 'SEMI_ONLINE' && !state.isReadyToSubmitPhase) return;" in runner_source
+                assert "if (deliveryMode === 'SEMI_ONLINE' && (!state.isReadyToSubmitPhase || state.networkOffline)) return;" in runner_source
                 assert "if (deliveryMode === 'SEMI_ONLINE' && !state.isReadyToSubmitPhase) {" in runner_source
                 assert not re.search(r"(?:html|body)[^{]*\{[^}]*touch-action\s*:\s*none|(?:html|body)[^{]*\{[^}]*overflow(?:-y)?\s*:\s*hidden", runner_source, re.I)
 
