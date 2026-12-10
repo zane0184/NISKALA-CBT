@@ -1268,7 +1268,6 @@
     }
 
     updateStartConnectivity();
-    if (deliveryMode === 'SEMI_ONLINE') refreshConnectivityStatus();
 
     async function loadExecution(executionResponse = null, expectedAttemptId = null) {
         setDownloadProgress(60, 'Sedang mengunduh paket soal & gambar ke perangkat...');
@@ -1528,7 +1527,7 @@
     function stripStudentAnswerKeyLines(value) {
         const parsed = new DOMParser().parseFromString('<div>' + String(value || '') + '</div>', 'text/html');
         const root = parsed.body.firstElementChild;
-        const keyPrefix = /^\\s*KUNCI(?:\\s+JAWABAN)?\\s*:/iu;
+        const keyPrefix = /^\s*KUNCI(?:\s+JAWABAN)?\s*:/iu;
         root.querySelectorAll('p, li, blockquote, h2, h3').forEach(element => {
             if (keyPrefix.test(element.textContent || '')) element.remove();
         });
@@ -1536,8 +1535,8 @@
         const textNodes = [];
         while (walker.nextNode()) textNodes.push(walker.currentNode);
         textNodes.forEach(node => {
-            const filtered = (node.nodeValue || '').split(/\\r?\\n/)
-                .filter(line => !keyPrefix.test(line)).join('\\n');
+            const filtered = (node.nodeValue || '').split(/\r?\n/)
+                .filter(line => !keyPrefix.test(line)).join('\n');
             if (keyPrefix.test(filtered.trim())) node.remove();
             else node.nodeValue = filtered;
         });
