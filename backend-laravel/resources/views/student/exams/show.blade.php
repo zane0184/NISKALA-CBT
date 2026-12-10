@@ -570,17 +570,18 @@
             } else if (wasOffline && state.attemptId) {
                 el('airplane-gate').classList.add('hidden');
                 if (state.localDb && !state.attemptLocked) {
+                    const banner = el('reconnect-sync-banner');
+                    banner.classList.remove('hidden');
+                    banner.textContent = 'Internet tersambung kembali · Menyinkronkan jawaban...';
                     try {
                         await flushPendingSaves();
-                        setSaveStatus('Koneksi internet pulih; jawaban tertunda telah disinkronkan.', false);
-                        if (state.waitingForReconnect) {
-                            state.waitingForReconnect = false;
-                            el('reconnect-gate-status').textContent = 'Sinkronisasi berhasil. Mengirim ujian…';
-                            el('reconnect-gate').classList.add('hidden');
-                            await submitExam(true);
-                        }
+                        state.waitingForReconnect = false;
+                        el('reconnect-gate').classList.add('hidden');
+                        banner.textContent = 'Sinkronisasi selesai · Silakan tekan Kirim Ujian';
+                        setSaveStatus('Jawaban tersinkron dan receipt server terverifikasi. Silakan tekan Kirim Ujian.', false);
                     } catch (error) {
                         if (error.isNetworkError === true || error instanceof TypeError) setSemiOnlineOfflineStatus();
+                        banner.textContent = 'Sinkronisasi belum selesai · Jawaban lokal tetap dipertahankan. Periksa koneksi lalu coba lagi.';
                     }
                 } else {
                     setSaveStatus('Koneksi internet terdeteksi kembali.', false);
@@ -2091,23 +2092,7 @@
             await lockForViolation(state.pendingViolationReason);
         }
         if (deliveryMode === 'SEMI_ONLINE') {
-            el('airplane-gate').classList.add('hidden');
-            if (state.attemptId && state.localDb && !state.attemptLocked) {
-                const banner = el('reconnect-sync-banner');
-                banner.classList.remove('hidden');
-                banner.textContent = 'Internet tersambung kembali · Menyinkronkan jawaban...';
-                try {
-                    await flushPendingSaves();
-                    state.waitingForReconnect = false;
-                    el('reconnect-gate').classList.add('hidden');
-                    banner.textContent = 'Sinkronisasi selesai · Silakan tekan Kirim Ujian';
-                    setSaveStatus('Jawaban tersinkron dan receipt server terverifikasi. Silakan tekan Kirim Ujian.', false);
-                } catch (error) {
-                    if (state.networkOffline || error.isNetworkError === true) setSemiOnlineOfflineStatus();
-                    banner.textContent = 'Sinkronisasi belum selesai · Jawaban lokal tetap dipertahankan. Periksa koneksi lalu coba lagi.';
-                    el('reconnect-gate-status').textContent = 'Sinkronisasi belum berhasil. Jawaban tetap tersimpan di perangkat; aplikasi akan mencoba lagi saat koneksi stabil.';
-                }
-            }
+            await refreshConnectivityStatus();
         }
         if (state.attemptId && state.fenceGeneration && !state.attemptLocked) sendHeartbeat();
     });
