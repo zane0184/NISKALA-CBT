@@ -1706,6 +1706,23 @@
         }
     }
 
+    function collectInlineQuestionImageIds(stemText, snapshotMedia = [], structuredBlocks = []) {
+        return [...new Set([
+            ...[...String(stemText || '').matchAll(/data-media-id=["']([0-9a-f-]{36})["']/gi)].map(match => match[1]),
+            ...structuredBlocks.flatMap(block => (block?.runs || [])
+                .filter(run => run?.type === 'image' && /^[0-9a-f-]{36}$/i.test(String(run.media_id || '')))
+                .map(run => String(run.media_id))),
+            ...[...String(stemText || '').matchAll(/<img\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)].flatMap(match => {
+                const sourceUrl = match[1];
+                return snapshotMedia
+                    .filter(media => media && ['url', 'src', 'media_url', 'original_url'].some(key =>
+                        typeof media[key] === 'string' && media[key] === sourceUrl))
+                    .map(media => String(media.id || ''))
+                    .filter(id => /^[0-9a-f-]{36}$/i.test(id));
+            })
+        ])];
+    }
+
     function renderQuestion() {
         const question = state.questions[state.current]; if (!question) return;
         const metadata = question.metadata || {}; const type = metadata.question_type || 'MC';
@@ -1731,20 +1748,7 @@
             : 'auto';
         const snapshotMedia = question.snapshot_media || [];
         const structuredBlocks = metadata.rich_content?.render_blocks || [];
-        const inlineImageIds = [...new Set([
-            ...[...stemText.matchAll(/data-media-id=["']([0-9a-f-]{36})["']/gi)].map(match => match[1]),
-            ...structuredBlocks.flatMap(block => (block?.runs || [])
-                .filter(run => run?.type === 'image' && /^[0-9a-f-]{36}$/i.test(String(run.media_id || '')))
-                .map(run => String(run.media_id))),
-            ...[...stemText.matchAll(/<img\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)].flatMap(match => {
-                const sourceUrl = match[1];
-                return snapshotMedia
-                    .filter(media => media && ['url', 'src', 'media_url', 'original_url'].some(key =>
-                        typeof media[key] === 'string' && media[key] === sourceUrl))
-                    .map(media => String(media.id || ''))
-                    .filter(id => /^[0-9a-f-]{36}$/i.test(id));
-            })
-        ])];
+        const inlineImageIds = collectInlineQuestionImageIds(stemText, snapshotMedia, structuredBlocks);
         renderMathMl(el('question-math'), mathFragments);
         renderQuestionTables(el('question-tables'), metadata.rich_content?.table_structure || []);
         const stimulusArea = el('question-stimulus');
