@@ -28,6 +28,9 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('grid-template-columns:repeat(5,minmax(0,1fr))', $layout);
         $this->assertStringContainsString('student-mobile-nav-exam', $layout);
         $this->assertStringContainsString('Portal Ujian Siswa', $layout);
+        $home = file_get_contents(resource_path('views/student/exams/index.blade.php'));
+        $this->assertStringContainsString('student-mobile-hero-cta', $home);
+        $this->assertStringContainsString('id="student-exam-list"', $home);
         $this->assertStringNotContainsString('<form method="POST" action="{{ route(\'logout\') }}" style="display:flex;flex:1">', $layout);
         $this->assertStringContainsString('student-mobile-logout-card', $profile);
         $this->assertStringContainsString('Keluar / Logout', $profile);
@@ -39,6 +42,9 @@ class StudentExamMobileUxMarkupTest extends TestCase
     {
         $exam = file_get_contents(resource_path('views/student/exams/show.blade.php'));
         $this->assertIsString($exam);
+        $this->assertStringContainsString('student-exam-summary', $exam);
+        $this->assertStringContainsString('Jumlah Soal', $exam);
+        $this->assertStringContainsString('Mode Ujian', $exam);
         $this->assertStringContainsString('exam-answer-option', $exam);
         $this->assertStringContainsString('label.dataset.optionLetter', $exam);
         $this->assertStringContainsString('min-height:52px', $exam);
