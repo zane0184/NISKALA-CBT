@@ -293,9 +293,9 @@
             </div>
         </div>
         <div id="reconnect-gate" class="hidden fixed inset-0 z-[121] flex items-center justify-center bg-slate-950/80 p-5" role="alertdialog" aria-modal="true" aria-labelledby="reconnect-gate-title">
-            <div class="w-full max-w-lg rounded-2xl bg-white p-6 text-center shadow-2xl">
+            <div class="w-full max-w-lg max-h-[calc(100dvh-2.5rem)] overflow-y-auto rounded-2xl bg-white p-6 pb-44 text-center shadow-2xl">
                 <h2 id="reconnect-gate-title" class="text-xl font-black text-blue-900">📶 Matikan Mode Pesawat &amp; Nyalakan Data Internet / Wi-Fi Sekarang untuk Mengirim Jawaban</h2>
-                <p class="mt-3 text-sm text-slate-700">Jawaban tetap tersimpan di perangkat. Sistem akan menyinkronkan jawaban dan melanjutkan pengumpulan otomatis saat koneksi kembali.</p>
+                <p class="mt-3 text-sm text-slate-700">Jawaban tetap tersimpan di perangkat. Sistem akan menyinkronkan jawaban saat koneksi kembali; setelah selesai, tekan tombol Kumpulkan untuk mengirim ujian.</p>
                 <p id="reconnect-gate-status" class="mt-3 font-bold text-blue-800">Menunggu koneksi internet…</p>
             </div>
         </div>
@@ -399,12 +399,19 @@
         // Online preflight behavior and camera flow.
         if (mutating && deliveryMode !== 'SEMI_ONLINE' && !readXsrfCookie()) await refreshCsrfCookie();
         let response = await send();
-        if (response.status === 419 && mutating && deliveryMode !== 'SEMI_ONLINE') {
+        if (response.status === 419 && mutating && deliveryMode === 'SEMI_ONLINE') {
+            // Reconnect sync can outlive the rendered CSRF token while the
+            // student is offline. Refresh once and retry without navigating away.
+            try {
+                const csrfRefreshed = await refreshCsrfCookie();
+                if (csrfRefreshed) response = await send();
+            } catch (_) {
+                // Preserve the original response; local answers remain durable.
+            }
+        } else if (response.status === 419 && mutating) {
             const csrfRefreshed = await refreshCsrfCookie();
             if (csrfRefreshed) response = await send();
         }
-        // For Semi-Online, keep the original 419 response and ask for a page
-        // reload; do not depend on the optional Sanctum cookie endpoint.
         const body = await response.json().catch(() => ({}));
         if (!response.ok || body.success === false) {
             const backendCode = typeof body.code === 'string' ? body.code : '';
@@ -1722,7 +1729,22 @@
         stemArea.dir = ['ltr', 'rtl', 'auto'].includes(metadata.rich_content?.text_direction)
             ? metadata.rich_content.text_direction
             : 'auto';
-        const inlineImageIds = [...stemText.matchAll(/data-media-id=["']([0-9a-f-]{36})["']/gi)].map(match => match[1]);
+        const snapshotMedia = question.snapshot_media || [];
+        const structuredBlocks = metadata.rich_content?.render_blocks || [];
+        const inlineImageIds = [...new Set([
+            ...[...stemText.matchAll(/data-media-id=["']([0-9a-f-]{36})["']/gi)].map(match => match[1]),
+            ...structuredBlocks.flatMap(block => (block?.runs || [])
+                .filter(run => run?.type === 'image' && /^[0-9a-f-]{36}$/i.test(String(run.media_id || '')))
+                .map(run => String(run.media_id))),
+            ...[...stemText.matchAll(/<img\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)].flatMap(match => {
+                const sourceUrl = match[1];
+                return snapshotMedia
+                    .filter(media => media && ['url', 'src', 'media_url', 'original_url'].some(key =>
+                        typeof media[key] === 'string' && media[key] === sourceUrl))
+                    .map(media => String(media.id || ''))
+                    .filter(id => /^[0-9a-f-]{36}$/i.test(id));
+            })
+        ])];
         renderMathMl(el('question-math'), mathFragments);
         renderQuestionTables(el('question-tables'), metadata.rich_content?.table_structure || []);
         const stimulusArea = el('question-stimulus');
@@ -1736,8 +1758,8 @@
         state.mediaRenderVersion++;
         revokeMediaObjectUrls();
         mediaArea.replaceChildren();
-        renderSnapshotMedia(mediaArea, question.snapshot_media || [], inlineImageIds);
-        renderRichQuestionStem(stemArea, stemText, question.snapshot_media || [], state.mediaRenderVersion, inlineImageIds, metadata.rich_content?.render_blocks || []);
+        renderSnapshotMedia(mediaArea, snapshotMedia, inlineImageIds);
+        renderRichQuestionStem(stemArea, stemText, snapshotMedia, state.mediaRenderVersion, inlineImageIds, structuredBlocks);
         const inputArea = el('question-input'); inputArea.replaceChildren();
         const options = question.snapshot_options || [];
         if (['MC', 'MULTIPLE_CHOICE', 'TRUE_FALSE'].includes(type)) {
@@ -1902,6 +1924,14 @@
                     setRunnerLocked(true);
                     setSaveStatus('Sesi atau fencing ujian tidak lagi valid. Draft lokal dipertahankan; sinkronisasi dan submit dihentikan.', true);
                     showError('Server menolak penyimpanan karena sesi atau fencing tidak lagi valid. Draft lokal tetap tersimpan. Jangan membuka ujian pada sesi/perangkat lain; hubungi Guru/Admin untuk pemulihan.');
+                } else if ((error.status === 401 || error.status === 419) && deliveryMode === 'SEMI_ONLINE') {
+                    // Background reconnect failures must never discard the local
+                    // exam context or force a navigation to the login page.
+                    state.waitingForReconnect = true;
+                    el('reconnect-gate').classList.remove('hidden');
+                    el('reconnect-gate-status').textContent = 'Sesi perlu disegarkan. Jawaban tetap aman di perangkat; periksa koneksi lalu coba sinkronkan kembali. Jika pesan berulang, hubungi Guru tanpa menutup halaman ini.';
+                    showError('Sinkronisasi tertunda karena sesi keamanan perlu dipulihkan. Jawaban lokal tetap tersimpan; jangan tutup halaman ujian.');
+                    setSaveStatus('Sinkronisasi tertunda · jawaban lokal tetap dipertahankan.', true);
                 } else if (error.status === 401 || error.status === 419) {
                     showError('Sesi login telah kedaluwarsa. Draft jawaban tetap tersimpan di IndexedDB. Silakan login kembali pada perangkat ini untuk melanjutkan sinkronisasi; jangan hapus data browser.');
                     state.allowNavigation = true;
