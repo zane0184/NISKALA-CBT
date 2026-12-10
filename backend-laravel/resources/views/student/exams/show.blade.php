@@ -482,7 +482,7 @@
                 setRunnerLocked(true);
                 setSaveStatus('Sesi atau fencing ujian tidak lagi valid. Draft lokal dipertahankan; pengiriman dihentikan.', true);
                 showError('Sesi ujian tidak lagi memegang lease aktif. Jangan membuka ujian pada perangkat atau sesi lain. Hubungi Guru/Admin untuk pemulihan yang tercatat.');
-            } else if (deliveryMode === 'SEMI_ONLINE' && (navigator.onLine === false || error.isNetworkError === true)) {
+            } else if (deliveryMode === 'SEMI_ONLINE' && (state.networkOffline || error.isNetworkError === true)) {
                 setSemiOnlineOfflineStatus();
             } else {
                 setSaveStatus(`Heartbeat belum tersambung: ${error.message}. Draft tetap disimpan di perangkat.`, true);
@@ -494,7 +494,10 @@
             // response that may advance fence_generation.
             if (heartbeatSucceeded && state.pending.size && !state.submitting && !state.submitOutcomeUnknown) {
                 flushPendingSaves().then(() => setSaveStatus('Koneksi pulih; jawaban tertunda tersimpan dan receipt server terverifikasi'))
-                    .catch(error => setSaveStatus(`Sinkronisasi ulang gagal: ${error.message}`, true));
+                    .catch(error => {
+                        if (deliveryMode === 'SEMI_ONLINE' && (state.networkOffline || error.isNetworkError === true)) setSemiOnlineOfflineStatus();
+                        else setSaveStatus(`Sinkronisasi ulang gagal: ${error.message}`, true);
+                    });
             }
         }
     }
@@ -1836,7 +1839,8 @@
             await persistPending(question.id, pendingItem);
             if (state.pending.get(question.id) !== pendingItem) return;
             state.undurable.delete(question.id);
-            setSaveStatus('Draft tersimpan di perangkat; menunggu server');
+            if (deliveryMode === 'SEMI_ONLINE' && state.networkOffline) setSemiOnlineOfflineStatus();
+            else setSaveStatus('Draft tersimpan di perangkat; menunggu server');
             if (state.timers.has(question.id)) clearTimeout(state.timers.get(question.id));
             state.timers.set(question.id, setTimeout(() => saveAnswer(question, pendingItem).catch(() => {}), 500));
         } catch (error) {
@@ -1898,7 +1902,7 @@
                     showError('Sesi login telah kedaluwarsa. Draft jawaban tetap tersimpan di IndexedDB. Silakan login kembali pada perangkat ini untuk melanjutkan sinkronisasi; jangan hapus data browser.');
                     window.setTimeout(() => window.location.assign(app.dataset.loginUrl), 1400);
                     setSaveStatus('Sesi login berakhir; draft lokal dipertahankan untuk pemulihan.', true);
-                } else if (deliveryMode === 'SEMI_ONLINE' && (navigator.onLine === false || error.isNetworkError === true)) setSemiOnlineOfflineStatus();
+                } else if (deliveryMode === 'SEMI_ONLINE' && (state.networkOffline || error.isNetworkError === true)) setSemiOnlineOfflineStatus();
                 else setSaveStatus(`Gagal menyimpan: ${error.message}. Periksa koneksi dan coba lagi.`, true);
                 throw error;
             }
