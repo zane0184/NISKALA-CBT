@@ -10,7 +10,7 @@
     @php($schoolProfileForTitle = $schoolProfile ?? app(\App\Services\SchoolProfileResolver::class)->resolve())
     @php($schoolProfile = (object) ['school_name' => data_get($schoolProfileForTitle, 'name') ?: 'NISKALA-CBT', 'name' => data_get($schoolProfileForTitle, 'name'), 'shortName' => data_get($schoolProfileForTitle, 'shortName')])
     <title>{{ $title ?? $pageTitle ?? 'Dashboard' }} — {{ $schoolProfile->school_name ?? 'NISKALA-CBT' }}</title>
-    <link rel="stylesheet" href="{{ asset('css/student-portal.css') . '?v=20261201-mobile-first' }}">
+    <link rel="stylesheet" href="{{ asset('css/student-portal.css') . '?v=20261211-avatar-size-lock' }}">
     @livewireStyles
     <style>
         .student-nav{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}
