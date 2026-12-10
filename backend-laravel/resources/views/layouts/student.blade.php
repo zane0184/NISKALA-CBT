@@ -59,6 +59,30 @@
             .student-main>*{max-width:100%;min-width:0;margin-left:0;margin-right:0}
             .student-main .student-content,.student-main main,.student-main .mx-auto{max-width:100%}
         }
+        @media (max-width:1023.98px) {
+            .student-topbar { min-height:56px; background:#fff; border-bottom:1px solid rgba(226,232,240,.8); box-shadow:0 1px 2px rgba(15,23,42,.025); }
+            .student-topbar-inner { min-height:56px; gap:.65rem; padding:.45rem .9rem; }
+            .student-sidebar-toggle,.student-sidebar-backdrop,.student-nav { display:none !important; }
+            .student-brand { min-width:0; flex:1 1 auto; display:flex; align-items:center; gap:.65rem; }
+            .student-brand-mark { width:2.35rem; height:2.35rem; min-width:2.35rem; display:grid; place-items:center; border-radius:50%; }
+            .student-brand-copy { min-width:0; display:flex; flex-direction:column; gap:0; line-height:1.15; }
+            .student-brand-school { max-width:68vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.82rem; }
+            .student-brand-copy strong { font-size:.68rem; font-weight:600; color:#64748b; }
+            .student-topbar-avatar { flex:0 0 auto; width:2.35rem; height:2.35rem; border-radius:50%; }
+            .student-main,.student-footer { margin-left:0 !important; }
+            .student-main { width:100%; min-width:0; padding:0 1rem calc(7rem + env(safe-area-inset-bottom)); overflow-x:hidden; }
+            .student-main>* { max-width:100%; min-width:0; margin-left:0; margin-right:0; }
+            .student-mobile-nav { position:fixed; z-index:1000; inset:auto 0 0; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.15rem; padding:.45rem .35rem calc(.45rem + env(safe-area-inset-bottom)); background:rgba(255,255,255,.95); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); border-top:1px solid rgba(226,232,240,.8); box-shadow:0 -4px 20px rgba(15,23,42,.06); }
+            .student-mobile-nav a { display:flex; min-width:0; min-height:52px; flex-direction:column; align-items:center; justify-content:center; gap:.22rem; padding:.25rem .1rem; border:0; border-radius:.8rem; color:#64748b; background:transparent; text-decoration:none; font:inherit; }
+            .student-mobile-nav a>span:first-child { display:grid; place-items:center; width:1.8rem; height:1.8rem; font-size:1.2rem; line-height:1; }
+            .student-mobile-nav a>span:last-child { display:block; width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:center; font-size:.65rem; line-height:1.1; font-weight:650; }
+            .student-mobile-nav a.is-active { color:#047857; background:#ecfdf5; }
+            .student-mobile-nav .student-mobile-nav-exam { color:#047857; }
+            .student-mobile-nav .student-mobile-nav-exam>span:first-child { width:2.2rem; height:2.2rem; border-radius:50%; color:#047857; background:#d1fae5; font-size:1.35rem; }
+            .student-mobile-nav .student-mobile-nav-exam.is-active { background:transparent; }
+            .student-mobile-nav .student-mobile-nav-exam.is-active>span:first-child { background:#a7f3d0; box-shadow:0 4px 12px rgba(5,150,105,.18); }
+            .student-footer { padding-bottom:calc(1rem + env(safe-area-inset-bottom)); }
+        }
     </style>
 </head>
 <body class="student-portal">
@@ -67,7 +91,7 @@
             <button type="button" class="student-sidebar-toggle" id="student-sidebar-toggle" aria-controls="student-sidebar" aria-expanded="true" aria-label="Toggle sidebar">☰</button>
             <a class="student-brand" href="{{ route('student.exams.index') }}" aria-label="Beranda Portal Siswa">
                 <span class="student-brand-mark">CM</span>
-                <span class="student-brand-copy"><span class="student-brand-school">{{ ($schoolProfile ?? null)?->shortName ?: (($schoolProfile ?? null)?->name ?: 'CBT Madrasah') }}</span><strong>Portal Siswa</strong></span>
+                <span class="student-brand-copy"><span class="student-brand-school">{{ ($schoolProfile ?? null)?->shortName ?: (($schoolProfile ?? null)?->name ?: 'CBT Madrasah') }}</span><strong>Portal Ujian Siswa</strong></span>
             </a>
             <a href="{{ route('student.profile') }}" data-user-avatar class="student-topbar-avatar" aria-label="Buka Profil Siswa">
                 <img data-avatar-image src="{{ $studentAvatarUrl ? $studentAvatarUrl . '?v=' . rawurlencode((string) ($studentAvatarUser?->avatar_path ?? $studentAvatarUser?->updated_at?->timestamp ?? '0')) : '' }}" alt="Foto profil {{ $studentAvatarUser?->name ?? 'Siswa' }}" @if(!$studentAvatarUrl) hidden @endif>
@@ -94,10 +118,9 @@
     <nav class="student-mobile-nav" aria-label="Navigasi Siswa Mobile">
         <a href="{{ route('student.exams.index') }}" @class(['is-active' => request()->routeIs('student.exams.index')])><span aria-hidden="true">⌂</span><span>Beranda</span></a>
         <a href="{{ route('student.classes.index') }}" @class(['is-active' => request()->routeIs('student.classes.*')])><span aria-hidden="true">▦</span><span>Kelas Saya</span></a>
+        <a class="student-mobile-nav-exam" href="{{ route('student.exams.index') }}" @class(['is-active' => request()->routeIs('student.exams.*', 'student.results.*')])><span aria-hidden="true">✎</span><span>Ujian</span></a>
         <a href="{{ route('student.grades.index') }}" @class(['is-active' => request()->routeIs('student.grades.*')])><span aria-hidden="true">▤</span><span>Nilai</span></a>
-        <a href="{{ route('student.exams.index') }}" @class(['is-active' => request()->routeIs('student.exams.*', 'student.results.*')])><span aria-hidden="true">✎</span><span>Ujian</span></a>
         <a href="{{ route('student.profile') }}" @class(['is-active' => request()->routeIs('student.profile')])><span aria-hidden="true">◎</span><span>Profil</span></a>
-        <form method="POST" action="{{ route('logout') }}" style="display:flex;flex:1">@csrf<button type="submit"><span aria-hidden="true">↗</span><span>Keluar</span></button></form>
     </nav>
     <footer class="student-footer"><span>CBT Madrasah</span><span>Ujian yang tertib, aman, dan jujur.</span></footer>
     <script>
