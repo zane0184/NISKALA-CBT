@@ -46,8 +46,8 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $this->assertStringContainsString('!hash_equals((string) $existingAttempt->device_fingerprint, (string) $deviceId)', $controller);
         $this->assertStringContainsString("'code' => 'CONCURRENT_DEVICE_DENIED'", $controller);
         $this->assertStringContainsString("'release_reason' => 'SAME_DEVICE_SESSION_RECOVERY'", $leaseService);
-        $this->assertStringContainsString("'fence_generation' => $newGeneration", $leaseService);
-        $this->assertStringContainsString("'auth_session_hash' => $identity['hash']", $leaseService);
+        $this->assertStringContainsString("'fence_generation' => \$newGeneration", $leaseService);
+        $this->assertStringContainsString("'auth_session_hash' => \$identity['hash']", $leaseService);
         $this->assertStringContainsString("'status' => 'REVOKED'", $leaseService);
         $this->assertStringContainsString("'status' => 'ACTIVE'", $leaseService);
     }
