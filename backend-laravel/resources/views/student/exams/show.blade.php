@@ -54,9 +54,11 @@
         .question-copy-protected { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
         .question-copy-protected input, .question-copy-protected textarea, .question-copy-protected select,
         .question-copy-protected [contenteditable="true"] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
-        .question-nav-panel { position: relative; z-index: 40; width: auto; min-width: 0; }
+        .question-nav-panel { position: relative; z-index: 30; width: auto; min-width: 0; }
         .question-nav-toggle { display: flex; min-height: 48px; align-items: center; justify-content: center; border-radius: 999px; background: #0f172a; padding: .75rem 1rem; color: white; font-weight: 700; box-shadow: 0 8px 24px rgb(15 23 42 / 25%); cursor: pointer; list-style: none; }
         .question-nav-toggle::-webkit-details-marker { display: none; }
+        .question-nav-header { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
+        .question-nav-close { display:inline-flex; align-items:center; justify-content:center; gap:.4rem; min-width:88px; min-height:48px; border:1px solid #cbd5e1; border-radius:.75rem; background:#f8fafc; padding:.6rem .85rem; color:#0f172a; font-weight:800; }
         .question-nav-content { position: absolute; right: 0; bottom: calc(100% + 8px); width: min(92vw, 340px); max-height: min(65vh, 520px); overflow: auto; overscroll-behavior: contain; border: 1px solid #e2e8f0; border-radius: 1rem; background: white; padding: 1rem; box-shadow: 0 12px 32px rgb(15 23 42 / 20%); }
         #question-nav { grid-template-columns: repeat(6, minmax(0, 1fr)); }
         #question-nav button { min-width: 0; min-height: 44px; padding: .5rem .25rem; }
@@ -75,16 +77,21 @@
         }
         @media (max-width: 767px) {
             .question-card { padding-bottom: calc(10rem + env(safe-area-inset-bottom)); }
-            .exam-mobile-actionbar { position:fixed; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:auto auto; gap:.5rem; left:0; right:0; bottom:0; z-index:40; padding:.65rem .75rem calc(.65rem + env(safe-area-inset-bottom)); background:#fff; border-top:1px solid #cbd5e1; box-shadow:0 -8px 24px rgb(15 23 42 / 12%); }
+            .exam-mobile-actionbar { position:fixed; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:auto auto; gap:.5rem; left:0; right:0; bottom:0; z-index:30; padding:.65rem .75rem calc(.65rem + env(safe-area-inset-bottom)); background:#fff; border-top:1px solid #cbd5e1; box-shadow:0 -8px 24px rgb(15 23 42 / 12%); }
             .exam-mobile-actionbar > button { min-width:0; min-height:48px; border-radius:.75rem; padding:.55rem .5rem; font-weight:700; }
             #previous-button { grid-column:1; grid-row:1; background:#fff; border:1px solid #cbd5e1; }
             #next-button { grid-column:2; grid-row:1; background:#1d4ed8; color:#fff; }
             .exam-mobile-actionbar .question-nav-panel { grid-column:1 / -1; grid-row:2; width:100%; }
             .question-nav-toggle { width:100%; min-height:48px; border:1px solid #334155; }
+            .question-nav-panel[open] { position:fixed; inset:0; z-index:50; display:flex; align-items:flex-end; justify-content:center; padding:calc(1rem + env(safe-area-inset-top)) .75rem calc(1rem + env(safe-area-inset-bottom)); background:rgb(15 23 42 / 72%); }
+            .question-nav-panel[open] > .question-nav-toggle { display:none; }
+            .question-nav-panel[open] > .question-nav-content { position:relative; right:auto; bottom:auto; width:min(100%,32rem); max-height:calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow:auto; padding:1rem; border-radius:1.25rem; }
+            .question-nav-close { flex:0 0 auto; }
             .question-nav-content { width:100%; }
             #doubt-button { background:#fef3c7; color:#92400e; border:1px solid #f59e0b; }
             #doubt-button[aria-pressed="true"] { background:#f59e0b; color:#422006; }
         }
+        @media (min-width: 1024px) { .question-nav-close { display:none; } }
         @media (min-width: 768px) { .exam-mobile-actionbar { position:relative; display:flex; align-items:flex-start; justify-content:flex-end; gap:.75rem; padding:1rem 0; } .exam-mobile-actionbar > button { min-width:9rem; } .exam-mobile-actionbar .question-nav-panel { min-width:16rem; } }
         @media (max-width: 639px) {
             header > div { gap: .75rem; padding: .75rem; }
@@ -250,7 +257,10 @@
                 <details id="question-nav-panel" class="question-nav-panel">
                     <summary class="question-nav-toggle">Nomor soal &amp; kirim ujian</summary>
                     <div class="question-nav-content">
-                        <h3 class="font-bold">Navigasi Soal</h3>
+                        <div class="question-nav-header">
+                            <h3 class="font-bold">Navigasi Soal</h3>
+                            <button id="question-nav-close" type="button" class="question-nav-close" aria-label="Tutup navigasi soal"><span aria-hidden="true">✕</span> Tutup</button>
+                        </div>
                         <button id="doubt-button" type="button" aria-pressed="false" class="mb-3 w-full rounded-xl border border-amber-400 bg-amber-50 px-4 py-3 font-bold text-amber-900">Ragu-Ragu</button>
                         <div id="question-nav" class="mt-3 grid grid-cols-5 gap-2"></div>
                         <button id="submit-button" type="button" class="mt-5 w-full rounded-xl bg-emerald-700 px-4 py-3 font-bold text-white">Kirim Ujian</button>
@@ -1252,6 +1262,11 @@
         }
     }
 
+    function closeQuestionNavigation() {
+        const panel = el('question-nav-panel');
+        if (panel && window.innerWidth < 1024) panel.open = false;
+    }
+
     function renderNavigation() {
         const nav = el('question-nav'); nav.replaceChildren();
         state.questions.forEach((question, index) => {
@@ -1261,7 +1276,7 @@
             button.className = `rounded-lg border px-2 py-2 text-sm font-semibold ${conflicted ? 'border-red-500 bg-red-50 text-red-800' : (state.answers.has(question.id) && state.answers.get(question.id).state === 'ANSWERED' ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-slate-300')} ${index === state.current ? 'ring-2 ring-blue-600' : ''}`;
             button.setAttribute('aria-label', conflicted ? `Soal ${index + 1}, konflik jawaban` : `Soal ${index + 1}, ${state.answers.has(question.id) ? 'ada draft jawaban' : 'belum dijawab'}`);
             if (index === state.current) button.setAttribute('aria-current', 'step');
-            button.addEventListener('click', () => { state.current = index; renderQuestion(); }); nav.appendChild(button);
+            button.addEventListener('click', () => { state.current = index; closeQuestionNavigation(); renderQuestion(); }); nav.appendChild(button);
         });
         el('question-progress').textContent = `${state.current + 1} dari ${state.questions.length} soal`;
     }
@@ -2037,6 +2052,15 @@
         if (event.target === lightbox || (event.target.closest && event.target.closest('.exam-lightbox-close'))) closeExamLightbox();
     });
     document.addEventListener('keydown', event => { if (event.key === 'Escape' && lightbox.classList.contains('is-open')) closeExamLightbox(); });
+
+    const questionNavPanel = el('question-nav-panel');
+    el('question-nav-close')?.addEventListener('click', closeQuestionNavigation);
+    questionNavPanel?.addEventListener('click', event => {
+        if (event.target === questionNavPanel) closeQuestionNavigation();
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && questionNavPanel?.open && window.innerWidth < 1024) closeQuestionNavigation();
+    });
 
     el('start-button').addEventListener('click', startOrResume);
     el('previous-button').addEventListener('click', () => { if (state.current > 0) { state.current--; renderQuestion(); } });

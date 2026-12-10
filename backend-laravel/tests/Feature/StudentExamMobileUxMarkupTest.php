@@ -42,6 +42,16 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertSame(1, substr_count($source, 'id="next-button"'));
         $this->assertSame(1, substr_count($source, 'id="question-nav-panel"'));
         $this->assertSame(1, substr_count($source, 'id="doubt-button"'));
+        $this->assertStringContainsString('id="question-nav-close"', $source);
+        $this->assertStringContainsString('aria-label="Tutup navigasi soal"', $source);
+        $this->assertStringContainsString('✕</span> Tutup', $source);
+        $this->assertStringContainsString('.question-nav-panel[open] { position:fixed; inset:0; z-index:50;', $source);
+        $this->assertStringContainsString('background:rgb(15 23 42 / 72%)', $source);
+        $this->assertStringContainsString('z-index:30;', $source);
+        $this->assertStringContainsString("if (event.target === questionNavPanel) closeQuestionNavigation()", $source);
+        $this->assertStringContainsString("event.key === 'Escape' && questionNavPanel?.open", $source);
+        $this->assertStringContainsString("if (panel && window.innerWidth < 1024) panel.open = false", $source);
+        $this->assertStringContainsString("button.addEventListener('click', () => { state.current = index; closeQuestionNavigation(); renderQuestion(); });", $source);
         $this->assertStringContainsString('position:fixed', $source);
         $this->assertStringContainsString('id="doubt-button"', $source);
         $this->assertStringContainsString('Petunjuk Persiapan Ujian', $source);
