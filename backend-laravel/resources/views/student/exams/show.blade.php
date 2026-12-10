@@ -9,9 +9,10 @@
     <style>
         :root { color-scheme: light; }
         * { box-sizing: border-box; }
-        html, body { width: 100%; max-width: 100%; overflow-x: hidden; overflow-y: auto !important; height: auto !important; position: static !important; -webkit-overflow-scrolling: touch; overscroll-behavior-y: auto; overscroll-behavior: auto; }
-        body { min-width: 320px; padding-bottom: env(safe-area-inset-bottom); overscroll-behavior-y: auto; overscroll-behavior: auto; }
-        html.exam-offline-lock, body.exam-offline-lock { overscroll-behavior-y: none !important; overflow-y: auto !important; touch-action: pan-y !important; }
+        html { width: 100%; max-width: 100%; overflow-x: hidden !important; overflow-y: auto !important; height: auto !important; position: static !important; -webkit-overflow-scrolling: touch; overscroll-behavior-y: auto; }
+        body { width: 100%; max-width: 100%; min-width: 320px; overflow-x: clip !important; overflow-y: visible !important; height: auto !important; min-height: 100vh; position: static !important; padding-bottom: env(safe-area-inset-bottom); overscroll-behavior-y: auto; }
+        html.exam-offline-lock { overflow-y: auto !important; overscroll-behavior-y: none !important; touch-action: pan-y !important; }
+        body.exam-offline-lock { overflow-y: visible !important; overscroll-behavior-y: none !important; touch-action: pan-y !important; }
         #exam-font-controls { display:flex; align-items:center; gap:.25rem; }
         #exam-font-controls button { min-width:40px; min-height:40px; border:1px solid #cbd5e1; border-radius:.6rem; padding:.35rem .55rem; font-weight:800; background:#fff; color:#0f172a; }
         #exam-font-controls button[aria-pressed="true"] { background:#dbeafe; border-color:#2563eb; color:#1d4ed8; }
