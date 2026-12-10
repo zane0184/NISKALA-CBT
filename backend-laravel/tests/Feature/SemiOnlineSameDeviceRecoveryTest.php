@@ -16,6 +16,10 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $this->assertStringContainsString('niskala_cbt_student_device_binding_v1', $view);
         $this->assertStringContainsString('name="device_binding_id"', $view);
         $this->assertStringContainsString('rebindSameDevice($user, $deviceBindingId, $request)', $controller);
+        $passkey = file_get_contents(app_path('Http/Controllers/WebAuthnPasskeyController.php'));
+        $this->assertIsString($passkey);
+        $this->assertStringContainsString('canResumeOnDevice($user, $deviceBindingId)', $passkey);
+        $this->assertStringContainsString('device_binding_id: getPersistentDeviceBinding()', $view);
     }
 
     public function test_active_attempt_recovery_requires_matching_device_and_rotates_fencing_lease(): void

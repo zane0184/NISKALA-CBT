@@ -220,7 +220,7 @@
                     },
                     clientExtensionResults: credential.getClientExtensionResults()
                 };
-                const result = await request(passkeyLoginUrl, { credential: assertion });
+                const result = await request(passkeyLoginUrl, { credential: assertion, device_binding_id: getPersistentDeviceBinding() });
                 if (!result.redirect_url) throw new Error('Server tidak memberikan alamat tujuan setelah login.');
                 window.location.assign(result.redirect_url);
             } catch (error) {

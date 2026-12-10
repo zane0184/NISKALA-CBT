@@ -102,8 +102,9 @@ class WebAuthnPasskeyController extends Controller
 
     public function authenticate(Request $request, WebAuthnVerificationService $webAuthn, ActiveExamLoginGuard $activeExamLoginGuard): JsonResponse
     {
-        $data = $request->validate(['credential' => ['required', 'array']]);
+        $data = $request->validate(['credential' => ['required', 'array'], 'device_binding_id' => ['nullable', 'uuid']]);
         $credential = $data['credential'];
+        $deviceBindingId = trim((string) ($data['device_binding_id'] ?? ''));
         $credentialId = $credential['rawId'] ?? $credential['id'] ?? null;
         if (($credential['type'] ?? null) !== 'public-key' || !is_string($credentialId) || $credentialId === ''
             || !is_array($credential['response'] ?? null)) {
@@ -120,7 +121,7 @@ class WebAuthnPasskeyController extends Controller
         }
 
         try {
-            $result = DB::transaction(function () use ($passkey, $challengeId, $credential, $webAuthn, $request, $activeExamLoginGuard): array {
+            $result = DB::transaction(function () use ($passkey, $challengeId, $credential, $webAuthn, $request, $activeExamLoginGuard, $deviceBindingId): array {
                 $lockedPasskey = UserPasskey::query()->whereKey($passkey->getKey())->lockForUpdate()->first();
                 if (!$lockedPasskey) return ['status' => 'INVALID'];
 
@@ -150,8 +151,17 @@ class WebAuthnPasskeyController extends Controller
                     if ($roles->count() !== 1 || !in_array($roles->first(), self::ALLOWED_ROLES, true)) {
                         return ['status' => 'INVALID'];
                     }
-                    if ($roles->first() === 'SISWA' && ($activeExamLoginGuard->hasActiveAttempt($user) || $this->hasLockedAttempt($user))) {
-                        return ['status' => 'ACTIVE_EXAM'];
+                    if ($roles->first() === 'SISWA') {
+                        if ($this->hasLockedAttempt($user)) {
+                            return ['status' => 'ACTIVE_EXAM'];
+                        }
+                        if ($activeExamLoginGuard->hasActiveAttempt($user)) {
+                            if (!$activeExamLoginGuard->canResumeOnDevice($user, $deviceBindingId)) {
+                                return ['status' => 'ACTIVE_EXAM'];
+                            }
+
+                            return ['status' => 'RECOVER_ACTIVE_EXAM', 'user' => $user, 'passkey' => $lockedPasskey, 'sign_count' => $newSignCount];
+                        }
                     }
 
                     $lockedPasskey->forceFill(['sign_count' => $newSignCount, 'last_used_at' => now()])->save();
@@ -169,13 +179,26 @@ class WebAuthnPasskeyController extends Controller
         if ($result['status'] === 'ACTIVE_EXAM') {
             return response()->json(['success' => false, 'message' => 'Ujian sedang aktif pada sesi/perangkat lain. Lanjutkan ujian dari sesi yang sama atau hubungi Admin.'], 403);
         }
-        if ($result['status'] !== 'OK') {
+        if (!in_array($result['status'], ['OK', 'RECOVER_ACTIVE_EXAM'], true)) {
             return response()->json(['success' => false, 'message' => 'Akun atau role pengguna tidak lagi valid.'], 403);
         }
 
         $user = $result['user'];
         Auth::login($user);
         $request->session()->regenerate();
+
+        if ($result['status'] === 'RECOVER_ACTIVE_EXAM') {
+            $request->session()->put('cbt.student.device_binding_id', $deviceBindingId);
+            if (!$activeExamLoginGuard->rebindSameDevice($user, $deviceBindingId, $request)) {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                return response()->json(['success' => false, 'message' => 'Pemulihan sesi ujian tidak dapat diverifikasi. Hubungi Guru/Admin.'], 403);
+            }
+        } elseif ($user->hasExactRole('SISWA') && \Illuminate\Support\Str::isUuid($deviceBindingId)) {
+            $request->session()->put('cbt.student.device_binding_id', $deviceBindingId);
+        }
 
         $identity = LocalInstallationIdentity::query()->first();
         if ($identity && $user->tenant_id) {
