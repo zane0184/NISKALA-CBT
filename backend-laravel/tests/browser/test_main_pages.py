@@ -65,17 +65,17 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                     toggleDisplay: getComputedStyle(panel.querySelector('.question-nav-toggle')).display,
                     parentClass: panel.parentElement.className,
                     actionbarContainsPanel: !!panel.closest('.exam-mobile-actionbar'),
-                    controlsDisplay: getComputedStyle(panel.parentElement).display,
-                    workspace: panel.closest('.exam-workspace').getBoundingClientRect().toJSON(),
+                    workspaceDisplay: getComputedStyle(panel.parentElement).display,
+                    workspace: panel.parentElement.getBoundingClientRect().toJSON(),
                     card: document.querySelector('.question-card').getBoundingClientRect().toJSON()
                 })""")
                 assert desktop_nav["position"] == "sticky", f"desktop navigation must remain a sidebar: {desktop_nav}"
                 assert desktop_nav["gridColumn"] == "2", f"desktop navigation must occupy the right column: {desktop_nav}"
                 assert desktop_nav["backdrop"] == "rgba(0, 0, 0, 0)", f"desktop navigation must not paint a full-screen backdrop: {desktop_nav}"
                 assert desktop_nav["toggleDisplay"] == "none", f"desktop navigation toggle must not overlay the answer area: {desktop_nav}"
-                assert desktop_nav["parentClass"] == "exam-mobile-controls", f"desktop navigation must be separated from the mobile actionbar: {desktop_nav}"
+                assert desktop_nav["parentClass"] == "exam-workspace", f"desktop navigation must be a direct workspace child: {desktop_nav}"
                 assert not desktop_nav["actionbarContainsPanel"], f"desktop navigation must not be nested in the mobile actionbar hit area: {desktop_nav}"
-                assert desktop_nav["controlsDisplay"] == "contents", f"desktop controls shell must not create an overlay hit area: {desktop_nav}"
+                assert desktop_nav["workspaceDisplay"] == "grid", f"desktop navigation must use the workspace grid directly: {desktop_nav}"
                 assert desktop_nav["workspace"]["width"] > desktop_nav["card"]["width"], f"desktop workspace must reserve a right sidebar column: {desktop_nav}"
                 # Reassert the desktop viewport after fixture hydration so the
                 # breakpoint used by Chromium is deterministic, then place the
