@@ -656,7 +656,8 @@
             state.heartbeatBusy = false;
             // On reconnect, never race answer writes against a lease-recovery
             // response that may advance fence_generation.
-            if (heartbeatSucceeded && state.pending.size && !state.submitting && !state.submitOutcomeUnknown) {
+            if (heartbeatSucceeded && state.pending.size && !state.submitting && !state.submitOutcomeUnknown
+                && (deliveryMode !== 'SEMI_ONLINE' || state.isReadyToSubmitPhase)) {
                 flushPendingSaves().then(() => setSaveStatus('Koneksi pulih; jawaban tertunda tersimpan dan receipt server terverifikasi'))
                     .catch(error => {
                         if (deliveryMode === 'SEMI_ONLINE' && (state.networkOffline || error.isNetworkError === true)) setSemiOnlineOfflineStatus();
@@ -1586,7 +1587,7 @@
         updateTimer(data.attempt.expires_at);
         setSaveStatus(localPending.length ? `${localPending.length} draft lokal menunggu sinkronisasi` : 'Jawaban dipulihkan dari server', localPending.length > 0);
         if (state.networkOffline) setSemiOnlineOfflineStatus();
-        if (localPending.length) flushPendingSaves()
+        if (localPending.length && (deliveryMode !== 'SEMI_ONLINE' || state.isReadyToSubmitPhase)) flushPendingSaves()
             .then(() => setSaveStatus('Draft lokal tersinkron dan receipt server terverifikasi'))
             .catch(error => {
                 if (state.networkOffline || error.isNetworkError === true || error instanceof TypeError) setSemiOnlineOfflineStatus();
@@ -2112,6 +2113,7 @@
     }
 
     async function saveAnswer(question, pendingItem) {
+        if (deliveryMode === 'SEMI_ONLINE' && !state.isReadyToSubmitPhase) return;
         const payload = pendingItem.payload;
         const previous = state.saving.get(question.id) || Promise.resolve();
         const task = previous.catch(() => {}).then(async () => {
@@ -2189,6 +2191,10 @@
 
     async function flushPendingSaves() {
         if (state.undurable.size) throw new Error('Ada jawaban yang gagal disimpan secara lokal. Ubah kembali jawaban tersebut agar draft dapat disimpan sebelum sinkronisasi.');
+        if (deliveryMode === 'SEMI_ONLINE' && !state.isReadyToSubmitPhase) {
+            setSaveStatus('Draft tersimpan di perangkat; sinkronisasi ditahan sampai tahap pengumpulan akhir.');
+            return;
+        }
         await Promise.all([...state.saving.values()].map(promise => promise.catch(() => {})));
         const pendingSaves = [...state.pending.entries()].filter(([snapshotId]) => !state.conflicts.has(snapshotId)).map(([snapshotId, pendingItem]) => {
             const question = state.questions.find(item => item.id === snapshotId);
