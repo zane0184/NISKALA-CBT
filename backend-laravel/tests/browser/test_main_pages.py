@@ -126,10 +126,10 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert "refreshSameDeviceSession()" in runner_source
                 assert "await submitExam(true, true)" in runner_source
                 assert "overscroll-behavior-y: none" in runner_source
-                offline_lock_css = re.search(r"html\\.exam-offline-lock,\\s*body\\.exam-offline-lock\\s*\\{([^}]*)\\}", runner_source).group(1)
+                offline_lock_css = re.search(r"html\.exam-offline-lock,\s*body\.exam-offline-lock\s*\{([^}]*)\}", runner_source).group(1)
                 assert "overflow-y: auto !important" in offline_lock_css
                 assert "overscroll-behavior-y: none !important" in offline_lock_css
-                assert not re.search(r"overflow(?:-y)?\\s*:\\s*hidden|position\\s*:\\s*fixed", offline_lock_css)
+                assert not re.search(r"overflow(?:-y)?\s*:\s*hidden|position\s*:\s*fixed", offline_lock_css)
                 assert "navigator.serviceWorker.register(app.dataset.offlineWorkerUrl" in runner_source
                 assert "fontScaleValues = { small: '0.9', normal: '1', large: '1.15' }" in runner_source
                 assert "localStorage.setItem(fontScaleKey, selected)" in runner_source
