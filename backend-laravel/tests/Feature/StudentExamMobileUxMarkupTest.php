@@ -19,6 +19,35 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('.student-main>*{max-width:100%;min-width:0;margin-left:0;margin-right:0}', $source);
     }
 
+    public function test_student_mobile_navigation_and_logout_are_compact_and_symmetric(): void
+    {
+        $layout = file_get_contents(resource_path('views/layouts/student.blade.php'));
+        $profile = file_get_contents(resource_path('views/livewire/student/profile.blade.php'));
+        $this->assertIsString($layout);
+        $this->assertIsString($profile);
+        $this->assertStringContainsString('grid-template-columns:repeat(5,minmax(0,1fr))', $layout);
+        $this->assertStringContainsString('student-mobile-nav-exam', $layout);
+        $this->assertStringContainsString('Portal Ujian Siswa', $layout);
+        $this->assertStringNotContainsString('<form method="POST" action="{{ route(\'logout\') }}" style="display:flex;flex:1">', $layout);
+        $this->assertStringContainsString('student-mobile-logout-card', $profile);
+        $this->assertStringContainsString('Keluar / Logout', $profile);
+        $this->assertStringContainsString('@media (max-width:1023.98px)', $layout);
+        $this->assertStringContainsString('.student-sidebar-toggle,.student-sidebar-backdrop,.student-nav { display:none !important; }', $layout);
+    }
+
+    public function test_student_exam_mobile_answer_cards_preserve_offline_lock_and_vertical_scroll_contract(): void
+    {
+        $exam = file_get_contents(resource_path('views/student/exams/show.blade.php'));
+        $this->assertIsString($exam);
+        $this->assertStringContainsString('exam-answer-option', $exam);
+        $this->assertStringContainsString('label.dataset.optionLetter', $exam);
+        $this->assertStringContainsString('min-height:52px', $exam);
+        $this->assertStringContainsString(':has(input:checked)', $exam);
+        $this->assertStringContainsString('html.exam-offline-lock, body.exam-offline-lock { overflow-y: auto !important; overscroll-behavior-y: none !important; }', $exam);
+        $this->assertStringContainsString('shouldBlockOfflinePullToRefresh({', $exam);
+        $this->assertStringContainsString('element.scrollTop > 0', $exam);
+    }
+
     public function test_student_portal_layout_keeps_native_pull_to_refresh_outside_exam(): void
     {
         $layout = file_get_contents(resource_path('views/layouts/student.blade.php'));
