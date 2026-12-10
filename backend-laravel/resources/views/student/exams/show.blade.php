@@ -1157,7 +1157,7 @@
                 return;
             }
         }
-        if (state.networkOffline) {
+        if (deliveryMode === 'SEMI_ONLINE' ? state.networkOffline : !navigator.onLine) {
             const message = 'Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.';
             el('start-status').textContent = message;
             showError(message);
@@ -1266,19 +1266,13 @@
     function updateStartConnectivity() {
         const warning = el('offline-start-warning');
         if (!warning) return;
-        const offline = state.networkOffline;
+        const offline = deliveryMode === 'SEMI_ONLINE' ? state.networkOffline : navigator.onLine !== true;
         warning.classList.toggle('hidden', !offline);
         if (offline) warning.textContent = 'Perangkat dalam keadaan Offline / Mode Pesawat. Matikan Mode Pesawat terlebih dahulu agar sistem dapat memuat soal ujian.';
     }
 
-    window.addEventListener('online', () => {
-        if (deliveryMode !== 'SEMI_ONLINE') state.networkOffline = false;
-        updateStartConnectivity();
-    });
-    window.addEventListener('offline', () => {
-        if (deliveryMode !== 'SEMI_ONLINE') state.networkOffline = true;
-        updateStartConnectivity();
-    });
+    window.addEventListener('online', updateStartConnectivity);
+    window.addEventListener('offline', updateStartConnectivity);
     updateStartConnectivity();
 
     async function loadExecution(executionResponse = null, expectedAttemptId = null) {
