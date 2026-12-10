@@ -255,10 +255,12 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 offline_scroll_contract["scrollBeforeWheel"] = scroll_before_wheel
                 offline_scroll_contract["scrolledY"] = page.evaluate("window.scrollY")
                 assert offline_scroll_contract["scrolledY"] > scroll_before_wheel, f"real mouse-wheel scrolling over long question content must advance the page while airplane mode is active: {offline_scroll_contract}"
-                assert offline_scroll_contract["overflowY"] == "auto" and offline_scroll_contract["bodyOverflowY"] == "auto", f"offline lock must retain vertical overflow scrolling: {offline_scroll_contract}"
-                assert offline_scroll_contract["overscrollBehaviorY"] == "none", f"offline lock must suppress browser pull-to-refresh: {offline_scroll_contract}"
-                assert offline_scroll_contract["touchAction"] == "pan-y", f"offline lock must explicitly preserve native vertical touch scrolling: {offline_scroll_contract}"
-                offline_lock_css = re.search(r"html\.exam-offline-lock,\s*body\.exam-offline-lock\s*\{([^}]*)\}", runner_source).group(1)
+                assert offline_scroll_contract["scrollingElement"] == "HTML", f"the document root must own viewport scrolling: {offline_scroll_contract}"
+                assert offline_scroll_contract["overflowY"] == "auto" and offline_scroll_contract["bodyOverflowY"] == "visible", f"only the document root should own vertical scrolling so window.scrollY tracks native page movement: {offline_scroll_contract}"
+                assert offline_scroll_contract["overscrollBehaviorY"] == "none" and offline_scroll_contract["bodyOverscrollBehaviorY"] == "none", f"offline lock must suppress browser pull-to-refresh without disabling scroll: {offline_scroll_contract}"
+                assert offline_scroll_contract["touchAction"] == "pan-y" and offline_scroll_contract["bodyTouchAction"] == "pan-y", f"offline lock must explicitly preserve native vertical touch scrolling: {offline_scroll_contract}"
+                assert "html.exam-offline-lock { overflow-y: auto !important; overscroll-behavior-y: none !important; touch-action: pan-y !important; }" in runner_source
+                assert "body.exam-offline-lock { overflow-y: visible !important; overscroll-behavior-y: none !important; touch-action: pan-y !important; }" in runner_source
                 assert "touch-action: pan-y !important" in offline_lock_css
                 assert "touchmove" not in runner_source, "legacy touchmove interception must be absent"
                 assert not re.search(r"(?:html|body)[^{]*\\{[^}]*touch-action\\s*:\\s*none|(?:html|body)[^{]*\\{[^}]*overflow(?:-y)?\\s*:\\s*hidden", runner_source, re.I)
