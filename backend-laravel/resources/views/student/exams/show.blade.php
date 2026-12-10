@@ -309,6 +309,15 @@
     const app = document.getElementById('exam-app');
     const examId = app.dataset.examId;
     const deviceBinding = app.dataset.deviceBinding;
+    // Backfill browsers that began an Attempt before persistent login identity
+    // was introduced, while never replacing an existing browser identity.
+    try {
+        const persistentDeviceKey = 'niskala_cbt_student_device_binding_v1';
+        if (!window.localStorage.getItem(persistentDeviceKey)
+            && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(deviceBinding || '')) {
+            window.localStorage.setItem(persistentDeviceKey, deviceBinding);
+        }
+    } catch (_) { /* Keep the server session binding; recovery fails closed without persistent storage. */ }
     const requireToken = app.dataset.requireToken === '1';
     const deliveryMode = app.dataset.deliveryMode === 'ONLINE' ? 'ONLINE' : 'SEMI_ONLINE';
     const requireCamera = app.dataset.requireCamera === '1';

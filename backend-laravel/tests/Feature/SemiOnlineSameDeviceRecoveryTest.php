@@ -42,6 +42,7 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $this->assertIsString($view);
         $this->assertStringContainsString('Internet tersambung kembali · Menyinkronkan jawaban...', $view);
         $this->assertStringContainsString('Sinkronisasi selesai · Silakan tekan Kirim Ujian', $view);
+        $this->assertStringContainsString('if (!window.localStorage.getItem(persistentDeviceKey))', $view);
         $this->assertStringContainsString('state.allowNavigation = true;', $view);
         $this->assertStringContainsString('if (state.allowNavigation) return;', $view);
         $this->assertStringNotContainsString('await submitExam(true);', $view);
