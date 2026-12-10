@@ -28,9 +28,9 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertNotSame('', $source);
         $compiled = Blade::compileString($source);
 
-        $this->assertStringContainsString('data-font-scale="normal" aria-pressed="true">A-', $source);
-        $this->assertStringContainsString('data-font-scale="large" aria-pressed="false">A</button>', $source);
-        $this->assertStringContainsString('data-font-scale="xlarge" aria-pressed="false">A+', $source);
+        $this->assertStringContainsString('data-font-scale="small" aria-pressed="false">A-', $source);
+        $this->assertStringContainsString('data-font-scale="normal" aria-pressed="true">A</button>', $source);
+        $this->assertStringContainsString('data-font-scale="large" aria-pressed="false">A+', $source);
         $this->assertStringContainsString('niskala_exam_font_scale', $source);
         $this->assertStringContainsString('exam-mobile-actionbar', $source);
         $this->assertStringContainsString('grid-template-columns:repeat(2,minmax(0,1fr))', $source);
