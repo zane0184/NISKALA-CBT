@@ -198,3 +198,16 @@ body.student-portal{min-width:320px}
 @media (min-width:1024px) {
     .student-mobile-logout-card { display:none !important; }
 }
+
+@media (min-width:1024px) {
+    .student-mobile-hero-cta { display:none !important; }
+}
+@media (max-width:1023.98px) {
+    .student-mobile-hero-cta {
+        display:inline-flex; align-items:center; justify-content:center; gap:.6rem;
+        min-height:48px; margin-top:.85rem; padding:.7rem 1rem;
+        border:1px solid rgba(255,255,255,.22); border-radius:.85rem;
+        background:#047857; color:#fff; font-size:.875rem; font-weight:800;
+        text-decoration:none; box-shadow:0 8px 18px rgba(4,120,87,.2);
+    }
+}
