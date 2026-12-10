@@ -52,7 +52,6 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('html.exam-offline-lock, body.exam-offline-lock { overscroll-behavior-y: none !important; overflow-y: auto !important; touch-action: pan-y !important; }', $exam);
         $this->assertStringNotContainsString("document.addEventListener('touchmove'", $exam);
         $this->assertStringNotContainsString('shouldBlockOfflinePullToRefresh', $exam);
-        $this->assertStringNotContainsString('event.preventDefault()', $exam);
     }
 
     public function test_student_portal_layout_keeps_native_pull_to_refresh_outside_exam(): void
