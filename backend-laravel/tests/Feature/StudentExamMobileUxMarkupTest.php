@@ -133,7 +133,7 @@ class StudentExamMobileUxMarkupTest extends TestCase
     public function test_student_execution_answer_key_sanitizer_hides_key_lines_without_mutating_source(): void
     {
         $controller = new \App\Http\Controllers\Api\V1\ExamAttemptController();
-        $textMethod = new \\ReflectionMethod($controller, 'sanitizeStudentAnswerKeyText');
+        $textMethod = new \ReflectionMethod($controller, 'sanitizeStudentAnswerKeyText');
         $textMethod->setAccessible(true);
 
         $original = "Pertanyaan pilihan ganda.\nKUNCI: B\nKunci Jawaban: Opsi B";
@@ -150,7 +150,7 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringNotContainsString('KUNCI:', $sanitizedHtml);
         $this->assertStringNotContainsString('Kunci Jawaban:', $sanitizedHtml);
 
-        $blocksMethod = new \\ReflectionMethod($controller, 'sanitizeStudentAnswerKeyBlocks');
+        $blocksMethod = new \ReflectionMethod($controller, 'sanitizeStudentAnswerKeyBlocks');
         $blocksMethod->setAccessible(true);
         $blocks = [
             ['type' => 'paragraph', 'runs' => [['type' => 'text', 'text' => 'KUNCI: B']]],
