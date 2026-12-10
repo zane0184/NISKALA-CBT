@@ -203,7 +203,7 @@ class StudentDualLoginProtectionTest extends TestCase
 
         $response->assertStatus(409)
             ->assertJsonPath('success', false)
-            ->assertJsonPath('code', 'ATTEMPT_SESSION_MISMATCH');
+            ->assertJsonPath('code', 'CONCURRENT_DEVICE_DENIED');
 
         $this->assertSame('IN_PROGRESS', $attempt->fresh()->status);
         $this->assertSame($firstSessionHash, $attempt->fresh()->auth_session_hash);
