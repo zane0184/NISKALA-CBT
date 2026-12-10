@@ -40,7 +40,7 @@ class AuthWebController extends Controller
     {
         $request->session()->forget('_old_input');
         try {
-            $request->validate(['identifier' => 'required|string|max:100', 'password' => 'required|string']);
+            $request->validate(['identifier' => 'required|string|max:100', 'password' => 'required|string', 'device_binding_id' => 'nullable|uuid']);
         } catch (ValidationException) {
             $request->session()->forget('_old_input');
             return back()->withErrors(['identifier' => 'Identitas atau password tidak valid.']);
@@ -64,7 +64,8 @@ class AuthWebController extends Controller
             return back()->withErrors(['identifier' => 'Role pengguna tidak memiliki akses ke portal CBT Madrasah.']);
         }
 
-        $loginResult = DB::transaction(function () use ($user): array {
+        $deviceBindingId = trim((string) $request->input('device_binding_id', ''));
+        $loginResult = DB::transaction(function () use ($user, $deviceBindingId): array {
             $lockedUser = User::withoutGlobalScopes()
                 ->where('tenant_id', $user->tenant_id)
                 ->whereNull('deleted_at')
@@ -91,9 +92,15 @@ class AuthWebController extends Controller
                     return ['status' => 'INVALID'];
                 }
 
-                if ($roleNames->first() === 'SISWA'
-                    && app(\App\Services\ActiveExamLoginGuard::class)->hasActiveAttempt($lockedUser)) {
-                    return ['status' => 'ACTIVE_EXAM'];
+                if ($roleNames->first() === 'SISWA') {
+                    $activeExamGuard = app(\App\Services\ActiveExamLoginGuard::class);
+                    if ($activeExamGuard->hasActiveAttempt($lockedUser)) {
+                        if (!$activeExamGuard->canResumeOnDevice($lockedUser, $deviceBindingId)) {
+                            return ['status' => 'ACTIVE_EXAM'];
+                        }
+
+                        return ['status' => 'RECOVER_ACTIVE_EXAM', 'user' => $lockedUser];
+                    }
                 }
 
                 $lockedUser->forceFill(['last_login_at' => now()])->save();
@@ -111,7 +118,7 @@ class AuthWebController extends Controller
             ]);
         }
 
-        if ($loginResult['status'] !== 'OK') {
+        if (!in_array($loginResult['status'], ['OK', 'RECOVER_ACTIVE_EXAM'], true)) {
             RateLimiter::hit($throttleKey, 60);
             return back()->withErrors(['identifier' => 'Identitas atau role pengguna tidak lagi valid.']);
         }
@@ -120,6 +127,21 @@ class AuthWebController extends Controller
         RateLimiter::clear($throttleKey);
         Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();
+
+        if ($loginResult['status'] === 'RECOVER_ACTIVE_EXAM') {
+            $request->session()->put('cbt.student.device_binding_id', $deviceBindingId);
+            if (!app(\App\Services\ActiveExamLoginGuard::class)->rebindSameDevice($user, $deviceBindingId, $request)) {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                return back()->withErrors([
+                    'identifier' => 'Pemulihan sesi ujian tidak dapat diverifikasi. Attempt tetap terkunci pada perangkat sebelumnya; hubungi Guru/Admin.',
+                ]);
+            }
+        } elseif ($user->hasExactRole('SISWA') && \Illuminate\Support\Str::isUuid($deviceBindingId)) {
+            $request->session()->put('cbt.student.device_binding_id', $deviceBindingId);
+        }
 
         $identity = LocalInstallationIdentity::query()->first();
         if ($identity && $user->tenant_id) {

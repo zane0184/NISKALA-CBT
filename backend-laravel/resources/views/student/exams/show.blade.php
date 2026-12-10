@@ -246,7 +246,7 @@
             <div id="question-announcement" class="sr-only" aria-live="polite" aria-atomic="true"></div>
             <div class="sticky top-0 z-10 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white p-3 shadow sm:mb-4 sm:gap-3 sm:p-4">
                 <div><div class="text-xs text-slate-500">Sisa waktu</div><div id="exam-timer" class="text-2xl font-black tabular-nums">--:--</div></div>
-                <div class="flex items-center gap-2"><div id="exam-font-controls" role="group" aria-label="Ukuran huruf soal"><button type="button" data-font-scale="normal" aria-pressed="true">A-</button><button type="button" data-font-scale="large" aria-pressed="false">A</button><button type="button" data-font-scale="xlarge" aria-pressed="false">A+</button></div><div class="text-right"><div id="save-status" class="text-sm font-semibold" aria-live="polite">Memuat jawaban…</div><div id="question-progress" class="text-xs text-slate-500"></div></div></div>
+                <div class="flex items-center gap-2"><div id="exam-font-controls" role="group" aria-label="Ukuran huruf soal"><button type="button" data-font-scale="normal" aria-pressed="true">A-</button><button type="button" data-font-scale="large" aria-pressed="false">A</button><button type="button" data-font-scale="xlarge" aria-pressed="false">A+</button></div><div class="text-right"><div id="save-status" class="text-sm font-semibold" aria-live="polite">Memuat jawaban…</div><div id="question-progress" class="text-xs text-slate-500"></div><div id="reconnect-sync-banner" class="hidden mt-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-900" role="status" aria-live="polite"></div></div></div>
             </div>
             <div class="exam-workspace">
             <div class="runner-layout">
@@ -316,7 +316,7 @@
     const initialAttemptId = app.dataset.attemptId || null;
     let csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
     const apiBase = `/api/v1/exams/${encodeURIComponent(examId)}`;
-    const state = { attemptLocked: initialAttemptStatus === 'LOCKED', pendingViolationReason: null, airplaneGateActive: false, waitingForReconnect: false, hiddenSince: null, visibilityTimer: null, cameraStream: null, offlineDb: null, attemptId: initialAttemptId, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, submitting: false, submitOutcomeUnknown: false, expired: false };
+    const state = { attemptLocked: initialAttemptStatus === 'LOCKED', pendingViolationReason: null, airplaneGateActive: false, waitingForReconnect: false, hiddenSince: null, visibilityTimer: null, cameraStream: null, offlineDb: null, attemptId: initialAttemptId, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, submitting: false, submitOutcomeUnknown: false, expired: false, allowNavigation: false };
     const el = id => document.getElementById(id);
 
     async function api(path, options = {}) {
@@ -1776,6 +1776,7 @@
                     showError('Server menolak penyimpanan karena sesi atau fencing tidak lagi valid. Draft lokal tetap tersimpan. Jangan membuka ujian pada sesi/perangkat lain; hubungi Guru/Admin untuk pemulihan.');
                 } else if (error.status === 401 || error.status === 419) {
                     showError('Sesi login telah kedaluwarsa. Draft jawaban tetap tersimpan di IndexedDB. Silakan login kembali pada perangkat ini untuk melanjutkan sinkronisasi; jangan hapus data browser.');
+                    state.allowNavigation = true;
                     window.setTimeout(() => window.location.assign(app.dataset.loginUrl), 1400);
                     setSaveStatus('Sesi login berakhir; draft lokal dipertahankan untuk pemulihan.', true);
                 } else if (deliveryMode === 'SEMI_ONLINE' && (navigator.onLine === false || error.isNetworkError === true)) setSemiOnlineOfflineStatus();
@@ -1806,6 +1807,7 @@
     }
 
     function showCompletion(status, resultUrl = null, gradingStatus = null, resultVisibility = null) {
+        state.allowNavigation = true;
         stopHeartbeat();
         revokeMediaObjectUrls();
         if (state.timerIntervalId !== null) {
@@ -1936,7 +1938,8 @@
                 setRunnerLocked(true);
                 el('submit-button').disabled = true;
                 showError('Sesi login telah kedaluwarsa. Jawaban dan paket ujian tetap tersimpan di IndexedDB. Silakan login kembali, buka ujian yang sama pada perangkat ini, lalu lanjutkan sinkronisasi dan pengumpulan. Jangan hapus data browser.');
-                window.setTimeout(() => window.location.assign(app.dataset.loginUrl), 1400);
+                state.allowNavigation = true;
+                    window.setTimeout(() => window.location.assign(app.dataset.loginUrl), 1400);
                 return;
             }
             if (submitRequestStarted) {
@@ -1972,17 +1975,18 @@
         if (deliveryMode === 'SEMI_ONLINE') {
             el('airplane-gate').classList.add('hidden');
             if (state.attemptId && state.localDb && !state.attemptLocked) {
+                const banner = el('reconnect-sync-banner');
+                banner.classList.remove('hidden');
+                banner.textContent = 'Internet tersambung kembali · Menyinkronkan jawaban...';
                 try {
                     await flushPendingSaves();
-                    setSaveStatus('Koneksi pulih; jawaban tertunda telah disinkronkan.', false);
-                    if (state.waitingForReconnect) {
-                        state.waitingForReconnect = false;
-                        el('reconnect-gate-status').textContent = 'Sinkronisasi berhasil. Mengirim ujian…';
-                        el('reconnect-gate').classList.add('hidden');
-                        await submitExam(true);
-                    }
+                    state.waitingForReconnect = false;
+                    el('reconnect-gate').classList.add('hidden');
+                    banner.textContent = 'Sinkronisasi selesai · Silakan tekan Kirim Ujian';
+                    setSaveStatus('Jawaban tersinkron dan receipt server terverifikasi. Silakan tekan Kirim Ujian.', false);
                 } catch (error) {
                     if (navigator.onLine === false || error.isNetworkError === true) setSemiOnlineOfflineStatus();
+                    banner.textContent = 'Sinkronisasi belum selesai · Jawaban lokal tetap dipertahankan. Periksa koneksi lalu coba lagi.';
                     el('reconnect-gate-status').textContent = 'Sinkronisasi belum berhasil. Jawaban tetap tersimpan di perangkat; aplikasi akan mencoba lagi saat koneksi stabil.';
                 }
             }
@@ -1992,6 +1996,7 @@
     window.addEventListener('beforeunload', event => {
         stopHeartbeat();
         revokeMediaObjectUrls();
+        if (state.allowNavigation) return;
         if (state.pending.size || state.conflicts.size || state.undurable.size || state.saving.size || state.submitOutcomeUnknown) {
             event.preventDefault();
             event.returnValue = '';
