@@ -235,7 +235,7 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert offline_scroll_contract["overflowY"] == "auto" and offline_scroll_contract["bodyOverflowY"] == "auto", f"offline lock must retain vertical overflow scrolling: {offline_scroll_contract}"
                 assert offline_scroll_contract["overscrollBehaviorY"] == "none", f"offline lock must suppress browser pull-to-refresh: {offline_scroll_contract}"
                 assert offline_scroll_contract["touchAction"] == "pan-y", f"offline lock must explicitly preserve native vertical touch scrolling: {offline_scroll_contract}"
-                offline_lock_css = re.search(r"html\\.exam-offline-lock,\\s*body\\.exam-offline-lock\\s*\\{([^}]*)\\}", runner_source).group(1)
+                offline_lock_css = re.search(r"html\.exam-offline-lock,\s*body\.exam-offline-lock\s*\{([^}]*)\}", runner_source).group(1)
                 assert "touch-action: pan-y !important" in offline_lock_css
                 assert "touchmove" not in runner_source, "legacy touchmove interception must be absent"
                 assert not re.search(r"(?:html|body)[^{]*\\{[^}]*touch-action\\s*:\\s*none|(?:html|body)[^{]*\\{[^}]*overflow(?:-y)?\\s*:\\s*hidden", runner_source, re.I)
@@ -268,10 +268,10 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                     const offlineWorkUnlocked = !runner.inert && gate.classList.contains("hidden");
                     state.networkOffline = false;
                     api.syncSemiOnlineConnectionGate();
-                    const reconnectedWorkLocked = runner.inert && !gate.classList.contains("hidden");
+                    const reconnectedWorkLocked = runner.querySelector(".question-card").inert && !gate.classList.contains("hidden");
                     state.networkOffline = true;
                     api.setReadyToSubmitPhase(true);
-                    const finalOfflinePrompt = runner.inert && !gate.classList.contains("hidden")
+                    const finalOfflinePrompt = runner.querySelector(".question-card").inert && !gate.classList.contains("hidden")
                         && el("airplane-gate-message").textContent.includes("Matikan Mode Pesawat Sekarang")
                         && !el("airplane-gate-back").classList.contains("hidden");
                     state.networkOffline = false;
