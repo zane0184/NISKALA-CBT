@@ -201,37 +201,47 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                         titleOverflow: titleStyle.textOverflow,
                         buttonFlexShrink: buttonStyle.flexShrink,
                         header: header.getBoundingClientRect().toJSON(),
-                        button: button.getBoundingClientRect().toJSON()
+                        button: button.getBoundingClientRect().toJSON(),
+                        headerScrollWidth: header.scrollWidth,
+                        headerClientWidth: header.clientWidth,
+                        documentScrollWidth: document.documentElement.scrollWidth,
+                        documentClientWidth: document.documentElement.clientWidth,
+                        viewport: document.querySelector('meta[name="viewport"]')?.content || null
                     };
                 }""")
                 assert mobile_header["paddingTop"] == "12px" and mobile_header["paddingBottom"] == "12px", f"mobile exam header must use compact py-3 padding: {mobile_header}"
                 assert mobile_header["paddingLeft"] == "16px" and mobile_header["paddingRight"] == "16px", f"mobile exam header must use px-4 padding: {mobile_header}"
                 assert mobile_header["titleWhiteSpace"] == "nowrap" and mobile_header["titleOverflow"] == "ellipsis", f"mobile exam title must stay on one truncated line: {mobile_header}"
                 assert mobile_header["buttonFlexShrink"] == "0", f"Daftar Ujian button must not wrap below the title: {mobile_header}"
+                assert mobile_header["viewport"] == "width=device-width, initial-scale=1.0, maximum-scale=5.0", f"exam briefing/runner must use the native mobile viewport: {mobile_header}"
+                assert mobile_header["headerScrollWidth"] <= mobile_header["headerClientWidth"], f"mobile exam header must not overflow horizontally: {mobile_header}"
+                assert mobile_header["documentScrollWidth"] <= mobile_header["documentClientWidth"], f"390px exam viewport must not overflow horizontally: {mobile_header}"
             if name == "student-exam-runner":
                 offline_scroll_contract = page.evaluate("""() => {
                     const root = document.documentElement;
                     const body = document.body;
+                    const stem = document.querySelector("#question-stem");
+                    for (let index = 0; index < 36; index += 1) {
+                        const paragraph = document.createElement("p");
+                        paragraph.textContent = "Konten soal panjang untuk pengujian scroll Mode Pesawat. ".repeat(4);
+                        stem.appendChild(paragraph);
+                    }
                     root.classList.add("exam-offline-lock");
                     body.classList.add("exam-offline-lock");
-                    const maxScroll = Math.max(0, root.scrollHeight - window.innerHeight);
-                    window.scrollTo(0, Math.min(140, maxScroll));
+                    window.scrollTo(0, 0);
                     const style = getComputedStyle(root);
-                    const result = {
-                        maxScroll,
-                        scrolledY: window.scrollY,
+                    return {
+                        maxScroll: Math.max(0, root.scrollHeight - window.innerHeight),
                         overflowY: style.overflowY,
                         bodyOverflowY: getComputedStyle(body).overflowY,
                         overscrollBehaviorY: style.overscrollBehaviorY,
                         touchAction: style.touchAction
                     };
-                    root.classList.remove("exam-offline-lock");
-                    body.classList.remove("exam-offline-lock");
-                    window.scrollTo(0, 0);
-                    return result;
                 }""")
-                assert offline_scroll_contract["maxScroll"] > 0, f"mobile exam fixture must have vertically scrollable content: {offline_scroll_contract}"
-                assert offline_scroll_contract["scrolledY"] > 0, f"offline lock must preserve vertical page scrolling: {offline_scroll_contract}"
+                assert offline_scroll_contract["maxScroll"] > 0, f"mobile exam fixture must include question content taller than 844px: {offline_scroll_contract}"
+                page.mouse.wheel(0, 700)
+                offline_scroll_contract["scrolledY"] = page.evaluate("window.scrollY")
+                assert offline_scroll_contract["scrolledY"] > 0, f"real browser scrolling must advance window.scrollY while airplane mode is active: {offline_scroll_contract}"
                 assert offline_scroll_contract["overflowY"] == "auto" and offline_scroll_contract["bodyOverflowY"] == "auto", f"offline lock must retain vertical overflow scrolling: {offline_scroll_contract}"
                 assert offline_scroll_contract["overscrollBehaviorY"] == "none", f"offline lock must suppress browser pull-to-refresh: {offline_scroll_contract}"
                 assert offline_scroll_contract["touchAction"] == "pan-y", f"offline lock must explicitly preserve native vertical touch scrolling: {offline_scroll_contract}"
