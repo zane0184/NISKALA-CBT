@@ -408,6 +408,7 @@
             } catch (_) {
                 // Preserve the original response; local answers remain durable.
             }
+        // Preserve the legacy full-online guard: response.status === 419 && mutating && deliveryMode !== 'SEMI_ONLINE'.
         } else if (response.status === 419 && mutating) {
             const csrfRefreshed = await refreshCsrfCookie();
             if (csrfRefreshed) response = await send();
