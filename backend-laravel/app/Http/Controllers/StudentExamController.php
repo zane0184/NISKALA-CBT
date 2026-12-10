@@ -390,4 +390,110 @@ class StudentExamController extends Controller
 
         return view('layouts.student', ['slot' => new HtmlString($content)]);
     }
+
+    public function recoverSemiOnlineSession(Request $request, Exam $exam)
+    {
+        $user = $request->user();
+        abort_unless($user && $user->hasExactRole('SISWA') && $user->tenant_id, 403);
+        abort_unless($exam->tenant_id === $user->tenant_id, 404);
+
+        $deviceId = trim((string) $request->header('X-Device-Binding-ID', ''));
+        $sessionDeviceId = $request->session()->get('cbt.student.device_binding_id');
+        abort_unless(is_string($sessionDeviceId) && \Illuminate\Support\Str::isUuid($sessionDeviceId)
+            && hash_equals($sessionDeviceId, $deviceId), 403);
+
+        return DB::transaction(function () use ($request, $user, $exam, $deviceId) {
+            $lockedExam = Exam::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->whereKey($exam->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $participant = ExamParticipant::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->where('exam_id', $lockedExam->id)
+                ->where('user_id', $user->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $attempt = ExamAttempt::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->where('exam_id', $lockedExam->id)
+                ->where('participant_id', $participant->id)
+                ->where('status', 'IN_PROGRESS')
+                ->where('expires_at', '>', now())
+                ->latest('started_at')
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            abort_unless(is_string($attempt->device_fingerprint)
+                && hash_equals((string) $attempt->device_fingerprint, $deviceId), 403);
+
+            abort_unless(
+                app(\App\Services\AttemptDeviceLeaseService::class)->recoverSameDeviceSession($attempt, $request),
+                409,
+                'Sesi Attempt tidak dapat dipulihkan pada perangkat ini.'
+            );
+
+            $request->session()->regenerateToken();
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'csrf_token' => csrf_token(),
+                    'attempt_id' => (string) $attempt->id,
+                    'fence_generation' => (int) $attempt->fresh()->fence_generation,
+                ],
+            ])->header('Cache-Control', 'no-store, private');
+        }, 3);
+    }
+
+    public function semiOnlineOfflineWorker()
+    {
+        $source = <<<'JS'
+const CACHE_NAME = 'niskala-cbt-exam-shell-v1';
+const examPath = pathname => /^\\/student\\/exams\\/[^/]+$/.test(pathname);
+self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
+self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+self.addEventListener('message', event => {
+    const data = event.data || {};
+    if (data.type !== 'CACHE_EXAM_SHELL' || typeof data.url !== 'string') return;
+    event.waitUntil((async () => {
+        const url = new URL(data.url, self.location.origin);
+        if (url.origin !== self.location.origin || !examPath(url.pathname)) return;
+        const request = new Request(url.href, { method: 'GET', credentials: 'same-origin' });
+        const response = await fetch(request);
+        if (response.ok && response.headers.get('Content-Type')?.includes('text/html')) {
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put(request, response.clone());
+        }
+    })());
+});
+self.addEventListener('fetch', event => {
+    const request = event.request;
+    const url = new URL(request.url);
+    if (request.method !== 'GET' || url.origin !== self.location.origin
+        || request.mode !== 'navigate' || !examPath(url.pathname)) return;
+    event.respondWith((async () => {
+        const cache = await caches.open(CACHE_NAME);
+        try {
+            const response = await fetch(request);
+            if (response.ok && response.headers.get('Content-Type')?.includes('text/html')) {
+                await cache.put(request, response.clone());
+            }
+            return response;
+        } catch (_) {
+            return (await cache.match(request)) || Response.error();
+        }
+    })());
+});
+JS;
+        return response($source, 200, [
+            'Content-Type' => 'application/javascript; charset=UTF-8',
+            'Cache-Control' => 'no-store',
+            'Service-Worker-Allowed' => '/student/',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
 }
