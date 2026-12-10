@@ -40,6 +40,9 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
             assert not desktop_overflow, f"{name}: horizontal overflow at desktop width"
 
             if name == "student-exam-runner":
+                # Static fixtures preserve the runner's initial hidden state;
+                # expose it to exercise the actual desktop hit-testing geometry.
+                page.locator("#runner-panel").evaluate("(panel) => panel.classList.remove('hidden')")
                 # Model the runner's desktop-open details state and verify that
                 # the right-column navigation never intercepts answer input.
                 page.locator("#question-nav-panel").evaluate("(panel) => panel.open = true")
