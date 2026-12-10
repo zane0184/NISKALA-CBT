@@ -35,9 +35,10 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString("document.body.classList.toggle('exam-offline-lock', locked)", $exam);
         $this->assertStringContainsString("document.addEventListener('touchmove'", $exam);
         $this->assertStringContainsString('window.scrollY <= 0 && document.documentElement.scrollTop <= 0', $exam);
-        $this->assertStringContainsString('currentY > pullGestureStart.y && deltaY > 6', $exam);
+        $this->assertStringContainsString('currentY > startY && deltaY > 6', $exam);
         $this->assertStringContainsString('element.scrollTop > 0', $exam);
-        $this->assertStringContainsString('!hasScrolledScrollableAncestor(event.target)', $exam);
+        $this->assertStringContainsString('shouldBlockOfflinePullToRefresh({', $exam);
+        $this->assertStringContainsString('!hasScrolledScrollableAncestor(target)', $exam);
         $this->assertSame(1, preg_match('/html\\.exam-offline-lock,\\s*body\\.exam-offline-lock\\s*\\{([^}]*)\\}/', $exam, $lockRule));
         $this->assertStringContainsString('overflow-y: auto !important', $lockRule[1]);
         $this->assertStringContainsString('overscroll-behavior-y: none !important', $lockRule[1]);
