@@ -830,6 +830,7 @@
             el('exam-timer').textContent = 'OFFLINE';
         }
         setSaveStatus(pending.length ? pending.length + ' jawaban tersimpan lokal; menunggu internet' : 'Paket soal dan jawaban dipulihkan dari IndexedDB', true);
+        if (state.networkOffline) setSemiOnlineOfflineStatus();
         showError('Mode offline aktif. Paket soal dan progres jawaban dipulihkan dari perangkat. Jangan hapus data browser; sambungkan internet sebelum mengumpulkan ujian.');
     }
 
@@ -1344,7 +1345,13 @@
         // may auto-submit immediately, and its terminal path must be able to clear it.
         updateTimer(data.attempt.expires_at);
         setSaveStatus(localPending.length ? `${localPending.length} draft lokal menunggu sinkronisasi` : 'Jawaban dipulihkan dari server', localPending.length > 0);
-        if (localPending.length) flushPendingSaves().then(() => setSaveStatus('Draft lokal tersinkron dan receipt server terverifikasi')).catch(error => setSaveStatus(`Draft lokal belum tersinkron: ${error.message}`, true));
+        if (state.networkOffline) setSemiOnlineOfflineStatus();
+        if (localPending.length) flushPendingSaves()
+            .then(() => setSaveStatus('Draft lokal tersinkron dan receipt server terverifikasi'))
+            .catch(error => {
+                if (state.networkOffline || error.isNetworkError === true || error instanceof TypeError) setSemiOnlineOfflineStatus();
+                else setSaveStatus(`Draft lokal belum tersinkron: ${error.message}`, true);
+            });
     }
 
     function updateTimer(expiresAt) {
