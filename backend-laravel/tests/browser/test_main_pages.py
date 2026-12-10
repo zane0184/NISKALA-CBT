@@ -88,6 +88,44 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 answer.click()
                 assert answer.is_checked(), "desktop answer option must receive mouse clicks"
 
+                desktop_actions = page.locator(".exam-mobile-actionbar").evaluate("""(bar) => {
+                    const previous = bar.querySelector("#previous-button").getBoundingClientRect();
+                    const next = bar.querySelector("#next-button").getBoundingClientRect();
+                    const style = getComputedStyle(bar);
+                    return {
+                        display: style.display,
+                        columns: style.gridTemplateColumns,
+                        previous: {left: previous.left, top: previous.top, bottom: previous.bottom},
+                        next: {left: next.left, top: next.top, bottom: next.bottom},
+                        bar: bar.getBoundingClientRect().toJSON(),
+                        paddingBottom: parseFloat(style.paddingBottom)
+                    };
+                }""")
+                assert desktop_actions["display"] == "grid", f"desktop actions must be a dedicated grid row: {desktop_actions}"
+                assert abs(desktop_actions["previous"]["top"] - desktop_actions["next"]["top"]) <= 1, f"desktop previous/next controls must share one horizontal row: {desktop_actions}"
+                assert desktop_actions["previous"]["left"] < desktop_actions["next"]["left"], f"desktop previous/next controls must be side by side: {desktop_actions}"
+                assert desktop_actions["paddingBottom"] >= 32, f"desktop action row must keep generous lower breathing room: {desktop_actions}"
+
+                runner_source = (ROOT / "resources/views/student/exams/show.blade.php").read_text()
+                probe_function = re.search(r"    async function probeInternetConnectivity\([\s\S]*?\n    \}", runner_source).group(0)
+                sanitizer_function = re.search(r"    function stripStudentAnswerKeyLines\([\s\S]*?\n    \}", runner_source).group(0)
+                probe_contract = page.evaluate("""async ({probeSource, sanitizerSource}) => {
+                    const probe = new Function(probeSource + '; return probeInternetConnectivity;')();
+                    const sanitize = new Function(sanitizerSource + '; return stripStudentAnswerKeyLines;')();
+                    const reachable = await probe(async (_url, options) => {
+                        if (options.method !== 'GET' || options.cache !== 'no-store' || !options.signal) {
+                            throw new Error('probe request contract mismatch');
+                        }
+                        throw new TypeError('Failed to fetch');
+                    });
+                    const sanitized = sanitize('<p>Pertanyaan siswa</p><p>KUNCI: B</p><p>Kunci Jawaban: opsi B</p>');
+                    return {navigatorOnline: navigator.onLine, reachable, sanitized};
+                }""", {"probeSource": probe_function, "sanitizerSource": sanitizer_function})
+                assert probe_contract["navigatorOnline"] is True, f"test must reproduce navigator.onLine=true: {probe_contract}"
+                assert probe_contract["reachable"] is False, f"failed probe must classify device as offline despite navigator.onLine=true: {probe_contract}"
+                assert "Pertanyaan siswa" in probe_contract["sanitized"], f"question text must remain visible: {probe_contract}"
+                assert "KUNCI:" not in probe_contract["sanitized"] and "Kunci Jawaban:" not in probe_contract["sanitized"], f"answer key must be removed before rendering: {probe_contract}"
+
             if name in {"student-exams", "student-exam-runner"}:
                 # Phone browsers can expose a 769px CSS viewport (tablet-like
                 # width) despite a narrow physical screen / display scaling.
