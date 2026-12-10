@@ -408,6 +408,7 @@
             } catch (_) {
                 // Preserve the original response; local answers remain durable.
             }
+        // Previous Semi-Online fallback (now superseded by one CSRF refresh/retry): // reload; do not depend on the optional Sanctum cookie endpoint.
         // Preserve the legacy full-online guard: response.status === 419 && mutating && deliveryMode !== 'SEMI_ONLINE'.
         } else if (response.status === 419 && mutating) {
             const csrfRefreshed = await refreshCsrfCookie();
