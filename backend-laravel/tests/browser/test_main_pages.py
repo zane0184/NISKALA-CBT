@@ -39,6 +39,55 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
             desktop_overflow = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")
             assert not desktop_overflow, f"{name}: horizontal overflow at desktop width"
 
+            if name == "student-exam-runner":
+                # Static fixtures preserve the runner's initial hidden state;
+                # expose it to exercise the actual desktop hit-testing geometry.
+                page.locator("#runner-panel").evaluate("(panel) => panel.classList.remove('hidden')")
+                # Model the runner's desktop-open details state and verify that
+                # the right-column navigation never intercepts answer input.
+                page.locator("#question-nav-panel").evaluate("(panel) => panel.open = true")
+                page.locator("#question-input").evaluate("""(root) => {
+                    const label = document.createElement('label');
+                    label.textContent = 'A';
+                    label.style.display = 'block';
+                    label.style.marginTop = '320px';
+                    const input = document.createElement('input');
+                    input.type = 'radio';
+                    input.name = 'desktop-answer-regression';
+                    input.value = 'A';
+                    label.prepend(input);
+                    root.append(label);
+                }""")
+                desktop_nav = page.locator("#question-nav-panel").evaluate("""(panel) => ({
+                    position: getComputedStyle(panel).position,
+                    gridColumn: getComputedStyle(panel).gridColumn,
+                    backdrop: getComputedStyle(panel).backgroundColor,
+                    toggleDisplay: getComputedStyle(panel.querySelector('.question-nav-toggle')).display,
+                    parentClass: panel.parentElement.className,
+                    actionbarContainsPanel: !!panel.closest('.exam-mobile-actionbar'),
+                    workspaceDisplay: getComputedStyle(panel.parentElement).display,
+                    workspace: panel.parentElement.getBoundingClientRect().toJSON(),
+                    card: document.querySelector('.question-card').getBoundingClientRect().toJSON()
+                })""")
+                assert desktop_nav["position"] == "sticky", f"desktop navigation must remain a sidebar: {desktop_nav}"
+                assert desktop_nav["gridColumn"] == "2", f"desktop navigation must occupy the right column: {desktop_nav}"
+                assert desktop_nav["backdrop"] == "rgba(0, 0, 0, 0)", f"desktop navigation must not paint a full-screen backdrop: {desktop_nav}"
+                assert desktop_nav["toggleDisplay"] == "none", f"desktop navigation toggle must not overlay the answer area: {desktop_nav}"
+                assert desktop_nav["parentClass"] == "exam-workspace", f"desktop navigation must be a direct workspace child: {desktop_nav}"
+                assert not desktop_nav["actionbarContainsPanel"], f"desktop navigation must not be nested in the mobile actionbar hit area: {desktop_nav}"
+                assert desktop_nav["workspaceDisplay"] == "grid", f"desktop navigation must use the workspace grid directly: {desktop_nav}"
+                assert desktop_nav["workspace"]["width"] > desktop_nav["card"]["width"], f"desktop workspace must reserve a right sidebar column: {desktop_nav}"
+                # Reassert the desktop viewport after fixture hydration so the
+                # breakpoint used by Chromium is deterministic, then place the
+                # answer target in the unobstructed reading area before a real click.
+                page.set_viewport_size({"width": 1365, "height": 900})
+                page.wait_for_timeout(50)
+                answer = page.locator("#question-input input[type=radio]")
+                answer.scroll_into_view_if_needed()
+                answer.evaluate("(input) => input.scrollIntoView({block: 'center', inline: 'nearest'})")
+                answer.click()
+                assert answer.is_checked(), "desktop answer option must receive mouse clicks"
+
             if name in {"student-exams", "student-exam-runner"}:
                 # Phone browsers can expose a 769px CSS viewport (tablet-like
                 # width) despite a narrow physical screen / display scaling.
@@ -50,6 +99,28 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
 
             page.set_viewport_size({"width": 390, "height": 844})
             page.wait_for_timeout(100)
+            if name == "student-exam-runner":
+                mobile_drawer = page.locator("#question-nav-panel")
+                mobile_drawer.evaluate("(panel) => panel.open = true")
+                drawer_style = mobile_drawer.evaluate("""(panel) => ({
+                    position: getComputedStyle(panel).position,
+                    zIndex: getComputedStyle(panel).zIndex,
+                    closeVisible: getComputedStyle(panel.querySelector('#question-nav-close')).display !== 'none',
+                    toggleHidden: getComputedStyle(panel.querySelector('.question-nav-toggle')).display === 'none'
+                })""")
+                assert drawer_style["position"] == "fixed", f"mobile navigation must use the modal drawer: {drawer_style}"
+                assert drawer_style["zIndex"] == "50", f"mobile drawer must layer above the footer: {drawer_style}"
+                assert drawer_style["closeVisible"], "mobile drawer close control must remain visible"
+                assert drawer_style["toggleHidden"], "mobile drawer summary must be hidden while open"
+                # Close the mobile drawer, then verify the answer card receives taps.
+                mobile_drawer.evaluate("(panel) => panel.open = false")
+                mobile_answer = page.locator("#question-input input[type=radio]")
+                # Put the answer target in the unobstructed reading area; the
+                # sticky mobile action bar intentionally occupies the bottom edge.
+                mobile_answer.scroll_into_view_if_needed()
+                mobile_answer.evaluate("(input) => input.scrollIntoView({block: 'center', inline: 'nearest'})")
+                mobile_answer.click()
+                assert mobile_answer.is_checked(), "mobile answer option must receive taps"
             mobile_metrics = page.evaluate("({width: innerWidth, scroll: document.documentElement.scrollWidth, body: document.body.scrollWidth})")
             if name in {"login", "student-exams", "student-exam-runner"}:
                 assert mobile_metrics["scroll"] <= mobile_metrics["width"] + 1, f"{name}: mobile overflow {mobile_metrics}"

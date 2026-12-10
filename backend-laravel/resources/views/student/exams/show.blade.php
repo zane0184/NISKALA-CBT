@@ -29,6 +29,7 @@
         button, input, select, textarea { font: inherit; }
         button { min-height: 44px; touch-action: manipulation; }
         #exam-app { width: 100%; min-width: 0; }
+        .exam-workspace { display:block; }
         .runner-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
         .question-card { min-width: 0; overflow-wrap: anywhere; padding-bottom: 1.25rem; }
         #question-stem, #question-media, #question-input { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
@@ -69,30 +70,39 @@
             #question-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
         }
         @media (min-width: 1024px) {
-            .runner-layout { grid-template-columns: minmax(0, 1fr); }
-            .question-card { padding-bottom: 1.25rem; }
-            .question-nav-panel { position: sticky; top: 6rem; right: auto; bottom: auto; width: auto; }
-            .question-nav-toggle { display: none; }
-            .question-nav-content { position: static; width: auto; max-height: none; overflow: visible; border: 0; padding: 1rem; box-shadow: none; }
+            .exam-workspace { display:grid; grid-template-columns:minmax(0,1fr) minmax(16rem,20rem); gap:1rem; align-items:start; }
+            .runner-layout, .exam-mobile-actionbar { display:contents; }
+            .question-card { grid-column:1; grid-row:1; position:relative; z-index:0; padding-bottom:1.25rem; }
+            .exam-mobile-actionbar > #previous-button { grid-column:1; grid-row:2; justify-self:start; }
+            .exam-mobile-actionbar > #next-button { grid-column:1; grid-row:3; justify-self:start; }
+            .question-nav-panel { grid-column:2; grid-row:1 / span 3; position:sticky; top:6rem; right:auto; bottom:auto; width:auto; align-self:start; z-index:1; }
+            .question-nav-toggle { display:none !important; }
+            .question-nav-content { position:static; width:auto; max-height:calc(100vh - 8rem); overflow:auto; border:1px solid #e2e8f0; padding:1rem; box-shadow:0 8px 24px rgb(15 23 42 / 8%); }
+            .question-nav-close { display:none !important; }
         }
         @media (max-width: 767px) {
             .question-card { padding-bottom: calc(10rem + env(safe-area-inset-bottom)); }
-            .exam-mobile-actionbar { position:fixed; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:auto auto; gap:.5rem; left:0; right:0; bottom:0; z-index:30; padding:.65rem .75rem calc(.65rem + env(safe-area-inset-bottom)); background:#fff; border-top:1px solid #cbd5e1; box-shadow:0 -8px 24px rgb(15 23 42 / 12%); }
-            .exam-mobile-actionbar > button { min-width:0; min-height:48px; border-radius:.75rem; padding:.55rem .5rem; font-weight:700; }
+            .exam-mobile-actionbar { position:fixed; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; left:0; right:0; bottom:calc(4.4rem + env(safe-area-inset-bottom)); z-index:30; padding:.65rem .75rem; background:#fff; border-top:1px solid #cbd5e1; box-shadow:0 -8px 24px rgb(15 23 42 / 12%); }
+            .exam-mobile-actionbar > button { min-width:0; min-height:48px; border-radius:.75rem; padding:.55rem .5rem; }
             #previous-button { grid-column:1; grid-row:1; background:#fff; border:1px solid #cbd5e1; }
             #next-button { grid-column:2; grid-row:1; background:#1d4ed8; color:#fff; }
-            .exam-mobile-actionbar .question-nav-panel { grid-column:1 / -1; grid-row:2; width:100%; }
-            .question-nav-toggle { width:100%; min-height:48px; border:1px solid #334155; }
-            .question-nav-panel[open] { position:fixed; inset:0; z-index:50; display:flex; align-items:flex-end; justify-content:center; padding:calc(1rem + env(safe-area-inset-top)) .75rem calc(1rem + env(safe-area-inset-bottom)); background:rgb(15 23 42 / 72%); }
-            .question-nav-panel[open] > .question-nav-toggle { display:none; }
-            .question-nav-panel[open] > .question-nav-content { position:relative; right:auto; bottom:auto; width:min(100%,32rem); max-height:calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow:auto; padding:1rem; border-radius:1.25rem; }
-            .question-nav-close { flex:0 0 auto; }
+            .question-nav-panel:not([open]) { position:fixed; left:.75rem; right:.75rem; bottom:calc(.65rem + env(safe-area-inset-bottom)); z-index:31; width:auto; }
+            .question-nav-toggle { display:flex; width:100%; min-height:48px; align-items:center; justify-content:center; border:1px solid #334155; border-radius:999px; background:#0f172a; padding:.75rem 1rem; color:white; font-weight:700; }
             .question-nav-content { width:100%; }
+            .question-nav-close { flex:0 0 auto; }
             #doubt-button { background:#fef3c7; color:#92400e; border:1px solid #f59e0b; }
             #doubt-button[aria-pressed="true"] { background:#f59e0b; color:#422006; }
         }
-        @media (min-width: 1024px) { .question-nav-close { display:none; } }
-        @media (min-width: 768px) { .exam-mobile-actionbar { position:relative; display:flex; align-items:flex-start; justify-content:flex-end; gap:.75rem; padding:1rem 0; } .exam-mobile-actionbar > button { min-width:9rem; } .exam-mobile-actionbar .question-nav-panel { min-width:16rem; } }
+        @media (max-width: 1023px) {
+            .question-nav-panel[open] { position:fixed; inset:0; z-index:50; display:flex; align-items:flex-end; justify-content:center; padding:calc(1rem + env(safe-area-inset-top)) .75rem calc(1rem + env(safe-area-inset-bottom)); background:rgb(15 23 42 / 72%); }
+            .question-nav-panel[open] > .question-nav-toggle { display:none; }
+            .question-nav-panel[open] > .question-nav-content { position:relative; right:auto; bottom:auto; width:min(100%,32rem); max-height:calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow:auto; padding:1rem; border-radius:1.25rem; }
+        }
+        @media (min-width: 768px) and (max-width: 1023px) {
+            .exam-mobile-actionbar { position:relative; display:flex; align-items:flex-start; gap:.75rem; padding:1rem 0; }
+            .exam-mobile-actionbar > button { min-width:9rem; }
+            .question-nav-panel { position:relative; min-width:16rem; }
+        }
         @media (max-width: 639px) {
             header > div { gap: .75rem; padding: .75rem; }
             header h1 { max-width: 58vw; overflow-wrap: anywhere; font-size: .95rem; line-height: 1.25rem; }
@@ -238,6 +248,7 @@
                 <div><div class="text-xs text-slate-500">Sisa waktu</div><div id="exam-timer" class="text-2xl font-black tabular-nums">--:--</div></div>
                 <div class="flex items-center gap-2"><div id="exam-font-controls" role="group" aria-label="Ukuran huruf soal"><button type="button" data-font-scale="normal" aria-pressed="true">A-</button><button type="button" data-font-scale="large" aria-pressed="false">A</button><button type="button" data-font-scale="xlarge" aria-pressed="false">A+</button></div><div class="text-right"><div id="save-status" class="text-sm font-semibold" aria-live="polite">Memuat jawaban…</div><div id="question-progress" class="text-xs text-slate-500"></div></div></div>
             </div>
+            <div class="exam-workspace">
             <div class="runner-layout">
                 <div class="question-card rounded-2xl bg-white p-4 shadow-sm sm:p-5">
                     <div class="mb-4 flex items-center justify-between gap-2"><span id="question-number" class="text-sm font-semibold text-blue-700"></span><span id="question-points" class="shrink-0 text-xs text-slate-500"></span></div>
@@ -254,18 +265,19 @@
             <div class="exam-mobile-actionbar" aria-label="Navigasi ujian">
                 <button id="previous-button" type="button" disabled>Sebelumnya</button>
                 <button id="next-button" type="button">Berikutnya</button>
-                <details id="question-nav-panel" class="question-nav-panel">
-                    <summary class="question-nav-toggle">Nomor soal &amp; kirim ujian</summary>
-                    <div class="question-nav-content">
-                        <div class="question-nav-header">
-                            <h3 class="font-bold">Navigasi Soal</h3>
-                            <button id="question-nav-close" type="button" class="question-nav-close" aria-label="Tutup navigasi soal"><span aria-hidden="true">✕</span> Tutup</button>
-                        </div>
-                        <button id="doubt-button" type="button" aria-pressed="false" class="mb-3 w-full rounded-xl border border-amber-400 bg-amber-50 px-4 py-3 font-bold text-amber-900">Ragu-Ragu</button>
-                        <div id="question-nav" class="mt-3 grid grid-cols-5 gap-2"></div>
-                        <button id="submit-button" type="button" class="mt-5 w-full rounded-xl bg-emerald-700 px-4 py-3 font-bold text-white">Kirim Ujian</button>
+            </div>
+            <details id="question-nav-panel" class="question-nav-panel">
+                <summary class="question-nav-toggle">Nomor soal &amp; kirim ujian</summary>
+                <div class="question-nav-content">
+                    <div class="question-nav-header">
+                        <h3 class="font-bold">Navigasi Soal</h3>
+                        <button id="question-nav-close" type="button" class="question-nav-close" aria-label="Tutup navigasi soal"><span aria-hidden="true">✕</span> Tutup</button>
                     </div>
-                </details>
+                    <button id="doubt-button" type="button" aria-pressed="false" class="mb-3 w-full rounded-xl border border-amber-400 bg-amber-50 px-4 py-3 font-bold text-amber-900">Ragu-Ragu</button>
+                    <div id="question-nav" class="mt-3 grid grid-cols-5 gap-2"></div>
+                    <button id="submit-button" type="button" class="mt-5 w-full rounded-xl bg-emerald-700 px-4 py-3 font-bold text-white">Kirim Ujian</button>
+                </div>
+            </details>
             </div>
         </section>
 
@@ -1986,19 +1998,19 @@
         }
     });
 
+    const questionNavPanel = el('question-nav-panel');
     let desktopQuestionNavMode = window.innerWidth >= 1024;
     function syncQuestionNavigationForViewport() {
-        const panel = el('question-nav-panel');
-        if (!panel) return;
+        if (!questionNavPanel) return;
         const nextDesktopMode = window.innerWidth >= 1024;
-        // Only apply the automatic open/close default when crossing the
-        // desktop breakpoint. Preserve the student's manual mobile drawer
-        // choice during ordinary viewport/keyboard/browser-chrome resizes.
+        // Desktop uses a persistent right-column sidebar, never a backdrop.
+        // Only close/open the details element when crossing the breakpoint.
         if (nextDesktopMode !== desktopQuestionNavMode) {
-            panel.open = nextDesktopMode;
+            questionNavPanel.open = nextDesktopMode;
             desktopQuestionNavMode = nextDesktopMode;
         }
     }
+    if (questionNavPanel && desktopQuestionNavMode) questionNavPanel.open = true;
     syncQuestionNavigationForViewport();
     window.addEventListener('resize', syncQuestionNavigationForViewport);
 
@@ -2053,7 +2065,6 @@
     });
     document.addEventListener('keydown', event => { if (event.key === 'Escape' && lightbox.classList.contains('is-open')) closeExamLightbox(); });
 
-    const questionNavPanel = el('question-nav-panel');
     el('question-nav-close')?.addEventListener('click', closeQuestionNavigation);
     questionNavPanel?.addEventListener('click', event => {
         if (event.target === questionNavPanel) closeQuestionNavigation();
