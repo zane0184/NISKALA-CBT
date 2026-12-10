@@ -1267,6 +1267,14 @@
         if (offline) warning.textContent = 'Perangkat dalam keadaan Offline / Mode Pesawat. Matikan Mode Pesawat terlebih dahulu agar sistem dapat memuat soal ujian.';
     }
 
+    window.addEventListener('online', () => {
+        if (deliveryMode !== 'SEMI_ONLINE') state.networkOffline = false;
+        updateStartConnectivity();
+    });
+    window.addEventListener('offline', () => {
+        if (deliveryMode !== 'SEMI_ONLINE') state.networkOffline = true;
+        updateStartConnectivity();
+    });
     updateStartConnectivity();
 
     async function loadExecution(executionResponse = null, expectedAttemptId = null) {
