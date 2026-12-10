@@ -156,7 +156,8 @@ class WebAuthnPasskeyController extends Controller
                             return ['status' => 'ACTIVE_EXAM'];
                         }
                         if ($activeExamLoginGuard->hasActiveAttempt($user)) {
-                            if (!$activeExamLoginGuard->canResumeOnDevice($user, $deviceBindingId)) {
+                            if (!\Illuminate\Support\Str::isUuid($deviceBindingId)
+                                || !$activeExamLoginGuard->canResumeOnDevice($user, $deviceBindingId)) {
                                 return ['status' => 'ACTIVE_EXAM'];
                             }
 

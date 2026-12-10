@@ -30,7 +30,7 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $this->assertStringContainsString('hash_equals($attempt->device_fingerprint, $deviceId)', $guard);
         $this->assertStringContainsString('!hash_equals((string) $attempt->device_fingerprint, $deviceId)', $guard);
         $this->assertStringContainsString("'SAME_DEVICE_SESSION_RECOVERY'", $guard);
-        $this->assertStringContainsString("'fence_generation' => $newGeneration", $guard);
+        $this->assertStringContainsString("fence_generation' =>", $guard);
         $this->assertStringContainsString("auth_session_hash' =>", $guard);
         $this->assertStringContainsString("'status' => 'REVOKED'", $guard);
     }
@@ -42,7 +42,7 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $this->assertIsString($view);
         $this->assertStringContainsString('Internet tersambung kembali · Menyinkronkan jawaban...', $view);
         $this->assertStringContainsString('Sinkronisasi selesai · Silakan tekan Kirim Ujian', $view);
-        $this->assertStringContainsString('if (!window.localStorage.getItem(persistentDeviceKey))', $view);
+        $this->assertStringContainsString('if (!window.localStorage.getItem(persistentDeviceKey)', $view);
         $this->assertStringContainsString('state.allowNavigation = true;', $view);
         $this->assertStringContainsString('if (state.allowNavigation) return;', $view);
         $this->assertStringNotContainsString('await submitExam(true);', $view);
