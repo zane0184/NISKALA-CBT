@@ -2113,7 +2113,7 @@
     }
 
     async function saveAnswer(question, pendingItem) {
-        if (deliveryMode === 'SEMI_ONLINE' && !state.isReadyToSubmitPhase) return;
+        if (deliveryMode === 'SEMI_ONLINE' && (!state.isReadyToSubmitPhase || state.networkOffline)) return;
         const payload = pendingItem.payload;
         const previous = state.saving.get(question.id) || Promise.resolve();
         const task = previous.catch(() => {}).then(async () => {
@@ -2191,7 +2191,7 @@
 
     async function flushPendingSaves() {
         if (state.undurable.size) throw new Error('Ada jawaban yang gagal disimpan secara lokal. Ubah kembali jawaban tersebut agar draft dapat disimpan sebelum sinkronisasi.');
-        if (deliveryMode === 'SEMI_ONLINE' && !state.isReadyToSubmitPhase) {
+        if (deliveryMode === 'SEMI_ONLINE' && (!state.isReadyToSubmitPhase || state.networkOffline)) {
             setSaveStatus('Draft tersimpan di perangkat; sinkronisasi ditahan sampai tahap pengumpulan akhir.');
             return;
         }
