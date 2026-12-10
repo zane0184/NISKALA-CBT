@@ -99,9 +99,16 @@
         <div class="student-card-heading"><span class="student-card-icon is-violet">↗</span><div><h3>Akhiri Sesi</h3><p>Keluar dari Portal Siswa pada perangkat ini.</p></div></div>
         <form method="POST" action="/logout" class="mt-4">
             @if (method_exists(session(), 'token')) @csrf @endif
-            <button type="submit" class="w-full rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 font-bold text-rose-700">Keluar / Logout</button>
+            <button type="submit" class="student-mobile-logout-button w-full rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 font-semibold text-rose-700 hover:bg-rose-100"><span aria-hidden="true" class="mr-2">⇥</span>Keluar / Logout</button>
         </form>
     </section>
+    <style>
+        @media (max-width:1023.98px) {
+            .student-profile-page .student-password-form button { background:#059669; color:#fff; border:1px solid #047857; box-shadow:0 1px 3px rgba(5,150,105,.16); }
+            .student-profile-page .student-mobile-logout-button { background:#fff1f2; color:#be123c; border:1px solid #fecdd3; font-weight:700; }
+            .student-profile-page .student-mobile-logout-button:hover { background:#ffe4e6; }
+        }
+    </style>
     <p class="student-time-note">Jika terdapat data yang tidak sesuai, hubungi Admin Madrasah.</p>
 </div>
 
