@@ -34,7 +34,7 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('niskala_exam_font_scale', $source);
         $this->assertStringContainsString('exam-mobile-actionbar', $source);
         $this->assertStringContainsString('grid-template-columns:repeat(2,minmax(0,1fr))', $source);
-        $this->assertStringContainsString('grid-column:1 / -1', $source);
+        $this->assertStringContainsString('.question-nav-panel:not([open]) { position:fixed;', $source);
         $this->assertStringContainsString('padding-bottom: calc(10rem + env(safe-area-inset-bottom))', $source);
         $this->assertStringContainsString('.question-nav-panel { position: relative;', $source);
         $this->assertMatchesRegularExpression('/<div class="exam-mobile-actionbar"[^>]*>\\s*<button id="previous-button"[^>]*>Sebelumnya<\\/button>\\s*<button id="next-button"[^>]*>Berikutnya<\\/button>\\s*<details id="question-nav-panel"/s', $source);
@@ -46,9 +46,9 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('aria-label="Tutup navigasi soal"', $source);
         $this->assertStringContainsString('✕</span> Tutup', $source);
         $this->assertStringContainsString('.exam-workspace { display:grid; grid-template-columns:minmax(0,1fr) minmax(16rem,20rem);', $source);
-        $this->assertStringContainsString('.runner-layout, .exam-mobile-controls, .exam-mobile-actionbar { display:contents; }', $source);
+        $this->assertStringContainsString('.runner-layout, .exam-mobile-actionbar { display:contents; }', $source);
         $this->assertStringContainsString('.question-nav-panel { grid-column:2; grid-row:1 / span 3;', $source);
-        $this->assertStringContainsString('<div class="exam-mobile-controls">', $source);
+        $this->assertStringContainsString('<div class="exam-mobile-actionbar" aria-label="Navigasi ujian">', $source);
         $this->assertStringContainsString('@media (max-width: 1023px)', $source);
         $this->assertStringContainsString('.question-nav-panel[open] { position:fixed; inset:0; z-index:50;', $source);
         $this->assertStringContainsString('if (questionNavPanel && desktopQuestionNavMode) questionNavPanel.open = true;', $source);
