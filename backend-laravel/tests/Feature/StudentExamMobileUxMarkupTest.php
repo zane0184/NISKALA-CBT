@@ -33,6 +33,15 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('data-font-scale="xlarge" aria-pressed="false">A+', $source);
         $this->assertStringContainsString('niskala_exam_font_scale', $source);
         $this->assertStringContainsString('exam-mobile-actionbar', $source);
+        $this->assertStringContainsString('grid-template-columns:repeat(2,minmax(0,1fr))', $source);
+        $this->assertStringContainsString('grid-column:1 / -1', $source);
+        $this->assertStringContainsString('padding-bottom: calc(10rem + env(safe-area-inset-bottom))', $source);
+        $this->assertStringContainsString('.question-nav-panel { position: relative;', $source);
+        $this->assertMatchesRegularExpression('/<div class="exam-mobile-actionbar"[^>]*>\\s*<button id="previous-button"[^>]*>Sebelumnya<\\/button>\\s*<button id="next-button"[^>]*>Berikutnya<\\/button>\\s*<details id="question-nav-panel"/s', $source);
+        $this->assertSame(1, substr_count($source, 'id="previous-button"'));
+        $this->assertSame(1, substr_count($source, 'id="next-button"'));
+        $this->assertSame(1, substr_count($source, 'id="question-nav-panel"'));
+        $this->assertSame(1, substr_count($source, 'id="doubt-button"'));
         $this->assertStringContainsString('position:fixed', $source);
         $this->assertStringContainsString('id="doubt-button"', $source);
         $this->assertStringContainsString('Petunjuk Persiapan Ujian', $source);
@@ -44,6 +53,12 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('hingga muncul tanda', $source);
         $this->assertStringContainsString('Pastikan Wi-Fi / paket data tetap aktif', $source);
         $this->assertStringContainsString('navigator.onLine', $source);
+        $this->assertStringContainsString('Mode Pesawat aktif · Jawaban tersimpan di perangkat', $source);
+        $this->assertStringContainsString("function setSemiOnlineOfflineStatus()", $source);
+        $this->assertStringContainsString("error.isNetworkError === true", $source);
+        $this->assertStringContainsString("text-amber-800", $source);
+        $this->assertStringContainsString('setSaveStatus(`Heartbeat belum tersambung: ${error.message}. Draft tetap disimpan di perangkat.`, true)', $source);
+        $this->assertStringContainsString("if (navigator.onLine === false || error.isNetworkError === true) setSemiOnlineOfflineStatus()", $source);
         $this->assertStringContainsString('readSemiOnlineBundle', $source);
         $this->assertStringContainsString('restoreOfflineBundle', $source);
         $this->assertStringContainsString('integrityHash', $source);
