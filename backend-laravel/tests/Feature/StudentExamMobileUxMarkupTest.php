@@ -37,7 +37,7 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('.question-nav-panel:not([open]) { position:fixed;', $source);
         $this->assertStringContainsString('padding-bottom: calc(10rem + env(safe-area-inset-bottom))', $source);
         $this->assertStringContainsString('.question-nav-panel { position: relative;', $source);
-        $this->assertMatchesRegularExpression('/<div class="exam-mobile-actionbar"[^>]*>\\s*<button id="previous-button"[^>]*>Sebelumnya<\\/button>\\s*<button id="next-button"[^>]*>Berikutnya<\\/button>\\s*<details id="question-nav-panel"/s', $source);
+        $this->assertMatchesRegularExpression('/<div class="exam-mobile-actionbar"[^>]*>\\s*<button id="previous-button"[^>]*>Sebelumnya<\\/button>\\s*<button id="next-button"[^>]*>Berikutnya<\\/button>\\s*<\\/div>\\s*<details id="question-nav-panel"/s', $source);
         $this->assertSame(1, substr_count($source, 'id="previous-button"'));
         $this->assertSame(1, substr_count($source, 'id="next-button"'));
         $this->assertSame(1, substr_count($source, 'id="question-nav-panel"'));
@@ -49,6 +49,7 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('.runner-layout, .exam-mobile-actionbar { display:contents; }', $source);
         $this->assertStringContainsString('.question-nav-panel { grid-column:2; grid-row:1 / span 3;', $source);
         $this->assertStringContainsString('<div class="exam-mobile-actionbar" aria-label="Navigasi ujian">', $source);
+        $this->assertStringNotContainsString('exam-mobile-controls', $source);
         $this->assertStringContainsString('@media (max-width: 1023px)', $source);
         $this->assertStringContainsString('.question-nav-panel[open] { position:fixed; inset:0; z-index:50;', $source);
         $this->assertStringContainsString('if (questionNavPanel && desktopQuestionNavMode) questionNavPanel.open = true;', $source);
