@@ -311,6 +311,10 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                     readyButton.click();
                     const readyClickReleasesGate = state.isReadyToSubmitPhase && gate.classList.contains("hidden")
                         && !runner.inert;
+                    state.networkOffline = true;
+                    state.isReadyToSubmitPhase = false;
+                    state.airplaneGateActive = false;
+                    api.syncSemiOnlineConnectionGate();
                     return {onlineWorkLocked,offlineWorkUnlocked,reconnectedWorkLocked,finalOfflinePrompt,finalOnlineAwaitingSync,finalSubmitEnabled,onlineGateRestored,summaryClickableAboveGate,readyVisibleOnLastQuestion,readyClickableAboveGate,readyClickReleasesGate};
                 }""", {"gateSource":gate_function,"lockSource":lock_function,"controlsSource":controls_function,"phaseSource":phase_function})
                 assert gate_contract["onlineWorkLocked"], f"online connection during exam must lock all question interactions: {gate_contract}"
