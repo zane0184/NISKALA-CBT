@@ -30,7 +30,7 @@
                     <p class="mt-1 text-sm text-amber-900">Perhatikan cara internet yang benar untuk setiap ujian. Ikuti langkahnya satu per satu.</p></div>
                 @foreach ($todayExamRows as $todayRow)
                     @php($todayDeliveryMode = $todayRow['participant']->resolveEffectiveDeliveryMode($todayRow['exam']))
-                    <article class="rounded-xl border border-amber-200 bg-white p-4"><h3 class="font-extrabold text-slate-900">{{ $todayRow['exam']->title }}</h3><details class="student-mobile-guide-details"><summary>Lihat panduan Mode Pesawat / koneksi</summary>
+                    <article class="rounded-xl border border-amber-200 bg-white p-4"><h3 class="font-extrabold text-slate-900">{{ $todayRow['exam']->title }}</h3><details class="student-mobile-guide-details"><summary>Lihat panduan Mode Pesawat / koneksi</summary><div class="student-guide-content">
                         @if ($todayDeliveryMode === 'SEMI_ONLINE')
                             <span class="mt-2 inline-flex rounded-lg bg-red-700 px-3 py-2 text-sm font-black text-white">UJIAN SEMI-ONLINE — PAKAI MODE PESAWAT</span>
                             <ol class="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-slate-800">
@@ -46,7 +46,7 @@
                                 <li><strong>Langkah 3:</strong> Tekan <strong>Kumpulkan Jawaban</strong> di akhir ujian hingga muncul tanda <strong>Ujian Selesai</strong>.</li>
                             </ol>
                         @endif
-                        </details>
+                        </div></details>
                     </article>
                 @endforeach
             </section>
@@ -147,7 +147,7 @@
     }
     @media (min-width:1024px) {
         .student-mobile-guide-details>summary,.student-mobile-exam-guide>summary { display:none; }
-        .student-mobile-guide-details:not([open]) > :not(summary),.student-mobile-exam-guide:not([open]) > :not(summary) { display:block; }
+        .student-guide-content,.student-mobile-exam-guide:not([open]) > div { display:block; }
     }
 </style>
 <script>
