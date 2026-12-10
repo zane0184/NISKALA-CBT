@@ -24,6 +24,7 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
 
         $this->assertIsString($guard);
         $this->assertStringContainsString('hash_equals($attempt->device_fingerprint, $deviceId)', $guard);
+        $this->assertStringContainsString('!hash_equals((string) $attempt->device_fingerprint, $deviceId)', $guard);
         $this->assertStringContainsString("'SAME_DEVICE_SESSION_RECOVERY'", $guard);
         $this->assertStringContainsString("'fence_generation' => $newGeneration", $guard);
         $this->assertStringContainsString("'auth_session_hash' => $identity['hash']", $guard);

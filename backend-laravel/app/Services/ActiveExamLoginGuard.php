@@ -61,13 +61,13 @@ class ActiveExamLoginGuard
                 return false;
             }
 
-            $exam = Exam::query()->where('tenant_id', $user->tenant_id)
+            $exam = Exam::query()->withoutGlobalScope('tenant')->where('tenant_id', $user->tenant_id)
                 ->whereKey($candidate->exam_id)->lockForUpdate()->first();
             if (!$exam) {
                 return false;
             }
 
-            $participant = ExamParticipant::query()
+            $participant = ExamParticipant::query()->withoutGlobalScope('tenant')
                 ->where('tenant_id', $user->tenant_id)
                 ->where('exam_id', $exam->id)
                 ->whereKey($candidate->participant_id)
