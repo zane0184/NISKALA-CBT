@@ -132,6 +132,83 @@ class AttemptDeviceLeaseService
         return true;
     }
 
+    /**
+     * Rotate an in-progress Attempt's lease onto the current web session only
+     * when the persistent browser/device binding is an exact match.
+     *
+     * Caller must hold the lifecycle Exam -> Participant -> Attempt locks and
+     * execute inside the surrounding database transaction.
+     */
+    public function recoverSameDeviceSession(ExamAttempt $attempt, Request $request): bool
+    {
+        $identity = app(AttemptAuthSessionBinding::class)->identity($request);
+        $deviceId = trim((string) $request->header('X-Device-Binding-ID', ''));
+
+        if (!$identity || $deviceId === '' || $attempt->status !== 'IN_PROGRESS'
+            || !$attempt->expires_at || $attempt->expires_at->lte(now())
+            || !$attempt->device_fingerprint
+            || !hash_equals((string) $attempt->device_fingerprint, $deviceId)
+            || !$attempt->auth_session_hash || !$attempt->auth_session_type) {
+            return false;
+        }
+
+        if (hash_equals((string) $attempt->auth_session_hash, $identity['hash'])
+            && $attempt->auth_session_type === $identity['type']) {
+            return true;
+        }
+
+        $oldGeneration = (int) $attempt->fence_generation;
+        $oldHash = (string) $attempt->auth_session_hash;
+        $lease = DeviceLease::query()->withoutGlobalScope('tenant')
+            ->where('tenant_id', $attempt->tenant_id)
+            ->where('exam_attempt_id', $attempt->id)
+            ->where('fence_generation', $oldGeneration)
+            ->where('auth_session_hash', $oldHash)
+            ->whereIn('status', ['ACTIVE', 'EXPIRED'])
+            ->lockForUpdate()
+            ->first();
+
+        if (!$lease) {
+            return false;
+        }
+
+        $now = now();
+        $expiresAt = $this->leaseExpiry($attempt, $now);
+        if ($expiresAt->lte($now)) {
+            return false;
+        }
+
+        $newGeneration = $oldGeneration + 1;
+        $lease->update([
+            'status' => 'REVOKED',
+            'released_at' => $now,
+            'release_reason' => 'SAME_DEVICE_SESSION_RECOVERY',
+        ]);
+
+        DeviceLease::create([
+            'tenant_id' => $attempt->tenant_id,
+            'exam_attempt_id' => $attempt->id,
+            'registered_device_id' => null,
+            'auth_session_hash' => $identity['hash'],
+            'fence_generation' => $newGeneration,
+            'status' => 'ACTIVE',
+            'leased_at' => $now,
+            'expires_at' => $expiresAt,
+        ]);
+
+        $attempt->forceFill([
+            'auth_session_hash' => $identity['hash'],
+            'auth_session_type' => $identity['type'],
+            'auth_session_bound_at' => $now,
+            'fence_generation' => $newGeneration,
+            'device_lease_expires_at' => $expiresAt,
+            'last_lease_heartbeat_at' => $now,
+            'last_activity_at' => $now,
+        ])->save();
+
+        return true;
+    }
+
     public function isCurrent(ExamAttempt $attempt, Request $request): bool
     {
         $identity = app(AttemptAuthSessionBinding::class)->identity($request);

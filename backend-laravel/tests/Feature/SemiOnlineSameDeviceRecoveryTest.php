@@ -35,6 +35,37 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $this->assertStringContainsString("'status' => 'REVOKED'", $guard);
     }
 
+    public function test_start_or_resume_rotates_lease_only_for_the_same_persistent_device(): void
+    {
+        $controller = file_get_contents(app_path('Http/Controllers/Api/V1/ExamAttemptController.php'));
+        $leaseService = file_get_contents(app_path('Services/AttemptDeviceLeaseService.php'));
+
+        $this->assertIsString($controller);
+        $this->assertIsString($leaseService);
+        $this->assertStringContainsString('recoverSameDeviceSession($existingAttempt, $request)', $controller);
+        $this->assertStringContainsString('!hash_equals((string) $existingAttempt->device_fingerprint, (string) $deviceId)', $controller);
+        $this->assertStringContainsString("'code' => 'CONCURRENT_DEVICE_DENIED'", $controller);
+        $this->assertStringContainsString("'release_reason' => 'SAME_DEVICE_SESSION_RECOVERY'", $leaseService);
+        $this->assertStringContainsString("'fence_generation' => \$newGeneration", $leaseService);
+        $this->assertStringContainsString("'auth_session_hash' => \$identity['hash']", $leaseService);
+        $this->assertStringContainsString("'status' => 'REVOKED'", $leaseService);
+        $this->assertStringContainsString("'status' => 'ACTIVE'", $leaseService);
+    }
+
+    public function test_reconnect_sync_keeps_semi_online_context_and_deduplicates_inline_media(): void
+    {
+        $view = file_get_contents(resource_path('views/student/exams/show.blade.php'));
+
+        $this->assertIsString($view);
+        $this->assertStringContainsString("response.status === 419 && mutating && deliveryMode === 'SEMI_ONLINE'", $view);
+        $this->assertStringContainsString("(error.status === 401 || error.status === 419) && deliveryMode === 'SEMI_ONLINE'", $view);
+        $this->assertStringContainsString('state.waitingForReconnect = true;', $view);
+        $this->assertStringContainsString('collectInlineQuestionImageIds(stemText, snapshotMedia, structuredBlocks)', $view);
+        $this->assertStringContainsString("if (inlineSet.has(String(media.id))", $view);
+        $this->assertStringContainsString('p-6 pb-44', $view);
+        $this->assertStringContainsString('tekan tombol Kumpulkan untuk mengirim ujian', $view);
+    }
+
     public function test_reconnect_sync_never_auto_submits_and_releases_beforeunload_for_confirmed_transitions(): void
     {
         $view = file_get_contents(resource_path('views/student/exams/show.blade.php'));
