@@ -98,7 +98,7 @@
     <section class="student-info-card student-mobile-logout-card mt-5" aria-label="Keluar dari akun">
         <div class="student-card-heading"><span class="student-card-icon is-violet">↗</span><div><h3>Akhiri Sesi</h3><p>Keluar dari Portal Siswa pada perangkat ini.</p></div></div>
         <form method="POST" action="/logout" class="mt-4">
-            @csrf
+            @if (method_exists(session(), 'token')) @csrf @endif
             <button type="submit" class="w-full rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 font-bold text-rose-700">Keluar / Logout</button>
         </form>
     </section>
