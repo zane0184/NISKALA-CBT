@@ -767,8 +767,10 @@
                     }
                 }
             }
-            syncSemiOnlineConnectionGate();
-            updateSemiOnlinePhaseControls();
+            if (state.attemptId) {
+                syncSemiOnlineConnectionGate();
+                updateSemiOnlinePhaseControls();
+            }
             return reachable;
         } finally {
             state.connectivityProbeBusy = false;
