@@ -287,6 +287,8 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                         && runner.querySelector(".question-card").inert && !el("question-nav-panel").inert;
                     state.networkOffline = true;
                     api.setReadyToSubmitPhase(false);
+                    state.networkOffline = false;
+                    api.syncSemiOnlineConnectionGate();
                     const panel = el("question-nav-panel");
                     panel.open = false;
                     const actionbar = runner.querySelector(".exam-mobile-actionbar");
@@ -294,9 +296,10 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                     const gateRect = gate.getBoundingClientRect();
                     const summaryRect = summary.getBoundingClientRect();
                     const summaryHit = document.elementFromPoint(summaryRect.left + summaryRect.width / 2, summaryRect.top + summaryRect.height / 2);
-                    const summaryClickableAboveGate = summaryHit === summary || summary.contains(summaryHit)
+                    const summaryClickableAboveGate = (summaryHit === summary || summary.contains(summaryHit))
                         && getComputedStyle(actionbar).zIndex === "150"
-                        && getComputedStyle(panel).zIndex === "151";
+                        && getComputedStyle(panel).zIndex === "151"
+                        && Number(getComputedStyle(panel).zIndex) > Number(getComputedStyle(gate).zIndex);
                     panel.open = true;
                     el("ready-submit-button").classList.remove("hidden");
                     const readyButton = el("ready-submit-button");
