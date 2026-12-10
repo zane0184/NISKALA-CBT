@@ -779,6 +779,10 @@
         const shouldLock = Boolean(locked) || state.fenceBlocked || state.attemptLocked
             || state.airplaneGateActive || (state.isReadyToSubmitPhase && state.networkOffline);
         panel.inert = shouldLock;
+        const questionCard = panel.querySelector('.question-card');
+        const questionInput = el('question-input');
+        if (questionCard) questionCard.style.pointerEvents = shouldLock ? 'none' : '';
+        if (questionInput) questionInput.style.pointerEvents = shouldLock ? 'none' : '';
         panel.setAttribute('aria-busy', shouldLock ? 'true' : 'false');
     }
 
@@ -889,7 +893,7 @@
     }
     function optionLabel(option) { return option.content ?? option.text ?? option.label ?? option.title ?? ''; }
     function stripOptionLetterPrefix(value) {
-        return String(value ?? '').replace(/^\\s*[A-Ea-e][\\.\\)]\\s*/, '');
+        return String(value ?? '').replace(/^\s*[A-Ea-e][\.\)]\s*/, '');
     }
     function stripOptionLetterPrefixFromBlocks(blocks) {
         let prefixHandled = false;
