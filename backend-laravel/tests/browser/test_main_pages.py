@@ -109,21 +109,35 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
 
                 runner_source = (ROOT / "resources/views/student/exams/show.blade.php").read_text()
                 probe_function = re.search(r"    async function probeInternetConnectivity\([\s\S]*?\n    \}", runner_source).group(0)
+                offline_status_function = re.search(r"    function setSemiOnlineOfflineStatus\(\)[\s\S]*?\n    \}", runner_source).group(0)
+                refresh_function = re.search(r"    async function refreshConnectivityStatus\(\)[\s\S]*?\n    \}", runner_source).group(0)
                 sanitizer_function = re.search(r"    function stripStudentAnswerKeyLines\([\s\S]*?\n    \}", runner_source).group(0)
-                probe_contract = page.evaluate("""async ({probeSource, sanitizerSource}) => {
-                    const probe = new Function(probeSource + '; return probeInternetConnectivity;')();
+                probe_contract = page.evaluate("""async ({probeSource, statusSource, refreshSource, sanitizerSource}) => {
+                    const harness = [
+                        "const state = {networkOffline: false, connectivityProbeBusy: false, airplaneGateActive: false, attemptId: null, localDb: null, attemptLocked: false};",
+                        "const deliveryMode = 'SEMI_ONLINE';",
+                        "const el = (id) => document.getElementById(id);",
+                        "const setSaveStatus = (message) => { el('save-status').textContent = message; };",
+                        "const setRunnerLocked = () => {};",
+                        "const updateStartConnectivity = () => {};"
+                    ].join("\\n") + "\\n" + probeSource + "\\n" + statusSource + "\\n" + refreshSource + "\\n" +
+                    "const originalFetch = window.fetch; window.fetch = async () => { throw new TypeError('Failed to fetch'); }; " +
+                    "return refreshConnectivityStatus().then(() => { window.fetch = originalFetch; return {navigatorOnline:navigator.onLine, networkOffline:state.networkOffline, status:el('save-status').textContent, statusClass:el('save-status').className}; });";
+                    const runOfflineCheck = new Function('window', 'document', harness);
+                    const offline = await runOfflineCheck(window, document);
                     const sanitize = new Function(sanitizerSource + '; return stripStudentAnswerKeyLines;')();
-                    const reachable = await probe(async (_url, options) => {
-                        if (options.method !== 'GET' || options.cache !== 'no-store' || !options.signal) {
-                            throw new Error('probe request contract mismatch');
-                        }
-                        throw new TypeError('Failed to fetch');
-                    });
                     const sanitized = sanitize('<p>Pertanyaan siswa</p><p>KUNCI: B</p><p>Kunci Jawaban: opsi B</p>');
-                    return {navigatorOnline: navigator.onLine, reachable, sanitized};
-                }""", {"probeSource": probe_function, "sanitizerSource": sanitizer_function})
+                    return {...offline, sanitized};
+                }""", {
+                    "probeSource": probe_function,
+                    "statusSource": offline_status_function,
+                    "refreshSource": refresh_function,
+                    "sanitizerSource": sanitizer_function
+                })
                 assert probe_contract["navigatorOnline"] is True, f"test must reproduce navigator.onLine=true: {probe_contract}"
-                assert probe_contract["reachable"] is False, f"failed probe must classify device as offline despite navigator.onLine=true: {probe_contract}"
+                assert probe_contract["networkOffline"] is True, f"failed probe must set offline state despite navigator.onLine=true: {probe_contract}"
+                assert probe_contract["status"] == "Mode Pesawat / Offline aktif · Jawaban tersimpan di perangkat", f"offline badge must update immediately: {probe_contract}"
+                assert "text-amber-800" in probe_contract["statusClass"], f"offline status must use amber styling: {probe_contract}"
                 assert "Pertanyaan siswa" in probe_contract["sanitized"], f"question text must remain visible: {probe_contract}"
                 assert "KUNCI:" not in probe_contract["sanitized"] and "Kunci Jawaban:" not in probe_contract["sanitized"], f"answer key must be removed before rendering: {probe_contract}"
 
