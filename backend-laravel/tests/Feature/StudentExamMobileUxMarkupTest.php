@@ -46,7 +46,6 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('aria-label="Tutup navigasi soal"', $source);
         $this->assertStringContainsString('✕</span> Tutup', $source);
         $this->assertStringContainsString('.exam-workspace { display:grid; grid-template-columns:minmax(0,1fr) minmax(16rem,20rem);', $source);
-        $this->assertStringContainsString('.runner-layout, .exam-mobile-actionbar { display:contents; }', $source);
         $this->assertStringContainsString('.runner-layout, .exam-mobile-controls, .exam-mobile-actionbar { display:contents; }', $source);
         $this->assertStringContainsString('.question-nav-panel { grid-column:2; grid-row:1 / span 3;', $source);
         $this->assertStringContainsString('<div class="exam-mobile-controls">', $source);
