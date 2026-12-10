@@ -332,7 +332,7 @@
     const el = id => document.getElementById(id);
 
     const syncPullToRefreshGuard = () => {
-        const locked = deliveryMode === 'SEMI_ONLINE' && state.networkOffline;
+        const locked = Boolean(state.attemptId) && deliveryMode === 'SEMI_ONLINE' && state.networkOffline;
         document.documentElement.classList.toggle('exam-offline-lock', locked);
         document.body.classList.toggle('exam-offline-lock', locked);
     };
@@ -1353,6 +1353,7 @@
             }
             const started = await api('/attempts', { method: 'POST', body: JSON.stringify(payload) });
             state.attemptId = String(started.data.id);
+        syncPullToRefreshGuard();
             await applyFenceFromResponse(started, true);
             await loadExecution();
         } catch (error) {
@@ -1395,6 +1396,7 @@
             throw new Error('Server mengembalikan Attempt berbeda dari pengiriman yang sedang dipulihkan. Runner dihentikan untuk mencegah jawaban masuk ke Attempt lain.');
         }
         state.attemptId = data.attempt.id;
+        syncPullToRefreshGuard();
         state.questions = data.questions || [];
         state.serverEpoch = Date.parse(data.exam.server_now);
         state.monotonicAtSync = performance.now();
