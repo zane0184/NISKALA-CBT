@@ -99,6 +99,7 @@ class AuthWebController extends Controller
                             return ['status' => 'ACTIVE_EXAM'];
                         }
 
+                        $lockedUser->forceFill(['last_login_at' => now()])->save();
                         return ['status' => 'RECOVER_ACTIVE_EXAM', 'user' => $lockedUser];
                     }
                 }

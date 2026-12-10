@@ -160,7 +160,9 @@ class WebAuthnPasskeyController extends Controller
                                 return ['status' => 'ACTIVE_EXAM'];
                             }
 
-                            return ['status' => 'RECOVER_ACTIVE_EXAM', 'user' => $user, 'passkey' => $lockedPasskey, 'sign_count' => $newSignCount];
+                            $lockedPasskey->forceFill(['sign_count' => $newSignCount, 'last_used_at' => now()])->save();
+                            $user->forceFill(['last_login_at' => now()])->save();
+                            return ['status' => 'RECOVER_ACTIVE_EXAM', 'user' => $user];
                         }
                     }
 
