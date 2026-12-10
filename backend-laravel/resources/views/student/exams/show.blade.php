@@ -126,6 +126,7 @@
         @keyframes download-spin { to { transform:rotate(360deg); } }
         @media (prefers-reduced-motion:reduce) { .download-progress-spinner { animation:none; } .download-progress-fill { transition:none; } }
         @media print { body { display: none !important; } }
+        @media (min-width:1024px) { .student-exam-summary { display:none !important; } }
         @media (max-width:1023.98px) {
             .student-exam-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
             .student-exam-summary>div { min-width:0; padding:.8rem; border:1px solid #e2e8f0; border-radius:.85rem; background:#f8fafc; }
@@ -140,7 +141,7 @@
             #runner-panel>.sticky>div:first-child { min-width:5rem; }
             #exam-timer { font-size:1.45rem; line-height:1.2; font-variant-numeric:tabular-nums; }
             #runner-panel>.sticky>div:nth-child(2) { min-width:0; flex:1; justify-content:flex-end; flex-wrap:wrap; gap:.5rem; }
-            #save-status { max-width:100%; font-size:.72rem; }
+            #save-status { max-width:100%; padding:.25rem .55rem; border:1px solid #e2e8f0; border-radius:999px; background:#f8fafc; color:#334155; font-size:.72rem; font-weight:750; }
             #question-progress { font-variant-numeric:tabular-nums; }
             #exam-font-controls { flex:0 0 auto; gap:.2rem; }
             #exam-font-controls button { min-width:38px; min-height:40px; border-radius:.7rem; }
