@@ -460,6 +460,8 @@
                 setRunnerLocked(true);
                 setSaveStatus('Sesi atau fencing ujian tidak lagi valid. Draft lokal dipertahankan; pengiriman dihentikan.', true);
                 showError('Sesi ujian tidak lagi memegang lease aktif. Jangan membuka ujian pada perangkat atau sesi lain. Hubungi Guru/Admin untuk pemulihan yang tercatat.');
+            } else if (deliveryMode === 'SEMI_ONLINE' && (navigator.onLine === false || error.isNetworkError === true)) {
+                setSemiOnlineOfflineStatus();
             } else {
                 setSaveStatus(`Heartbeat belum tersambung: ${error.message}. Draft tetap disimpan di perangkat.`, true);
             }
@@ -496,6 +498,11 @@
     function setSaveStatus(message, bad = false) {
         el('save-status').textContent = message;
         el('save-status').className = `text-sm font-semibold ${bad ? 'text-red-700' : 'text-slate-700'}`;
+    }
+    function setSemiOnlineOfflineStatus() {
+        if (deliveryMode !== 'SEMI_ONLINE') return;
+        setSaveStatus('Mode Pesawat aktif · Jawaban tersimpan di perangkat', false);
+        el('save-status').className = 'text-sm font-semibold text-amber-800';
     }
     function setRunnerLocked(locked) {
         const panel = el('runner-panel');
@@ -1744,7 +1751,8 @@
                     showError('Sesi login telah kedaluwarsa. Draft jawaban tetap tersimpan di IndexedDB. Silakan login kembali pada perangkat ini untuk melanjutkan sinkronisasi; jangan hapus data browser.');
                     window.setTimeout(() => window.location.assign(app.dataset.loginUrl), 1400);
                     setSaveStatus('Sesi login berakhir; draft lokal dipertahankan untuk pemulihan.', true);
-                } else setSaveStatus(`Gagal menyimpan: ${error.message}. Periksa koneksi dan coba lagi.`, true);
+                } else if (deliveryMode === 'SEMI_ONLINE' && (navigator.onLine === false || error.isNetworkError === true)) setSemiOnlineOfflineStatus();
+                else setSaveStatus(`Gagal menyimpan: ${error.message}. Periksa koneksi dan coba lagi.`, true);
                 throw error;
             }
         });
@@ -1947,7 +1955,8 @@
                         await submitExam(true);
                     }
                 } catch (error) {
-                    el('reconnect-gate-status').textContent = 'Sinkronisasi gagal: ' + error.message + '. Tetap buka halaman.';
+                    if (navigator.onLine === false || error.isNetworkError === true) setSemiOnlineOfflineStatus();
+                    el('reconnect-gate-status').textContent = 'Sinkronisasi belum berhasil. Jawaban tetap tersimpan di perangkat; aplikasi akan mencoba lagi saat koneksi stabil.';
                 }
             }
         }
