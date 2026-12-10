@@ -30,7 +30,7 @@
                     <p class="mt-1 text-sm text-amber-900">Perhatikan cara internet yang benar untuk setiap ujian. Ikuti langkahnya satu per satu.</p></div>
                 @foreach ($todayExamRows as $todayRow)
                     @php($todayDeliveryMode = $todayRow['participant']->resolveEffectiveDeliveryMode($todayRow['exam']))
-                    <article class="rounded-xl border border-amber-200 bg-white p-4"><h3 class="font-extrabold text-slate-900">{{ $todayRow['exam']->title }}</h3>
+                    <article class="rounded-xl border border-amber-200 bg-white p-4"><h3 class="font-extrabold text-slate-900">{{ $todayRow['exam']->title }}</h3><details class="student-mobile-guide-details"><summary>Lihat panduan Mode Pesawat / koneksi</summary>
                         @if ($todayDeliveryMode === 'SEMI_ONLINE')
                             <span class="mt-2 inline-flex rounded-lg bg-red-700 px-3 py-2 text-sm font-black text-white">UJIAN SEMI-ONLINE — PAKAI MODE PESAWAT</span>
                             <ol class="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-slate-800">
@@ -46,6 +46,7 @@
                                 <li><strong>Langkah 3:</strong> Tekan <strong>Kumpulkan Jawaban</strong> di akhir ujian hingga muncul tanda <strong>Ujian Selesai</strong>.</li>
                             </ol>
                         @endif
+                        </details>
                     </article>
                 @endforeach
             </section>
@@ -85,7 +86,7 @@
                         <div class="student-exam-card-top"><span class="student-exam-subject">{{ $row['exam']->assessment?->subject?->name ?? 'Mata pelajaran' }}</span><span class="student-status-pill {{ $row['activeAttempt'] ? 'is-running' : ($row['statusLabel'] === 'Selesai' ? 'is-done' : '') }}">{{ $row['statusLabel'] }}</span></div>
                         <h3 dir="auto">{{ $row['exam']->title }}</h3>
                         @php($rowDeliveryMode = $row['participant']->resolveEffectiveDeliveryMode($row['exam']))
-                        <div class="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                        <details class="student-mobile-exam-guide mt-3"><summary>Panduan Mode Pesawat / koneksi</summary><div class="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
                             @if ($rowDeliveryMode === 'SEMI_ONLINE')
                                 <span class="inline-flex rounded-lg bg-red-700 px-3 py-2 text-xs font-black text-white">UJIAN SEMI-ONLINE — PAKAI MODE PESAWAT</span>
                                 <ol class="mt-2 list-decimal space-y-1 pl-5 text-xs leading-relaxed text-slate-700">
@@ -101,7 +102,7 @@
                                     <li>Tekan <strong>Kumpulkan Jawaban</strong> sampai muncul tanda <strong>Ujian Selesai</strong>.</li>
                                 </ol>
                             @endif
-                        </div>
+                        </div></details>
                         <div class="student-exam-meta">
                             <div><span>Mulai</span><strong>{{ optional($row['exam']->start_at)->format('d M Y · H:i') }} WIB</strong></div>
                             <div><span>Selesai</span><strong>{{ optional($row['exam']->end_at)->format('d M Y · H:i') }} WIB</strong></div>
@@ -132,7 +133,22 @@
         @endif
         <p class="student-time-note"><span aria-hidden="true">◷</span> Jadwal resmi dan batas waktu mengikuti waktu server madrasah (WIB).</p>
     </main>
-
+<style>
+    @media (max-width:1023.98px) {
+        .student-mobile-guide-details>summary,.student-mobile-exam-guide>summary { cursor:pointer; color:#047857; font-size:.78rem; font-weight:750; list-style:none; }
+        .student-mobile-guide-details>summary::-webkit-details-marker,.student-mobile-exam-guide>summary::-webkit-details-marker { display:none; }
+        .student-mobile-guide-details>summary::before,.student-mobile-exam-guide>summary::before { content:"+ "; font-weight:900; }
+        .student-mobile-guide-details[open]>summary::before,.student-mobile-exam-guide[open]>summary::before { content:"− "; }
+        .student-mobile-guide-details>summary { margin-top:.65rem; padding:.45rem 0; }
+        .student-mobile-exam-guide { padding:.55rem .7rem; border:1px solid #d1fae5; border-radius:.75rem; background:#f0fdf4; }
+        .student-exams-content form button[type="submit"],.student-exam-card-footer .student-action-button { background:#059669; border-color:#047857; color:#fff; box-shadow:0 1px 3px rgba(5,150,105,.16); }
+        .student-exams-content form button[type="submit"]:hover,.student-exam-card-footer .student-action-button:hover { background:#047857; }
+        .student-exam-card-footer .student-action-button.is-disabled { background:#e2e8f0; border-color:#cbd5e1; color:#64748b; }
+    }
+    @media (min-width:1024px) {
+        .student-mobile-guide-details>summary,.student-mobile-exam-guide>summary { display:none; }
+    }
+</style>
 <script>
     (() => {
         const offlineMessage = 'Matikan Mode Pesawat terlebih dahulu sebelum masuk ke ruang ujian agar soal dapat diunduh ke HP.';
