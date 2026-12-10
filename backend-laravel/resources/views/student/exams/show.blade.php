@@ -748,8 +748,7 @@
         if (!panel) return;
         const shouldLock = Boolean(locked) || state.fenceBlocked || state.attemptLocked
             || state.airplaneGateActive || (state.isReadyToSubmitPhase && state.networkOffline);
-        panel.inert = Boolean(locked) || state.fenceBlocked || state.attemptLocked
-            || (state.isReadyToSubmitPhase && state.networkOffline);
+        panel.inert = Boolean(locked) || state.fenceBlocked || state.attemptLocked;
         const lockQuestionEditing = shouldLock || state.isReadyToSubmitPhase;
         const questionCard = panel.querySelector('.question-card');
         const questionInput = el('question-input');
