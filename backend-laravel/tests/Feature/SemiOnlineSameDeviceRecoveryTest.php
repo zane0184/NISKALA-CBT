@@ -71,8 +71,8 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $view = file_get_contents(resource_path('views/student/exams/show.blade.php'));
 
         $this->assertIsString($view);
-        $this->assertStringContainsString('Internet tersambung kembali · Menyinkronkan jawaban...', $view);
-        $this->assertStringContainsString('Sinkronisasi selesai · Silakan tekan Kirim Ujian', $view);
+        $this->assertStringContainsString('Internet tersambung · Menyinkronkan jawaban akhir...', $view);
+        $this->assertStringContainsString('Sinkronisasi selesai · Kirim Ujian sudah dapat digunakan.', $view);
         $this->assertStringContainsString('if (!window.localStorage.getItem(persistentDeviceKey)', $view);
         $this->assertStringContainsString('state.allowNavigation = true;', $view);
         $this->assertStringContainsString('if (state.allowNavigation) return;', $view);
@@ -107,7 +107,7 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $this->assertStringContainsString('html.exam-offline-lock, body.exam-offline-lock', $view);
         $this->assertStringContainsString('overscroll-behavior-y: none !important', $view);
         $this->assertStringContainsString("state.networkOffline = !reachable;\n            syncPullToRefreshGuard();", $view);
-        $this->assertStringContainsString("state.networkOffline = true;\n        syncPullToRefreshGuard();", $view);
+        $this->assertStringContainsString("state.networkOffline = true;\n        state.readyPhaseSynced = false;\n        syncPullToRefreshGuard();", $view);
         $this->assertStringNotContainsString('html, body { width: 100%; max-width: 100%; overflow-x: clip; overscroll-behavior-y: none', $view);
         $this->assertStringContainsString("request.mode !== 'navigate'", $controller);
         $this->assertStringContainsString("url.origin !== self.location.origin", $controller);

@@ -49,7 +49,7 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('label.dataset.optionLetter', $exam);
         $this->assertStringContainsString('min-height:52px', $exam);
         $this->assertStringContainsString(':has(input:checked)', $exam);
-        $this->assertStringContainsString('html.exam-offline-lock, body.exam-offline-lock { overflow-y: auto !important; overscroll-behavior-y: none !important; }', $exam);
+        $this->assertStringContainsString('html.exam-offline-lock, body.exam-offline-lock { overflow-y: auto !important; height: auto !important; position: static !important; overscroll-behavior-y: none !important; }', $exam);
         $this->assertStringContainsString('shouldBlockOfflinePullToRefresh({', $exam);
         $this->assertStringContainsString('element.scrollTop > 0', $exam);
     }
@@ -70,10 +70,13 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString("document.body.classList.toggle('exam-offline-lock', locked)", $exam);
         $this->assertStringContainsString("document.addEventListener('touchmove'", $exam);
         $this->assertStringContainsString('window.scrollY <= 0 && document.documentElement.scrollTop <= 0', $exam);
-        $this->assertStringContainsString('currentY > startY && deltaY > 6', $exam);
+        $this->assertStringContainsString('currentY > startY && deltaY > 12', $exam);
         $this->assertStringContainsString('element.scrollTop > 0', $exam);
         $this->assertStringContainsString('shouldBlockOfflinePullToRefresh({', $exam);
         $this->assertStringContainsString('!hasScrolledScrollableAncestor(target)', $exam);
+        $this->assertStringContainsString('event.cancelable', $exam);
+        $this->assertStringContainsString('Math.abs(deltaY) > Math.abs(deltaX)', $exam);
+        $this->assertStringContainsString('overflow-y: auto !important; height: auto !important; position: static !important;', $exam);
         $this->assertSame(1, preg_match('/html\\.exam-offline-lock,\\s*body\\.exam-offline-lock\\s*\\{([^}]*)\\}/', $exam, $lockRule));
         $this->assertStringContainsString('overflow-y: auto !important', $lockRule[1]);
         $this->assertStringContainsString('overscroll-behavior-y: none !important', $lockRule[1]);
@@ -192,6 +195,35 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('sha256BlobHex(blob)', $source);
         $this->assertStringContainsString("'COMPLEX_MULTIPLE_CHOICE'].includes(type)", $source);
         $this->assertNotSame('', $compiled);
+    }
+
+    public function test_semi_online_mid_exam_reconnect_requires_airplane_mode_until_final_submit_phase(): void
+    {
+        $exam = file_get_contents(resource_path('views/student/exams/show.blade.php'));
+
+        $this->assertIsString($exam);
+        $this->assertStringContainsString('isReadyToSubmitPhase: false', $exam);
+        $this->assertStringContainsString('function syncSemiOnlineConnectionGate()', $exam);
+        $this->assertStringContainsString('function setReadyToSubmitPhase(ready)', $exam);
+        $this->assertStringContainsString('Koneksi Internet Terdeteksi!', $exam);
+        $this->assertStringContainsString('Ujian Semi-Online mewajibkan Mode Pesawat aktif selama pengerjaan soal. Aktifkan kembali Mode Pesawat untuk melanjutkan.', $exam);
+        $this->assertStringContainsString('Matikan Mode Pesawat Sekarang untuk Sinkronisasi &amp; Kirim Ujian.', $exam);
+        $this->assertStringContainsString('Kembali Mengerjakan Soal', $exam);
+        $this->assertStringContainsString('!state.isReadyToSubmitPhase', $exam);
+        $this->assertStringContainsString('state.readyPhaseSynced', $exam);
+        $this->assertStringContainsString('await flushPendingSaves()', $exam);
+        $this->assertStringContainsString('if (deliveryMode === \'SEMI_ONLINE\' && !state.isReadyToSubmitPhase)', $exam);
+    }
+
+    public function test_student_exam_option_prefixes_are_removed_before_rendering_beside_option_badges(): void
+    {
+        $exam = file_get_contents(resource_path('views/student/exams/show.blade.php'));
+
+        $this->assertIsString($exam);
+        $this->assertStringContainsString('function stripOptionLetterPrefix(value)', $exam);
+        $this->assertStringContainsString('function stripOptionLetterPrefixFromBlocks(blocks)', $exam);
+        $this->assertStringContainsString('content.textContent = stripOptionLetterPrefix(optionLabel(option))', $exam);
+        $this->assertStringContainsString('stripOptionLetterPrefixFromBlocks(optionBlocks)', $exam);
     }
 
     public function test_student_execution_answer_key_sanitizer_hides_key_lines_without_mutating_source(): void

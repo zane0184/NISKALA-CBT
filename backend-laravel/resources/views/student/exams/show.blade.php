@@ -9,9 +9,9 @@
     <style>
         :root { color-scheme: light; }
         * { box-sizing: border-box; }
-        html, body { width: 100%; max-width: 100%; overflow-x: clip; overscroll-behavior-y: auto; overscroll-behavior: auto; }
+        html, body { width: 100%; max-width: 100%; overflow-x: clip; overflow-y: auto !important; height: auto !important; position: static !important; overscroll-behavior-y: auto; overscroll-behavior: auto; }
         body { min-width: 320px; padding-bottom: env(safe-area-inset-bottom); overscroll-behavior-y: auto; overscroll-behavior: auto; }
-        html.exam-offline-lock, body.exam-offline-lock { overflow-y: auto !important; overscroll-behavior-y: none !important; }
+        html.exam-offline-lock, body.exam-offline-lock { overflow-y: auto !important; height: auto !important; position: static !important; overscroll-behavior-y: none !important; }
         #exam-font-controls { display:flex; align-items:center; gap:.25rem; }
         #exam-font-controls button { min-width:40px; min-height:40px; border:1px solid #cbd5e1; border-radius:.6rem; padding:.35rem .55rem; font-weight:800; background:#fff; color:#0f172a; }
         #exam-font-controls button[aria-pressed="true"] { background:#dbeafe; border-color:#2563eb; color:#1d4ed8; }
@@ -283,6 +283,11 @@
                     <span class="block text-base">✓ Soal sudah tersimpan di perangkat.</span>
                     <span class="mt-1 block">Silakan nyalakan Mode Pesawat sekarang untuk fokus mengerjakan.</span>
                 </div>
+                <div id="semi-online-ready-banner" class="hidden mb-4 rounded-xl border-2 border-blue-400 bg-blue-50 p-4 text-sm font-bold leading-relaxed text-blue-950" role="status" aria-live="polite">
+                    <span class="block">Matikan Mode Pesawat Sekarang untuk Sinkronisasi &amp; Kirim Ujian.</span>
+                    <span id="semi-online-sync-status" class="mt-1 block text-xs font-semibold">Menunggu koneksi internet…</span>
+                    <button id="ready-phase-back-button" type="button" class="mt-3 rounded-lg border border-blue-700 bg-white px-4 py-2 font-bold text-blue-800">Kembali Mengerjakan Soal</button>
+                </div>
             @endif
             <div id="question-announcement" class="sr-only" aria-live="polite" aria-atomic="true"></div>
             <div class="sticky top-0 z-10 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white p-3 shadow sm:mb-4 sm:gap-3 sm:p-4">
@@ -316,7 +321,8 @@
                     </div>
                     <button id="doubt-button" type="button" aria-pressed="false" class="mb-3 w-full rounded-xl border border-amber-400 bg-amber-50 px-4 py-3 font-bold text-amber-900">Ragu-Ragu</button>
                     <div id="question-nav" class="mt-3 grid grid-cols-5 gap-2"></div>
-                    <button id="submit-button" type="button" class="mt-5 w-full rounded-xl bg-emerald-700 px-4 py-3 font-bold text-white">Kirim Ujian</button>
+                    <button id="ready-submit-button" type="button" class="hidden mt-5 w-full rounded-xl bg-blue-700 px-4 py-3 font-bold text-white">Selesai Ujian &amp; Siap Kirim</button>
+                    <button id="submit-button" type="button" class="mt-3 w-full rounded-xl bg-emerald-700 px-4 py-3 font-bold text-white">Kirim Ujian</button>
                 </div>
             </details>
             </div>
@@ -326,11 +332,12 @@
             <div class="text-4xl">✓</div><h2 id="completion-title" class="mt-3 text-2xl font-bold">Ujian berhasil dikirim</h2><p id="completion-message" class="mt-2 text-slate-600">Jawaban Anda telah diterima server. Silakan kembali ke daftar ujian.</p><a href="{{ route('student.exams.index') }}" class="mt-6 inline-flex rounded-xl bg-blue-700 px-6 py-3 font-semibold text-white">Kembali ke Daftar Ujian</a>
         </section>
         <div id="fatal-error" class="mt-4 hidden rounded-xl bg-red-50 p-4 text-red-800" role="alert"></div>
-        <div id="airplane-gate" class="hidden fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/80 p-5" role="alertdialog" aria-modal="true" aria-labelledby="airplane-gate-title">
-            <div class="w-full max-w-lg rounded-2xl bg-white p-6 text-center shadow-2xl">
-                <h2 id="airplane-gate-title" class="text-xl font-black text-amber-900">⚠️ Aktifkan Mode Pesawat (Airplane Mode) Sekarang Sebelum Mengerjakan Soal</h2>
-                <p class="mt-3 text-sm text-slate-700">Paket soal sudah tersimpan secara lokal. Aktifkan Mode Pesawat pada perangkat; layar ini akan terbuka otomatis saat koneksi internet terputus.</p>
-                <p id="airplane-gate-status" class="mt-3 font-bold text-amber-800">Menunggu perangkat offline…</p>
+        <div id="airplane-gate" class="hidden fixed inset-0 z-[140] flex items-center justify-center bg-slate-950/90 p-5" role="alertdialog" aria-modal="true" aria-labelledby="airplane-gate-title">
+            <div class="w-full max-w-lg rounded-2xl border-2 border-amber-400 bg-white p-6 text-center shadow-2xl">
+                <h2 id="airplane-gate-title" class="text-xl font-black text-red-800">Koneksi Internet Terdeteksi!</h2>
+                <p id="airplane-gate-message" class="mt-3 text-sm font-semibold leading-relaxed text-slate-800">Ujian Semi-Online mewajibkan Mode Pesawat aktif selama pengerjaan soal. Aktifkan kembali Mode Pesawat untuk melanjutkan.</p>
+                <p id="airplane-gate-status" class="mt-3 font-bold text-amber-800" aria-live="polite"></p>
+                <button id="airplane-gate-back" type="button" class="hidden mt-5 min-h-12 rounded-xl bg-slate-800 px-5 py-3 font-bold text-white">Kembali Mengerjakan Soal</button>
             </div>
         </div>
         <div id="reconnect-gate" class="hidden fixed inset-0 z-[121] flex items-center justify-center bg-slate-950/80 p-5" role="alertdialog" aria-modal="true" aria-labelledby="reconnect-gate-title">
@@ -366,7 +373,7 @@
     const initialAttemptId = app.dataset.attemptId || null;
     let csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
     const apiBase = `/api/v1/exams/${encodeURIComponent(examId)}`;
-    const state = { attemptLocked: initialAttemptStatus === 'LOCKED', pendingViolationReason: null, airplaneGateActive: false, networkOffline: navigator.onLine === false, connectivityProbeBusy: false, connectivityIntervalId: null, waitingForReconnect: false, hiddenSince: null, visibilityTimer: null, cameraStream: null, offlineDb: null, attemptId: initialAttemptId, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, submitting: false, submitOutcomeUnknown: false, expired: false, allowNavigation: false };
+    const state = { attemptLocked: initialAttemptStatus === 'LOCKED', pendingViolationReason: null, airplaneGateActive: false, isReadyToSubmitPhase: false, readyPhaseSynced: false, networkOffline: navigator.onLine === false, connectivityProbeBusy: false, connectivityIntervalId: null, waitingForReconnect: false, hiddenSince: null, visibilityTimer: null, cameraStream: null, offlineDb: null, attemptId: initialAttemptId, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, submitting: false, submitOutcomeUnknown: false, expired: false, allowNavigation: false };
     const el = id => document.getElementById(id);
 
     const syncPullToRefreshGuard = () => {
@@ -392,7 +399,7 @@
         const deltaY = currentY - startY;
         const deltaX = currentX - startX;
         const atDocumentTop = window.scrollY <= 0 && document.documentElement.scrollTop <= 0;
-        return currentY > startY && deltaY > 6 && Math.abs(deltaY) > Math.abs(deltaX)
+        return currentY > startY && deltaY > 12 && Math.abs(deltaY) > Math.abs(deltaX)
             && atDocumentTop && !hasScrolledScrollableAncestor(target);
     };
     document.addEventListener('touchstart', event => {
@@ -413,7 +420,7 @@
             currentX: touch.clientX,
             currentY: touch.clientY,
             target: event.target
-        })) {
+        }) && event.cancelable) {
             event.preventDefault();
         }
     }, { passive: false });
@@ -611,7 +618,8 @@
     }
 
     async function sendHeartbeat() {
-        if (!state.attemptId || state.heartbeatBusy || state.submitting || state.submitOutcomeUnknown || state.expired) return false;
+        if (!state.attemptId || state.heartbeatBusy || state.submitting || state.submitOutcomeUnknown || state.expired
+            || (deliveryMode === 'SEMI_ONLINE' && state.connectivityProbeBusy)) return false;
         state.heartbeatBusy = true;
         let heartbeatSucceeded = false;
         try {
@@ -649,7 +657,8 @@
             state.heartbeatBusy = false;
             // On reconnect, never race answer writes against a lease-recovery
             // response that may advance fence_generation.
-            if (heartbeatSucceeded && state.pending.size && !state.submitting && !state.submitOutcomeUnknown) {
+            if (heartbeatSucceeded && state.pending.size && !state.submitting && !state.submitOutcomeUnknown
+                && (deliveryMode !== 'SEMI_ONLINE' || state.isReadyToSubmitPhase)) {
                 flushPendingSaves().then(() => setSaveStatus('Koneksi pulih; jawaban tertunda tersimpan dan receipt server terverifikasi'))
                     .catch(error => {
                         if (deliveryMode === 'SEMI_ONLINE' && (state.networkOffline || error.isNetworkError === true)) setSemiOnlineOfflineStatus();
@@ -684,10 +693,14 @@
     function setSemiOnlineOfflineStatus() {
         if (deliveryMode !== 'SEMI_ONLINE') return;
         state.networkOffline = true;
+        state.readyPhaseSynced = false;
         syncPullToRefreshGuard();
-        state.airplaneGateActive = false;
-        el('airplane-gate').classList.add('hidden');
-        setRunnerLocked(false);
+        if (state.attemptId) syncSemiOnlineConnectionGate();
+        else {
+            state.airplaneGateActive = false;
+            el('airplane-gate').classList.add('hidden');
+            setRunnerLocked(false);
+        }
         setSaveStatus('Mode Pesawat / Offline aktif · Jawaban tersimpan di perangkat', false);
         el('save-status').className = 'inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-sm font-semibold text-amber-800';
     }
@@ -719,34 +732,44 @@
         if (state.connectivityProbeBusy) return !state.networkOffline;
         state.connectivityProbeBusy = true;
         try {
-            const wasOffline = state.networkOffline;
             const reachable = await probeInternetConnectivity();
             state.networkOffline = !reachable;
             syncPullToRefreshGuard();
             updateStartConnectivity();
             if (!reachable) {
                 setSemiOnlineOfflineStatus();
-            } else if (wasOffline && state.attemptId) {
-                el('airplane-gate').classList.add('hidden');
-                if (state.localDb && !state.attemptLocked) {
+            } else {
+                syncSemiOnlineConnectionGate();
+                if (state.attemptId && !state.isReadyToSubmitPhase) {
+                    setSaveStatus('Koneksi Internet Terdeteksi! Aktifkan kembali Mode Pesawat untuk melanjutkan.', true);
+                } else if (state.attemptId && state.isReadyToSubmitPhase && !state.readyPhaseSynced && state.localDb && !state.attemptLocked) {
+                    for (const timer of state.timers.values()) clearTimeout(timer);
+                    state.timers.clear();
                     const banner = el('reconnect-sync-banner');
                     banner.classList.remove('hidden');
-                    banner.textContent = 'Internet tersambung kembali · Menyinkronkan jawaban...';
+                    banner.textContent = 'Internet tersambung · Menyinkronkan jawaban akhir...';
+                    el('semi-online-sync-status').textContent = 'Sedang menyinkronkan jawaban dan memverifikasi receipt...';
                     try {
                         const recovered = await refreshSameDeviceSession();
                         if (!recovered) throw new Error('Sesi belum pulih pada perangkat ini.');
                         await flushPendingSaves();
                         state.waitingForReconnect = false;
+                        state.readyPhaseSynced = true;
                         el('reconnect-gate').classList.add('hidden');
-                        banner.textContent = 'Sinkronisasi selesai · Silakan tekan Kirim Ujian';
+                        banner.textContent = 'Sinkronisasi selesai · Kirim Ujian sudah dapat digunakan.';
+                        el('semi-online-sync-status').textContent = 'Jawaban tersinkron dan receipt server terverifikasi. Silakan tekan Kirim Ujian.';
                         setSaveStatus('Jawaban tersinkron dan receipt server terverifikasi. Silakan tekan Kirim Ujian.', false);
                     } catch (error) {
+                        state.readyPhaseSynced = false;
                         if (error.isNetworkError === true || error instanceof TypeError) setSemiOnlineOfflineStatus();
                         banner.textContent = 'Sinkronisasi belum selesai · Jawaban lokal tetap dipertahankan. Periksa koneksi lalu coba lagi.';
+                        el('semi-online-sync-status').textContent = 'Sinkronisasi belum selesai. Periksa koneksi lalu coba lagi.';
                     }
-                } else {
-                    setSaveStatus('Koneksi internet terdeteksi kembali.', false);
                 }
+            }
+            if (state.attemptId) {
+                syncSemiOnlineConnectionGate();
+                updateSemiOnlinePhaseControls();
             }
             return reachable;
         } finally {
@@ -763,9 +786,72 @@
     function setRunnerLocked(locked) {
         const panel = el('runner-panel');
         if (!panel) return;
-        const shouldLock = Boolean(locked) || state.fenceBlocked || state.attemptLocked || state.airplaneGateActive;
+        const shouldLock = Boolean(locked) || state.fenceBlocked || state.attemptLocked
+            || state.airplaneGateActive || (state.isReadyToSubmitPhase && state.networkOffline);
         panel.inert = shouldLock;
-        panel.setAttribute('aria-busy', shouldLock ? 'true' : 'false');
+        const lockQuestionEditing = shouldLock || state.isReadyToSubmitPhase;
+        const questionCard = panel.querySelector('.question-card');
+        const questionInput = el('question-input');
+        if (questionCard) {
+            questionCard.inert = lockQuestionEditing;
+            questionCard.style.pointerEvents = lockQuestionEditing ? 'none' : '';
+        }
+        if (questionInput) questionInput.style.pointerEvents = lockQuestionEditing ? 'none' : '';
+        const actionBar = panel.querySelector('.exam-mobile-actionbar');
+        if (actionBar) actionBar.inert = lockQuestionEditing;
+        const questionNav = el('question-nav');
+        if (questionNav) questionNav.inert = lockQuestionEditing;
+        if (el('doubt-button')) el('doubt-button').disabled = lockQuestionEditing;
+        if (el('previous-button')) el('previous-button').disabled = lockQuestionEditing || state.current === 0;
+        if (el('next-button')) el('next-button').disabled = lockQuestionEditing;
+        panel.setAttribute('aria-busy', shouldLock || lockQuestionEditing ? 'true' : 'false');
+    }
+
+    function updateSemiOnlinePhaseControls() {
+        if (deliveryMode !== 'SEMI_ONLINE') return;
+        const isLastQuestion = state.questions.length > 0 && state.current >= state.questions.length - 1;
+        el('ready-submit-button').classList.toggle('hidden', state.isReadyToSubmitPhase || !isLastQuestion);
+        el('submit-button').classList.toggle('hidden', !state.isReadyToSubmitPhase);
+        el('submit-button').disabled = !state.isReadyToSubmitPhase || state.networkOffline || !state.readyPhaseSynced;
+        el('semi-online-ready-banner').classList.toggle('hidden', !state.isReadyToSubmitPhase);
+        el('ready-phase-back-button').classList.toggle('hidden', !state.isReadyToSubmitPhase);
+    }
+
+    function syncSemiOnlineConnectionGate() {
+        if (deliveryMode !== 'SEMI_ONLINE' || !state.attemptId) {
+            state.airplaneGateActive = false;
+            el('airplane-gate').classList.add('hidden');
+            setRunnerLocked(false);
+            updateSemiOnlinePhaseControls();
+            return;
+        }
+        const onlineDuringWork = !state.networkOffline && !state.isReadyToSubmitPhase;
+        const waitingForFinalSync = state.networkOffline && state.isReadyToSubmitPhase;
+        state.airplaneGateActive = onlineDuringWork;
+        const gate = el('airplane-gate');
+        gate.classList.toggle('hidden', !onlineDuringWork && !waitingForFinalSync);
+        if (onlineDuringWork) {
+            el('airplane-gate-title').textContent = 'Koneksi Internet Terdeteksi!';
+            el('airplane-gate-message').textContent = 'Ujian Semi-Online mewajibkan Mode Pesawat aktif selama pengerjaan soal. Aktifkan kembali Mode Pesawat untuk melanjutkan.';
+            el('airplane-gate-status').textContent = 'Soal dan navigasi dikunci sampai perangkat kembali offline.';
+            el('airplane-gate-back').classList.add('hidden');
+        } else if (waitingForFinalSync) {
+            el('airplane-gate-title').textContent = 'Tahap Pengumpulan Akhir';
+            el('airplane-gate-message').textContent = 'Matikan Mode Pesawat Sekarang untuk Sinkronisasi & Kirim Ujian.';
+            el('airplane-gate-status').textContent = 'Jawaban tetap tersimpan di perangkat sampai koneksi aktif.';
+            el('airplane-gate-back').classList.remove('hidden');
+        }
+        setRunnerLocked(false);
+        updateSemiOnlinePhaseControls();
+    }
+
+    function setReadyToSubmitPhase(ready) {
+        if (deliveryMode !== 'SEMI_ONLINE' || !state.attemptId) return;
+        state.isReadyToSubmitPhase = Boolean(ready);
+        state.readyPhaseSynced = false;
+        state.waitingForReconnect = state.isReadyToSubmitPhase;
+        syncSemiOnlineConnectionGate();
+        if (state.isReadyToSubmitPhase && !state.networkOffline) void refreshConnectivityStatus();
     }
     function requestId() {
         return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -827,6 +913,20 @@
         return receipt;
     }
     function optionLabel(option) { return option.content ?? option.text ?? option.label ?? option.title ?? ''; }
+    function stripOptionLetterPrefix(value) {
+        return String(value ?? '').replace(/^\s*[A-Ea-e][\.\)]\s*/, '');
+    }
+    function stripOptionLetterPrefixFromBlocks(blocks) {
+        let prefixHandled = false;
+        return (blocks || []).map(block => ({
+            ...block,
+            runs: (block.runs || []).map(run => {
+                if (prefixHandled || run?.type !== 'text') return run;
+                prefixHandled = true;
+                return { ...run, text: stripOptionLetterPrefix(run.text) };
+            })
+        }));
+    }
 
     const LOCAL_DB_NAME = 'cbt-madrasah-student-v1';
     const LOCAL_STORES = ['attempt_context', 'answers', 'sync_queue', 'server_receipts', 'conflicts', 'local_meta'];
@@ -1014,12 +1114,11 @@
 
     function updateAirplaneGate() {
         if (deliveryMode !== 'SEMI_ONLINE' || !state.attemptId) return;
-        state.airplaneGateActive = !state.networkOffline;
-        el('airplane-gate').classList.toggle('hidden', !state.airplaneGateActive);
-        setRunnerLocked(false);
-        if (!state.airplaneGateActive) {
-            el('airplane-gate-status').textContent = 'Perangkat offline terdeteksi. Silakan lanjutkan ujian.';
-            setSemiOnlineOfflineStatus();
+        syncSemiOnlineConnectionGate();
+        if (state.networkOffline) {
+            el('airplane-gate-status').textContent = state.isReadyToSubmitPhase
+                ? 'Menunggu koneksi untuk sinkronisasi akhir...'
+                : 'Perangkat offline terdeteksi. Silakan lanjutkan ujian.';
         }
     }
 
@@ -1434,8 +1533,14 @@
         if (offline) warning.textContent = 'Perangkat dalam keadaan Offline / Mode Pesawat. Matikan Mode Pesawat terlebih dahulu agar sistem dapat memuat soal ujian.';
     }
 
-    window.addEventListener('online', updateStartConnectivity);
-    window.addEventListener('offline', updateStartConnectivity);
+    window.addEventListener('online', () => {
+        updateStartConnectivity();
+        if (deliveryMode === 'SEMI_ONLINE') void refreshConnectivityStatus();
+    });
+    window.addEventListener('offline', () => {
+        updateStartConnectivity();
+        if (deliveryMode === 'SEMI_ONLINE') setSemiOnlineOfflineStatus();
+    });
     updateStartConnectivity();
 
     async function loadExecution(executionResponse = null, expectedAttemptId = null) {
@@ -1507,7 +1612,7 @@
         updateTimer(data.attempt.expires_at);
         setSaveStatus(localPending.length ? `${localPending.length} draft lokal menunggu sinkronisasi` : 'Jawaban dipulihkan dari server', localPending.length > 0);
         if (state.networkOffline) setSemiOnlineOfflineStatus();
-        if (localPending.length) flushPendingSaves()
+        if (localPending.length && (deliveryMode !== 'SEMI_ONLINE' || state.isReadyToSubmitPhase)) flushPendingSaves()
             .then(() => setSaveStatus('Draft lokal tersinkron dan receipt server terverifikasi'))
             .catch(error => {
                 if (state.networkOffline || error.isNetworkError === true || error instanceof TypeError) setSemiOnlineOfflineStatus();
@@ -1522,8 +1627,9 @@
         el('exam-timer').textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
         if (remaining <= 0 && !state.expired) {
             state.expired = true;
-            setSaveStatus('Waktu habis. Mengirim jawaban…');
-            submitExam(true);
+            setSaveStatus('Waktu habis. Menyiapkan pengumpulan akhir…');
+            if (deliveryMode === 'SEMI_ONLINE') setReadyToSubmitPhase(true);
+            else submitExam(true);
         }
     }
 
@@ -1568,9 +1674,9 @@
         const content = document.createElement('span'); content.dir = 'auto'; content.className = 'min-w-0 flex-1';
         const optionBlocks = option?.metadata?.render_blocks;
         if (Array.isArray(optionBlocks) && optionBlocks.length) {
-            void appendStructuredContent(content, optionBlocks, question.snapshot_media || [], state.mediaRenderVersion);
+            void appendStructuredContent(content, stripOptionLetterPrefixFromBlocks(optionBlocks), question.snapshot_media || [], state.mediaRenderVersion);
         } else {
-            content.textContent = optionLabel(option);
+            content.textContent = stripOptionLetterPrefix(optionLabel(option));
         }
         label.append(input, content); return label;
     }
@@ -2000,7 +2106,10 @@
         el('previous-button').disabled = state.current === 0;
         const isLastQuestion = state.current >= state.questions.length - 1;
         el('next-button').disabled = false;
-        el('next-button').textContent = isLastQuestion ? 'Kumpulkan' : 'Berikutnya';
+        el('next-button').textContent = isLastQuestion
+            ? (deliveryMode === 'SEMI_ONLINE' ? 'Selesai Ujian & Siap Kirim' : 'Kumpulkan')
+            : 'Berikutnya';
+        updateSemiOnlinePhaseControls();
         const flagged = state.flaggedQuestions.has(question.id);
         el('doubt-button').setAttribute('aria-pressed', flagged ? 'true' : 'false');
         el('doubt-button').textContent = flagged ? 'Ditandai' : 'Ragu-Ragu';
@@ -2029,6 +2138,7 @@
     }
 
     async function saveAnswer(question, pendingItem) {
+        if (deliveryMode === 'SEMI_ONLINE' && (!state.isReadyToSubmitPhase || state.networkOffline)) return;
         const payload = pendingItem.payload;
         const previous = state.saving.get(question.id) || Promise.resolve();
         const task = previous.catch(() => {}).then(async () => {
@@ -2106,6 +2216,10 @@
 
     async function flushPendingSaves() {
         if (state.undurable.size) throw new Error('Ada jawaban yang gagal disimpan secara lokal. Ubah kembali jawaban tersebut agar draft dapat disimpan sebelum sinkronisasi.');
+        if (deliveryMode === 'SEMI_ONLINE' && (!state.isReadyToSubmitPhase || state.networkOffline)) {
+            setSaveStatus('Draft tersimpan di perangkat; sinkronisasi ditahan sampai tahap pengumpulan akhir.');
+            return;
+        }
         await Promise.all([...state.saving.values()].map(promise => promise.catch(() => {})));
         const pendingSaves = [...state.pending.entries()].filter(([snapshotId]) => !state.conflicts.has(snapshotId)).map(([snapshotId, pendingItem]) => {
             const question = state.questions.find(item => item.id === snapshotId);
@@ -2208,8 +2322,12 @@
 
     async function submitExam(auto = false, recoveredRetry = false) {
         if (state.submitting || state.submitOutcomeUnknown || !state.attemptId || state.attemptLocked) return;
+        if (deliveryMode === 'SEMI_ONLINE' && !state.isReadyToSubmitPhase) {
+            showError('Pilih Selesai Ujian & Siap Kirim terlebih dahulu sebelum sinkronisasi dan pengiriman akhir.');
+            return;
+        }
         if (deliveryMode === 'SEMI_ONLINE') await refreshConnectivityStatus();
-        if (deliveryMode === 'SEMI_ONLINE' && state.networkOffline) {
+        if (deliveryMode === 'SEMI_ONLINE' && (state.networkOffline || !state.readyPhaseSynced)) {
             state.waitingForReconnect = true;
             el('reconnect-gate').classList.remove('hidden');
             el('reconnect-gate-status').textContent = 'Perangkat masih dalam Mode Pesawat / Offline. Matikan Mode Pesawat terlebih dahulu agar jawaban tersimpan ke server, lalu tekan Kumpulkan kembali.';
@@ -2395,7 +2513,19 @@
 
     el('start-button').addEventListener('click', startOrResume);
     el('previous-button').addEventListener('click', () => { if (state.current > 0) { state.current--; renderQuestion(); } });
-    el('next-button').addEventListener('click', () => { if (state.current < state.questions.length - 1) { state.current++; renderQuestion(); } else { submitExam(false); } });
+    el('next-button').addEventListener('click', () => {
+        if (state.current < state.questions.length - 1) {
+            state.current++;
+            renderQuestion();
+        } else if (deliveryMode === 'SEMI_ONLINE') {
+            setReadyToSubmitPhase(true);
+        } else {
+            submitExam(false);
+        }
+    });
+    el('ready-submit-button').addEventListener('click', () => setReadyToSubmitPhase(true));
+    el('ready-phase-back-button').addEventListener('click', () => setReadyToSubmitPhase(false));
+    el('airplane-gate-back').addEventListener('click', () => setReadyToSubmitPhase(false));
     el('doubt-button').addEventListener('click', () => { const question = state.questions[state.current]; if (!question) return; if (state.flaggedQuestions.has(question.id)) state.flaggedQuestions.delete(question.id); else state.flaggedQuestions.add(question.id); renderQuestion(); });
     el('submit-button').addEventListener('click', () => submitExam(false));
     el('check-submit-status').addEventListener('click', recoverSubmitStatus);
