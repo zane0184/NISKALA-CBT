@@ -71,24 +71,23 @@
         }
         @media (min-width: 1024px) {
             .exam-workspace { display:grid; grid-template-columns:minmax(0,1fr) minmax(16rem,20rem); gap:1rem; align-items:start; }
-            .runner-layout, .exam-mobile-actionbar { display:contents; }
-            .exam-mobile-actionbar { pointer-events:none; }
-            .exam-mobile-actionbar > * { pointer-events:auto; }
-            .question-card { grid-column:1; grid-row:1; padding-bottom:1.25rem; }
+            .runner-layout, .exam-mobile-controls, .exam-mobile-actionbar { display:contents; }
+            .question-card { grid-column:1; grid-row:1; position:relative; z-index:0; padding-bottom:1.25rem; }
             .exam-mobile-actionbar > #previous-button { grid-column:1; grid-row:2; justify-self:start; }
             .exam-mobile-actionbar > #next-button { grid-column:1; grid-row:3; justify-self:start; }
-            .question-nav-panel { grid-column:2; grid-row:1 / span 3; position:sticky; top:6rem; right:auto; bottom:auto; width:auto; align-self:start; z-index:10; }
-            .question-nav-toggle { display:none; }
+            .question-nav-panel { grid-column:2; grid-row:1 / span 3; position:sticky; top:6rem; right:auto; bottom:auto; width:auto; align-self:start; z-index:1; }
+            .question-nav-toggle { display:none !important; }
             .question-nav-content { position:static; width:auto; max-height:calc(100vh - 8rem); overflow:auto; border:1px solid #e2e8f0; padding:1rem; box-shadow:0 8px 24px rgb(15 23 42 / 8%); }
-            .question-nav-close { display:none; }
+            .question-nav-close { display:none !important; }
         }
         @media (max-width: 767px) {
             .question-card { padding-bottom: calc(10rem + env(safe-area-inset-bottom)); }
-            .exam-mobile-actionbar { position:fixed; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:auto auto; gap:.5rem; left:0; right:0; bottom:0; z-index:30; padding:.65rem .75rem calc(.65rem + env(safe-area-inset-bottom)); background:#fff; border-top:1px solid #cbd5e1; box-shadow:0 -8px 24px rgb(15 23 42 / 12%); }
-            .exam-mobile-actionbar > button { min-width:0; min-height:48px; border-radius:.75rem; padding:.55rem .5rem; font-weight:700; }
+            .exam-mobile-controls { position:fixed; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto; gap:.5rem; left:0; right:0; bottom:0; z-index:30; padding:.65rem .75rem calc(.65rem + env(safe-area-inset-bottom)); background:#fff; border-top:1px solid #cbd5e1; box-shadow:0 -8px 24px rgb(15 23 42 / 12%); }
+            .exam-mobile-actionbar { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
+            .exam-mobile-actionbar > button { min-width:0; min-height:48px; border-radius:.75rem; padding:.55rem .5rem; }
             #previous-button { grid-column:1; grid-row:1; background:#fff; border:1px solid #cbd5e1; }
             #next-button { grid-column:2; grid-row:1; background:#1d4ed8; color:#fff; }
-            .exam-mobile-actionbar .question-nav-panel { grid-column:1 / -1; grid-row:2; width:100%; }
+            .question-nav-panel { grid-column:1 / -1; grid-row:2; width:100%; }
             .question-nav-toggle { width:100%; min-height:48px; border:1px solid #334155; }
             .question-nav-content { width:100%; }
             .question-nav-close { flex:0 0 auto; }
@@ -100,7 +99,12 @@
             .question-nav-panel[open] > .question-nav-toggle { display:none; }
             .question-nav-panel[open] > .question-nav-content { position:relative; right:auto; bottom:auto; width:min(100%,32rem); max-height:calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow:auto; padding:1rem; border-radius:1.25rem; }
         }
-        @media (min-width: 768px) and (max-width: 1023px) { .exam-mobile-actionbar { position:relative; display:flex; align-items:flex-start; justify-content:flex-end; gap:.75rem; padding:1rem 0; } .exam-mobile-actionbar > button { min-width:9rem; } .exam-mobile-actionbar .question-nav-panel { min-width:16rem; } }
+        @media (min-width: 768px) and (max-width: 1023px) {
+            .exam-mobile-controls { display:flex; align-items:flex-start; justify-content:flex-end; gap:.75rem; padding:1rem 0; }
+            .exam-mobile-actionbar { display:flex; align-items:flex-start; gap:.75rem; }
+            .exam-mobile-actionbar > button { min-width:9rem; }
+            .question-nav-panel { min-width:16rem; }
+        }
         @media (max-width: 639px) {
             header > div { gap: .75rem; padding: .75rem; }
             header h1 { max-width: 58vw; overflow-wrap: anywhere; font-size: .95rem; line-height: 1.25rem; }
@@ -260,9 +264,11 @@
                 </div>
 
             </div>
-            <div class="exam-mobile-actionbar" aria-label="Navigasi ujian">
-                <button id="previous-button" type="button" disabled>Sebelumnya</button>
-                <button id="next-button" type="button">Berikutnya</button>
+            <div class="exam-mobile-controls">
+                <div class="exam-mobile-actionbar" aria-label="Navigasi ujian">
+                    <button id="previous-button" type="button" disabled>Sebelumnya</button>
+                    <button id="next-button" type="button">Berikutnya</button>
+                </div>
                 <details id="question-nav-panel" class="question-nav-panel">
                     <summary class="question-nav-toggle">Nomor soal &amp; kirim ujian</summary>
                     <div class="question-nav-content">
