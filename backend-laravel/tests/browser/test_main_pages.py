@@ -287,7 +287,8 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                     const runner = el("runner-panel"), gate = el("airplane-gate");
                     api.syncSemiOnlineConnectionGate();
                     const onlineWorkLocked = runner.inert && !gate.classList.contains("hidden")
-                        && el("airplane-gate-title").textContent === "Koneksi Internet Terdeteksi!";
+                        && el("airplane-gate-title").textContent === "Koneksi Internet Terdeteksi!"
+                        && getComputedStyle(el("question-input")).pointerEvents === "none";
                     state.networkOffline = true;
                     api.syncSemiOnlineConnectionGate();
                     const offlineWorkUnlocked = !runner.inert && gate.classList.contains("hidden");
@@ -309,6 +310,8 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                     const finalSubmitEnabled = !el("submit-button").disabled;
                     api.setReadyToSubmitPhase(false);
                     const onlineGateRestored = runner.inert && !gate.classList.contains("hidden");
+                    state.networkOffline = true;
+                    api.setReadyToSubmitPhase(false);
                     return {onlineWorkLocked,offlineWorkUnlocked,reconnectedWorkLocked,finalOfflinePrompt,finalOnlineAwaitingSync,finalSubmitEnabled,onlineGateRestored};
                 }""", {"gateSource":gate_function,"lockSource":lock_function,"controlsSource":controls_function,"phaseSource":phase_function})
                 assert gate_contract["onlineWorkLocked"], f"online connection during exam must lock all question interactions: {gate_contract}"
