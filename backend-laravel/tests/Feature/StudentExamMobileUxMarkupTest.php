@@ -49,9 +49,10 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('label.dataset.optionLetter', $exam);
         $this->assertStringContainsString('min-height:52px', $exam);
         $this->assertStringContainsString(':has(input:checked)', $exam);
-        $this->assertStringContainsString('html.exam-offline-lock, body.exam-offline-lock { overflow-y: auto !important; height: auto !important; position: static !important; overscroll-behavior-y: none !important; }', $exam);
-        $this->assertStringContainsString('shouldBlockOfflinePullToRefresh({', $exam);
-        $this->assertStringContainsString('element.scrollTop > 0', $exam);
+        $this->assertStringContainsString('html.exam-offline-lock, body.exam-offline-lock { overscroll-behavior-y: none !important; overflow-y: auto !important; touch-action: pan-y !important; }', $exam);
+        $this->assertStringNotContainsString("document.addEventListener('touchmove'", $exam);
+        $this->assertStringNotContainsString('shouldBlockOfflinePullToRefresh', $exam);
+        $this->assertStringNotContainsString('event.preventDefault()', $exam);
     }
 
     public function test_student_portal_layout_keeps_native_pull_to_refresh_outside_exam(): void
@@ -68,18 +69,13 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('syncPullToRefreshGuard', $exam);
         $this->assertStringContainsString("document.documentElement.classList.toggle('exam-offline-lock', locked)", $exam);
         $this->assertStringContainsString("document.body.classList.toggle('exam-offline-lock', locked)", $exam);
-        $this->assertStringContainsString("document.addEventListener('touchmove'", $exam);
-        $this->assertStringContainsString('window.scrollY <= 0 && document.documentElement.scrollTop <= 0', $exam);
-        $this->assertStringContainsString('currentY > startY && deltaY > 12', $exam);
-        $this->assertStringContainsString('element.scrollTop > 0', $exam);
-        $this->assertStringContainsString('shouldBlockOfflinePullToRefresh({', $exam);
-        $this->assertStringContainsString('!hasScrolledScrollableAncestor(target)', $exam);
-        $this->assertStringContainsString('event.cancelable', $exam);
-        $this->assertStringContainsString('Math.abs(deltaY) > Math.abs(deltaX)', $exam);
-        $this->assertStringContainsString('overflow-y: auto !important; height: auto !important; position: static !important;', $exam);
+        $this->assertStringNotContainsString("addEventListener('touchmove'", $exam);
+        $this->assertStringNotContainsString('touchmove', $exam);
+        $this->assertStringNotContainsString('shouldBlockOfflinePullToRefresh', $exam);
         $this->assertSame(1, preg_match('/html\\.exam-offline-lock,\\s*body\\.exam-offline-lock\\s*\\{([^}]*)\\}/', $exam, $lockRule));
         $this->assertStringContainsString('overflow-y: auto !important', $lockRule[1]);
         $this->assertStringContainsString('overscroll-behavior-y: none !important', $lockRule[1]);
+        $this->assertStringContainsString('touch-action: pan-y !important', $lockRule[1]);
         $this->assertDoesNotMatchRegularExpression('/overflow(?:-y)?\\s*:\\s*hidden|position\\s*:\\s*fixed/i', $lockRule[1]);
         $this->assertStringContainsString("Boolean(state.attemptId) && deliveryMode === 'SEMI_ONLINE' && state.networkOffline", $exam);
         $this->assertStringContainsString("state.attemptId = String(started.data.id);\n        syncPullToRefreshGuard();", $exam);
@@ -118,10 +114,16 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('<div class="exam-mobile-actionbar" aria-label="Navigasi ujian">', $source);
         $this->assertStringNotContainsString('exam-mobile-controls', $source);
         $this->assertStringContainsString('@media (max-width: 1023px)', $source);
-        $this->assertStringContainsString('.question-nav-panel[open] { position:fixed; inset:0; z-index:50;', $source);
+        $this->assertStringContainsString('.question-nav-panel[open] { position:fixed; inset:0; z-index:152;', $source);
+        $this->assertStringContainsString('z-index:150; pointer-events:auto;', $source);
+        $this->assertStringContainsString('padding:.75rem 1rem;', $source);
+        $this->assertStringContainsString('white-space:nowrap;', $source);
         $this->assertStringContainsString('if (questionNavPanel && desktopQuestionNavMode) questionNavPanel.open = true;', $source);
         $this->assertStringContainsString('background:rgb(15 23 42 / 72%)', $source);
-        $this->assertStringContainsString('z-index:30;', $source);
+        $this->assertStringContainsString('z-index:151;', $source);
+        $this->assertStringContainsString('z-[140]', $source);
+        $this->assertStringContainsString('if (actionBar) actionBar.inert = false;', $source);
+        $this->assertStringContainsString("if (questionNavPanel) questionNavPanel.inert = Boolean(locked) || state.fenceBlocked || state.attemptLocked;", $source);
         $this->assertStringContainsString("if (event.target === questionNavPanel) closeQuestionNavigation()", $source);
         $this->assertStringContainsString("event.key === 'Escape' && questionNavPanel?.open", $source);
         $this->assertStringContainsString("if (panel && window.innerWidth < 1024) panel.open = false", $source);
