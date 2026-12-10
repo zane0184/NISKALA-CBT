@@ -11,7 +11,7 @@
         * { box-sizing: border-box; }
         html, body { width: 100%; max-width: 100%; overflow-x: clip; overflow-y: auto !important; height: auto !important; position: static !important; overscroll-behavior-y: auto; overscroll-behavior: auto; }
         body { min-width: 320px; padding-bottom: env(safe-area-inset-bottom); overscroll-behavior-y: auto; overscroll-behavior: auto; }
-        html.exam-offline-lock, body.exam-offline-lock { overflow-y: auto !important; height: auto !important; position: static !important; overscroll-behavior-y: none !important; }
+        html.exam-offline-lock, body.exam-offline-lock { overscroll-behavior-y: none !important; overflow-y: auto !important; touch-action: pan-y !important; }
         #exam-font-controls { display:flex; align-items:center; gap:.25rem; }
         #exam-font-controls button { min-width:40px; min-height:40px; border:1px solid #cbd5e1; border-radius:.6rem; padding:.35rem .55rem; font-weight:800; background:#fff; color:#0f172a; }
         #exam-font-controls button[aria-pressed="true"] { background:#dbeafe; border-color:#2563eb; color:#1d4ed8; }
@@ -22,6 +22,7 @@
         #question-stem sub { font-size:.75em !important; vertical-align:sub; }
         #question-input input, #question-input select, #question-input textarea, #question-input button { font-size:calc(16px * var(--exam-font-scale)) !important; }
         .exam-mobile-actionbar { display:none; }
+        #airplane-gate { z-index:140; }
         .exam-lightbox { position:fixed; inset:0; z-index:100; display:none; align-items:center; justify-content:center; padding:1rem; background:rgb(2 6 23 / 94%); }
         .exam-lightbox.is-open { display:flex; }
         .exam-lightbox img { max-width:95vw; max-height:85vh; width:auto; height:auto; object-fit:contain; }
@@ -83,11 +84,11 @@
         }
         @media (max-width: 767px) {
             .question-card { padding-bottom: calc(10rem + env(safe-area-inset-bottom)); }
-            .exam-mobile-actionbar { position:fixed; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; left:0; right:0; bottom:calc(4.4rem + env(safe-area-inset-bottom)); z-index:30; padding:.65rem .75rem; background:#fff; border-top:1px solid #cbd5e1; box-shadow:0 -8px 24px rgb(15 23 42 / 12%); }
+            .exam-mobile-actionbar { position:fixed; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; left:0; right:0; bottom:calc(4.4rem + env(safe-area-inset-bottom)); z-index:150; pointer-events:auto; padding:.65rem .75rem; background:#fff; border-top:1px solid #cbd5e1; box-shadow:0 -8px 24px rgb(15 23 42 / 12%); }
             .exam-mobile-actionbar > button { min-width:0; min-height:48px; border-radius:.75rem; padding:.55rem .5rem; }
             #previous-button { grid-column:1; grid-row:1; background:#fff; border:1px solid #cbd5e1; }
             #next-button { grid-column:2; grid-row:1; background:#1d4ed8; color:#fff; }
-            .question-nav-panel:not([open]) { position:fixed; left:.75rem; right:.75rem; bottom:calc(.65rem + env(safe-area-inset-bottom)); z-index:31; width:auto; }
+            .question-nav-panel:not([open]) { position:fixed; left:.75rem; right:.75rem; bottom:calc(.65rem + env(safe-area-inset-bottom)); z-index:151; width:auto; pointer-events:auto; }
             .question-nav-toggle { display:flex; width:100%; min-height:48px; align-items:center; justify-content:center; border:1px solid #334155; border-radius:999px; background:#0f172a; padding:.75rem 1rem; color:white; font-weight:700; }
             .question-nav-content { width:100%; }
             .question-nav-close { flex:0 0 auto; }
@@ -95,14 +96,14 @@
             #doubt-button[aria-pressed="true"] { background:#f59e0b; color:#422006; }
         }
         @media (max-width: 1023px) {
-            .question-nav-panel[open] { position:fixed; inset:0; z-index:50; display:flex; align-items:flex-end; justify-content:center; padding:calc(1rem + env(safe-area-inset-top)) .75rem calc(1rem + env(safe-area-inset-bottom)); background:rgb(15 23 42 / 72%); }
+            .question-nav-panel[open] { position:fixed; inset:0; z-index:152; display:flex; pointer-events:auto; align-items:flex-end; justify-content:center; padding:calc(1rem + env(safe-area-inset-top)) .75rem calc(1rem + env(safe-area-inset-bottom)); background:rgb(15 23 42 / 72%); }
             .question-nav-panel[open] > .question-nav-toggle { display:none; }
             .question-nav-panel[open] > .question-nav-content { position:relative; right:auto; bottom:auto; width:min(100%,32rem); max-height:calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow:auto; padding:1rem; border-radius:1.25rem; }
         }
         @media (min-width: 768px) and (max-width: 1023px) {
-            .exam-mobile-actionbar { position:relative; display:flex; align-items:flex-start; gap:.75rem; padding:1rem 0; }
+            .exam-mobile-actionbar { position:relative; z-index:150; display:flex; align-items:flex-start; gap:.75rem; padding:1rem 0; pointer-events:auto; }
             .exam-mobile-actionbar > button { min-width:9rem; }
-            .question-nav-panel { position:relative; min-width:16rem; }
+            .question-nav-panel { position:relative; z-index:151; min-width:16rem; pointer-events:auto; }
         }
         @media (max-width: 639px) {
             header > div { gap: .75rem; padding: .75rem; }
@@ -132,10 +133,10 @@
             .student-exam-summary>div { min-width:0; padding:.8rem; border:1px solid #e2e8f0; border-radius:.85rem; background:#f8fafc; }
             .student-exam-summary dt { color:#64748b; font-size:.72rem; }
             .student-exam-summary dd { margin-top:.25rem; color:#0f172a; font-size:.9rem; font-weight:800; overflow-wrap:anywhere; }
-            .student-exam-page .student-topbar-inner { min-height:56px; gap:.65rem; padding:.45rem .85rem; }
+            .student-exam-page .student-topbar-inner { min-height:56px; align-items:center; gap:.75rem; padding:.75rem 1rem; }
             .student-exam-page .student-topbar-inner>div { min-width:0; flex:1; }
-            .student-exam-page .student-topbar-inner h1 { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.9rem; }
-            .student-exam-page .student-topbar-inner a { flex:0 0 auto; min-height:40px; padding:.45rem .7rem; }
+            .student-exam-page .student-topbar-inner h1 { display:block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.9rem; line-height:1.25rem; }
+            .student-exam-page .student-topbar-inner a { flex:0 0 auto; min-height:40px; padding:.45rem .7rem; white-space:nowrap; }
             #exam-app { padding:1rem .85rem 7rem; }
             #runner-panel>.sticky { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; padding:.7rem; border:1px solid #e2e8f0; border-radius:1rem; box-shadow:0 2px 10px rgba(15,23,42,.05); }
             #runner-panel>.sticky>div:first-child { min-width:5rem; }
@@ -383,47 +384,6 @@
     };
     syncPullToRefreshGuard();
 
-    let pullGestureStart = null;
-    const hasScrolledScrollableAncestor = target => {
-        let element = target instanceof Element ? target : null;
-        while (element && element !== document.body && element !== document.documentElement) {
-            const style = window.getComputedStyle(element);
-            const scrollable = /(auto|scroll)/.test(style.overflowY) && element.scrollHeight > element.clientHeight + 1;
-            if (scrollable && element.scrollTop > 0) return true;
-            element = element.parentElement;
-        }
-        return false;
-    };
-    const shouldBlockOfflinePullToRefresh = ({ startX, startY, currentX, currentY, target }) => {
-        if (!document.documentElement.classList.contains('exam-offline-lock')) return false;
-        const deltaY = currentY - startY;
-        const deltaX = currentX - startX;
-        const atDocumentTop = window.scrollY <= 0 && document.documentElement.scrollTop <= 0;
-        return currentY > startY && deltaY > 12 && Math.abs(deltaY) > Math.abs(deltaX)
-            && atDocumentTop && !hasScrolledScrollableAncestor(target);
-    };
-    document.addEventListener('touchstart', event => {
-        if (event.touches.length !== 1) {
-            pullGestureStart = null;
-            return;
-        }
-        pullGestureStart = { x: event.touches[0].clientX, y: event.touches[0].clientY };
-    }, { passive: true });
-    document.addEventListener('touchend', () => { pullGestureStart = null; }, { passive: true });
-    document.addEventListener('touchcancel', () => { pullGestureStart = null; }, { passive: true });
-    document.addEventListener('touchmove', event => {
-        if (!pullGestureStart || event.touches.length !== 1) return;
-        const touch = event.touches[0];
-        if (shouldBlockOfflinePullToRefresh({
-            startX: pullGestureStart.x,
-            startY: pullGestureStart.y,
-            currentX: touch.clientX,
-            currentY: touch.clientY,
-            target: event.target
-        }) && event.cancelable) {
-            event.preventDefault();
-        }
-    }, { passive: false });
 
     async function refreshSameDeviceSession() {
         if (deliveryMode !== 'SEMI_ONLINE' || !state.attemptId) return false;
@@ -788,7 +748,7 @@
         if (!panel) return;
         const shouldLock = Boolean(locked) || state.fenceBlocked || state.attemptLocked
             || state.airplaneGateActive || (state.isReadyToSubmitPhase && state.networkOffline);
-        panel.inert = shouldLock;
+        panel.inert = Boolean(locked) || state.fenceBlocked || state.attemptLocked;
         const lockQuestionEditing = shouldLock || state.isReadyToSubmitPhase;
         const questionCard = panel.querySelector('.question-card');
         const questionInput = el('question-input');
@@ -798,9 +758,11 @@
         }
         if (questionInput) questionInput.style.pointerEvents = lockQuestionEditing ? 'none' : '';
         const actionBar = panel.querySelector('.exam-mobile-actionbar');
-        if (actionBar) actionBar.inert = lockQuestionEditing;
+        if (actionBar) actionBar.inert = false;
         const questionNav = el('question-nav');
         if (questionNav) questionNav.inert = lockQuestionEditing;
+        const questionNavPanel = el('question-nav-panel');
+        if (questionNavPanel) questionNavPanel.inert = Boolean(locked) || state.fenceBlocked || state.attemptLocked;
         if (el('doubt-button')) el('doubt-button').disabled = lockQuestionEditing;
         if (el('previous-button')) el('previous-button').disabled = lockQuestionEditing || state.current === 0;
         if (el('next-button')) el('next-button').disabled = lockQuestionEditing;

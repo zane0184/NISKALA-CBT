@@ -186,97 +186,68 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
             page.set_viewport_size({"width": 390, "height": 844})
             page.wait_for_timeout(100)
             if name == "student-exam-runner":
-                scrollable_ancestor_guard = re.search(r"    const hasScrolledScrollableAncestor = target => \{[\s\S]*?\n    \};", runner_source).group(0)
-                pull_guard_predicate = re.search(r"    const shouldBlockOfflinePullToRefresh = \(\{[\s\S]*?\n    \};", runner_source).group(0)
-                offline_scroll_contract = page.evaluate("""({scrollableSource, predicateSource}) => {
+                mobile_header = page.locator(".student-exam-page .student-topbar-inner").evaluate("""(header) => {
+                    const title = header.querySelector("h1");
+                    const button = header.querySelector("a");
+                    const headerStyle = getComputedStyle(header);
+                    const titleStyle = getComputedStyle(title);
+                    const buttonStyle = getComputedStyle(button);
+                    return {
+                        paddingTop: headerStyle.paddingTop,
+                        paddingRight: headerStyle.paddingRight,
+                        paddingBottom: headerStyle.paddingBottom,
+                        paddingLeft: headerStyle.paddingLeft,
+                        titleWhiteSpace: titleStyle.whiteSpace,
+                        titleOverflow: titleStyle.textOverflow,
+                        buttonFlexShrink: buttonStyle.flexShrink,
+                        header: header.getBoundingClientRect().toJSON(),
+                        button: button.getBoundingClientRect().toJSON()
+                    };
+                }""")
+                assert mobile_header["paddingTop"] == "12px" and mobile_header["paddingBottom"] == "12px", f"mobile exam header must use compact py-3 padding: {mobile_header}"
+                assert mobile_header["paddingLeft"] == "16px" and mobile_header["paddingRight"] == "16px", f"mobile exam header must use px-4 padding: {mobile_header}"
+                assert mobile_header["titleWhiteSpace"] == "nowrap" and mobile_header["titleOverflow"] == "ellipsis", f"mobile exam title must stay on one truncated line: {mobile_header}"
+                assert mobile_header["buttonFlexShrink"] == "0", f"Daftar Ujian button must not wrap below the title: {mobile_header}"
+            if name == "student-exam-runner":
+                offline_scroll_contract = page.evaluate("""() => {
                     const root = document.documentElement;
                     const body = document.body;
-                    const shouldBlock = new Function(scrollableSource + "\\n" + predicateSource + "; return shouldBlockOfflinePullToRefresh;")();
                     root.classList.add("exam-offline-lock");
                     body.classList.add("exam-offline-lock");
-                    window.scrollTo(0, 0);
-                    const topY = window.scrollY;
-                    const pullAtTopBlocked = shouldBlock({startX: 100, startY: 100, currentX: 100, currentY: 113, target: body});
-                    const twelvePixelPullAllowed = !shouldBlock({startX: 100, startY: 100, currentX: 100, currentY: 112, target: body});
-                    const swipeUpAtTopAllowed = !shouldBlock({startX: 100, startY: 120, currentX: 100, currentY: 100, target: body});
                     const maxScroll = Math.max(0, root.scrollHeight - window.innerHeight);
                     window.scrollTo(0, Math.min(140, maxScroll));
-                    const scrolledY = window.scrollY;
-                    const pullAfterScrollAllowed = !shouldBlock({startX: 100, startY: 100, currentX: 100, currentY: 115, target: body});
-                    const swipeUpAfterScrollAllowed = !shouldBlock({startX: 100, startY: 120, currentX: 100, currentY: 100, target: body});
-                    const scroller = document.createElement("div");
-                    const child = document.createElement("div");
-                    scroller.style.cssText = "height: 12px; overflow-y: auto;";
-                    child.style.height = "40px";
-                    scroller.appendChild(child);
-                    body.appendChild(scroller);
-                    scroller.scrollTop = 5;
-                    const nestedScrolledTargetAllowed = !shouldBlock({startX: 100, startY: 100, currentX: 100, currentY: 115, target: child});
-                    scroller.remove();
-                    const lockStyle = getComputedStyle(root);
+                    const style = getComputedStyle(root);
                     const result = {
-                        topY,
                         maxScroll,
-                        scrolledY,
-                        pullAtTopBlocked,
-                        swipeUpAtTopAllowed,
-                        pullAfterScrollAllowed,
-                        swipeUpAfterScrollAllowed,
-                        nestedScrolledTargetAllowed,
-                        twelvePixelPullAllowed,
-                        overflowY: lockStyle.overflowY,
-                        rootPosition: lockStyle.position,
+                        scrolledY: window.scrollY,
+                        overflowY: style.overflowY,
                         bodyOverflowY: getComputedStyle(body).overflowY,
-                        bodyPosition: getComputedStyle(body).position,
-                        overscrollBehaviorY: lockStyle.overscrollBehaviorY
+                        overscrollBehaviorY: style.overscrollBehaviorY,
+                        touchAction: style.touchAction
                     };
                     root.classList.remove("exam-offline-lock");
                     body.classList.remove("exam-offline-lock");
                     window.scrollTo(0, 0);
                     return result;
-                }""", {"scrollableSource": scrollable_ancestor_guard, "predicateSource": pull_guard_predicate})
+                }""")
                 assert offline_scroll_contract["maxScroll"] > 0, f"mobile exam fixture must have vertically scrollable content: {offline_scroll_contract}"
                 assert offline_scroll_contract["scrolledY"] > 0, f"offline lock must preserve vertical page scrolling: {offline_scroll_contract}"
-                assert offline_scroll_contract["pullAtTopBlocked"], f"downward pull from document top must be blocked: {offline_scroll_contract}"
-                assert offline_scroll_contract["twelvePixelPullAllowed"], f"small downward movement must not be cancelled: {offline_scroll_contract}"
-                assert offline_scroll_contract["swipeUpAtTopAllowed"], f"upward swipe must not be blocked: {offline_scroll_contract}"
-                assert offline_scroll_contract["pullAfterScrollAllowed"], f"downward gesture after scrolling must remain native: {offline_scroll_contract}"
-                assert offline_scroll_contract["swipeUpAfterScrollAllowed"], f"upward gesture after scrolling must remain native: {offline_scroll_contract}"
-                assert offline_scroll_contract["nestedScrolledTargetAllowed"], f"gestures over an already-scrolled nested container must remain native: {offline_scroll_contract}"
-                assert offline_scroll_contract["overflowY"] == "auto", f"offline lock must retain vertical overflow scrolling: {offline_scroll_contract}"
-                assert offline_scroll_contract["bodyOverflowY"] == "auto", f"body must retain vertical overflow scrolling: {offline_scroll_contract}"
-                assert offline_scroll_contract["rootPosition"] == "static" and offline_scroll_contract["bodyPosition"] == "static", f"root/body must not be fixed while offline: {offline_scroll_contract}"
+                assert offline_scroll_contract["overflowY"] == "auto" and offline_scroll_contract["bodyOverflowY"] == "auto", f"offline lock must retain vertical overflow scrolling: {offline_scroll_contract}"
                 assert offline_scroll_contract["overscrollBehaviorY"] == "none", f"offline lock must suppress browser pull-to-refresh: {offline_scroll_contract}"
-                assert "event.cancelable" in runner_source
+                assert offline_scroll_contract["touchAction"] == "pan-y", f"offline lock must explicitly preserve native vertical touch scrolling: {offline_scroll_contract}"
+                offline_lock_css = re.search(r"html\.exam-offline-lock,\s*body\.exam-offline-lock\s*\{([^}]*)\}", runner_source).group(1)
+                assert "touch-action: pan-y !important" in offline_lock_css
+                assert "touchmove" not in runner_source, "legacy touchmove interception must be absent"
+                assert not re.search(r"(?:html|body)[^{]*\\{[^}]*touch-action\\s*:\\s*none|(?:html|body)[^{]*\\{[^}]*overflow(?:-y)?\\s*:\\s*hidden", runner_source, re.I)
                 assert "if (deliveryMode === 'SEMI_ONLINE' && (!state.isReadyToSubmitPhase || state.networkOffline)) return;" in runner_source
                 assert "if (deliveryMode === 'SEMI_ONLINE' && !state.isReadyToSubmitPhase) {" in runner_source
-                assert not re.search(r"(?:html|body)[^{]*\{[^}]*touch-action\s*:\s*none|(?:html|body)[^{]*\{[^}]*overflow(?:-y)?\s*:\s*hidden", runner_source, re.I)
-
-                touchmove_body = re.search(r"document.addEventListener\('touchmove', event => \{([\s\S]*?)\n    \}, \{ passive: false \}\);", runner_source).group(1)
-                touchmove_contract = page.evaluate("""({handlerBody, predicateSource, scrollableSource}) => {
-                    const shouldBlock = new Function(scrollableSource + "\\n" + predicateSource + "; return shouldBlockOfflinePullToRefresh;")();
-                    const invoke = new Function("event", "pullGestureStart", "shouldBlockOfflinePullToRefresh", handlerBody);
-                    document.documentElement.classList.add("exam-offline-lock");
-                    const makeEvent = (cancelable) => {
-                        let prevented = false;
-                        return {event:{touches:[{clientX:100,clientY:113}],cancelable,target:document.body,preventDefault(){prevented=true;}}, wasPrevented:()=>prevented};
-                    };
-                    const nonCancelable = makeEvent(false);
-                    invoke(nonCancelable.event,{x:100,y:100},shouldBlock);
-                    const cancelable = makeEvent(true);
-                    invoke(cancelable.event,{x:100,y:100},shouldBlock);
-                    document.documentElement.classList.remove("exam-offline-lock");
-                    return {nonCancelablePrevented:nonCancelable.wasPrevented(),cancelablePrevented:cancelable.wasPrevented()};
-                }""", {"handlerBody": touchmove_body, "predicateSource": pull_guard_predicate, "scrollableSource": scrollable_ancestor_guard})
-                assert not touchmove_contract["nonCancelablePrevented"], f"non-cancelable touchmove must never be prevented: {touchmove_contract}"
-                assert touchmove_contract["cancelablePrevented"], f"cancelable downward pull at document top should be guarded: {touchmove_contract}"
 
                 gate_function = re.search(r"    function syncSemiOnlineConnectionGate\(\) \{[\s\S]*?\n    \}", runner_source).group(0)
                 lock_function = re.search(r"    function setRunnerLocked\(locked\) \{[\s\S]*?\n    \}", runner_source).group(0)
                 controls_function = re.search(r"    function updateSemiOnlinePhaseControls\(\) \{[\s\S]*?\n    \}", runner_source).group(0)
                 phase_function = re.search(r"    function setReadyToSubmitPhase\(ready\) \{[\s\S]*?\n    \}", runner_source).group(0)
                 gate_contract = page.evaluate("""({gateSource, lockSource, controlsSource, phaseSource}) => {
-                    const state = {attemptId:"attempt-16",networkOffline:false,isReadyToSubmitPhase:false,readyPhaseSynced:false,airplaneGateActive:false,fenceBlocked:false,attemptLocked:false,questions:Array.from({length:49},(_,i)=>({id:i})),current:15};
+                    const state = {attemptId:"attempt-16",networkOffline:false,isReadyToSubmitPhase:false,readyPhaseSynced:false,airplaneGateActive:false,fenceBlocked:false,attemptLocked:false,questions:Array.from({length:49},(_,i)=>({id:i})),current:48};
                     const deliveryMode = "SEMI_ONLINE";
                     const el = (id) => document.getElementById(id);
                     const refreshConnectivityStatus = () => Promise.resolve(true);
@@ -286,18 +257,21 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                     const api = run(state,deliveryMode,el,refreshConnectivityStatus);
                     const runner = el("runner-panel"), gate = el("airplane-gate");
                     api.syncSemiOnlineConnectionGate();
-                    const onlineWorkLocked = runner.inert && !gate.classList.contains("hidden")
-                        && el("airplane-gate-title").textContent === "Koneksi Internet Terdeteksi!"
-                        && getComputedStyle(el("question-input")).pointerEvents === "none";
+                    const questionCard = runner.querySelector(".question-card");
+                    const onlineWorkLocked = !runner.inert && questionCard.inert
+                        && !gate.classList.contains("hidden")
+                        && !el("airplane-gate-title").textContent.includes("Tahap Pengumpulan")
+                        && getComputedStyle(el("question-input")).pointerEvents === "none"
+                        && !el("question-nav-panel").inert;
                     state.networkOffline = true;
                     api.syncSemiOnlineConnectionGate();
                     const offlineWorkUnlocked = !runner.inert && gate.classList.contains("hidden");
                     state.networkOffline = false;
                     api.syncSemiOnlineConnectionGate();
-                    const reconnectedWorkLocked = runner.inert && !gate.classList.contains("hidden");
+                    const reconnectedWorkLocked = runner.querySelector(".question-card").inert && !gate.classList.contains("hidden");
                     state.networkOffline = true;
                     api.setReadyToSubmitPhase(true);
-                    const finalOfflinePrompt = runner.inert && !gate.classList.contains("hidden")
+                    const finalOfflinePrompt = runner.querySelector(".question-card").inert && !gate.classList.contains("hidden")
                         && el("airplane-gate-message").textContent.includes("Matikan Mode Pesawat Sekarang")
                         && !el("airplane-gate-back").classList.contains("hidden");
                     state.networkOffline = false;
@@ -309,10 +283,39 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                     api.updateSemiOnlinePhaseControls();
                     const finalSubmitEnabled = !el("submit-button").disabled;
                     api.setReadyToSubmitPhase(false);
-                    const onlineGateRestored = runner.inert && !gate.classList.contains("hidden");
+                    const onlineGateRestored = !runner.inert && !gate.classList.contains("hidden")
+                        && runner.querySelector(".question-card").inert && !el("question-nav-panel").inert;
                     state.networkOffline = true;
                     api.setReadyToSubmitPhase(false);
-                    return {onlineWorkLocked,offlineWorkUnlocked,reconnectedWorkLocked,finalOfflinePrompt,finalOnlineAwaitingSync,finalSubmitEnabled,onlineGateRestored};
+                    state.networkOffline = false;
+                    api.syncSemiOnlineConnectionGate();
+                    const panel = el("question-nav-panel");
+                    panel.open = false;
+                    const actionbar = runner.querySelector(".exam-mobile-actionbar");
+                    const summary = panel.querySelector(".question-nav-toggle");
+                    const gateRect = gate.getBoundingClientRect();
+                    const summaryRect = summary.getBoundingClientRect();
+                    const summaryHit = document.elementFromPoint(summaryRect.left + summaryRect.width / 2, summaryRect.top + summaryRect.height / 2);
+                    const summaryClickableAboveGate = (summaryHit === summary || summary.contains(summaryHit))
+                        && getComputedStyle(actionbar).zIndex === "150"
+                        && getComputedStyle(panel).zIndex === "151"
+                        && Number(getComputedStyle(panel).zIndex) > Number(getComputedStyle(gate).zIndex);
+                    panel.open = true;
+                    const readyButton = el("ready-submit-button");
+                    const readyRect = readyButton.getBoundingClientRect();
+                    const readyHit = document.elementFromPoint(readyRect.left + readyRect.width / 2, readyRect.top + readyRect.height / 2);
+                    const readyVisibleOnLastQuestion = !readyButton.classList.contains("hidden");
+                    const readyClickableAboveGate = (readyHit === readyButton || readyButton.contains(readyHit))
+                        && readyVisibleOnLastQuestion;
+                    readyButton.addEventListener("click", () => api.setReadyToSubmitPhase(true));
+                    readyButton.click();
+                    const readyClickReleasesGate = state.isReadyToSubmitPhase && gate.classList.contains("hidden")
+                        && !runner.inert;
+                    state.networkOffline = true;
+                    state.isReadyToSubmitPhase = false;
+                    state.airplaneGateActive = false;
+                    api.syncSemiOnlineConnectionGate();
+                    return {onlineWorkLocked,offlineWorkUnlocked,reconnectedWorkLocked,finalOfflinePrompt,finalOnlineAwaitingSync,finalSubmitEnabled,onlineGateRestored,summaryClickableAboveGate,readyVisibleOnLastQuestion,readyClickableAboveGate,readyClickReleasesGate};
                 }""", {"gateSource":gate_function,"lockSource":lock_function,"controlsSource":controls_function,"phaseSource":phase_function})
                 assert gate_contract["onlineWorkLocked"], f"online connection during exam must lock all question interactions: {gate_contract}"
                 assert gate_contract["offlineWorkUnlocked"], f"airplane mode must unlock the current question: {gate_contract}"
@@ -320,7 +323,11 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert gate_contract["finalOfflinePrompt"], f"final phase must instruct students to reconnect and offer return-to-work: {gate_contract}"
                 assert gate_contract["finalOnlineAwaitingSync"], f"final phase should release online overlay but wait for verified sync: {gate_contract}"
                 assert gate_contract["finalSubmitEnabled"], f"submit becomes enabled only after final sync: {gate_contract}"
-                assert gate_contract["onlineGateRestored"], f"return-to-work must restore strict online blocker: {gate_contract}"
+                assert gate_contract["onlineGateRestored"], f"return-to-work must restore question-only online blocker: {gate_contract}"
+                assert gate_contract["summaryClickableAboveGate"], f"question navigation must remain clickable above the online blocker: {gate_contract}"
+                assert gate_contract["readyVisibleOnLastQuestion"], f"ready-to-submit action must appear on question N of N: {gate_contract}"
+                assert gate_contract["readyClickableAboveGate"], f"ready-to-submit action must remain clickable above the online blocker: {gate_contract}"
+                assert gate_contract["readyClickReleasesGate"], f"ready-to-submit click must immediately release the online blocker for final sync: {gate_contract}"
 
                 option_strip = re.search(r"    function stripOptionLetterPrefix\(value\) \{[\s\S]*?\n    \}", runner_source).group(0)
                 option_blocks_strip = re.search(r"    function stripOptionLetterPrefixFromBlocks\(blocks\) \{[\s\S]*?\n    \}", runner_source).group(0)
@@ -341,7 +348,7 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                     toggleHidden: getComputedStyle(panel.querySelector('.question-nav-toggle')).display === 'none'
                 })""")
                 assert drawer_style["position"] == "fixed", f"mobile navigation must use the modal drawer: {drawer_style}"
-                assert drawer_style["zIndex"] == "50", f"mobile drawer must layer above the footer: {drawer_style}"
+                assert drawer_style["zIndex"] == "152", f"mobile drawer must layer above the internet gate: {drawer_style}"
                 assert drawer_style["closeVisible"], "mobile drawer close control must remain visible"
                 assert drawer_style["toggleHidden"], "mobile drawer summary must be hidden while open"
                 # Close the mobile drawer, then verify the answer card receives taps.
