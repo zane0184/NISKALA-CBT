@@ -63,13 +63,17 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                     gridColumn: getComputedStyle(panel).gridColumn,
                     backdrop: getComputedStyle(panel).backgroundColor,
                     toggleDisplay: getComputedStyle(panel.querySelector('.question-nav-toggle')).display,
-                    actionbarDisplay: getComputedStyle(panel.parentElement).display
+                    actionbarDisplay: getComputedStyle(panel.parentElement).display,
+                    actionbarPointerEvents: getComputedStyle(panel.parentElement).pointerEvents,
+                    childPointerEvents: getComputedStyle(panel.parentElement.children[0]).pointerEvents
                 })""")
                 assert desktop_nav["position"] == "sticky", f"desktop navigation must remain a sidebar: {desktop_nav}"
                 assert desktop_nav["gridColumn"] == "2", f"desktop navigation must occupy the right column: {desktop_nav}"
                 assert desktop_nav["backdrop"] == "rgba(0, 0, 0, 0)", f"desktop navigation must not paint a full-screen backdrop: {desktop_nav}"
                 assert desktop_nav["toggleDisplay"] == "none", f"desktop navigation toggle must not overlay the answer area: {desktop_nav}"
                 assert desktop_nav["actionbarDisplay"] == "contents", f"desktop navigation controls must join the workspace grid without a wrapper box: {desktop_nav}"
+                assert desktop_nav["actionbarPointerEvents"] == "none", f"desktop actionbar wrapper must not intercept answer clicks: {desktop_nav}"
+                assert desktop_nav["childPointerEvents"] == "auto", f"desktop action controls must remain interactive: {desktop_nav}"
                 # Reassert the desktop viewport after fixture hydration so the
                 # breakpoint used by Chromium is deterministic, then place the
                 # answer target in the unobstructed reading area before a real click.
