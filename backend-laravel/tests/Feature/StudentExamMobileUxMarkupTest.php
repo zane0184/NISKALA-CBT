@@ -316,4 +316,23 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('@media (min-width:1024px)', $home);
     }
 
+    public function test_student_header_and_profile_avatars_are_dimension_locked_against_large_uploads(): void
+    {
+        $layout = file_get_contents(resource_path('views/layouts/student.blade.php'));
+        $stylesheet = file_get_contents(public_path('css/student-portal.css'));
+        $profile = file_get_contents(resource_path('views/livewire/student/profile.blade.php'));
+
+        $this->assertIsString($layout);
+        $this->assertIsString($stylesheet);
+        $this->assertIsString($profile);
+
+        $this->assertStringContainsString('w-9 h-9 min-w-[36px] min-h-[36px] max-w-[36px] max-h-[36px] shrink-0 overflow-hidden rounded-full', $layout);
+        $this->assertStringContainsString('w-9 h-9 min-w-[36px] min-h-[36px] max-w-[36px] max-h-[36px] object-cover rounded-full shrink-0 overflow-hidden', $layout);
+        $this->assertStringContainsString('.student-topbar-avatar{display:block;flex:0 0 36px;width:36px!important;height:36px!important;', $stylesheet);
+        $this->assertStringContainsString('.student-topbar-avatar img{display:block;width:36px!important;height:36px!important;', $stylesheet);
+        $this->assertStringContainsString('object-fit:cover;border-radius:9999px;overflow:hidden', $stylesheet);
+        $this->assertStringContainsString('width="66" height="66"', $profile);
+        $this->assertStringContainsString('max-w-full max-h-full rounded-full object-cover overflow-hidden', $profile);
+    }
+
 }

@@ -5,7 +5,7 @@
     <section class="student-profile-hero">
         <div class="student-profile-avatar overflow-hidden">
             @if (($user->avatar_url ?? null))
-                <img src="{{ ($user->avatar_url ?? null) }}" alt="Foto profil {{ $profile->full_name ?: $user->name }}" class="h-full w-full rounded-full object-cover">
+                <img src="{{ ($user->avatar_url ?? null) }}" alt="Foto profil {{ $profile->full_name ?: $user->name }}" width="66" height="66" class="h-full w-full max-w-full max-h-full rounded-full object-cover overflow-hidden">
             @else
                 {{ strtoupper(substr($profile->full_name ?: $user->name, 0, 1)) }}
             @endif
