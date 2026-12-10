@@ -30,7 +30,7 @@
         button { min-height: 44px; touch-action: manipulation; }
         #exam-app { width: 100%; min-width: 0; }
         .runner-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
-        .question-card { min-width: 0; overflow-wrap: anywhere; padding-bottom: 5.5rem; }
+        .question-card { min-width: 0; overflow-wrap: anywhere; padding-bottom: 1.25rem; }
         #question-stem, #question-media, #question-input { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
         #question-stem { font-size: clamp(1rem, 4.2vw, 1.125rem); line-height: 1.75; }
         #question-stem p, #question-stem div { margin: .45rem 0; }
@@ -54,10 +54,10 @@
         .question-copy-protected { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
         .question-copy-protected input, .question-copy-protected textarea, .question-copy-protected select,
         .question-copy-protected [contenteditable="true"] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
-        .question-nav-panel { position: fixed; z-index: 40; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); width: min(92vw, 340px); }
+        .question-nav-panel { position: relative; z-index: 40; width: auto; min-width: 0; }
         .question-nav-toggle { display: flex; min-height: 48px; align-items: center; justify-content: center; border-radius: 999px; background: #0f172a; padding: .75rem 1rem; color: white; font-weight: 700; box-shadow: 0 8px 24px rgb(15 23 42 / 25%); cursor: pointer; list-style: none; }
         .question-nav-toggle::-webkit-details-marker { display: none; }
-        .question-nav-content { position: absolute; right: 0; bottom: calc(100% + 8px); width: 100%; max-height: min(65vh, 520px); overflow: auto; overscroll-behavior: contain; border: 1px solid #e2e8f0; border-radius: 1rem; background: white; padding: 1rem; box-shadow: 0 12px 32px rgb(15 23 42 / 20%); }
+        .question-nav-content { position: absolute; right: 0; bottom: calc(100% + 8px); width: min(92vw, 340px); max-height: min(65vh, 520px); overflow: auto; overscroll-behavior: contain; border: 1px solid #e2e8f0; border-radius: 1rem; background: white; padding: 1rem; box-shadow: 0 12px 32px rgb(15 23 42 / 20%); }
         #question-nav { grid-template-columns: repeat(6, minmax(0, 1fr)); }
         #question-nav button { min-width: 0; min-height: 44px; padding: .5rem .25rem; }
         #previous-button, #next-button, #submit-button { min-height: 48px; }
@@ -74,15 +74,18 @@
             .question-nav-content { position: static; width: auto; max-height: none; overflow: visible; border: 0; padding: 1rem; box-shadow: none; }
         }
         @media (max-width: 767px) {
-            .question-card { padding-bottom: calc(8rem + env(safe-area-inset-bottom)); }
-            .exam-mobile-actionbar { position:fixed; display:grid; grid-template-columns:1fr .9fr 1fr; gap:.5rem; left:0; right:0; bottom:0; z-index:30; padding:.65rem .75rem calc(.65rem + env(safe-area-inset-bottom)); background:#fff; border-top:1px solid #cbd5e1; box-shadow:0 -8px 24px rgb(15 23 42 / 12%); }
-            .exam-mobile-actionbar button { min-height:48px; border-radius:.75rem; padding:.55rem .35rem; font-weight:700; }
-            #previous-button { background:#fff; border:1px solid #cbd5e1; }
+            .question-card { padding-bottom: calc(10rem + env(safe-area-inset-bottom)); }
+            .exam-mobile-actionbar { position:fixed; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:auto auto; gap:.5rem; left:0; right:0; bottom:0; z-index:40; padding:.65rem .75rem calc(.65rem + env(safe-area-inset-bottom)); background:#fff; border-top:1px solid #cbd5e1; box-shadow:0 -8px 24px rgb(15 23 42 / 12%); }
+            .exam-mobile-actionbar > button { min-width:0; min-height:48px; border-radius:.75rem; padding:.55rem .5rem; font-weight:700; }
+            #previous-button { grid-column:1; grid-row:1; background:#fff; border:1px solid #cbd5e1; }
+            #next-button { grid-column:2; grid-row:1; background:#1d4ed8; color:#fff; }
+            .exam-mobile-actionbar .question-nav-panel { grid-column:1 / -1; grid-row:2; width:100%; }
+            .question-nav-toggle { width:100%; min-height:48px; border:1px solid #334155; }
+            .question-nav-content { width:100%; }
             #doubt-button { background:#fef3c7; color:#92400e; border:1px solid #f59e0b; }
             #doubt-button[aria-pressed="true"] { background:#f59e0b; color:#422006; }
-            #next-button { background:#1d4ed8; color:#fff; }
         }
-        @media (min-width: 768px) { .exam-mobile-actionbar { display:flex; justify-content:flex-end; gap:.75rem; padding:1rem 0; } .exam-mobile-actionbar button { min-width:9rem; } }
+        @media (min-width: 768px) { .exam-mobile-actionbar { position:relative; display:flex; align-items:flex-start; justify-content:flex-end; gap:.75rem; padding:1rem 0; } .exam-mobile-actionbar > button { min-width:9rem; } .exam-mobile-actionbar .question-nav-panel { min-width:16rem; } }
         @media (max-width: 639px) {
             header > div { gap: .75rem; padding: .75rem; }
             header h1 { max-width: 58vw; overflow-wrap: anywhere; font-size: .95rem; line-height: 1.25rem; }
@@ -239,16 +242,21 @@
                     <div id="question-input" class="question-copy-protected space-y-3"></div>
                     
                 </div>
+
+            </div>
+            <div class="exam-mobile-actionbar" aria-label="Navigasi ujian">
+                <button id="previous-button" type="button" disabled>Sebelumnya</button>
+                <button id="next-button" type="button">Berikutnya</button>
                 <details id="question-nav-panel" class="question-nav-panel">
                     <summary class="question-nav-toggle">Nomor soal &amp; kirim ujian</summary>
                     <div class="question-nav-content">
                         <h3 class="font-bold">Navigasi Soal</h3>
+                        <button id="doubt-button" type="button" aria-pressed="false" class="mb-3 w-full rounded-xl border border-amber-400 bg-amber-50 px-4 py-3 font-bold text-amber-900">Ragu-Ragu</button>
                         <div id="question-nav" class="mt-3 grid grid-cols-5 gap-2"></div>
                         <button id="submit-button" type="button" class="mt-5 w-full rounded-xl bg-emerald-700 px-4 py-3 font-bold text-white">Kirim Ujian</button>
                     </div>
                 </details>
             </div>
-            <div class="exam-mobile-actionbar" aria-label="Navigasi ujian"><button id="previous-button" type="button" disabled>Sebelumnya</button><button id="doubt-button" type="button" aria-pressed="false">Ragu-Ragu</button><button id="next-button" type="button">Berikutnya</button></div>
         </section>
 
         <section id="completion-panel" class="hidden rounded-2xl bg-white p-10 text-center shadow-sm">
