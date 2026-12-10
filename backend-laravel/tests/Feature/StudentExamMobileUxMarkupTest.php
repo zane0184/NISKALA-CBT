@@ -88,7 +88,7 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('integrityHash', $source);
         $this->assertStringContainsString('X-CBT-OFFLINE-RECOVERY', $source);
         $this->assertStringContainsString('Perangkat masih dalam Mode Pesawat / Offline. Matikan Mode Pesawat terlebih dahulu agar jawaban tersimpan ke server, lalu tekan Kumpulkan kembali.', $source);
-        $this->assertStringContainsString('Sesi login telah kedaluwarsa. Jawaban dan paket ujian tetap tersimpan di IndexedDB.', $source);
+        $this->assertStringContainsString('Sesi login telah kedaluwarsa. Draft jawaban tetap tersimpan di IndexedDB.', $source);
         $this->assertStringContainsString("window.addEventListener('online'", $source);
         $this->assertStringContainsString("window.addEventListener('offline'", $source);
         $this->assertStringContainsString('Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet)', $source);
