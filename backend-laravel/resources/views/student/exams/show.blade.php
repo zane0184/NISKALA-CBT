@@ -9,8 +9,9 @@
     <style>
         :root { color-scheme: light; }
         * { box-sizing: border-box; }
-        html, body { width: 100%; max-width: 100%; overflow-x: clip; overscroll-behavior-y: none; overscroll-behavior: none; }
-        body { min-width: 320px; padding-bottom: env(safe-area-inset-bottom); overscroll-behavior-y: none; overscroll-behavior: none; }
+        html, body { width: 100%; max-width: 100%; overflow-x: clip; overscroll-behavior-y: auto; overscroll-behavior: auto; }
+        body { min-width: 320px; padding-bottom: env(safe-area-inset-bottom); overscroll-behavior-y: auto; overscroll-behavior: auto; }
+        html.exam-offline-lock, body.exam-offline-lock { overscroll-behavior-y: none !important; overscroll-behavior: none !important; }
         #exam-font-controls { display:flex; align-items:center; gap:.25rem; }
         #exam-font-controls button { min-width:40px; min-height:40px; border:1px solid #cbd5e1; border-radius:.6rem; padding:.35rem .55rem; font-weight:800; background:#fff; color:#0f172a; }
         #exam-font-controls button[aria-pressed="true"] { background:#dbeafe; border-color:#2563eb; color:#1d4ed8; }
@@ -330,6 +331,42 @@
     const state = { attemptLocked: initialAttemptStatus === 'LOCKED', pendingViolationReason: null, airplaneGateActive: false, networkOffline: navigator.onLine === false, connectivityProbeBusy: false, connectivityIntervalId: null, waitingForReconnect: false, hiddenSince: null, visibilityTimer: null, cameraStream: null, offlineDb: null, attemptId: initialAttemptId, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, submitting: false, submitOutcomeUnknown: false, expired: false, allowNavigation: false };
     const el = id => document.getElementById(id);
 
+    const syncPullToRefreshGuard = () => {
+        const locked = Boolean(state.attemptId) && deliveryMode === 'SEMI_ONLINE' && state.networkOffline;
+        document.documentElement.classList.toggle('exam-offline-lock', locked);
+        document.body.classList.toggle('exam-offline-lock', locked);
+    };
+    syncPullToRefreshGuard();
+
+    let pullGestureStart = null;
+    const hasScrollableAncestor = target => {
+        let element = target instanceof Element ? target : null;
+        while (element && element !== document.body && element !== document.documentElement) {
+            const style = window.getComputedStyle(element);
+            if (/(auto|scroll)/.test(style.overflowY) && element.scrollHeight > element.clientHeight + 1) return true;
+            element = element.parentElement;
+        }
+        return false;
+    };
+    document.addEventListener('touchstart', event => {
+        if (event.touches.length !== 1) {
+            pullGestureStart = null;
+            return;
+        }
+        pullGestureStart = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+    }, { passive: true });
+    document.addEventListener('touchend', () => { pullGestureStart = null; }, { passive: true });
+    document.addEventListener('touchcancel', () => { pullGestureStart = null; }, { passive: true });
+    document.addEventListener('touchmove', event => {
+        if (!document.documentElement.classList.contains('exam-offline-lock') || !pullGestureStart || event.touches.length !== 1) return;
+        const touch = event.touches[0];
+        const deltaY = touch.clientY - pullGestureStart.y;
+        const deltaX = touch.clientX - pullGestureStart.x;
+        if (deltaY > 0 && Math.abs(deltaY) > Math.abs(deltaX) && window.scrollY <= 0 && !hasScrollableAncestor(event.target)) {
+            event.preventDefault();
+        }
+    }, { passive: false });
+
     async function refreshSameDeviceSession() {
         if (deliveryMode !== 'SEMI_ONLINE' || !state.attemptId) return false;
         try {
@@ -596,6 +633,7 @@
     function setSemiOnlineOfflineStatus() {
         if (deliveryMode !== 'SEMI_ONLINE') return;
         state.networkOffline = true;
+        syncPullToRefreshGuard();
         state.airplaneGateActive = false;
         el('airplane-gate').classList.add('hidden');
         setRunnerLocked(false);
@@ -633,6 +671,7 @@
             const wasOffline = state.networkOffline;
             const reachable = await probeInternetConnectivity();
             state.networkOffline = !reachable;
+            syncPullToRefreshGuard();
             updateStartConnectivity();
             if (!reachable) {
                 setSemiOnlineOfflineStatus();
@@ -1314,6 +1353,7 @@
             }
             const started = await api('/attempts', { method: 'POST', body: JSON.stringify(payload) });
             state.attemptId = String(started.data.id);
+        syncPullToRefreshGuard();
             await applyFenceFromResponse(started, true);
             await loadExecution();
         } catch (error) {
@@ -1356,6 +1396,7 @@
             throw new Error('Server mengembalikan Attempt berbeda dari pengiriman yang sedang dipulihkan. Runner dihentikan untuk mencegah jawaban masuk ke Attempt lain.');
         }
         state.attemptId = data.attempt.id;
+        syncPullToRefreshGuard();
         state.questions = data.questions || [];
         state.serverEpoch = Date.parse(data.exam.server_now);
         state.monotonicAtSync = performance.now();
@@ -2201,6 +2242,7 @@
     window.addEventListener('offline', () => {
         if (deliveryMode === 'SEMI_ONLINE') {
             state.networkOffline = true;
+            syncPullToRefreshGuard();
             setSemiOnlineOfflineStatus();
             updateStartConnectivity();
         }

@@ -19,6 +19,27 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('.student-main>*{max-width:100%;min-width:0;margin-left:0;margin-right:0}', $source);
     }
 
+    public function test_student_portal_layout_keeps_native_pull_to_refresh_outside_exam(): void
+    {
+        $layout = file_get_contents(resource_path('views/layouts/student.blade.php'));
+        $exam = file_get_contents(resource_path('views/student/exams/show.blade.php'));
+
+        $this->assertIsString($layout);
+        $this->assertIsString($exam);
+        $this->assertStringNotContainsString('overscroll-behavior-y: none', $layout);
+        $this->assertStringNotContainsString("addEventListener('touchmove'", $layout);
+        $this->assertStringContainsString('overscroll-behavior-y: auto', $exam);
+        $this->assertStringContainsString('.exam-offline-lock', $exam);
+        $this->assertStringContainsString('syncPullToRefreshGuard', $exam);
+        $this->assertStringContainsString("document.documentElement.classList.toggle('exam-offline-lock', locked)", $exam);
+        $this->assertStringContainsString("document.body.classList.toggle('exam-offline-lock', locked)", $exam);
+        $this->assertStringContainsString("document.addEventListener('touchmove'", $exam);
+        $this->assertStringContainsString('window.scrollY <= 0', $exam);
+        $this->assertStringContainsString('!hasScrollableAncestor(event.target)', $exam);
+        $this->assertStringContainsString("Boolean(state.attemptId) && deliveryMode === 'SEMI_ONLINE' && state.networkOffline", $exam);
+        $this->assertStringContainsString("state.attemptId = String(started.data.id);\n        syncPullToRefreshGuard();", $exam);
+    }
+
     public function test_student_exam_view_compiles_and_contains_mobile_exam_controls(): void
     {
         $viewPath = resource_path('views/student/exams/show.blade.php');
