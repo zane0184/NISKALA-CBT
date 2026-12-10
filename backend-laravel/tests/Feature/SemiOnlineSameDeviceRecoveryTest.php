@@ -85,7 +85,7 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $routes = file_get_contents(base_path('routes/web.php'));
         $this->assertStringContainsString('recoverSemiOnlineSession', $controller);
         $this->assertStringContainsString('AttemptDeviceLeaseService::class)->recoverSameDeviceSession', $controller);
-        $this->assertStringContainsString("hash_equals($sessionDeviceId, $deviceId)", $controller);
+        $this->assertStringContainsString('hash_equals($sessionDeviceId, $deviceId)', $controller);
         $this->assertStringContainsString("Route::get('/exams/{exam}/session-recovery'", $routes);
         $this->assertStringContainsString("Route::get('/exam-offline-worker.js'", $routes);
     }

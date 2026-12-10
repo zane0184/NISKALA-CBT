@@ -452,7 +452,10 @@ class StudentExamController extends Controller
     {
         $source = <<<'JS'
 const CACHE_NAME = 'niskala-cbt-exam-shell-v1';
-const examPath = pathname => /^\\/student\\/exams\\/[^/]+$/.test(pathname);
+const examPrefix = '/student/exams/';
+const examPath = pathname => pathname.startsWith(examPrefix)
+    && pathname.slice(examPrefix.length).length > 0
+    && !pathname.slice(examPrefix.length).includes('/');
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 self.addEventListener('message', event => {
