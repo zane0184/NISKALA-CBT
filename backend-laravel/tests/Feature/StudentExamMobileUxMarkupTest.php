@@ -258,4 +258,30 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('Jawaban tersimpan otomatis', $source);
         $this->assertNotSame('', $compiled);
     }
+
+    public function test_student_mobile_theme_uses_emerald_header_rose_logout_and_compact_exam_guides(): void
+    {
+        $layout = file_get_contents(resource_path('views/layouts/student.blade.php'));
+        $profile = file_get_contents(resource_path('views/livewire/student/profile.blade.php'));
+        $home = file_get_contents(resource_path('views/student/exams/index.blade.php'));
+
+        $this->assertIsString($layout);
+        $this->assertIsString($profile);
+        $this->assertIsString($home);
+        $this->assertStringContainsString('@media (max-width:1023.98px)', $layout);
+        $this->assertStringContainsString('linear-gradient(105deg,#064e3b 0%,#065f46 52%,#115e59 100%)', $layout);
+        $this->assertStringContainsString('color:#fff; font-size:.82rem; font-weight:650', $layout);
+        $this->assertStringContainsString('color:#a7f3d0; font-size:.68rem', $layout);
+        $this->assertStringContainsString('border:2px solid rgba(255,255,255,.82)', $layout);
+        $this->assertStringContainsString('student-mobile-logout-button', $profile);
+        $this->assertStringContainsString('background:#fff1f2; color:#be123c; border:1px solid #fecdd3', $profile);
+        $this->assertStringContainsString('⇥', $profile);
+        $this->assertStringContainsString('.student-profile-page .student-password-form button { background:#059669; color:#fff;', $profile);
+        $this->assertStringContainsString('student-mobile-guide-details', $home);
+        $this->assertStringContainsString('student-mobile-exam-guide', $home);
+        $this->assertStringContainsString('Lihat panduan Mode Pesawat / koneksi', $home);
+        $this->assertStringContainsString('.student-exams-content form button[type="submit"],.student-exam-card-footer .student-action-button { background:#059669;', $home);
+        $this->assertStringContainsString('@media (min-width:1024px)', $home);
+    }
+
 }
