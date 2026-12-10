@@ -126,6 +126,33 @@
         @keyframes download-spin { to { transform:rotate(360deg); } }
         @media (prefers-reduced-motion:reduce) { .download-progress-spinner { animation:none; } .download-progress-fill { transition:none; } }
         @media print { body { display: none !important; } }
+        @media (max-width:1023.98px) {
+            .student-exam-page .student-topbar-inner { min-height:56px; gap:.65rem; padding:.45rem .85rem; }
+            .student-exam-page .student-topbar-inner>div { min-width:0; flex:1; }
+            .student-exam-page .student-topbar-inner h1 { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.9rem; }
+            .student-exam-page .student-topbar-inner a { flex:0 0 auto; min-height:40px; padding:.45rem .7rem; }
+            #exam-app { padding:1rem .85rem 7rem; }
+            #runner-panel>.sticky { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; padding:.7rem; border:1px solid #e2e8f0; border-radius:1rem; box-shadow:0 2px 10px rgba(15,23,42,.05); }
+            #runner-panel>.sticky>div:first-child { min-width:5rem; }
+            #exam-timer { font-size:1.45rem; line-height:1.2; font-variant-numeric:tabular-nums; }
+            #runner-panel>.sticky>div:nth-child(2) { min-width:0; flex:1; justify-content:flex-end; flex-wrap:wrap; gap:.5rem; }
+            #save-status { max-width:100%; font-size:.72rem; }
+            #question-progress { font-variant-numeric:tabular-nums; }
+            #exam-font-controls { flex:0 0 auto; gap:.2rem; }
+            #exam-font-controls button { min-width:38px; min-height:40px; border-radius:.7rem; }
+            .question-card { border:1px solid rgba(226,232,240,.9); border-radius:1.1rem; box-shadow:0 1px 3px rgba(15,23,42,.06); }
+            #question-input { display:grid; gap:.75rem; }
+            #question-input .exam-answer-option { position:relative; display:flex; align-items:center; gap:.8rem; min-height:52px; padding:.8rem .9rem; border:1px solid #e2e8f0; border-radius:.85rem; background:#fff; box-shadow:0 1px 2px rgba(15,23,42,.035); transition:border-color .15s ease,background .15s ease,box-shadow .15s ease; }
+            #question-input .exam-answer-option::before { content:attr(data-option-letter); display:grid; place-items:center; flex:0 0 2rem; width:2rem; height:2rem; border-radius:50%; background:#f1f5f9; color:#475569; font-size:.85rem; font-weight:800; }
+            #question-input .exam-answer-option:has(input:checked) { border-color:#10b981; background:#ecfdf5; box-shadow:0 0 0 1px rgba(16,185,129,.12); }
+            #question-input .exam-answer-option:has(input:checked)::before { color:#fff; background:#059669; }
+            #question-input .exam-answer-option input { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
+            #question-input .exam-answer-option>span { min-width:0; flex:1; line-height:1.55; }
+        }
+        @media (max-width:639px) {
+            #runner-panel>.sticky>div:nth-child(2) { justify-content:space-between; }
+            #runner-panel>.sticky>div:nth-child(2)>div.text-right { flex:1 1 100%; text-align:left; }
+        }
     </style>
 </head>
 <body class="student-portal student-exam-page">
@@ -1515,7 +1542,8 @@
     function createOptionControl(question, option, type, selected) {
         const label = document.createElement('label');
         label.dir = 'auto';
-        label.className = 'flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 hover:bg-slate-50';
+        label.className = 'exam-answer-option flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 hover:bg-slate-50';
+        label.dataset.optionLetter = String.fromCharCode(65 + el('question-input').querySelectorAll('.exam-answer-option').length);
         const input = document.createElement('input'); input.type = type; input.name = `question-${question.id}`; input.value = option.id; input.className = 'mt-1';
         input.checked = Array.isArray(selected) ? selected.includes(option.id) : selected === option.id;
         input.addEventListener('change', () => {
