@@ -67,7 +67,7 @@
             #question-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
         }
         @media (min-width: 1024px) {
-            .runner-layout { grid-template-columns: minmax(0, 1fr) 220px; }
+            .runner-layout { grid-template-columns: minmax(0, 1fr); }
             .question-card { padding-bottom: 1.25rem; }
             .question-nav-panel { position: sticky; top: 6rem; right: auto; bottom: auto; width: auto; }
             .question-nav-toggle { display: none; }
