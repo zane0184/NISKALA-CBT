@@ -36,6 +36,8 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString("document.addEventListener('touchmove'", $exam);
         $this->assertStringContainsString('window.scrollY <= 0', $exam);
         $this->assertStringContainsString('!hasScrollableAncestor(event.target)', $exam);
+        $this->assertStringContainsString("Boolean(state.attemptId) && deliveryMode === 'SEMI_ONLINE' && state.networkOffline", $exam);
+        $this->assertSame(2, substr_count($exam, 'syncPullToRefreshGuard();'));
     }
 
     public function test_student_exam_view_compiles_and_contains_mobile_exam_controls(): void
