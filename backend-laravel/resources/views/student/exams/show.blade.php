@@ -618,7 +618,8 @@
     }
 
     async function sendHeartbeat() {
-        if (!state.attemptId || state.heartbeatBusy || state.submitting || state.submitOutcomeUnknown || state.expired) return false;
+        if (!state.attemptId || state.heartbeatBusy || state.submitting || state.submitOutcomeUnknown || state.expired
+            || (deliveryMode === 'SEMI_ONLINE' && state.connectivityProbeBusy)) return false;
         state.heartbeatBusy = true;
         let heartbeatSucceeded = false;
         try {
@@ -737,6 +738,8 @@
                 if (state.attemptId && !state.isReadyToSubmitPhase) {
                     setSaveStatus('Koneksi Internet Terdeteksi! Aktifkan kembali Mode Pesawat untuk melanjutkan.', true);
                 } else if (state.attemptId && state.isReadyToSubmitPhase && !state.readyPhaseSynced && state.localDb && !state.attemptLocked) {
+                    for (const timer of state.timers.values()) clearTimeout(timer);
+                    state.timers.clear();
                     const banner = el('reconnect-sync-banner');
                     banner.classList.remove('hidden');
                     banner.textContent = 'Internet tersambung · Menyinkronkan jawaban akhir...';
