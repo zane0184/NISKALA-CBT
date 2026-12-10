@@ -2,14 +2,14 @@
 <html lang="id">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $exam->title }} - CBT Madrasah</title>
     <link rel="stylesheet" href="{{ asset('css/student-portal.css') }}">
     <style>
         :root { color-scheme: light; }
         * { box-sizing: border-box; }
-        html, body { width: 100%; max-width: 100%; overflow-x: clip; overflow-y: auto !important; height: auto !important; position: static !important; overscroll-behavior-y: auto; overscroll-behavior: auto; }
+        html, body { width: 100%; max-width: 100%; overflow-x: hidden; overflow-y: auto !important; height: auto !important; position: static !important; -webkit-overflow-scrolling: touch; overscroll-behavior-y: auto; overscroll-behavior: auto; }
         body { min-width: 320px; padding-bottom: env(safe-area-inset-bottom); overscroll-behavior-y: auto; overscroll-behavior: auto; }
         html.exam-offline-lock, body.exam-offline-lock { overscroll-behavior-y: none !important; overflow-y: auto !important; touch-action: pan-y !important; }
         #exam-font-controls { display:flex; align-items:center; gap:.25rem; }
@@ -133,10 +133,10 @@
             .student-exam-summary>div { min-width:0; padding:.8rem; border:1px solid #e2e8f0; border-radius:.85rem; background:#f8fafc; }
             .student-exam-summary dt { color:#64748b; font-size:.72rem; }
             .student-exam-summary dd { margin-top:.25rem; color:#0f172a; font-size:.9rem; font-weight:800; overflow-wrap:anywhere; }
-            .student-exam-page .student-topbar-inner { min-height:56px; align-items:center; gap:.75rem; padding:.75rem 1rem; }
-            .student-exam-page .student-topbar-inner>div { min-width:0; flex:1; }
+            .student-exam-page .student-topbar-inner { display:flex; width:100%; max-width:100%; min-width:0; min-height:56px; flex-wrap:nowrap; align-items:center; justify-content:space-between; gap:.75rem; padding:.75rem 1rem; }
+            .student-exam-page .student-topbar-inner>div { min-width:0; flex:1 1 auto; }
             .student-exam-page .student-topbar-inner h1 { display:block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.9rem; line-height:1.25rem; }
-            .student-exam-page .student-topbar-inner a { flex:0 0 auto; min-height:40px; padding:.45rem .7rem; white-space:nowrap; }
+            .student-exam-page .student-topbar-inner a { display:inline-flex; flex:0 0 auto; align-items:center; justify-content:center; min-height:40px; padding:.45rem .7rem; white-space:nowrap; }
             #exam-app { padding:1rem .85rem 7rem; }
             #runner-panel>.sticky { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; padding:.7rem; border:1px solid #e2e8f0; border-radius:1rem; box-shadow:0 2px 10px rgba(15,23,42,.05); }
             #runner-panel>.sticky>div:first-child { min-width:5rem; }
