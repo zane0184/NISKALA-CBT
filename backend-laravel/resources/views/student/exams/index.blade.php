@@ -147,6 +147,7 @@
     }
     @media (min-width:1024px) {
         .student-mobile-guide-details>summary,.student-mobile-exam-guide>summary { display:none; }
+        .student-mobile-guide-details:not([open]) > :not(summary),.student-mobile-exam-guide:not([open]) > :not(summary) { display:block; }
     }
 </style>
 <script>
