@@ -67,7 +67,8 @@
             .student-brand-mark { width:2.35rem; height:2.35rem; min-width:2.35rem; display:grid; place-items:center; border-radius:50%; }
             .student-brand-copy { min-width:0; display:flex; flex-direction:column; gap:0; line-height:1.15; }
             .student-brand-school { max-width:68vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.82rem; }
-            .student-brand-copy strong { font-size:.68rem; font-weight:600; color:#64748b; }
+            .student-brand-copy strong { font-size:0; font-weight:600; color:#64748b; }
+            .student-brand-copy strong::after { content:"Portal Ujian Siswa"; font-size:.68rem; }
             .student-topbar-avatar { flex:0 0 auto; width:2.35rem; height:2.35rem; border-radius:50%; }
             .student-main,.student-footer { margin-left:0 !important; }
             .student-main { width:100%; min-width:0; padding:0 1rem calc(7rem + env(safe-area-inset-bottom)); overflow-x:hidden; }
@@ -91,7 +92,7 @@
             <button type="button" class="student-sidebar-toggle" id="student-sidebar-toggle" aria-controls="student-sidebar" aria-expanded="true" aria-label="Toggle sidebar">☰</button>
             <a class="student-brand" href="{{ route('student.exams.index') }}" aria-label="Beranda Portal Siswa">
                 <span class="student-brand-mark">CM</span>
-                <span class="student-brand-copy"><span class="student-brand-school">{{ ($schoolProfile ?? null)?->shortName ?: (($schoolProfile ?? null)?->name ?: 'CBT Madrasah') }}</span><strong>Portal Ujian Siswa</strong></span>
+                <span class="student-brand-copy"><span class="student-brand-school">{{ ($schoolProfile ?? null)?->shortName ?: (($schoolProfile ?? null)?->name ?: 'CBT Madrasah') }}</span><strong>Portal Siswa</strong></span>
             </a>
             <a href="{{ route('student.profile') }}" data-user-avatar class="student-topbar-avatar" aria-label="Buka Profil Siswa">
                 <img data-avatar-image src="{{ $studentAvatarUrl ? $studentAvatarUrl . '?v=' . rawurlencode((string) ($studentAvatarUser?->avatar_path ?? $studentAvatarUser?->updated_at?->timestamp ?? '0')) : '' }}" alt="Foto profil {{ $studentAvatarUser?->name ?? 'Siswa' }}" @if(!$studentAvatarUrl) hidden @endif>
