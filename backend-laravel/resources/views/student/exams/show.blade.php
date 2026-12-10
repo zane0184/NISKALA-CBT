@@ -71,11 +71,11 @@
         }
         @media (min-width: 1024px) {
             .exam-workspace { display:grid; grid-template-columns:minmax(0,1fr) minmax(16rem,20rem); gap:1rem; align-items:start; }
-            .runner-layout, .exam-mobile-actionbar { display:contents; }
+            .runner-layout { display:contents; }
+            .exam-mobile-actionbar { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-column:1; grid-row:2; gap:.75rem; align-items:stretch; padding:1rem 0 2.5rem; margin-bottom:1rem; }
+            .exam-mobile-actionbar > button { width:100%; min-width:0; }
             .question-card { grid-column:1; grid-row:1; position:relative; z-index:0; padding-bottom:1.25rem; }
-            .exam-mobile-actionbar > #previous-button { grid-column:1; grid-row:2; justify-self:start; }
-            .exam-mobile-actionbar > #next-button { grid-column:1; grid-row:3; justify-self:start; }
-            .question-nav-panel { grid-column:2; grid-row:1 / span 3; position:sticky; top:6rem; right:auto; bottom:auto; width:auto; align-self:start; z-index:1; }
+            .question-nav-panel { grid-column:2; grid-row:1 / span 2; position:sticky; top:6rem; right:auto; bottom:auto; width:auto; align-self:start; z-index:1; }
             .question-nav-toggle { display:none !important; }
             .question-nav-content { position:static; width:auto; max-height:calc(100vh - 8rem); overflow:auto; border:1px solid #e2e8f0; padding:1rem; box-shadow:0 8px 24px rgb(15 23 42 / 8%); }
             .question-nav-close { display:none !important; }
@@ -316,7 +316,7 @@
     const initialAttemptId = app.dataset.attemptId || null;
     let csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
     const apiBase = `/api/v1/exams/${encodeURIComponent(examId)}`;
-    const state = { attemptLocked: initialAttemptStatus === 'LOCKED', pendingViolationReason: null, airplaneGateActive: false, waitingForReconnect: false, hiddenSince: null, visibilityTimer: null, cameraStream: null, offlineDb: null, attemptId: initialAttemptId, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, submitting: false, submitOutcomeUnknown: false, expired: false };
+    const state = { attemptLocked: initialAttemptStatus === 'LOCKED', pendingViolationReason: null, airplaneGateActive: false, networkOffline: navigator.onLine === false, connectivityProbeBusy: false, connectivityIntervalId: null, waitingForReconnect: false, hiddenSince: null, visibilityTimer: null, cameraStream: null, offlineDb: null, attemptId: initialAttemptId, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, submitting: false, submitOutcomeUnknown: false, expired: false };
     const el = id => document.getElementById(id);
 
     async function api(path, options = {}) {
@@ -523,8 +523,77 @@
     }
     function setSemiOnlineOfflineStatus() {
         if (deliveryMode !== 'SEMI_ONLINE') return;
-        setSaveStatus('Mode Pesawat aktif · Jawaban tersimpan di perangkat', false);
+        state.networkOffline = true;
+        state.airplaneGateActive = false;
+        el('airplane-gate').classList.add('hidden');
+        setRunnerLocked(false);
+        setSaveStatus('Mode Pesawat / Offline aktif · Jawaban tersimpan di perangkat', false);
         el('save-status').className = 'text-sm font-semibold text-amber-800';
+    }
+
+    async function probeInternetConnectivity(fetcher = window.fetch.bind(window), timeoutMs = 2500) {
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            await fetcher('/up', {
+                method: 'GET',
+                cache: 'no-store',
+                credentials: 'same-origin',
+                headers: { 'Accept': 'text/plain' },
+                signal: controller.signal
+            });
+            return true;
+        } catch (error) {
+            // A rejected fetch (TypeError, AbortError, or another network failure)
+            // means the origin cannot currently be reached, even if Windows reports
+            // navigator.onLine=true because a virtual adapter remains connected.
+            return false;
+        } finally {
+            window.clearTimeout(timeoutId);
+        }
+    }
+
+    async function refreshConnectivityStatus() {
+        if (deliveryMode !== 'SEMI_ONLINE') return !state.networkOffline;
+        if (state.connectivityProbeBusy) return !state.networkOffline;
+        state.connectivityProbeBusy = true;
+        try {
+            const wasOffline = state.networkOffline;
+            const reachable = await probeInternetConnectivity();
+            state.networkOffline = !reachable;
+            updateStartConnectivity();
+            if (!reachable) {
+                setSemiOnlineOfflineStatus();
+            } else if (wasOffline && state.attemptId) {
+                el('airplane-gate').classList.add('hidden');
+                if (state.localDb && !state.attemptLocked) {
+                    try {
+                        await flushPendingSaves();
+                        setSaveStatus('Koneksi internet pulih; jawaban tertunda telah disinkronkan.', false);
+                        if (state.waitingForReconnect) {
+                            state.waitingForReconnect = false;
+                            el('reconnect-gate-status').textContent = 'Sinkronisasi berhasil. Mengirim ujian…';
+                            el('reconnect-gate').classList.add('hidden');
+                            await submitExam(true);
+                        }
+                    } catch (error) {
+                        if (error.isNetworkError === true || error instanceof TypeError) setSemiOnlineOfflineStatus();
+                    }
+                } else {
+                    setSaveStatus('Koneksi internet terdeteksi kembali.', false);
+                }
+            }
+            return reachable;
+        } finally {
+            state.connectivityProbeBusy = false;
+        }
+    }
+
+    function startConnectivityMonitor() {
+        if (deliveryMode !== 'SEMI_ONLINE' || state.connectivityIntervalId !== null) return;
+        state.connectivityIntervalId = window.setInterval(() => {
+            refreshConnectivityStatus();
+        }, 5000);
     }
     function setRunnerLocked(locked) {
         const panel = el('runner-panel');
@@ -749,6 +818,8 @@
         el('instruction-panel').classList.add('hidden');
         el('runner-panel').classList.remove('hidden');
         finishDownloadProgress();
+        updateAirplaneGate();
+        startConnectivityMonitor();
         renderNavigation();
         renderQuestion();
         if (state.timerIntervalId !== null) window.clearInterval(state.timerIntervalId);
@@ -777,10 +848,13 @@
 
     function updateAirplaneGate() {
         if (deliveryMode !== 'SEMI_ONLINE' || !state.attemptId) return;
-        state.airplaneGateActive = navigator.onLine === true;
+        state.airplaneGateActive = !state.networkOffline;
         el('airplane-gate').classList.toggle('hidden', !state.airplaneGateActive);
         setRunnerLocked(false);
-        if (!state.airplaneGateActive) el('airplane-gate-status').textContent = 'Perangkat offline terdeteksi. Silakan lanjutkan ujian.';
+        if (!state.airplaneGateActive) {
+            el('airplane-gate-status').textContent = 'Perangkat offline terdeteksi. Silakan lanjutkan ujian.';
+            setSemiOnlineOfflineStatus();
+        }
     }
 
     async function lockForViolation(reason) {
@@ -1054,7 +1128,8 @@
 
     async function startOrResume() {
         if (state.attemptLocked) return;
-        if (!navigator.onLine && deliveryMode === 'SEMI_ONLINE') {
+        if (deliveryMode === 'SEMI_ONLINE') await refreshConnectivityStatus();
+        if (state.networkOffline && deliveryMode === 'SEMI_ONLINE') {
             el('start-button').disabled = true;
             el('start-status').textContent = 'Memulihkan paket ujian dari penyimpanan perangkat…';
             try {
@@ -1078,7 +1153,7 @@
                 return;
             }
         }
-        if (!navigator.onLine) {
+        if (state.networkOffline) {
             const message = 'Gagal terhubung ke server (perangkat dalam Mode Pesawat / tidak ada internet). Matikan Mode Pesawat sebentar untuk mengunduh soal, lalu nyalakan kembali setelah soal muncul.';
             el('start-status').textContent = message;
             showError(message);
@@ -1187,14 +1262,13 @@
     function updateStartConnectivity() {
         const warning = el('offline-start-warning');
         if (!warning) return;
-        const offline = navigator.onLine !== true;
+        const offline = state.networkOffline;
         warning.classList.toggle('hidden', !offline);
         if (offline) warning.textContent = 'Perangkat dalam keadaan Offline / Mode Pesawat. Matikan Mode Pesawat terlebih dahulu agar sistem dapat memuat soal ujian.';
     }
 
-    window.addEventListener('online', updateStartConnectivity);
-    window.addEventListener('offline', updateStartConnectivity);
     updateStartConnectivity();
+    if (deliveryMode === 'SEMI_ONLINE') refreshConnectivityStatus();
 
     async function loadExecution(executionResponse = null, expectedAttemptId = null) {
         setDownloadProgress(60, 'Sedang mengunduh paket soal & gambar ke perangkat...');
@@ -1250,7 +1324,11 @@
         el('instruction-panel').classList.add('hidden');
         el('runner-panel').classList.remove('hidden');
         finishDownloadProgress();
-        if (deliveryMode === 'SEMI_ONLINE') updateAirplaneGate();
+        if (deliveryMode === 'SEMI_ONLINE') {
+            await refreshConnectivityStatus();
+            updateAirplaneGate();
+            startConnectivityMonitor();
+        }
         renderNavigation(); renderQuestion();
         if (state.timerIntervalId !== null) window.clearInterval(state.timerIntervalId);
         state.timerIntervalId = window.setInterval(() => updateTimer(data.attempt.expires_at), 1000);
@@ -1447,6 +1525,25 @@
         }
     }
 
+    function stripStudentAnswerKeyLines(value) {
+        const parsed = new DOMParser().parseFromString('<div>' + String(value || '') + '</div>', 'text/html');
+        const root = parsed.body.firstElementChild;
+        const keyPrefix = /^\\s*KUNCI(?:\\s+JAWABAN)?\\s*:/iu;
+        root.querySelectorAll('p, li, blockquote, h2, h3').forEach(element => {
+            if (keyPrefix.test(element.textContent || '')) element.remove();
+        });
+        const walker = parsed.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const textNodes = [];
+        while (walker.nextNode()) textNodes.push(walker.currentNode);
+        textNodes.forEach(node => {
+            const filtered = (node.nodeValue || '').split(/\\r?\\n/)
+                .filter(line => !keyPrefix.test(line)).join('\\n');
+            if (keyPrefix.test(filtered.trim())) node.remove();
+            else node.nodeValue = filtered;
+        });
+        return root.innerHTML;
+    }
+
     async function appendStructuredContent(container, blocks, mediaItems, version) {
         const mediaById = new Map((mediaItems || []).filter(item => item && item.id).map(item => [String(item.id), item]));
         container.replaceChildren();
@@ -1500,12 +1597,21 @@
 
     async function renderRichQuestionStem(container, plainText, mediaItems, version, inlineImageIds = [], structuredBlocks = []) {
         if (Array.isArray(structuredBlocks) && structuredBlocks.length) {
-            await appendStructuredContent(container, structuredBlocks, mediaItems, version);
+            const safeBlocks = structuredBlocks.filter(block => {
+                const text = (block?.runs || []).filter(run => run?.type === 'text').map(run => String(run.text || '')).join('');
+                return !/^\\s*KUNCI(?:\\s+JAWABAN)?\\s*:/iu.test(text);
+            }).map(block => ({
+                ...block,
+                runs: (block?.runs || []).map(run => run?.type === 'text'
+                    ? { ...run, text: stripStudentAnswerKeyLines(run.text) }
+                    : run)
+            }));
+            await appendStructuredContent(container, safeBlocks, mediaItems, version);
             return;
         }
         const mediaById = new Map((mediaItems || []).filter(item => item && item.id).map(item => [String(item.id), item]));
         container.replaceChildren();
-        const parsedStem = new DOMParser().parseFromString(String(plainText || ''), 'text/html');
+        const parsedStem = new DOMParser().parseFromString(stripStudentAnswerKeyLines(plainText), 'text/html');
         const allowedTags = new Set(['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'ul', 'ol', 'li', 'blockquote', 'h2', 'h3', 'sub', 'sup', 'span', 'div', 'table', 'thead', 'tbody', 'tr', 'td', 'th']);
         const blockedTags = new Set(['script', 'style', 'iframe', 'object', 'embed', 'svg', 'math', 'form', 'input', 'button']);
         const copySafeNode = (source, target) => {
@@ -1896,7 +2002,8 @@
 
     async function submitExam(auto = false) {
         if (state.submitting || state.submitOutcomeUnknown || !state.attemptId || state.attemptLocked) return;
-        if (deliveryMode === 'SEMI_ONLINE' && navigator.onLine === false) {
+        if (deliveryMode === 'SEMI_ONLINE') await refreshConnectivityStatus();
+        if (deliveryMode === 'SEMI_ONLINE' && state.networkOffline) {
             state.waitingForReconnect = true;
             el('reconnect-gate').classList.remove('hidden');
             el('reconnect-gate-status').textContent = 'Perangkat masih dalam Mode Pesawat / Offline. Matikan Mode Pesawat terlebih dahulu agar jawaban tersimpan ke server, lalu tekan Kumpulkan kembali.';
@@ -1959,10 +2066,9 @@
 
     window.addEventListener('offline', () => {
         if (deliveryMode === 'SEMI_ONLINE') {
-            state.airplaneGateActive = false;
-            el('airplane-gate').classList.add('hidden');
-            setRunnerLocked(false);
+            state.networkOffline = true;
             setSemiOnlineOfflineStatus();
+            updateStartConnectivity();
         }
     });
     window.addEventListener('online', async () => {
@@ -1970,6 +2076,8 @@
             await lockForViolation(state.pendingViolationReason);
         }
         if (deliveryMode === 'SEMI_ONLINE') {
+            const reachable = await refreshConnectivityStatus();
+            if (!reachable) return;
             el('airplane-gate').classList.add('hidden');
             if (state.attemptId && state.localDb && !state.attemptLocked) {
                 try {
@@ -1982,7 +2090,7 @@
                         await submitExam(true);
                     }
                 } catch (error) {
-                    if (navigator.onLine === false || error.isNetworkError === true) setSemiOnlineOfflineStatus();
+                    if (state.networkOffline || error.isNetworkError === true) setSemiOnlineOfflineStatus();
                     el('reconnect-gate-status').textContent = 'Sinkronisasi belum berhasil. Jawaban tetap tersimpan di perangkat; aplikasi akan mencoba lagi saat koneksi stabil.';
                 }
             }
