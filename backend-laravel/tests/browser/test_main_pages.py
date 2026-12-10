@@ -92,6 +92,11 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert drawer_style["zIndex"] == "50", f"mobile drawer must layer above the footer: {drawer_style}"
                 assert drawer_style["closeVisible"], "mobile drawer close control must remain visible"
                 assert drawer_style["toggleHidden"], "mobile drawer summary must be hidden while open"
+                # Close the mobile drawer, then verify the answer card receives taps.
+                mobile_drawer.evaluate("(panel) => panel.open = false")
+                mobile_answer = page.locator("#question-input input[type=radio]")
+                mobile_answer.click()
+                assert mobile_answer.is_checked(), "mobile answer option must receive taps"
             mobile_metrics = page.evaluate("({width: innerWidth, scroll: document.documentElement.scrollWidth, body: document.body.scrollWidth})")
             if name in {"login", "student-exams", "student-exam-runner"}:
                 assert mobile_metrics["scroll"] <= mobile_metrics["width"] + 1, f"{name}: mobile overflow {mobile_metrics}"
