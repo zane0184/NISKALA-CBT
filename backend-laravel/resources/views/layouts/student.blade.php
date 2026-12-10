@@ -10,7 +10,7 @@
     @php($schoolProfileForTitle = $schoolProfile ?? app(\App\Services\SchoolProfileResolver::class)->resolve())
     @php($schoolProfile = (object) ['school_name' => data_get($schoolProfileForTitle, 'name') ?: 'NISKALA-CBT', 'name' => data_get($schoolProfileForTitle, 'name'), 'shortName' => data_get($schoolProfileForTitle, 'shortName')])
     <title>{{ $title ?? $pageTitle ?? 'Dashboard' }} — {{ $schoolProfile->school_name ?? 'NISKALA-CBT' }}</title>
-    <link rel="stylesheet" href="{{ asset('css/student-portal.css') . '?v=20261201-mobile-first' }}">
+    <link rel="stylesheet" href="{{ asset('css/student-portal.css') . '?v=20261211-avatar-size-lock' }}">
     @livewireStyles
     <style>
         .student-nav{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}
@@ -95,8 +95,8 @@
                 <span class="student-brand-mark">CM</span>
                 <span class="student-brand-copy"><span class="student-brand-school">{{ ($schoolProfile ?? null)?->shortName ?: (($schoolProfile ?? null)?->name ?: 'CBT Madrasah') }}</span><strong>Portal Siswa</strong></span>
             </a>
-            <a href="{{ route('student.profile') }}" data-user-avatar class="student-topbar-avatar" aria-label="Buka Profil Siswa">
-                <img data-avatar-image src="{{ $studentAvatarUrl ? $studentAvatarUrl . '?v=' . rawurlencode((string) ($studentAvatarUser?->avatar_path ?? $studentAvatarUser?->updated_at?->timestamp ?? '0')) : '' }}" alt="Foto profil {{ $studentAvatarUser?->name ?? 'Siswa' }}" @if(!$studentAvatarUrl) hidden @endif>
+            <a href="{{ route('student.profile') }}" data-user-avatar class="student-topbar-avatar w-9 h-9 min-w-[36px] min-h-[36px] max-w-[36px] max-h-[36px] shrink-0 overflow-hidden rounded-full" aria-label="Buka Profil Siswa">
+                <img data-avatar-image class="w-9 h-9 min-w-[36px] min-h-[36px] max-w-[36px] max-h-[36px] object-cover rounded-full shrink-0 overflow-hidden" src="{{ $studentAvatarUrl ? $studentAvatarUrl . '?v=' . rawurlencode((string) ($studentAvatarUser?->avatar_path ?? $studentAvatarUser?->updated_at?->timestamp ?? '0')) : '' }}" alt="Foto profil {{ $studentAvatarUser?->name ?? 'Siswa' }}" @if(!$studentAvatarUrl) hidden @endif>
                 <span data-avatar-fallback @if($studentAvatarUrl) hidden @endif>{{ strtoupper(substr($studentAvatarUser?->name ?? 'S', 0, 1)) }}</span>
             </a>
             <div class="student-sidebar-backdrop" id="student-sidebar-backdrop" aria-hidden="true"></div>
