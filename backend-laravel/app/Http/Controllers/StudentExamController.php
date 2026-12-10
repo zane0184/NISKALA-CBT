@@ -451,13 +451,19 @@ class StudentExamController extends Controller
     public function semiOnlineOfflineWorker()
     {
         $source = <<<'JS'
-const CACHE_NAME = 'niskala-cbt-exam-shell-v1';
+const CACHE_NAME = 'niskala-cbt-exam-shell-v2';
 const examPrefix = '/student/exams/';
 const examPath = pathname => pathname.startsWith(examPrefix)
     && pathname.slice(examPrefix.length).length > 0
     && !pathname.slice(examPrefix.length).includes('/');
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
-self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+self.addEventListener('activate', event => event.waitUntil((async () => {
+    const cacheNames = await caches.keys();
+    await Promise.all(cacheNames
+        .filter(name => name.startsWith('niskala-cbt-exam-shell-') && name !== CACHE_NAME)
+        .map(name => caches.delete(name)));
+    await self.clients.claim();
+})()));
 self.addEventListener('message', event => {
     const data = event.data || {};
     if (data.type !== 'CACHE_EXAM_SHELL' || typeof data.url !== 'string') return;
