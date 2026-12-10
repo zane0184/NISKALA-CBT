@@ -64,7 +64,16 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert desktop_nav["position"] == "sticky", f"desktop navigation must remain a sidebar: {desktop_nav}"
                 assert desktop_nav["gridColumn"] == "2", f"desktop navigation must occupy the right column: {desktop_nav}"
                 assert desktop_nav["backdrop"] == "rgba(0, 0, 0, 0)", f"desktop navigation must not paint a full-screen backdrop: {desktop_nav}"
+                # Reassert the desktop viewport after fixture hydration so the
+                # breakpoint used by Chromium is deterministic, then place the
+                # answer target in the unobstructed reading area before a real click.
+                page.set_viewport_size({"width": 1365, "height": 900})
+                page.wait_for_timeout(50)
                 answer = page.locator("#question-input input[type=radio]")
+                answer.evaluate("""(input) => {
+                    const top = input.getBoundingClientRect().top;
+                    window.scrollTo(0, Math.max(0, window.scrollY + top - 160));
+                }""")
                 answer.click()
                 assert answer.is_checked(), "desktop answer option must receive mouse clicks"
 
