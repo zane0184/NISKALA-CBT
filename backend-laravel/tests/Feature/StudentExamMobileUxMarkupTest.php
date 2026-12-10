@@ -57,7 +57,7 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString("function setSemiOnlineOfflineStatus()", $source);
         $this->assertStringContainsString("error.isNetworkError === true", $source);
         $this->assertStringContainsString("text-amber-800", $source);
-        $this->assertStringContainsString("setSaveStatus(`Heartbeat belum tersambung: ${error.message}. Draft tetap disimpan di perangkat.`, true)", $source);
+        $this->assertStringContainsString('setSaveStatus(`Heartbeat belum tersambung: ${error.message}. Draft tetap disimpan di perangkat.`, true)', $source);
         $this->assertStringContainsString("if (navigator.onLine === false || error.isNetworkError === true) setSemiOnlineOfflineStatus()", $source);
         $this->assertStringContainsString('readSemiOnlineBundle', $source);
         $this->assertStringContainsString('restoreOfflineBundle', $source);
