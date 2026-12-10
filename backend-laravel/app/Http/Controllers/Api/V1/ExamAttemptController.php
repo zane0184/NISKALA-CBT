@@ -463,8 +463,10 @@ class ExamAttemptController extends Controller
                 // OOXML originals and teacher preview runs remain in the immutable
                 // version metadata; the student runner receives only render hints.
                 if (isset($metadata['rich_content']) && is_array($metadata['rich_content'])) {
-                    $metadata['rich_content']['render_blocks'] = app(\App\Services\Questions\DocxInlineContentRenderer::class)
-                        ->render($metadata['rich_content']['inline_content_blocks'] ?? []);
+                    $metadata['rich_content']['render_blocks'] = $this->sanitizeStudentAnswerKeyBlocks(
+                        app(\App\Services\Questions\DocxInlineContentRenderer::class)
+                            ->render($metadata['rich_content']['inline_content_blocks'] ?? [])
+                    );
                     unset(
                         $metadata['rich_content']['paragraphs'],
                         $metadata['rich_content']['table_rows'],
@@ -530,7 +532,7 @@ class ExamAttemptController extends Controller
                 'id' => $q->id,
                 'sequence' => $q->sequence,
                 'points' => $q->points,
-                'snapshot_stem' => $q->snapshot_stem,
+                'snapshot_stem' => $this->sanitizeStudentAnswerKeyText($q->snapshot_stem),
                 'snapshot_options' => $options,
                 'snapshot_media' => $snapshotMedia,
                 'metadata' => $metadata,
@@ -864,6 +866,52 @@ class ExamAttemptController extends Controller
                 ? 'HIDDEN'
                 : ($available ? 'AVAILABLE' : (in_array($gradingStatus, ['MANUAL_REVIEW', 'GRADED'], true) ? 'PENDING_GRADING' : 'PENDING_SCORING')),
         ];
+    }
+
+    /**
+     * Remove answer-key lines from the student execution payload only. The immutable
+     * exam snapshot and database answer key remain untouched for server-side scoring.
+     */
+    private function sanitizeStudentAnswerKeyText(?string $value): string
+    {
+        $text = (string) $value;
+        $text = preg_replace(
+            '/<(p|div|li|blockquote)\\b[^>]*>\\s*(?:<[^>]+>\\s*)*(?:KUNCI(?:\\s+JAWABAN)?\\s*:)[\\s\\S]*?<\\/\\1\\s*>/iu',
+            '',
+            $text
+        ) ?? $text;
+        return preg_replace(
+            '/(?:^|(?:<br\\s*\\/?>|\\r?\\n))\\s*KUNCI(?:\\s+JAWABAN)?\\s*:[^\\r\\n<]*/iu',
+            '',
+            $text
+        ) ?? $text;
+    }
+
+    private function sanitizeStudentAnswerKeyBlocks(array $blocks): array
+    {
+        $safe = [];
+        foreach ($blocks as $block) {
+            if (!is_array($block)) {
+                continue;
+            }
+            $runs = is_array($block['runs'] ?? null) ? $block['runs'] : [];
+            $paragraphText = collect($runs)
+                ->filter(fn ($run) => is_array($run) && ($run['type'] ?? null) === 'text')
+                ->pluck('text')
+                ->implode('');
+            if (preg_match('/^\\s*KUNCI(?:\\s+JAWABAN)?\\s*:/iu', $paragraphText)) {
+                continue;
+            }
+            foreach ($runs as &$run) {
+                if (is_array($run) && ($run['type'] ?? null) === 'text') {
+                    $run['text'] = $this->sanitizeStudentAnswerKeyText((string) ($run['text'] ?? ''));
+                }
+            }
+            unset($run);
+            $block['runs'] = $runs;
+            $safe[] = $block;
+        }
+        return $safe;
     }
 
     private function markParticipantPresentIfUnmarked(ExamParticipant $participant, string $userId): void

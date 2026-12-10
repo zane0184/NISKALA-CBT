@@ -1,5 +1,6 @@
 from pathlib import Path
 import os
+import re
 import shutil
 import subprocess
 
@@ -87,6 +88,60 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 answer.evaluate("(input) => input.scrollIntoView({block: 'center', inline: 'nearest'})")
                 answer.click()
                 assert answer.is_checked(), "desktop answer option must receive mouse clicks"
+
+                desktop_actions = page.locator(".exam-mobile-actionbar").evaluate("""(bar) => {
+                    const previous = bar.querySelector("#previous-button").getBoundingClientRect();
+                    const next = bar.querySelector("#next-button").getBoundingClientRect();
+                    const style = getComputedStyle(bar);
+                    return {
+                        display: style.display,
+                        columns: style.gridTemplateColumns,
+                        previous: {left: previous.left, top: previous.top, bottom: previous.bottom},
+                        next: {left: next.left, top: next.top, bottom: next.bottom},
+                        bar: bar.getBoundingClientRect().toJSON(),
+                        paddingBottom: parseFloat(style.paddingBottom)
+                    };
+                }""")
+                assert desktop_actions["display"] == "grid", f"desktop actions must be a dedicated grid row: {desktop_actions}"
+                assert abs(desktop_actions["previous"]["top"] - desktop_actions["next"]["top"]) <= 1, f"desktop previous/next controls must share one horizontal row: {desktop_actions}"
+                assert desktop_actions["previous"]["left"] < desktop_actions["next"]["left"], f"desktop previous/next controls must be side by side: {desktop_actions}"
+                assert desktop_actions["paddingBottom"] >= 32, f"desktop action row must keep generous lower breathing room: {desktop_actions}"
+
+                runner_source = (ROOT / "resources/views/student/exams/show.blade.php").read_text()
+                probe_function = re.search(r"    async function probeInternetConnectivity\([\s\S]*?\n    \}", runner_source).group(0)
+                offline_status_function = re.search(r"    function setSemiOnlineOfflineStatus\(\)[\s\S]*?\n    \}", runner_source).group(0)
+                refresh_function = re.search(r"    async function refreshConnectivityStatus\(\)[\s\S]*?\n    \}", runner_source).group(0)
+                sanitizer_function = re.search(r"    function stripStudentAnswerKeyLines\([\s\S]*?\n    \}", runner_source).group(0)
+                probe_contract = page.evaluate("""async ({probeSource, statusSource, refreshSource, sanitizerSource}) => {
+                    const harness = [
+                        "const state = {networkOffline: false, connectivityProbeBusy: false, airplaneGateActive: false, attemptId: null, localDb: null, attemptLocked: false};",
+                        "const deliveryMode = 'SEMI_ONLINE';",
+                        "const el = (id) => document.getElementById(id);",
+                        "const setSaveStatus = (message) => { el('save-status').textContent = message; };",
+                        "const setRunnerLocked = () => {};",
+                        "const updateStartConnectivity = () => {};"
+                    ].join("\\n") + "\\n" + probeSource + "\\n" + statusSource + "\\n" + refreshSource + "\\n" +
+                    "const originalFetch = window.fetch; window.fetch = async () => { throw new TypeError('Failed to fetch'); }; " +
+                    "return refreshConnectivityStatus().then(() => { window.fetch = originalFetch; return {navigatorOnline:navigator.onLine, networkOffline:state.networkOffline, status:el('save-status').textContent, statusClass:el('save-status').className}; });";
+                    const runOfflineCheck = new Function('window', 'document', harness);
+                    const offline = await runOfflineCheck(window, document);
+                    const sanitize = new Function(sanitizerSource + '; return stripStudentAnswerKeyLines;')();
+                    const sanitized = sanitize('<p>Pertanyaan siswa</p><p>KUNCI: B</p><p>Kunci Jawaban: opsi B</p>');
+                    const stem = document.getElementById('question-stem');
+                    stem.innerHTML = sanitized;
+                    return {...offline, sanitized, renderedText: stem.textContent};
+                }""", {
+                    "probeSource": probe_function,
+                    "statusSource": offline_status_function,
+                    "refreshSource": refresh_function,
+                    "sanitizerSource": sanitizer_function
+                })
+                assert probe_contract["navigatorOnline"] is True, f"test must reproduce navigator.onLine=true: {probe_contract}"
+                assert probe_contract["networkOffline"] is True, f"failed probe must set offline state despite navigator.onLine=true: {probe_contract}"
+                assert probe_contract["status"] == "Mode Pesawat / Offline aktif · Jawaban tersimpan di perangkat", f"offline badge must update immediately: {probe_contract}"
+                assert "text-amber-800" in probe_contract["statusClass"], f"offline status must use amber styling: {probe_contract}"
+                assert "Pertanyaan siswa" in probe_contract["renderedText"], f"question text must remain visible in the student question area: {probe_contract}"
+                assert "KUNCI:" not in probe_contract["renderedText"] and "Kunci Jawaban:" not in probe_contract["renderedText"], f"answer key must not appear in the rendered student question area: {probe_contract}"
 
             if name in {"student-exams", "student-exam-runner"}:
                 # Phone browsers can expose a 769px CSS viewport (tablet-like
