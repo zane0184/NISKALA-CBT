@@ -138,14 +138,8 @@ class ExamAttemptController extends Controller
                     ], 200);
                 }
 
-                if (!app(AttemptAuthSessionBinding::class)->matches($existingAttempt, $request)) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Attempt terikat pada sesi autentikasi lain. Login kedua tidak dapat mengambil alih ujian.',
-                        'code' => 'ATTEMPT_SESSION_MISMATCH'
-                    ], 409);
-                }
-
+                // Verify the persistent device identity before considering any
+                // session recovery. A different browser/device remains fail-closed.
                 if (!$existingAttempt->device_fingerprint
                     || !hash_equals((string) $existingAttempt->device_fingerprint, (string) $deviceId)) {
                     return response()->json([
@@ -155,7 +149,22 @@ class ExamAttemptController extends Controller
                     ], 409);
                 }
 
-                if (!app(AttemptDeviceLeaseService::class)->assertAndRenew($existingAttempt, $request)) {
+                $leaseService = app(AttemptDeviceLeaseService::class);
+                $sessionRecovered = false;
+                if (!app(AttemptAuthSessionBinding::class)->matches($existingAttempt, $request)) {
+                    if (!$leaseService->recoverSameDeviceSession($existingAttempt, $request)) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Attempt terikat pada sesi autentikasi lain. Login kedua tidak dapat mengambil alih ujian.',
+                            'code' => 'ATTEMPT_SESSION_MISMATCH'
+                        ], 409);
+                    }
+
+                    $existingAttempt->refresh();
+                    $sessionRecovered = true;
+                }
+
+                if (!$sessionRecovered && !$leaseService->assertAndRenew($existingAttempt, $request)) {
                     $fenceMatches = app(AttemptDeviceLeaseService::class)->requestFenceMatches($existingAttempt, $request);
                     return response()->json([
                         'success' => false,
