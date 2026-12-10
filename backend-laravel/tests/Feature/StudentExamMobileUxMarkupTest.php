@@ -342,7 +342,10 @@ class StudentExamMobileUxMarkupTest extends TestCase
 
         $this->assertIsString($view);
         $this->assertStringContainsString('<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">', $view);
-        $this->assertStringContainsString('html, body { width: 100%; max-width: 100%; overflow-x: hidden;', $view);
+        $this->assertStringContainsString('html { width: 100%; max-width: 100%; overflow-x: hidden !important; overflow-y: auto !important;', $view);
+        $this->assertStringContainsString('body { width: 100%; max-width: 100%; min-width: 320px; overflow-x: clip !important; overflow-y: visible !important;', $view);
+        $this->assertStringContainsString('html.exam-offline-lock { overflow-y: auto !important; overscroll-behavior-y: none !important; touch-action: pan-y !important; }', $view);
+        $this->assertStringContainsString('body.exam-offline-lock { overflow-y: visible !important; overscroll-behavior-y: none !important; touch-action: pan-y !important; }', $view);
         $this->assertStringContainsString('-webkit-overflow-scrolling: touch;', $view);
         $this->assertStringContainsString('.student-exam-page .student-topbar-inner { display:flex; width:100%; max-width:100%; min-width:0;', $view);
         $this->assertStringContainsString('flex-wrap:nowrap;', $view);
