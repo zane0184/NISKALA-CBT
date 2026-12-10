@@ -349,6 +349,14 @@
         }
         return false;
     };
+    const shouldBlockOfflinePullToRefresh = ({ startX, startY, currentX, currentY, target }) => {
+        if (!document.documentElement.classList.contains('exam-offline-lock')) return false;
+        const deltaY = currentY - startY;
+        const deltaX = currentX - startX;
+        const atDocumentTop = window.scrollY <= 0 && document.documentElement.scrollTop <= 0;
+        return currentY > startY && deltaY > 6 && Math.abs(deltaY) > Math.abs(deltaX)
+            && atDocumentTop && !hasScrolledScrollableAncestor(target);
+    };
     document.addEventListener('touchstart', event => {
         if (event.touches.length !== 1) {
             pullGestureStart = null;
@@ -359,13 +367,15 @@
     document.addEventListener('touchend', () => { pullGestureStart = null; }, { passive: true });
     document.addEventListener('touchcancel', () => { pullGestureStart = null; }, { passive: true });
     document.addEventListener('touchmove', event => {
-        if (!document.documentElement.classList.contains('exam-offline-lock') || !pullGestureStart || event.touches.length !== 1) return;
+        if (!pullGestureStart || event.touches.length !== 1) return;
         const touch = event.touches[0];
-        const currentY = touch.clientY;
-        const deltaY = currentY - pullGestureStart.y;
-        const deltaX = touch.clientX - pullGestureStart.x;
-        const atDocumentTop = window.scrollY <= 0 && document.documentElement.scrollTop <= 0;
-        if (currentY > pullGestureStart.y && deltaY > 6 && Math.abs(deltaY) > Math.abs(deltaX) && atDocumentTop && !hasScrolledScrollableAncestor(event.target)) {
+        if (shouldBlockOfflinePullToRefresh({
+            startX: pullGestureStart.x,
+            startY: pullGestureStart.y,
+            currentX: touch.clientX,
+            currentY: touch.clientY,
+            target: event.target
+        })) {
             event.preventDefault();
         }
     }, { passive: false });
