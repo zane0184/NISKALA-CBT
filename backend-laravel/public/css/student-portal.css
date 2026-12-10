@@ -173,3 +173,28 @@ body.student-portal{min-width:320px}
   .student-detail-list .is-wide{grid-column:auto}
   body:has(#exam-app) #exam-app{width:calc(100% - 28px)}
 }
+
+
+/* Premium student portal surfaces: strictly mobile/tablet presentation. */
+@media (max-width:1023.98px) {
+    .student-welcome,.student-stat-card,.student-exam-card,.student-info-card,.student-profile-hero,.student-empty-state {
+        border-radius:1rem;
+        border:1px solid rgba(226,232,240,.85);
+        box-shadow:0 1px 2px rgba(15,23,42,.045);
+    }
+    .student-welcome { overflow:hidden; }
+    .student-welcome h1,.student-exam-card h3,.student-section-heading h1,.student-section-heading h2 { letter-spacing:-.025em; }
+    .student-stat-grid { gap:.65rem; }
+    .student-stat-card { min-width:0; padding:.9rem; }
+    .student-stat-card strong,.student-exam-meta strong,.student-count-pill { font-variant-numeric:tabular-nums; }
+    .student-exam-grid,.student-profile-grid { gap:1rem; }
+    .student-exam-card,.student-info-card { padding:1rem; }
+    .student-exam-card-footer { gap:.75rem; flex-wrap:wrap; }
+    .student-exam-card-footer>* { min-width:0; }
+    .student-profile-hero { gap:1rem; }
+    .student-profile-page .student-info-card { margin-top:1rem; }
+    .student-mobile-logout-card { display:block; }
+}
+@media (min-width:1024px) {
+    .student-mobile-logout-card { display:none !important; }
+}
