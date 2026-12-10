@@ -39,6 +39,31 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
             desktop_overflow = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")
             assert not desktop_overflow, f"{name}: horizontal overflow at desktop width"
 
+            if name == "student-exam-runner":
+                # Model the runner's desktop-open details state and verify that
+                # the right-column navigation never intercepts answer input.
+                page.locator("#question-nav-panel").evaluate("(panel) => panel.open = true")
+                page.locator("#question-input").evaluate("""(root) => {
+                    const label = document.createElement('label');
+                    label.textContent = 'A';
+                    const input = document.createElement('input');
+                    input.type = 'radio';
+                    input.name = 'desktop-answer-regression';
+                    input.value = 'A';
+                    label.prepend(input);
+                    root.append(label);
+                }""")
+                desktop_nav = page.locator("#question-nav-panel").evaluate("""(panel) => ({
+                    position: getComputedStyle(panel).position,
+                    gridColumn: getComputedStyle(panel).gridColumn,
+                    backdrop: getComputedStyle(panel).backgroundColor
+                })""")
+                assert desktop_nav["position"] == "sticky", f"desktop navigation must remain a sidebar: {desktop_nav}"
+                assert desktop_nav["gridColumn"] == "2", f"desktop navigation must occupy the right column: {desktop_nav}"
+                answer = page.locator("#question-input input[type=radio]")
+                answer.click()
+                assert answer.is_checked(), "desktop answer option must receive mouse clicks"
+
             if name in {"student-exams", "student-exam-runner"}:
                 # Phone browsers can expose a 769px CSS viewport (tablet-like
                 # width) despite a narrow physical screen / display scaling.
@@ -50,6 +75,19 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
 
             page.set_viewport_size({"width": 390, "height": 844})
             page.wait_for_timeout(100)
+            if name == "student-exam-runner":
+                mobile_drawer = page.locator("#question-nav-panel")
+                mobile_drawer.evaluate("(panel) => panel.open = true")
+                drawer_style = mobile_drawer.evaluate("""(panel) => ({
+                    position: getComputedStyle(panel).position,
+                    zIndex: getComputedStyle(panel).zIndex,
+                    closeVisible: getComputedStyle(panel.querySelector('#question-nav-close')).display !== 'none',
+                    toggleHidden: getComputedStyle(panel.querySelector('.question-nav-toggle')).display === 'none'
+                })""")
+                assert drawer_style["position"] == "fixed", f"mobile navigation must use the modal drawer: {drawer_style}"
+                assert drawer_style["zIndex"] == "50", f"mobile drawer must layer above the footer: {drawer_style}"
+                assert drawer_style["closeVisible"], "mobile drawer close control must remain visible"
+                assert drawer_style["toggleHidden"], "mobile drawer summary must be hidden while open"
             mobile_metrics = page.evaluate("({width: innerWidth, scroll: document.documentElement.scrollWidth, body: document.body.scrollWidth})")
             if name in {"login", "student-exams", "student-exam-runner"}:
                 assert mobile_metrics["scroll"] <= mobile_metrics["width"] + 1, f"{name}: mobile overflow {mobile_metrics}"
