@@ -49,6 +49,8 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 page.locator("#question-input").evaluate("""(root) => {
                     const label = document.createElement('label');
                     label.textContent = 'A';
+                    label.style.display = 'block';
+                    label.style.marginTop = '320px';
                     const input = document.createElement('input');
                     input.type = 'radio';
                     input.name = 'desktop-answer-regression';
@@ -59,11 +61,15 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 desktop_nav = page.locator("#question-nav-panel").evaluate("""(panel) => ({
                     position: getComputedStyle(panel).position,
                     gridColumn: getComputedStyle(panel).gridColumn,
-                    backdrop: getComputedStyle(panel).backgroundColor
+                    backdrop: getComputedStyle(panel).backgroundColor,
+                    toggleDisplay: getComputedStyle(panel.querySelector('.question-nav-toggle')).display,
+                    actionbarDisplay: getComputedStyle(panel.parentElement).display
                 })""")
                 assert desktop_nav["position"] == "sticky", f"desktop navigation must remain a sidebar: {desktop_nav}"
                 assert desktop_nav["gridColumn"] == "2", f"desktop navigation must occupy the right column: {desktop_nav}"
                 assert desktop_nav["backdrop"] == "rgba(0, 0, 0, 0)", f"desktop navigation must not paint a full-screen backdrop: {desktop_nav}"
+                assert desktop_nav["toggleDisplay"] == "none", f"desktop navigation toggle must not overlay the answer area: {desktop_nav}"
+                assert desktop_nav["actionbarDisplay"] == "contents", f"desktop navigation controls must join the workspace grid without a wrapper box: {desktop_nav}"
                 # Reassert the desktop viewport after fixture hydration so the
                 # breakpoint used by Chromium is deterministic, then place the
                 # answer target in the unobstructed reading area before a real click.
@@ -71,8 +77,8 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 page.wait_for_timeout(50)
                 answer = page.locator("#question-input input[type=radio]")
                 answer.evaluate("""(input) => {
-                    const top = input.getBoundingClientRect().top;
-                    window.scrollTo(0, Math.max(0, window.scrollY + top - 160));
+                    window.scrollTo(0, 0);
+                    input.scrollIntoView({block: 'center', inline: 'nearest'});
                 }""")
                 answer.click()
                 assert answer.is_checked(), "desktop answer option must receive mouse clicks"
