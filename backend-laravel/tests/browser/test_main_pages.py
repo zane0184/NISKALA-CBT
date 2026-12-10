@@ -126,6 +126,10 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert "refreshSameDeviceSession()" in runner_source
                 assert "await submitExam(true, true)" in runner_source
                 assert "overscroll-behavior-y: none" in runner_source
+                offline_lock_css = re.search(r"html\.exam-offline-lock,\s*body\.exam-offline-lock\s*\{([^}]*)\}", runner_source).group(1)
+                assert "overflow-y: auto !important" in offline_lock_css
+                assert "overscroll-behavior-y: none !important" in offline_lock_css
+                assert not re.search(r"overflow(?:-y)?\s*:\s*hidden|position\s*:\s*fixed", offline_lock_css)
                 assert "navigator.serviceWorker.register(app.dataset.offlineWorkerUrl" in runner_source
                 assert "fontScaleValues = { small: '0.9', normal: '1', large: '1.15' }" in runner_source
                 assert "localStorage.setItem(fontScaleKey, selected)" in runner_source
@@ -182,6 +186,59 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
             page.set_viewport_size({"width": 390, "height": 844})
             page.wait_for_timeout(100)
             if name == "student-exam-runner":
+                scrollable_ancestor_guard = re.search(r"    const hasScrolledScrollableAncestor = target => \{[\s\S]*?\n    \};", runner_source).group(0)
+                pull_guard_predicate = re.search(r"    const shouldBlockOfflinePullToRefresh = \(\{[\s\S]*?\n    \};", runner_source).group(0)
+                offline_scroll_contract = page.evaluate("""({scrollableSource, predicateSource}) => {
+                    const root = document.documentElement;
+                    const body = document.body;
+                    const shouldBlock = new Function(scrollableSource + "\\n" + predicateSource + "; return shouldBlockOfflinePullToRefresh;")();
+                    root.classList.add("exam-offline-lock");
+                    body.classList.add("exam-offline-lock");
+                    window.scrollTo(0, 0);
+                    const topY = window.scrollY;
+                    const pullAtTopBlocked = shouldBlock({startX: 100, startY: 100, currentX: 100, currentY: 112, target: body});
+                    const swipeUpAtTopAllowed = !shouldBlock({startX: 100, startY: 120, currentX: 100, currentY: 100, target: body});
+                    const maxScroll = Math.max(0, root.scrollHeight - window.innerHeight);
+                    window.scrollTo(0, Math.min(140, maxScroll));
+                    const scrolledY = window.scrollY;
+                    const pullAfterScrollAllowed = !shouldBlock({startX: 100, startY: 100, currentX: 100, currentY: 115, target: body});
+                    const swipeUpAfterScrollAllowed = !shouldBlock({startX: 100, startY: 120, currentX: 100, currentY: 100, target: body});
+                    const scroller = document.createElement("div");
+                    const child = document.createElement("div");
+                    scroller.style.cssText = "height: 12px; overflow-y: auto;";
+                    child.style.height = "40px";
+                    scroller.appendChild(child);
+                    body.appendChild(scroller);
+                    scroller.scrollTop = 5;
+                    const nestedScrolledTargetAllowed = !shouldBlock({startX: 100, startY: 100, currentX: 100, currentY: 115, target: child});
+                    scroller.remove();
+                    const lockStyle = getComputedStyle(root);
+                    const result = {
+                        topY,
+                        maxScroll,
+                        scrolledY,
+                        pullAtTopBlocked,
+                        swipeUpAtTopAllowed,
+                        pullAfterScrollAllowed,
+                        swipeUpAfterScrollAllowed,
+                        nestedScrolledTargetAllowed,
+                        overflowY: lockStyle.overflowY,
+                        overscrollBehaviorY: lockStyle.overscrollBehaviorY
+                    };
+                    root.classList.remove("exam-offline-lock");
+                    body.classList.remove("exam-offline-lock");
+                    window.scrollTo(0, 0);
+                    return result;
+                }""", {"scrollableSource": scrollable_ancestor_guard, "predicateSource": pull_guard_predicate})
+                assert offline_scroll_contract["maxScroll"] > 0, f"mobile exam fixture must have vertically scrollable content: {offline_scroll_contract}"
+                assert offline_scroll_contract["scrolledY"] > 0, f"offline lock must preserve vertical page scrolling: {offline_scroll_contract}"
+                assert offline_scroll_contract["pullAtTopBlocked"], f"downward pull from document top must be blocked: {offline_scroll_contract}"
+                assert offline_scroll_contract["swipeUpAtTopAllowed"], f"upward swipe must not be blocked: {offline_scroll_contract}"
+                assert offline_scroll_contract["pullAfterScrollAllowed"], f"downward gesture after scrolling must remain native: {offline_scroll_contract}"
+                assert offline_scroll_contract["swipeUpAfterScrollAllowed"], f"upward gesture after scrolling must remain native: {offline_scroll_contract}"
+                assert offline_scroll_contract["nestedScrolledTargetAllowed"], f"gestures over an already-scrolled nested container must remain native: {offline_scroll_contract}"
+                assert offline_scroll_contract["overflowY"] == "auto", f"offline lock must retain vertical overflow scrolling: {offline_scroll_contract}"
+                assert offline_scroll_contract["overscrollBehaviorY"] == "none", f"offline lock must suppress browser pull-to-refresh: {offline_scroll_contract}"
                 mobile_drawer = page.locator("#question-nav-panel")
                 mobile_drawer.evaluate("(panel) => panel.open = true")
                 drawer_style = mobile_drawer.evaluate("""(panel) => ({

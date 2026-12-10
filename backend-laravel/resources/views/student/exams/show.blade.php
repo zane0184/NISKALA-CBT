@@ -11,7 +11,7 @@
         * { box-sizing: border-box; }
         html, body { width: 100%; max-width: 100%; overflow-x: clip; overscroll-behavior-y: auto; overscroll-behavior: auto; }
         body { min-width: 320px; padding-bottom: env(safe-area-inset-bottom); overscroll-behavior-y: auto; overscroll-behavior: auto; }
-        html.exam-offline-lock, body.exam-offline-lock { overscroll-behavior-y: none !important; overscroll-behavior: none !important; }
+        html.exam-offline-lock, body.exam-offline-lock { overflow-y: auto !important; overscroll-behavior-y: none !important; }
         #exam-font-controls { display:flex; align-items:center; gap:.25rem; }
         #exam-font-controls button { min-width:40px; min-height:40px; border:1px solid #cbd5e1; border-radius:.6rem; padding:.35rem .55rem; font-weight:800; background:#fff; color:#0f172a; }
         #exam-font-controls button[aria-pressed="true"] { background:#dbeafe; border-color:#2563eb; color:#1d4ed8; }
@@ -339,14 +339,23 @@
     syncPullToRefreshGuard();
 
     let pullGestureStart = null;
-    const hasScrollableAncestor = target => {
+    const hasScrolledScrollableAncestor = target => {
         let element = target instanceof Element ? target : null;
         while (element && element !== document.body && element !== document.documentElement) {
             const style = window.getComputedStyle(element);
-            if (/(auto|scroll)/.test(style.overflowY) && element.scrollHeight > element.clientHeight + 1) return true;
+            const scrollable = /(auto|scroll)/.test(style.overflowY) && element.scrollHeight > element.clientHeight + 1;
+            if (scrollable && element.scrollTop > 0) return true;
             element = element.parentElement;
         }
         return false;
+    };
+    const shouldBlockOfflinePullToRefresh = ({ startX, startY, currentX, currentY, target }) => {
+        if (!document.documentElement.classList.contains('exam-offline-lock')) return false;
+        const deltaY = currentY - startY;
+        const deltaX = currentX - startX;
+        const atDocumentTop = window.scrollY <= 0 && document.documentElement.scrollTop <= 0;
+        return currentY > startY && deltaY > 6 && Math.abs(deltaY) > Math.abs(deltaX)
+            && atDocumentTop && !hasScrolledScrollableAncestor(target);
     };
     document.addEventListener('touchstart', event => {
         if (event.touches.length !== 1) {
@@ -358,11 +367,15 @@
     document.addEventListener('touchend', () => { pullGestureStart = null; }, { passive: true });
     document.addEventListener('touchcancel', () => { pullGestureStart = null; }, { passive: true });
     document.addEventListener('touchmove', event => {
-        if (!document.documentElement.classList.contains('exam-offline-lock') || !pullGestureStart || event.touches.length !== 1) return;
+        if (!pullGestureStart || event.touches.length !== 1) return;
         const touch = event.touches[0];
-        const deltaY = touch.clientY - pullGestureStart.y;
-        const deltaX = touch.clientX - pullGestureStart.x;
-        if (deltaY > 0 && Math.abs(deltaY) > Math.abs(deltaX) && window.scrollY <= 0 && !hasScrollableAncestor(event.target)) {
+        if (shouldBlockOfflinePullToRefresh({
+            startX: pullGestureStart.x,
+            startY: pullGestureStart.y,
+            currentX: touch.clientX,
+            currentY: touch.clientY,
+            target: event.target
+        })) {
             event.preventDefault();
         }
     }, { passive: false });
