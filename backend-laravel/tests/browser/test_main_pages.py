@@ -223,6 +223,7 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                         pullAfterScrollAllowed,
                         swipeUpAfterScrollAllowed,
                         nestedScrolledTargetAllowed,
+                        twelvePixelPullAllowed,
                         overflowY: lockStyle.overflowY,
                         rootPosition: lockStyle.position,
                         bodyOverflowY: getComputedStyle(body).overflowY,
@@ -247,11 +248,13 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert offline_scroll_contract["rootPosition"] == "static" and offline_scroll_contract["bodyPosition"] == "static", f"root/body must not be fixed while offline: {offline_scroll_contract}"
                 assert offline_scroll_contract["overscrollBehaviorY"] == "none", f"offline lock must suppress browser pull-to-refresh: {offline_scroll_contract}"
                 assert "event.cancelable" in runner_source
-                assert not re.search(r"(?:html|body)[^{]*\\{[^}]*touch-action\\s*:\\s*none|(?:html|body)[^{]*\\{[^}]*overflow(?:-y)?\\s*:\\s*hidden", runner_source, re.I)
+                assert "if (deliveryMode === 'SEMI_ONLINE' && !state.isReadyToSubmitPhase) return;" in runner_source
+                assert "if (deliveryMode === 'SEMI_ONLINE' && !state.isReadyToSubmitPhase) {" in runner_source
+                assert not re.search(r"(?:html|body)[^{]*\{[^}]*touch-action\s*:\s*none|(?:html|body)[^{]*\{[^}]*overflow(?:-y)?\s*:\s*hidden", runner_source, re.I)
 
-                touchmove_body = re.search(r"document.addEventListener\\('touchmove', event => \\{([\\s\\S]*?)\\n    \\}, \\{ passive: false \\}\\);", runner_source).group(1)
-                touchmove_contract = page.evaluate("""(handlerBody, predicateSource) => {
-                    const shouldBlock = new Function(predicateSource + "; return shouldBlockOfflinePullToRefresh;")();
+                touchmove_body = re.search(r"document.addEventListener\('touchmove', event => \{([\s\S]*?)\n    \}, \{ passive: false \}\);", runner_source).group(1)
+                touchmove_contract = page.evaluate("""({handlerBody, predicateSource, scrollableSource}) => {
+                    const shouldBlock = new Function(scrollableSource + "\\n" + predicateSource + "; return shouldBlockOfflinePullToRefresh;")();
                     const invoke = new Function("event", "pullGestureStart", "shouldBlockOfflinePullToRefresh", handlerBody);
                     document.documentElement.classList.add("exam-offline-lock");
                     const makeEvent = (cancelable) => {
@@ -264,14 +267,14 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                     invoke(cancelable.event,{x:100,y:100},shouldBlock);
                     document.documentElement.classList.remove("exam-offline-lock");
                     return {nonCancelablePrevented:nonCancelable.wasPrevented(),cancelablePrevented:cancelable.wasPrevented()};
-                }""", touchmove_body, pull_guard_predicate)
+                }""", {"handlerBody": touchmove_body, "predicateSource": pull_guard_predicate, "scrollableSource": scrollable_ancestor_guard})
                 assert not touchmove_contract["nonCancelablePrevented"], f"non-cancelable touchmove must never be prevented: {touchmove_contract}"
                 assert touchmove_contract["cancelablePrevented"], f"cancelable downward pull at document top should be guarded: {touchmove_contract}"
 
-                gate_function = re.search(r"    function syncSemiOnlineConnectionGate\\(\\) \\{[\\s\\S]*?\\n    \\}", runner_source).group(0)
-                lock_function = re.search(r"    function setRunnerLocked\\(locked\\) \\{[\\s\\S]*?\\n    \\}", runner_source).group(0)
-                controls_function = re.search(r"    function updateSemiOnlinePhaseControls\\(\\) \\{[\\s\\S]*?\\n    \\}", runner_source).group(0)
-                phase_function = re.search(r"    function setReadyToSubmitPhase\\(ready\\) \\{[\\s\\S]*?\\n    \\}", runner_source).group(0)
+                gate_function = re.search(r"    function syncSemiOnlineConnectionGate\(\) \{[\s\S]*?\n    \}", runner_source).group(0)
+                lock_function = re.search(r"    function setRunnerLocked\(locked\) \{[\s\S]*?\n    \}", runner_source).group(0)
+                controls_function = re.search(r"    function updateSemiOnlinePhaseControls\(\) \{[\s\S]*?\n    \}", runner_source).group(0)
+                phase_function = re.search(r"    function setReadyToSubmitPhase\(ready\) \{[\s\S]*?\n    \}", runner_source).group(0)
                 gate_contract = page.evaluate("""({gateSource, lockSource, controlsSource, phaseSource}) => {
                     const state = {attemptId:"attempt-16",networkOffline:false,isReadyToSubmitPhase:false,readyPhaseSynced:false,airplaneGateActive:false,fenceBlocked:false,attemptLocked:false,questions:Array.from({length:49},(_,i)=>({id:i})),current:15};
                     const deliveryMode = "SEMI_ONLINE";
@@ -316,8 +319,8 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert gate_contract["finalSubmitEnabled"], f"submit becomes enabled only after final sync: {gate_contract}"
                 assert gate_contract["onlineGateRestored"], f"return-to-work must restore strict online blocker: {gate_contract}"
 
-                option_strip = re.search(r"    function stripOptionLetterPrefix\\(value\\) \\{[\\s\\S]*?\\n    \\}", runner_source).group(0)
-                option_blocks_strip = re.search(r"    function stripOptionLetterPrefixFromBlocks\\(blocks\\) \\{[\\s\\S]*?\\n    \\}", runner_source).group(0)
+                option_strip = re.search(r"    function stripOptionLetterPrefix\(value\) \{[\s\S]*?\n    \}", runner_source).group(0)
+                option_blocks_strip = re.search(r"    function stripOptionLetterPrefixFromBlocks\(blocks\) \{[\s\S]*?\n    \}", runner_source).group(0)
                 option_contract = page.evaluate("""({stripSource, blocksSource}) => {
                     const strip = new Function(stripSource + "; return stripOptionLetterPrefix;")();
                     const stripBlocks = new Function(stripSource + "\\n" + blocksSource + "; return stripOptionLetterPrefixFromBlocks;")();
