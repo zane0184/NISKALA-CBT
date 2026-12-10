@@ -60,6 +60,7 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 })""")
                 assert desktop_nav["position"] == "sticky", f"desktop navigation must remain a sidebar: {desktop_nav}"
                 assert desktop_nav["gridColumn"] == "2", f"desktop navigation must occupy the right column: {desktop_nav}"
+                assert desktop_nav["backdrop"] == "rgba(0, 0, 0, 0)", f"desktop navigation must not paint a full-screen backdrop: {desktop_nav}"
                 answer = page.locator("#question-input input[type=radio]")
                 answer.click()
                 assert answer.is_checked(), "desktop answer option must receive mouse clicks"
