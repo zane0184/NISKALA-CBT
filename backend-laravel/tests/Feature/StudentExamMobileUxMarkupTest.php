@@ -46,8 +46,9 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('aria-label="Tutup navigasi soal"', $source);
         $this->assertStringContainsString('✕</span> Tutup', $source);
         $this->assertStringContainsString('.exam-workspace { display:grid; grid-template-columns:minmax(0,1fr) minmax(16rem,20rem);', $source);
-        $this->assertStringContainsString('.runner-layout, .exam-mobile-actionbar { display:contents; }', $source);
-        $this->assertStringContainsString('.question-nav-panel { grid-column:2; grid-row:1 / span 3;', $source);
+        $this->assertStringContainsString('.runner-layout { display:contents; }', $source);
+        $this->assertStringContainsString('.exam-mobile-actionbar { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-column:1; grid-row:2;', $source);
+        $this->assertStringContainsString('.question-nav-panel { grid-column:2; grid-row:1 / span 2;', $source);
         $this->assertStringContainsString('<div class="exam-mobile-actionbar" aria-label="Navigasi ujian">', $source);
         $this->assertStringNotContainsString('exam-mobile-controls', $source);
         $this->assertStringContainsString('@media (max-width: 1023px)', $source);
@@ -70,12 +71,18 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('hingga muncul tanda', $source);
         $this->assertStringContainsString('Pastikan Wi-Fi / paket data tetap aktif', $source);
         $this->assertStringContainsString('navigator.onLine', $source);
-        $this->assertStringContainsString('Mode Pesawat aktif · Jawaban tersimpan di perangkat', $source);
+        $this->assertStringContainsString("async function probeInternetConnectivity(fetcher = window.fetch.bind(window), timeoutMs = 2500)", $source);
+        $this->assertStringContainsString("await fetcher('/up'", $source);
+        $this->assertStringContainsString("cache: 'no-store'", $source);
+        $this->assertStringContainsString('state.networkOffline = !reachable', $source);
+        $this->assertStringContainsString('Mode Pesawat / Offline aktif · Jawaban tersimpan di perangkat', $source);
+        $this->assertStringContainsString('function stripStudentAnswerKeyLines(value)', $source);
         $this->assertStringContainsString("function setSemiOnlineOfflineStatus()", $source);
         $this->assertStringContainsString("error.isNetworkError === true", $source);
         $this->assertStringContainsString("text-amber-800", $source);
+        $this->assertStringContainsString('border-amber-300 bg-amber-50', $source);
         $this->assertStringContainsString('setSaveStatus(`Heartbeat belum tersambung: ${error.message}. Draft tetap disimpan di perangkat.`, true)', $source);
-        $this->assertStringContainsString("if (navigator.onLine === false || error.isNetworkError === true) setSemiOnlineOfflineStatus()", $source);
+        $this->assertStringContainsString("if (deliveryMode === 'SEMI_ONLINE' && (state.networkOffline || error.isNetworkError === true)) setSemiOnlineOfflineStatus()", $source);
         $this->assertStringContainsString('readSemiOnlineBundle', $source);
         $this->assertStringContainsString('restoreOfflineBundle', $source);
         $this->assertStringContainsString('integrityHash', $source);
@@ -122,6 +129,38 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('sha256BlobHex(blob)', $source);
         $this->assertStringContainsString("'COMPLEX_MULTIPLE_CHOICE'].includes(type)", $source);
         $this->assertNotSame('', $compiled);
+    }
+
+    public function test_student_execution_answer_key_sanitizer_hides_key_lines_without_mutating_source(): void
+    {
+        $controller = app(\App\Http\Controllers\Api\V1\ExamAttemptController::class);
+        $textMethod = new \ReflectionMethod($controller, 'sanitizeStudentAnswerKeyText');
+        $textMethod->setAccessible(true);
+
+        $original = "Pertanyaan pilihan ganda.\nKUNCI: B\nKunci Jawaban: Opsi B";
+        $sanitized = $textMethod->invoke($controller, $original);
+
+        $this->assertStringContainsString('Pertanyaan pilihan ganda.', $sanitized);
+        $this->assertStringNotContainsString('KUNCI:', $sanitized);
+        $this->assertStringNotContainsString('Kunci Jawaban:', $sanitized);
+        $this->assertStringContainsString('KUNCI: B', $original);
+
+        $html = '<p>Pertanyaan</p><p>KUNCI: B</p><p>Kunci Jawaban: Opsi B</p>';
+        $sanitizedHtml = $textMethod->invoke($controller, $html);
+        $this->assertStringContainsString('<p>Pertanyaan</p>', $sanitizedHtml);
+        $this->assertStringNotContainsString('KUNCI:', $sanitizedHtml);
+        $this->assertStringNotContainsString('Kunci Jawaban:', $sanitizedHtml);
+
+        $blocksMethod = new \ReflectionMethod($controller, 'sanitizeStudentAnswerKeyBlocks');
+        $blocksMethod->setAccessible(true);
+        $blocks = [
+            ['type' => 'paragraph', 'runs' => [['type' => 'text', 'text' => 'KUNCI: B']]],
+            ['type' => 'paragraph', 'runs' => [['type' => 'text', 'text' => 'Pertanyaan tetap tampil']]],
+        ];
+        $safeBlocks = $blocksMethod->invoke($controller, $blocks);
+        $this->assertCount(1, $safeBlocks);
+        $this->assertSame('Pertanyaan tetap tampil', $safeBlocks[0]['runs'][0]['text']);
+        $this->assertSame('KUNCI: B', $blocks[0]['runs'][0]['text']);
     }
 
     public function test_reverse_proxy_forwarded_headers_and_dynamic_trust_configuration_are_present(): void
