@@ -186,6 +186,29 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
             page.set_viewport_size({"width": 390, "height": 844})
             page.wait_for_timeout(100)
             if name == "student-exam-runner":
+                mobile_header = page.locator(".student-exam-page .student-topbar-inner").evaluate("""(header) => {
+                    const title = header.querySelector("h1");
+                    const button = header.querySelector("a");
+                    const headerStyle = getComputedStyle(header);
+                    const titleStyle = getComputedStyle(title);
+                    const buttonStyle = getComputedStyle(button);
+                    return {
+                        paddingTop: headerStyle.paddingTop,
+                        paddingRight: headerStyle.paddingRight,
+                        paddingBottom: headerStyle.paddingBottom,
+                        paddingLeft: headerStyle.paddingLeft,
+                        titleWhiteSpace: titleStyle.whiteSpace,
+                        titleOverflow: titleStyle.textOverflow,
+                        buttonFlexShrink: buttonStyle.flexShrink,
+                        header: header.getBoundingClientRect().toJSON(),
+                        button: button.getBoundingClientRect().toJSON()
+                    };
+                }""")
+                assert mobile_header["paddingTop"] == "12px" and mobile_header["paddingBottom"] == "12px", f"mobile exam header must use compact py-3 padding: {mobile_header}"
+                assert mobile_header["paddingLeft"] == "16px" and mobile_header["paddingRight"] == "16px", f"mobile exam header must use px-4 padding: {mobile_header}"
+                assert mobile_header["titleWhiteSpace"] == "nowrap" and mobile_header["titleOverflow"] == "ellipsis", f"mobile exam title must stay on one truncated line: {mobile_header}"
+                assert mobile_header["buttonFlexShrink"] == "0", f"Daftar Ujian button must not wrap below the title: {mobile_header}"
+            if name == "student-exam-runner":
                 offline_scroll_contract = page.evaluate("""() => {
                     const root = document.documentElement;
                     const body = document.body;
@@ -214,7 +237,7 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert offline_scroll_contract["touchAction"] == "pan-y", f"offline lock must explicitly preserve native vertical touch scrolling: {offline_scroll_contract}"
                 offline_lock_css = re.search(r"html\\.exam-offline-lock,\\s*body\\.exam-offline-lock\\s*\\{([^}]*)\\}", runner_source).group(1)
                 assert "touch-action: pan-y !important" in offline_lock_css
-                assert "touchmove" not in runner_source and "event.preventDefault()" not in re.sub(r"[^\\n]*", "", ""), "legacy touchmove interception must be absent"
+                assert "touchmove" not in runner_source, "legacy touchmove interception must be absent"
                 assert not re.search(r"(?:html|body)[^{]*\\{[^}]*touch-action\\s*:\\s*none|(?:html|body)[^{]*\\{[^}]*overflow(?:-y)?\\s*:\\s*hidden", runner_source, re.I)
                 assert "if (deliveryMode === 'SEMI_ONLINE' && (!state.isReadyToSubmitPhase || state.networkOffline)) return;" in runner_source
                 assert "if (deliveryMode === 'SEMI_ONLINE' && !state.isReadyToSubmitPhase) {" in runner_source
@@ -234,7 +257,8 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                     const api = run(state,deliveryMode,el,refreshConnectivityStatus);
                     const runner = el("runner-panel"), gate = el("airplane-gate");
                     api.syncSemiOnlineConnectionGate();
-                    const onlineWorkLocked = !runner.inert && el("question-card")?.inert !== false
+                    const questionCard = runner.querySelector(".question-card");
+                    const onlineWorkLocked = !runner.inert && questionCard.inert
                         && !gate.classList.contains("hidden")
                         && !el("airplane-gate-title").textContent.includes("Tahap Pengumpulan")
                         && getComputedStyle(el("question-input")).pointerEvents === "none"
@@ -260,10 +284,30 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                     const finalSubmitEnabled = !el("submit-button").disabled;
                     api.setReadyToSubmitPhase(false);
                     const onlineGateRestored = !runner.inert && !gate.classList.contains("hidden")
-                        && el("question-card").inert && !el("question-nav-panel").inert;
+                        && runner.querySelector(".question-card").inert && !el("question-nav-panel").inert;
                     state.networkOffline = true;
                     api.setReadyToSubmitPhase(false);
-                    return {onlineWorkLocked,offlineWorkUnlocked,reconnectedWorkLocked,finalOfflinePrompt,finalOnlineAwaitingSync,finalSubmitEnabled,onlineGateRestored};
+                    const panel = el("question-nav-panel");
+                    panel.open = false;
+                    const actionbar = runner.querySelector(".exam-mobile-actionbar");
+                    const summary = panel.querySelector(".question-nav-toggle");
+                    const gateRect = gate.getBoundingClientRect();
+                    const summaryRect = summary.getBoundingClientRect();
+                    const summaryHit = document.elementFromPoint(summaryRect.left + summaryRect.width / 2, summaryRect.top + summaryRect.height / 2);
+                    const summaryClickableAboveGate = summaryHit === summary || summary.contains(summaryHit)
+                        && getComputedStyle(actionbar).zIndex === "150"
+                        && getComputedStyle(panel).zIndex === "151";
+                    panel.open = true;
+                    el("ready-submit-button").classList.remove("hidden");
+                    const readyButton = el("ready-submit-button");
+                    const readyRect = readyButton.getBoundingClientRect();
+                    const readyHit = document.elementFromPoint(readyRect.left + readyRect.width / 2, readyRect.top + readyRect.height / 2);
+                    const readyClickableAboveGate = readyHit === readyButton || readyButton.contains(readyHit);
+                    readyButton.addEventListener("click", () => api.setReadyToSubmitPhase(true));
+                    readyButton.click();
+                    const readyClickReleasesGate = state.isReadyToSubmitPhase && gate.classList.contains("hidden")
+                        && !runner.inert;
+                    return {onlineWorkLocked,offlineWorkUnlocked,reconnectedWorkLocked,finalOfflinePrompt,finalOnlineAwaitingSync,finalSubmitEnabled,onlineGateRestored,summaryClickableAboveGate,readyClickableAboveGate,readyClickReleasesGate};
                 }""", {"gateSource":gate_function,"lockSource":lock_function,"controlsSource":controls_function,"phaseSource":phase_function})
                 assert gate_contract["onlineWorkLocked"], f"online connection during exam must lock all question interactions: {gate_contract}"
                 assert gate_contract["offlineWorkUnlocked"], f"airplane mode must unlock the current question: {gate_contract}"
@@ -272,6 +316,9 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert gate_contract["finalOnlineAwaitingSync"], f"final phase should release online overlay but wait for verified sync: {gate_contract}"
                 assert gate_contract["finalSubmitEnabled"], f"submit becomes enabled only after final sync: {gate_contract}"
                 assert gate_contract["onlineGateRestored"], f"return-to-work must restore question-only online blocker: {gate_contract}"
+                assert gate_contract["summaryClickableAboveGate"], f"question navigation must remain clickable above the online blocker: {gate_contract}"
+                assert gate_contract["readyClickableAboveGate"], f"ready-to-submit action must remain clickable above the online blocker: {gate_contract}"
+                assert gate_contract["readyClickReleasesGate"], f"ready-to-submit click must immediately release the online blocker for final sync: {gate_contract}"
 
                 option_strip = re.search(r"    function stripOptionLetterPrefix\(value\) \{[\s\S]*?\n    \}", runner_source).group(0)
                 option_blocks_strip = re.search(r"    function stripOptionLetterPrefixFromBlocks\(blocks\) \{[\s\S]*?\n    \}", runner_source).group(0)
