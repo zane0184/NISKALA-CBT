@@ -22,6 +22,7 @@
         #question-stem sub { font-size:.75em !important; vertical-align:sub; }
         #question-input input, #question-input select, #question-input textarea, #question-input button { font-size:calc(16px * var(--exam-font-scale)) !important; }
         .exam-mobile-actionbar { display:none; }
+        #airplane-gate { z-index:140; }
         .exam-lightbox { position:fixed; inset:0; z-index:100; display:none; align-items:center; justify-content:center; padding:1rem; background:rgb(2 6 23 / 94%); }
         .exam-lightbox.is-open { display:flex; }
         .exam-lightbox img { max-width:95vw; max-height:85vh; width:auto; height:auto; object-fit:contain; }
