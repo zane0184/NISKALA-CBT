@@ -108,6 +108,23 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert desktop_actions["paddingBottom"] >= 32, f"desktop action row must keep generous lower breathing room: {desktop_actions}"
 
                 runner_source = (ROOT / "resources/views/student/exams/show.blade.php").read_text()
+                inline_media_helper = re.search(r"    function collectInlineQuestionImageIds\\([\\s\\S]*?\\n    \\}", runner_source).group(0)
+                inline_media_result = page.evaluate("""(helperSource) => {
+                    const collect = new Function(helperSource + '; return collectInlineQuestionImageIds;')();
+                    const mediaId = '123e4567-e89b-42d3-a456-426614174000';
+                    const mediaUrl = '/media/question-image';
+                    return {
+                        html: collect('<p>Soal</p><img src="' + mediaUrl + '">', [{id: mediaId, url: mediaUrl}], []),
+                        structured: collect('', [{id: mediaId}], [{runs: [{type: 'image', media_id: mediaId}]}])
+                    };
+                }""", inline_media_helper)
+                assert inline_media_result["html"] == ["123e4567-e89b-42d3-a456-426614174000"], f"HTML image URL must map to its snapshot media ID: {inline_media_result}"
+                assert inline_media_result["structured"] == ["123e4567-e89b-42d3-a456-426614174000"], f"structured inline image must be excluded from the separate media block: {inline_media_result}"
+                reconnect_card_class = page.locator("#reconnect-gate > div").get_attribute("class")
+                assert "pb-44" in reconnect_card_class, f"reconnect instructions must clear the fixed mobile action bar: {reconnect_card_class}"
+                assert "response.status === 419 && mutating && deliveryMode === 'SEMI_ONLINE'" in runner_source, "Semi-Online background sync must attempt CSRF refresh before reporting 419"
+                reconnect_auth_branch = re.search(r"\\} else if \\(\\(error\\.status === 401 \\|\\| error\\.status === 419\\) && deliveryMode === 'SEMI_ONLINE'\\) \\{[\\s\\S]*?\\n\\s*\\} else if \\(error\\.status === 401", runner_source).group(0)
+                assert "location.assign" not in reconnect_auth_branch, "Semi-Online background 401/419 must preserve the local exam page"
                 probe_function = re.search(r"    async function probeInternetConnectivity\([\s\S]*?\n    \}", runner_source).group(0)
                 offline_status_function = re.search(r"    function setSemiOnlineOfflineStatus\(\)[\s\S]*?\n    \}", runner_source).group(0)
                 refresh_function = re.search(r"    async function refreshConnectivityStatus\(\)[\s\S]*?\n    \}", runner_source).group(0)
