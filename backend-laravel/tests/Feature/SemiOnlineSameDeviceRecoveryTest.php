@@ -57,12 +57,12 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $view = file_get_contents(resource_path('views/student/exams/show.blade.php'));
 
         $this->assertIsString($view);
-        $this->assertStringContainsString("response.status === 419 && mutating && deliveryMode === 'SEMI_ONLINE'", $view);
+        $this->assertStringContainsString("(response.status === 401 || response.status === 419) && mutating && deliveryMode === 'SEMI_ONLINE'", $view);
         $this->assertStringContainsString("(error.status === 401 || error.status === 419) && deliveryMode === 'SEMI_ONLINE'", $view);
         $this->assertStringContainsString('state.waitingForReconnect = true;', $view);
         $this->assertStringContainsString('collectInlineQuestionImageIds(stemText, snapshotMedia, structuredBlocks)', $view);
         $this->assertStringContainsString("if (inlineSet.has(String(media.id))", $view);
-        $this->assertStringContainsString('p-6 pb-44', $view);
+        $this->assertStringContainsString('mb-44', $view);
         $this->assertStringContainsString('tekan tombol Kumpulkan untuk mengirim ujian', $view);
     }
 
@@ -78,4 +78,46 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $this->assertStringContainsString('if (state.allowNavigation) return;', $view);
         $this->assertStringNotContainsString('await submitExam(true);', $view);
     }
+
+    public function test_same_device_recovery_endpoint_and_worker_are_registered_in_student_route_group(): void
+    {
+        $controller = file_get_contents(app_path('Http/Controllers/StudentExamController.php'));
+        $routes = file_get_contents(base_path('routes/web.php'));
+        $this->assertStringContainsString('recoverSemiOnlineSession', $controller);
+        $this->assertStringContainsString('AttemptDeviceLeaseService::class)->recoverSameDeviceSession', $controller);
+        $this->assertStringContainsString('hash_equals($sessionDeviceId, $deviceId)', $controller);
+        $this->assertStringContainsString("Route::get('/exams/{exam}/session-recovery'", $routes);
+        $this->assertStringContainsString("Route::get('/exam-offline-worker.js'", $routes);
+    }
+
+    public function test_semi_online_recovery_updates_csrf_fence_and_flushes_before_submit_retry(): void
+    {
+        $view = file_get_contents(resource_path('views/student/exams/show.blade.php'));
+        $this->assertStringContainsString('state.fenceGeneration = Number(payload.data.fence_generation)', $view);
+        $this->assertStringContainsString('await persistAttemptContext()', $view);
+        $this->assertStringContainsString('await flushPendingSaves()', $view);
+        $this->assertStringContainsString('await submitExam(true, true)', $view);
+        $this->assertStringContainsString('data-session-recovery-url', $view);
+    }
+
+    public function test_offline_shell_and_pull_to_refresh_guards_are_scoped_to_exam_page(): void
+    {
+        $view = file_get_contents(resource_path('views/student/exams/show.blade.php'));
+        $controller = file_get_contents(app_path('Http/Controllers/StudentExamController.php'));
+        $this->assertStringContainsString('overscroll-behavior-y: none', $view);
+        $this->assertStringContainsString('overscroll-behavior: none', $view);
+        $this->assertStringContainsString("request.mode !== 'navigate'", $controller);
+        $this->assertStringContainsString("url.origin !== self.location.origin", $controller);
+        $this->assertStringContainsString('CACHE_EXAM_SHELL', $controller);
+        $this->assertStringContainsString('restoreOfflineBundle(context)', $view);
+    }
+
+    public function test_font_controls_scale_question_and_answer_options_and_persist_selection(): void
+    {
+        $view = file_get_contents(resource_path('views/student/exams/show.blade.php'));
+        $this->assertStringContainsString("fontScaleValues = { small: '0.9', normal: '1', large: '1.15' }", $view);
+        $this->assertStringContainsString('font-size:calc(16px * var(--exam-font-scale)) !important', $view);
+        $this->assertStringContainsString('window.localStorage.setItem(fontScaleKey, selected)', $view);
+    }
+
 }

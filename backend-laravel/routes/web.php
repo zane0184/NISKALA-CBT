@@ -81,6 +81,8 @@ Route::middleware(['auth', 'active.user', 'license'])->prefix('student')->name('
     Route::get('/kelas-saya', StudentMyClassesPage::class)->name('classes.index');
     Route::get('/kelas-saya/{subject}', StudentMyClassesPage::class)->name('classes.show');
     Route::get('/pengguna/{user}/profil', PublicUserProfilePage::class)->name('users.public-profile');
+    Route::get('/exam-offline-worker.js', [StudentExamController::class, 'semiOnlineOfflineWorker'])->name('exams.offline-worker');
+    Route::get('/exams/{exam}/session-recovery', [StudentExamController::class, 'recoverSemiOnlineSession'])->middleware('throttle:20,1')->name('exams.session-recovery');
     Route::get('/exams/{exam}', [StudentExamController::class, 'show'])->name('exams.show');
     Route::get('/results/{attempt}', [StudentExamController::class, 'result'])->name('results.show');
 });

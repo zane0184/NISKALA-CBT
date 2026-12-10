@@ -9,17 +9,17 @@
     <style>
         :root { color-scheme: light; }
         * { box-sizing: border-box; }
-        html, body { width: 100%; max-width: 100%; overflow-x: clip; }
-        body { min-width: 320px; padding-bottom: env(safe-area-inset-bottom); }
+        html, body { width: 100%; max-width: 100%; overflow-x: clip; overscroll-behavior-y: none; overscroll-behavior: none; }
+        body { min-width: 320px; padding-bottom: env(safe-area-inset-bottom); overscroll-behavior-y: none; overscroll-behavior: none; }
         #exam-font-controls { display:flex; align-items:center; gap:.25rem; }
         #exam-font-controls button { min-width:40px; min-height:40px; border:1px solid #cbd5e1; border-radius:.6rem; padding:.35rem .55rem; font-weight:800; background:#fff; color:#0f172a; }
         #exam-font-controls button[aria-pressed="true"] { background:#dbeafe; border-color:#2563eb; color:#1d4ed8; }
         #exam-app { --exam-font-scale:1; }
-        #question-stem, #question-stimulus, #question-math, #question-tables, #question-input { font-size:calc(1em * var(--exam-font-scale)); }
+        #question-stem, #question-stimulus, #question-math, #question-tables, #question-input { font-size:calc(1rem * var(--exam-font-scale)); }
         #question-stem *, #question-stimulus *, #question-math *, #question-tables *, #question-input * { font-size:inherit !important; }
         #question-stem sup { font-size:.75em !important; vertical-align:super; }
         #question-stem sub { font-size:.75em !important; vertical-align:sub; }
-        #question-input input, #question-input select, #question-input textarea, #question-input button { font-size:16px !important; }
+        #question-input input, #question-input select, #question-input textarea, #question-input button { font-size:calc(16px * var(--exam-font-scale)) !important; }
         .exam-mobile-actionbar { display:none; }
         .exam-lightbox { position:fixed; inset:0; z-index:100; display:none; align-items:center; justify-content:center; padding:1rem; background:rgb(2 6 23 / 94%); }
         .exam-lightbox.is-open { display:flex; }
@@ -141,6 +141,8 @@
         data-device-binding="{{ $deviceBindingId }}"
         data-require-token="{{ $exam->require_token ? '1' : '0' }}"
         data-delivery-mode="{{ $deliveryMode }}"
+        data-session-recovery-url="{{ route('student.exams.session-recovery', $exam) }}"
+        data-offline-worker-url="{{ route('student.exams.offline-worker') }}"
         data-require-camera="{{ $requireCamera ? '1' : '0' }}"
         data-attempt-status="{{ $attemptStatus }}"
         data-attempt-id="{{ $activeAttempt?->id }}"
@@ -246,7 +248,7 @@
             <div id="question-announcement" class="sr-only" aria-live="polite" aria-atomic="true"></div>
             <div class="sticky top-0 z-10 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white p-3 shadow sm:mb-4 sm:gap-3 sm:p-4">
                 <div><div class="text-xs text-slate-500">Sisa waktu</div><div id="exam-timer" class="text-2xl font-black tabular-nums">--:--</div></div>
-                <div class="flex items-center gap-2"><div id="exam-font-controls" role="group" aria-label="Ukuran huruf soal"><button type="button" data-font-scale="normal" aria-pressed="true">A-</button><button type="button" data-font-scale="large" aria-pressed="false">A</button><button type="button" data-font-scale="xlarge" aria-pressed="false">A+</button></div><div class="text-right"><div id="save-status" class="text-sm font-semibold" aria-live="polite">Memuat jawaban…</div><div id="question-progress" class="text-xs text-slate-500"></div><div id="reconnect-sync-banner" class="hidden mt-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-900" role="status" aria-live="polite"></div></div></div>
+                <div class="flex items-center gap-2"><div id="exam-font-controls" role="group" aria-label="Ukuran huruf soal"><button type="button" data-font-scale="small" aria-pressed="false">A-</button><button type="button" data-font-scale="normal" aria-pressed="true">A</button><button type="button" data-font-scale="large" aria-pressed="false">A+</button></div><div class="text-right"><div id="save-status" class="text-sm font-semibold" aria-live="polite">Memuat jawaban…</div><div id="question-progress" class="text-xs text-slate-500"></div><div id="reconnect-sync-banner" class="hidden mt-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-900" role="status" aria-live="polite"></div></div></div>
             </div>
             <div class="exam-workspace">
             <div class="runner-layout">
@@ -293,7 +295,7 @@
             </div>
         </div>
         <div id="reconnect-gate" class="hidden fixed inset-0 z-[121] flex items-center justify-center bg-slate-950/80 p-5" role="alertdialog" aria-modal="true" aria-labelledby="reconnect-gate-title">
-            <div class="w-full max-w-lg max-h-[calc(100dvh-2.5rem)] overflow-y-auto rounded-2xl bg-white p-6 pb-44 text-center shadow-2xl">
+            <div class="w-full max-w-lg max-h-[calc(100dvh-12rem)] overflow-y-auto rounded-2xl bg-white mb-44 p-6 text-center shadow-2xl">
                 <h2 id="reconnect-gate-title" class="text-xl font-black text-blue-900">📶 Matikan Mode Pesawat &amp; Nyalakan Data Internet / Wi-Fi Sekarang untuk Mengirim Jawaban</h2>
                 <p class="mt-3 text-sm text-slate-700">Jawaban tetap tersimpan di perangkat. Sistem akan menyinkronkan jawaban saat koneksi kembali; setelah selesai, tekan tombol Kumpulkan untuk mengirim ujian.</p>
                 <p id="reconnect-gate-status" class="mt-3 font-bold text-blue-800">Menunggu koneksi internet…</p>
@@ -328,6 +330,34 @@
     const state = { attemptLocked: initialAttemptStatus === 'LOCKED', pendingViolationReason: null, airplaneGateActive: false, networkOffline: navigator.onLine === false, connectivityProbeBusy: false, connectivityIntervalId: null, waitingForReconnect: false, hiddenSince: null, visibilityTimer: null, cameraStream: null, offlineDb: null, attemptId: initialAttemptId, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, submitting: false, submitOutcomeUnknown: false, expired: false, allowNavigation: false };
     const el = id => document.getElementById(id);
 
+    async function refreshSameDeviceSession() {
+        if (deliveryMode !== 'SEMI_ONLINE' || !state.attemptId) return false;
+        try {
+            const response = await fetch(app.dataset.sessionRecoveryUrl, {
+                method: 'GET', credentials: 'same-origin', cache: 'no-store',
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-Device-Binding-ID': deviceBinding }
+            });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok || payload.success !== true
+                || String(payload.data?.attempt_id) !== String(state.attemptId)
+                || !Number.isSafeInteger(Number(payload.data?.fence_generation))
+                || Number(payload.data.fence_generation) < 1
+                || typeof payload.data?.csrf_token !== 'string') return false;
+            csrf = payload.data.csrf_token;
+            document.querySelector('meta[name="csrf-token"]')?.setAttribute('content', csrf);
+            state.fenceGeneration = Number(payload.data.fence_generation);
+            await persistAttemptContext();
+            const cookieResponse = await fetch('/sanctum/csrf-cookie', {
+                method: 'GET', credentials: 'same-origin', cache: 'no-store',
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            if (!cookieResponse.ok) return false;
+            return /(?:^|; )XSRF-TOKEN=/.test(document.cookie);
+        } catch (_) {
+            return false;
+        }
+    }
+
     async function api(path, options = {}) {
         const attemptScoped = path === '/execution' || path.startsWith('/attempts/') || (path === '/attempts' && Boolean(state.attemptId));
         if (attemptScoped && state.attemptId && (!Number.isSafeInteger(state.fenceGeneration) || state.fenceGeneration < 1)) {
@@ -340,20 +370,41 @@
             return match ? decodeURIComponent(match[1]) : '';
         };
         const refreshCsrfCookie = async () => {
-            // Refresh is a recovery path only. A missing XSRF cookie must never
-            // block the first attempt POST when the rendered CSRF meta token exists.
+            // Same-device recovery rotates the Attempt lease and session CSRF token.
+            // Then Sanctum reissues XSRF-TOKEN for the current cookie session.
             try {
+                if (deliveryMode === 'SEMI_ONLINE') {
+                    const recoveryResponse = await fetch(app.dataset.sessionRecoveryUrl, {
+                        method: 'GET', credentials: 'same-origin', cache: 'no-store',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'X-Device-Binding-ID': deviceBinding
+                        }
+                    });
+                    const recovery = await recoveryResponse.json().catch(() => ({}));
+                    if (!recoveryResponse.ok || recovery.success !== true
+                        || String(recovery.data?.attempt_id) !== String(state.attemptId)
+                        || !Number.isSafeInteger(Number(recovery.data?.fence_generation))
+                        || Number(recovery.data.fence_generation) < 1
+                        || typeof recovery.data?.csrf_token !== 'string') return false;
+
+                    csrf = recovery.data.csrf_token;
+                    document.querySelector('meta[name="csrf-token"]')?.setAttribute('content', csrf);
+                    state.fenceGeneration = Number(recovery.data.fence_generation);
+                    await persistAttemptContext();
+                }
+
                 const refreshed = await fetch('/sanctum/csrf-cookie', {
-                    method: 'GET', credentials: 'same-origin', headers: {
-                        'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'
-                    }
+                    method: 'GET', credentials: 'same-origin', cache: 'no-store',
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
                 });
                 if (!refreshed.ok) return false;
-                csrf = document.querySelector('meta[name="csrf-token"]')?.content || csrf;
+                if (deliveryMode !== 'SEMI_ONLINE') {
+                    csrf = document.querySelector('meta[name="csrf-token"]')?.content || csrf;
+                }
                 return readXsrfCookie() !== '';
             } catch (refreshError) {
-                // Semi-Online keeps the original 419 diagnostic when the optional
-                // refresh path is unavailable. Preserve the existing Online path.
                 if (deliveryMode === 'SEMI_ONLINE') return false;
                 throw refreshError;
             }
@@ -399,7 +450,7 @@
         // Online preflight behavior and camera flow.
         if (mutating && deliveryMode !== 'SEMI_ONLINE' && !readXsrfCookie()) await refreshCsrfCookie();
         let response = await send();
-        if (response.status === 419 && mutating && deliveryMode === 'SEMI_ONLINE') {
+        if ((response.status === 401 || response.status === 419) && mutating && deliveryMode === 'SEMI_ONLINE') {
             // Reconnect sync can outlive the rendered CSRF token while the
             // student is offline. Refresh once and retry without navigating away.
             try {
@@ -592,6 +643,8 @@
                     banner.classList.remove('hidden');
                     banner.textContent = 'Internet tersambung kembali · Menyinkronkan jawaban...';
                     try {
+                        const recovered = await refreshSameDeviceSession();
+                        if (!recovered) throw new Error('Sesi belum pulih pada perangkat ini.');
                         await flushPendingSaves();
                         state.waitingForReconnect = false;
                         el('reconnect-gate').classList.add('hidden');
@@ -2060,7 +2113,7 @@
         }
     }
 
-    async function submitExam(auto = false) {
+    async function submitExam(auto = false, recoveredRetry = false) {
         if (state.submitting || state.submitOutcomeUnknown || !state.attemptId || state.attemptLocked) return;
         if (deliveryMode === 'SEMI_ONLINE') await refreshConnectivityStatus();
         if (deliveryMode === 'SEMI_ONLINE' && state.networkOffline) {
@@ -2097,14 +2150,34 @@
             showCompletion(status, result.data?.result_url, result.data?.grading_status, result.data?.result_visibility);
         } catch (error) {
             state.submitting = false;
+            if ((error.status === 401 || error.status === 419) && deliveryMode === 'SEMI_ONLINE') {
+                if (!recoveredRetry) {
+                    const recovered = await refreshSameDeviceSession();
+                    if (recovered) {
+                        try {
+                            await flushPendingSaves();
+                            state.submitting = false;
+                            await submitExam(true, true);
+                            return;
+                        } catch (recoveryError) {
+                            showError('Pemulihan sesi berhasil, tetapi sinkronisasi jawaban belum selesai: ' + recoveryError.message);
+                        }
+                    }
+                }
+                state.waitingForReconnect = true;
+                setRunnerLocked(false);
+                el('submit-button').disabled = false;
+                el('reconnect-gate').classList.remove('hidden');
+                el('reconnect-gate-status').textContent = 'Sesi belum pulih. Jawaban lokal tetap tersimpan; sambungkan internet lalu tekan Kumpulkan kembali.';
+                showError('Ujian belum terkirim. Jawaban lokal tetap dipertahankan; tidak perlu login ulang pada perangkat yang sama.');
+                return;
+            }
             if (error.status === 401 || error.status === 419) {
                 await persistSubmitState('UNKNOWN').catch(() => {});
                 state.submitOutcomeUnknown = true;
                 setRunnerLocked(true);
                 el('submit-button').disabled = true;
-                showError('Sesi login telah kedaluwarsa. Jawaban dan paket ujian tetap tersimpan di IndexedDB. Silakan login kembali, buka ujian yang sama pada perangkat ini, lalu lanjutkan sinkronisasi dan pengumpulan. Jangan hapus data browser.');
-                state.allowNavigation = true;
-                    window.setTimeout(() => window.location.assign(app.dataset.loginUrl), 1400);
+                showError('Sesi login berakhir. Data lokal tetap tersimpan; periksa status Attempt melalui Guru/Admin sebelum tindakan berikutnya.');
                 return;
             }
             if (submitRequestStarted) {
@@ -2195,7 +2268,7 @@
 
 
     const fontScaleKey = 'niskala_exam_font_scale';
-    const fontScaleValues = { normal: '1', large: '1.15', xlarge: '1.3' };
+    const fontScaleValues = { small: '0.9', normal: '1', large: '1.15' };
     function applyExamFontScale(scale) {
         const selected = Object.prototype.hasOwnProperty.call(fontScaleValues, scale) ? scale : 'normal';
         app.style.setProperty('--exam-font-scale', fontScaleValues[selected]);
@@ -2238,6 +2311,18 @@
         el('start-status').textContent = 'Attempt terkunci. Hubungi Proktor/Pengawas Ruang.';
         el('runner-panel').classList.add('hidden');
     }
+    if (deliveryMode === 'SEMI_ONLINE' && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.register(app.dataset.offlineWorkerUrl, { scope: '/student/' })
+            .then(async registration => {
+                const ready = await navigator.serviceWorker.ready;
+                const worker = ready.active || registration.active;
+                if (worker) worker.postMessage({ type: 'CACHE_EXAM_SHELL', url: window.location.href });
+            })
+            .catch(() => {
+                // IndexedDB question/answer recovery remains available if Cache API is unavailable.
+            });
+    }
+
     window.addEventListener('pagehide', () => { if (state.cameraStream) state.cameraStream.getTracks().forEach(track => track.stop()); });
 
 })();
