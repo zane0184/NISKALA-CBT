@@ -126,6 +126,10 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert "refreshSameDeviceSession()" in runner_source
                 assert "await submitExam(true, true)" in runner_source
                 assert "overscroll-behavior-y: none" in runner_source
+                offline_lock_css = re.search(r"html\\.exam-offline-lock,\\s*body\\.exam-offline-lock\\s*\\{([^}]*)\\}", runner_source).group(1)
+                assert "overflow-y: auto !important" in offline_lock_css
+                assert "overscroll-behavior-y: none !important" in offline_lock_css
+                assert not re.search(r"overflow(?:-y)?\\s*:\\s*hidden|position\\s*:\\s*fixed", offline_lock_css)
                 assert "navigator.serviceWorker.register(app.dataset.offlineWorkerUrl" in runner_source
                 assert "fontScaleValues = { small: '0.9', normal: '1', large: '1.15' }" in runner_source
                 assert "localStorage.setItem(fontScaleKey, selected)" in runner_source
@@ -182,6 +186,54 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
             page.set_viewport_size({"width": 390, "height": 844})
             page.wait_for_timeout(100)
             if name == "student-exam-runner":
+                offline_scroll_contract = page.evaluate("""() => {
+                    const root = document.documentElement;
+                    const body = document.body;
+                    root.classList.add("exam-offline-lock");
+                    body.classList.add("exam-offline-lock");
+                    const gesture = (startY, currentY) => {
+                        const start = new Event("touchstart", {bubbles: true, cancelable: true});
+                        Object.defineProperty(start, "touches", {value: [{clientX: 100, clientY: startY}]});
+                        document.dispatchEvent(start);
+                        const move = new Event("touchmove", {bubbles: true, cancelable: true});
+                        Object.defineProperty(move, "touches", {value: [{clientX: 100, clientY: currentY}]});
+                        document.dispatchEvent(move);
+                        return move.defaultPrevented;
+                    };
+                    window.scrollTo(0, 0);
+                    const topY = window.scrollY;
+                    const pullAtTopPrevented = gesture(100, 112);
+                    const swipeUpAtTopAllowed = !gesture(120, 100);
+                    const maxScroll = Math.max(0, root.scrollHeight - window.innerHeight);
+                    window.scrollTo(0, Math.min(140, maxScroll));
+                    const scrolledY = window.scrollY;
+                    const pullAfterScrollAllowed = !gesture(100, 115);
+                    const swipeUpAfterScrollAllowed = !gesture(120, 100);
+                    const lockStyle = getComputedStyle(root);
+                    const result = {
+                        topY,
+                        maxScroll,
+                        scrolledY,
+                        pullAtTopPrevented,
+                        swipeUpAtTopAllowed,
+                        pullAfterScrollAllowed,
+                        swipeUpAfterScrollAllowed,
+                        overflowY: lockStyle.overflowY,
+                        overscrollBehaviorY: lockStyle.overscrollBehaviorY
+                    };
+                    root.classList.remove("exam-offline-lock");
+                    body.classList.remove("exam-offline-lock");
+                    window.scrollTo(0, 0);
+                    return result;
+                }""")
+                assert offline_scroll_contract["maxScroll"] > 0, f"mobile exam fixture must have vertically scrollable content: {offline_scroll_contract}"
+                assert offline_scroll_contract["scrolledY"] > 0, f"offline lock must preserve vertical page scrolling: {offline_scroll_contract}"
+                assert offline_scroll_contract["pullAtTopPrevented"], f"downward pull from document top must be blocked: {offline_scroll_contract}"
+                assert offline_scroll_contract["swipeUpAtTopAllowed"], f"upward swipe must not be blocked: {offline_scroll_contract}"
+                assert offline_scroll_contract["pullAfterScrollAllowed"], f"downward gesture after scrolling must remain native: {offline_scroll_contract}"
+                assert offline_scroll_contract["swipeUpAfterScrollAllowed"], f"upward gesture after scrolling must remain native: {offline_scroll_contract}"
+                assert offline_scroll_contract["overflowY"] == "auto", f"offline lock must retain vertical overflow scrolling: {offline_scroll_contract}"
+                assert offline_scroll_contract["overscrollBehaviorY"] == "none", f"offline lock must suppress browser pull-to-refresh: {offline_scroll_contract}"
                 mobile_drawer = page.locator("#question-nav-panel")
                 mobile_drawer.evaluate("(panel) => panel.open = true")
                 drawer_style = mobile_drawer.evaluate("""(panel) => ({
