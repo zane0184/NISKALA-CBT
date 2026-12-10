@@ -60,17 +60,18 @@
             .student-main .student-content,.student-main main,.student-main .mx-auto{max-width:100%}
         }
         @media (max-width:1023.98px) {
-            .student-topbar { min-height:56px; background:#fff; border-bottom:1px solid rgba(226,232,240,.8); box-shadow:0 1px 2px rgba(15,23,42,.025); }
+            .student-topbar { min-height:56px; background:linear-gradient(105deg,#064e3b 0%,#065f46 52%,#115e59 100%); border-bottom:1px solid rgba(4,120,87,.4); box-shadow:0 5px 16px rgba(6,78,59,.16); }
             .student-topbar-inner { min-height:56px; gap:.65rem; padding:.45rem .9rem; }
             .student-sidebar-toggle,.student-sidebar-backdrop,.student-nav { display:none !important; }
             .student-brand { min-width:0; flex:1 1 auto; display:flex; align-items:center; gap:.65rem; }
-            .student-brand-mark { width:2.35rem; height:2.35rem; min-width:2.35rem; display:grid; place-items:center; border-radius:50%; }
+            .student-brand-mark { width:2.35rem; height:2.35rem; min-width:2.35rem; display:grid; place-items:center; border:2px solid rgba(255,255,255,.9); border-radius:50%; background:#fff; color:#047857; font-weight:900; box-shadow:0 2px 8px rgba(0,0,0,.14); }
             .student-brand-copy { min-width:0; display:flex; flex-direction:column; gap:0; line-height:1.15; }
-            .student-brand-school { max-width:68vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.82rem; }
-            .student-brand-copy strong { font-size:0; font-weight:600; color:#64748b; }
-            .student-brand-copy strong::after { content:"Portal Ujian Siswa"; font-size:.68rem; }
-            .student-topbar-avatar { flex:0 0 auto; width:2.35rem; height:2.35rem; border-radius:50%; }
+            .student-brand-school { max-width:68vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#fff; font-size:.82rem; font-weight:650; }
+            .student-brand-copy strong { font-size:0; font-weight:600; color:#a7f3d0; }
+            .student-brand-copy strong::after { content:"Portal Ujian Siswa"; color:#a7f3d0; font-size:.68rem; }
+            .student-topbar-avatar { flex:0 0 auto; width:2.35rem; height:2.35rem; border:2px solid rgba(255,255,255,.82); border-radius:50%; background:#d1fae5; color:#065f46; box-shadow:0 0 0 2px rgba(16,185,129,.25); }
             .student-main,.student-footer { margin-left:0 !important; }
+            .student-topbar + .student-main { padding-top:.35rem; }
             .student-main { width:100%; min-width:0; padding:0 1rem calc(7rem + env(safe-area-inset-bottom)); overflow-x:hidden; }
             .student-main>* { max-width:100%; min-width:0; margin-left:0; margin-right:0; }
             .student-mobile-nav { position:fixed; z-index:1000; inset:auto 0 0; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.15rem; padding:.45rem .35rem calc(.45rem + env(safe-area-inset-bottom)); background:rgba(255,255,255,.95); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); border-top:1px solid rgba(226,232,240,.8); box-shadow:0 -4px 20px rgba(15,23,42,.06); }
