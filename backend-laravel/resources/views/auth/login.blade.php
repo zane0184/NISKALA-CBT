@@ -67,6 +67,7 @@
         <!-- Login Form -->
         <form action="/login" method="POST" id="loginForm" class="space-y-4">
             @csrf
+            <input type="hidden" id="device_binding_id" name="device_binding_id" value="">
 
             <!-- Identitas pengguna -->
             <div>
@@ -219,7 +220,7 @@
                     },
                     clientExtensionResults: credential.getClientExtensionResults()
                 };
-                const result = await request(passkeyLoginUrl, { credential: assertion });
+                const result = await request(passkeyLoginUrl, { credential: assertion, device_binding_id: getPersistentDeviceBinding() });
                 if (!result.redirect_url) throw new Error('Server tidak memberikan alamat tujuan setelah login.');
                 window.location.assign(result.redirect_url);
             } catch (error) {
@@ -230,7 +231,24 @@
             }
         });
 
+        const loginDeviceBindingKey = 'niskala_cbt_student_device_binding_v1';
+        const loginDeviceBindingInput = document.getElementById('device_binding_id');
+        function getPersistentDeviceBinding() {
+            try {
+                let value = window.localStorage.getItem(loginDeviceBindingKey);
+                if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value || '')) {
+                    value = window.crypto.randomUUID();
+                    window.localStorage.setItem(loginDeviceBindingKey, value);
+                }
+                return value;
+            } catch (_) {
+                return '';
+            }
+        }
+        loginDeviceBindingInput.value = getPersistentDeviceBinding();
+
         document.getElementById('loginForm').addEventListener('submit', function() {
+            loginDeviceBindingInput.value = getPersistentDeviceBinding();
             const btn = document.getElementById('submitBtn');
             const spinner = document.getElementById('spinner');
             const btnText = document.getElementById('btnText');
