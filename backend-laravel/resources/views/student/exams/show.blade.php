@@ -72,6 +72,8 @@
         @media (min-width: 1024px) {
             .exam-workspace { display:grid; grid-template-columns:minmax(0,1fr) minmax(16rem,20rem); gap:1rem; align-items:start; }
             .runner-layout, .exam-mobile-actionbar { display:contents; }
+            .exam-mobile-actionbar { pointer-events:none; }
+            .exam-mobile-actionbar > * { pointer-events:auto; }
             .question-card { grid-column:1; grid-row:1; padding-bottom:1.25rem; }
             .exam-mobile-actionbar > #previous-button { grid-column:1; grid-row:2; justify-self:start; }
             .exam-mobile-actionbar > #next-button { grid-column:1; grid-row:3; justify-self:start; }
