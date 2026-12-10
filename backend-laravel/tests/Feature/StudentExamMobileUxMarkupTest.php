@@ -336,4 +336,29 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('max-w-full max-h-full rounded-full object-cover overflow-hidden', $profile);
     }
 
+    public function test_student_exam_view_uses_native_mobile_viewport_and_non_overflowing_header(): void
+    {
+        $view = file_get_contents(resource_path('views/student/exams/show.blade.php'));
+
+        $this->assertIsString($view);
+        $this->assertStringContainsString('<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">', $view);
+        $this->assertStringContainsString('html, body { width: 100%; max-width: 100%; overflow-x: hidden;', $view);
+        $this->assertStringContainsString('-webkit-overflow-scrolling: touch;', $view);
+        $this->assertStringContainsString('.student-exam-page .student-topbar-inner { display:flex; width:100%; max-width:100%; min-width:0;', $view);
+        $this->assertStringContainsString('flex-wrap:nowrap;', $view);
+        $this->assertStringContainsString('white-space:nowrap;', $view);
+    }
+
+    public function test_semi_online_worker_versions_exam_cache_and_cleans_previous_shell_caches(): void
+    {
+        $controller = file_get_contents(app_path('Http/Controllers/StudentExamController.php'));
+
+        $this->assertIsString($controller);
+        $this->assertStringContainsString("const CACHE_NAME = 'niskala-cbt-exam-shell-v2';", $controller);
+        $this->assertStringContainsString("self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));", $controller);
+        $this->assertStringContainsString("name.startsWith('niskala-cbt-exam-shell-') && name !== CACHE_NAME", $controller);
+        $this->assertStringContainsString('caches.delete(name)', $controller);
+        $this->assertStringContainsString('await self.clients.claim();', $controller);
+    }
+
 }
