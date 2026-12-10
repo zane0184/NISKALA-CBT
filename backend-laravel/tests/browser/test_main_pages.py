@@ -95,6 +95,12 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 # Close the mobile drawer, then verify the answer card receives taps.
                 mobile_drawer.evaluate("(panel) => panel.open = false")
                 mobile_answer = page.locator("#question-input input[type=radio]")
+                # Put the answer target in the unobstructed reading area; the
+                # sticky mobile action bar intentionally occupies the bottom edge.
+                mobile_answer.evaluate("""(input) => {
+                    const top = input.getBoundingClientRect().top;
+                    window.scrollBy(0, top - 160);
+                }""")
                 mobile_answer.click()
                 assert mobile_answer.is_checked(), "mobile answer option must receive taps"
             mobile_metrics = page.evaluate("({width: innerWidth, scroll: document.documentElement.scrollWidth, body: document.body.scrollWidth})")
