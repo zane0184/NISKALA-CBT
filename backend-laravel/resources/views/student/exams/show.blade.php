@@ -1935,7 +1935,7 @@
             state.airplaneGateActive = false;
             el('airplane-gate').classList.add('hidden');
             setRunnerLocked(false);
-            setSaveStatus('Mode offline aktif. Jawaban disimpan secara lokal.', false);
+            setSemiOnlineOfflineStatus();
         }
     });
     window.addEventListener('online', async () => {
