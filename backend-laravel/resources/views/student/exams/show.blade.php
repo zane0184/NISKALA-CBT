@@ -1598,7 +1598,7 @@
         if (Array.isArray(structuredBlocks) && structuredBlocks.length) {
             const safeBlocks = structuredBlocks.filter(block => {
                 const text = (block?.runs || []).filter(run => run?.type === 'text').map(run => String(run.text || '')).join('');
-                return !/^\\s*KUNCI(?:\\s+JAWABAN)?\\s*:/iu.test(text);
+                return !/^\s*KUNCI(?:\s+JAWABAN)?\s*:/iu.test(text);
             }).map(block => ({
                 ...block,
                 runs: (block?.runs || []).map(run => run?.type === 'text'
