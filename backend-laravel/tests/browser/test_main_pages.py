@@ -196,7 +196,8 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                     body.classList.add("exam-offline-lock");
                     window.scrollTo(0, 0);
                     const topY = window.scrollY;
-                    const pullAtTopBlocked = shouldBlock({startX: 100, startY: 100, currentX: 100, currentY: 112, target: body});
+                    const pullAtTopBlocked = shouldBlock({startX: 100, startY: 100, currentX: 100, currentY: 113, target: body});
+                    const twelvePixelPullAllowed = !shouldBlock({startX: 100, startY: 100, currentX: 100, currentY: 112, target: body});
                     const swipeUpAtTopAllowed = !shouldBlock({startX: 100, startY: 120, currentX: 100, currentY: 100, target: body});
                     const maxScroll = Math.max(0, root.scrollHeight - window.innerHeight);
                     window.scrollTo(0, Math.min(140, maxScroll));
@@ -223,6 +224,9 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                         swipeUpAfterScrollAllowed,
                         nestedScrolledTargetAllowed,
                         overflowY: lockStyle.overflowY,
+                        rootPosition: lockStyle.position,
+                        bodyOverflowY: getComputedStyle(body).overflowY,
+                        bodyPosition: getComputedStyle(body).position,
                         overscrollBehaviorY: lockStyle.overscrollBehaviorY
                     };
                     root.classList.remove("exam-offline-lock");
@@ -233,12 +237,95 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert offline_scroll_contract["maxScroll"] > 0, f"mobile exam fixture must have vertically scrollable content: {offline_scroll_contract}"
                 assert offline_scroll_contract["scrolledY"] > 0, f"offline lock must preserve vertical page scrolling: {offline_scroll_contract}"
                 assert offline_scroll_contract["pullAtTopBlocked"], f"downward pull from document top must be blocked: {offline_scroll_contract}"
+                assert offline_scroll_contract["twelvePixelPullAllowed"], f"small downward movement must not be cancelled: {offline_scroll_contract}"
                 assert offline_scroll_contract["swipeUpAtTopAllowed"], f"upward swipe must not be blocked: {offline_scroll_contract}"
                 assert offline_scroll_contract["pullAfterScrollAllowed"], f"downward gesture after scrolling must remain native: {offline_scroll_contract}"
                 assert offline_scroll_contract["swipeUpAfterScrollAllowed"], f"upward gesture after scrolling must remain native: {offline_scroll_contract}"
                 assert offline_scroll_contract["nestedScrolledTargetAllowed"], f"gestures over an already-scrolled nested container must remain native: {offline_scroll_contract}"
                 assert offline_scroll_contract["overflowY"] == "auto", f"offline lock must retain vertical overflow scrolling: {offline_scroll_contract}"
+                assert offline_scroll_contract["bodyOverflowY"] == "auto", f"body must retain vertical overflow scrolling: {offline_scroll_contract}"
+                assert offline_scroll_contract["rootPosition"] == "static" and offline_scroll_contract["bodyPosition"] == "static", f"root/body must not be fixed while offline: {offline_scroll_contract}"
                 assert offline_scroll_contract["overscrollBehaviorY"] == "none", f"offline lock must suppress browser pull-to-refresh: {offline_scroll_contract}"
+                assert "event.cancelable" in runner_source
+                assert not re.search(r"(?:html|body)[^{]*\\{[^}]*touch-action\\s*:\\s*none|(?:html|body)[^{]*\\{[^}]*overflow(?:-y)?\\s*:\\s*hidden", runner_source, re.I)
+
+                touchmove_body = re.search(r"document.addEventListener\\('touchmove', event => \\{([\\s\\S]*?)\\n    \\}, \\{ passive: false \\}\\);", runner_source).group(1)
+                touchmove_contract = page.evaluate("""(handlerBody, predicateSource) => {
+                    const shouldBlock = new Function(predicateSource + "; return shouldBlockOfflinePullToRefresh;")();
+                    const invoke = new Function("event", "pullGestureStart", "shouldBlockOfflinePullToRefresh", handlerBody);
+                    document.documentElement.classList.add("exam-offline-lock");
+                    const makeEvent = (cancelable) => {
+                        let prevented = false;
+                        return {event:{touches:[{clientX:100,clientY:113}],cancelable,target:document.body,preventDefault(){prevented=true;}}, wasPrevented:()=>prevented};
+                    };
+                    const nonCancelable = makeEvent(false);
+                    invoke(nonCancelable.event,{x:100,y:100},shouldBlock);
+                    const cancelable = makeEvent(true);
+                    invoke(cancelable.event,{x:100,y:100},shouldBlock);
+                    document.documentElement.classList.remove("exam-offline-lock");
+                    return {nonCancelablePrevented:nonCancelable.wasPrevented(),cancelablePrevented:cancelable.wasPrevented()};
+                }""", touchmove_body, pull_guard_predicate)
+                assert not touchmove_contract["nonCancelablePrevented"], f"non-cancelable touchmove must never be prevented: {touchmove_contract}"
+                assert touchmove_contract["cancelablePrevented"], f"cancelable downward pull at document top should be guarded: {touchmove_contract}"
+
+                gate_function = re.search(r"    function syncSemiOnlineConnectionGate\\(\\) \\{[\\s\\S]*?\\n    \\}", runner_source).group(0)
+                lock_function = re.search(r"    function setRunnerLocked\\(locked\\) \\{[\\s\\S]*?\\n    \\}", runner_source).group(0)
+                controls_function = re.search(r"    function updateSemiOnlinePhaseControls\\(\\) \\{[\\s\\S]*?\\n    \\}", runner_source).group(0)
+                phase_function = re.search(r"    function setReadyToSubmitPhase\\(ready\\) \\{[\\s\\S]*?\\n    \\}", runner_source).group(0)
+                gate_contract = page.evaluate("""({gateSource, lockSource, controlsSource, phaseSource}) => {
+                    const state = {attemptId:"attempt-16",networkOffline:false,isReadyToSubmitPhase:false,readyPhaseSynced:false,airplaneGateActive:false,fenceBlocked:false,attemptLocked:false,questions:Array.from({length:49},(_,i)=>({id:i})),current:15};
+                    const deliveryMode = "SEMI_ONLINE";
+                    const el = (id) => document.getElementById(id);
+                    const refreshConnectivityStatus = () => Promise.resolve(true);
+                    const run = new Function("state","deliveryMode","el","refreshConnectivityStatus",
+                        lockSource + "\\n" + controlsSource + "\\n" + gateSource + "\\n" + phaseSource +
+                        "; return {syncSemiOnlineConnectionGate,setReadyToSubmitPhase,updateSemiOnlinePhaseControls};");
+                    const api = run(state,deliveryMode,el,refreshConnectivityStatus);
+                    const runner = el("runner-panel"), gate = el("airplane-gate");
+                    api.syncSemiOnlineConnectionGate();
+                    const onlineWorkLocked = runner.inert && !gate.classList.contains("hidden")
+                        && el("airplane-gate-title").textContent === "Koneksi Internet Terdeteksi!";
+                    state.networkOffline = true;
+                    api.syncSemiOnlineConnectionGate();
+                    const offlineWorkUnlocked = !runner.inert && gate.classList.contains("hidden");
+                    state.networkOffline = false;
+                    api.syncSemiOnlineConnectionGate();
+                    const reconnectedWorkLocked = runner.inert && !gate.classList.contains("hidden");
+                    state.networkOffline = true;
+                    api.setReadyToSubmitPhase(true);
+                    const finalOfflinePrompt = runner.inert && !gate.classList.contains("hidden")
+                        && el("airplane-gate-message").textContent.includes("Matikan Mode Pesawat Sekarang")
+                        && !el("airplane-gate-back").classList.contains("hidden");
+                    state.networkOffline = false;
+                    api.syncSemiOnlineConnectionGate();
+                    const finalOnlineAwaitingSync = !runner.inert && gate.classList.contains("hidden")
+                        && !el("semi-online-ready-banner").classList.contains("hidden")
+                        && el("submit-button").disabled;
+                    state.readyPhaseSynced = true;
+                    api.updateSemiOnlinePhaseControls();
+                    const finalSubmitEnabled = !el("submit-button").disabled;
+                    api.setReadyToSubmitPhase(false);
+                    const onlineGateRestored = runner.inert && !gate.classList.contains("hidden");
+                    return {onlineWorkLocked,offlineWorkUnlocked,reconnectedWorkLocked,finalOfflinePrompt,finalOnlineAwaitingSync,finalSubmitEnabled,onlineGateRestored};
+                }""", {"gateSource":gate_function,"lockSource":lock_function,"controlsSource":controls_function,"phaseSource":phase_function})
+                assert gate_contract["onlineWorkLocked"], f"online connection during exam must lock all question interactions: {gate_contract}"
+                assert gate_contract["offlineWorkUnlocked"], f"airplane mode must unlock the current question: {gate_contract}"
+                assert gate_contract["reconnectedWorkLocked"], f"mid-exam reconnection must relock the question area: {gate_contract}"
+                assert gate_contract["finalOfflinePrompt"], f"final phase must instruct students to reconnect and offer return-to-work: {gate_contract}"
+                assert gate_contract["finalOnlineAwaitingSync"], f"final phase should release online overlay but wait for verified sync: {gate_contract}"
+                assert gate_contract["finalSubmitEnabled"], f"submit becomes enabled only after final sync: {gate_contract}"
+                assert gate_contract["onlineGateRestored"], f"return-to-work must restore strict online blocker: {gate_contract}"
+
+                option_strip = re.search(r"    function stripOptionLetterPrefix\\(value\\) \\{[\\s\\S]*?\\n    \\}", runner_source).group(0)
+                option_blocks_strip = re.search(r"    function stripOptionLetterPrefixFromBlocks\\(blocks\\) \\{[\\s\\S]*?\\n    \\}", runner_source).group(0)
+                option_contract = page.evaluate("""({stripSource, blocksSource}) => {
+                    const strip = new Function(stripSource + "; return stripOptionLetterPrefix;")();
+                    const stripBlocks = new Function(stripSource + "\\n" + blocksSource + "; return stripOptionLetterPrefixFromBlocks;")();
+                    return {plain:strip("  D. mulut adalah organ..."),blocks:stripBlocks([{runs:[{type:"text",text:"A. teks pilihan"}]}])[0].runs[0].text};
+                }""", {"stripSource":option_strip,"blocksSource":option_blocks_strip})
+                assert option_contract["plain"] == "mulut adalah organ...", f"plain option prefix should be removed: {option_contract}"
+                assert option_contract["blocks"] == "teks pilihan", f"DOCX rich option prefix should be removed: {option_contract}"
+
                 mobile_drawer = page.locator("#question-nav-panel")
                 mobile_drawer.evaluate("(panel) => panel.open = true")
                 drawer_style = mobile_drawer.evaluate("""(panel) => ({
