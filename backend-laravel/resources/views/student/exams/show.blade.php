@@ -782,11 +782,22 @@
         const shouldLock = Boolean(locked) || state.fenceBlocked || state.attemptLocked
             || state.airplaneGateActive || (state.isReadyToSubmitPhase && state.networkOffline);
         panel.inert = shouldLock;
+        const lockQuestionEditing = shouldLock || state.isReadyToSubmitPhase;
         const questionCard = panel.querySelector('.question-card');
         const questionInput = el('question-input');
-        if (questionCard) questionCard.style.pointerEvents = shouldLock ? 'none' : '';
-        if (questionInput) questionInput.style.pointerEvents = shouldLock ? 'none' : '';
-        panel.setAttribute('aria-busy', shouldLock ? 'true' : 'false');
+        if (questionCard) {
+            questionCard.inert = lockQuestionEditing;
+            questionCard.style.pointerEvents = lockQuestionEditing ? 'none' : '';
+        }
+        if (questionInput) questionInput.style.pointerEvents = lockQuestionEditing ? 'none' : '';
+        const actionBar = panel.querySelector('.exam-mobile-actionbar');
+        if (actionBar) actionBar.inert = lockQuestionEditing;
+        const questionNav = el('question-nav');
+        if (questionNav) questionNav.inert = lockQuestionEditing;
+        if (el('doubt-button')) el('doubt-button').disabled = lockQuestionEditing;
+        if (el('previous-button')) el('previous-button').disabled = lockQuestionEditing || state.current === 0;
+        if (el('next-button')) el('next-button').disabled = lockQuestionEditing;
+        panel.setAttribute('aria-busy', shouldLock || lockQuestionEditing ? 'true' : 'false');
     }
 
     function updateSemiOnlinePhaseControls() {
