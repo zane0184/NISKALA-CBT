@@ -127,7 +127,9 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                     const offline = await runOfflineCheck(window, document);
                     const sanitize = new Function(sanitizerSource + '; return stripStudentAnswerKeyLines;')();
                     const sanitized = sanitize('<p>Pertanyaan siswa</p><p>KUNCI: B</p><p>Kunci Jawaban: opsi B</p>');
-                    return {...offline, sanitized};
+                    const stem = document.getElementById('question-stem');
+                    stem.innerHTML = sanitized;
+                    return {...offline, sanitized, renderedText: stem.textContent};
                 }""", {
                     "probeSource": probe_function,
                     "statusSource": offline_status_function,
@@ -138,8 +140,8 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert probe_contract["networkOffline"] is True, f"failed probe must set offline state despite navigator.onLine=true: {probe_contract}"
                 assert probe_contract["status"] == "Mode Pesawat / Offline aktif · Jawaban tersimpan di perangkat", f"offline badge must update immediately: {probe_contract}"
                 assert "text-amber-800" in probe_contract["statusClass"], f"offline status must use amber styling: {probe_contract}"
-                assert "Pertanyaan siswa" in probe_contract["sanitized"], f"question text must remain visible: {probe_contract}"
-                assert "KUNCI:" not in probe_contract["sanitized"] and "Kunci Jawaban:" not in probe_contract["sanitized"], f"answer key must be removed before rendering: {probe_contract}"
+                assert "Pertanyaan siswa" in probe_contract["renderedText"], f"question text must remain visible in the student question area: {probe_contract}"
+                assert "KUNCI:" not in probe_contract["renderedText"] and "Kunci Jawaban:" not in probe_contract["renderedText"], f"answer key must not appear in the rendered student question area: {probe_contract}"
 
             if name in {"student-exams", "student-exam-runner"}:
                 # Phone browsers can expose a 769px CSS viewport (tablet-like
