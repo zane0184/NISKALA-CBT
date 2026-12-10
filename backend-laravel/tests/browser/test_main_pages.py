@@ -247,7 +247,7 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 controls_function = re.search(r"    function updateSemiOnlinePhaseControls\(\) \{[\s\S]*?\n    \}", runner_source).group(0)
                 phase_function = re.search(r"    function setReadyToSubmitPhase\(ready\) \{[\s\S]*?\n    \}", runner_source).group(0)
                 gate_contract = page.evaluate("""({gateSource, lockSource, controlsSource, phaseSource}) => {
-                    const state = {attemptId:"attempt-16",networkOffline:false,isReadyToSubmitPhase:false,readyPhaseSynced:false,airplaneGateActive:false,fenceBlocked:false,attemptLocked:false,questions:Array.from({length:49},(_,i)=>({id:i})),current:15};
+                    const state = {attemptId:"attempt-16",networkOffline:false,isReadyToSubmitPhase:false,readyPhaseSynced:false,airplaneGateActive:false,fenceBlocked:false,attemptLocked:false,questions:Array.from({length:49},(_,i)=>({id:i})),current:48};
                     const deliveryMode = "SEMI_ONLINE";
                     const el = (id) => document.getElementById(id);
                     const refreshConnectivityStatus = () => Promise.resolve(true);
@@ -301,16 +301,17 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                         && getComputedStyle(panel).zIndex === "151"
                         && Number(getComputedStyle(panel).zIndex) > Number(getComputedStyle(gate).zIndex);
                     panel.open = true;
-                    el("ready-submit-button").classList.remove("hidden");
                     const readyButton = el("ready-submit-button");
                     const readyRect = readyButton.getBoundingClientRect();
                     const readyHit = document.elementFromPoint(readyRect.left + readyRect.width / 2, readyRect.top + readyRect.height / 2);
-                    const readyClickableAboveGate = readyHit === readyButton || readyButton.contains(readyHit);
+                    const readyVisibleOnLastQuestion = !readyButton.classList.contains("hidden");
+                    const readyClickableAboveGate = (readyHit === readyButton || readyButton.contains(readyHit))
+                        && readyVisibleOnLastQuestion;
                     readyButton.addEventListener("click", () => api.setReadyToSubmitPhase(true));
                     readyButton.click();
                     const readyClickReleasesGate = state.isReadyToSubmitPhase && gate.classList.contains("hidden")
                         && !runner.inert;
-                    return {onlineWorkLocked,offlineWorkUnlocked,reconnectedWorkLocked,finalOfflinePrompt,finalOnlineAwaitingSync,finalSubmitEnabled,onlineGateRestored,summaryClickableAboveGate,readyClickableAboveGate,readyClickReleasesGate};
+                    return {onlineWorkLocked,offlineWorkUnlocked,reconnectedWorkLocked,finalOfflinePrompt,finalOnlineAwaitingSync,finalSubmitEnabled,onlineGateRestored,summaryClickableAboveGate,readyVisibleOnLastQuestion,readyClickableAboveGate,readyClickReleasesGate};
                 }""", {"gateSource":gate_function,"lockSource":lock_function,"controlsSource":controls_function,"phaseSource":phase_function})
                 assert gate_contract["onlineWorkLocked"], f"online connection during exam must lock all question interactions: {gate_contract}"
                 assert gate_contract["offlineWorkUnlocked"], f"airplane mode must unlock the current question: {gate_contract}"
@@ -320,6 +321,7 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert gate_contract["finalSubmitEnabled"], f"submit becomes enabled only after final sync: {gate_contract}"
                 assert gate_contract["onlineGateRestored"], f"return-to-work must restore question-only online blocker: {gate_contract}"
                 assert gate_contract["summaryClickableAboveGate"], f"question navigation must remain clickable above the online blocker: {gate_contract}"
+                assert gate_contract["readyVisibleOnLastQuestion"], f"ready-to-submit action must appear on question N of N: {gate_contract}"
                 assert gate_contract["readyClickableAboveGate"], f"ready-to-submit action must remain clickable above the online blocker: {gate_contract}"
                 assert gate_contract["readyClickReleasesGate"], f"ready-to-submit click must immediately release the online blocker for final sync: {gate_contract}"
 
