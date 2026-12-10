@@ -120,7 +120,7 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                         "const setSaveStatus = (message) => { el('save-status').textContent = message; };",
                         "const setRunnerLocked = () => {};",
                         "const updateStartConnectivity = () => {};"
-                    ].join("\n") + "\n" + probeSource + "\n" + statusSource + "\n" + refreshSource + "\n" +
+                    ].join("\\n") + "\\n" + probeSource + "\\n" + statusSource + "\\n" + refreshSource + "\\n" +
                     "const originalFetch = window.fetch; window.fetch = async () => { throw new TypeError('Failed to fetch'); }; " +
                     "return refreshConnectivityStatus().then(() => { window.fetch = originalFetch; return {navigatorOnline:navigator.onLine, networkOffline:state.networkOffline, status:el('save-status').textContent, statusClass:el('save-status').className}; });";
                     const runOfflineCheck = new Function('window', 'document', harness);
