@@ -592,7 +592,7 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $managePermission = Permission::create(['name' => 'question.manage', 'label' => 'Kelola Bank Soal']);
         $role->permissions()->attach([$viewPermission->id, $managePermission->id]);
         $user->roles()->attach($role->id);
-        TeacherProfile::create([
+        $profile = TeacherProfile::create([
             'user_id' => $user->id,
             'employment_status' => 'HONORER',
             'nik' => '3174010101900091',
@@ -612,7 +612,7 @@ class TeacherQuestionBankOrderingTest extends TestCase
             'name' => 'IV-A',
         ]);
         $assignment = TeacherSubjectAssignment::create([
-            'teacher_profile_id' => $user->teacherProfile->id,
+            'teacher_profile_id' => $profile->id,
             'subject_id' => $subject->id,
             'rombel_id' => $rombel->id,
             'academic_year_id' => $year->id,
