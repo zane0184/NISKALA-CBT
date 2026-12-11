@@ -128,8 +128,16 @@
         @keyframes download-spin { to { transform:rotate(360deg); } }
         @media (prefers-reduced-motion:reduce) { .download-progress-spinner { animation:none; } .download-progress-fill { transition:none; } }
         @media print { body { display: none !important; } }
+        .student-exam-title-mobile { display:none; }
+        .student-exam-title-desktop { display:inline; }
         @media (min-width:1024px) { .student-exam-summary { display:none !important; } }
+        @media (min-width:1024px) {
+            .student-exam-title-mobile { display:none !important; }
+            .student-exam-title-desktop { display:inline !important; }
+        }
         @media (max-width:1023.98px) {
+            .student-exam-title-mobile { display:inline !important; }
+            .student-exam-title-desktop { display:none !important; }
             .student-exam-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
             .student-exam-summary>div { min-width:0; padding:.8rem; border:1px solid #e2e8f0; border-radius:.85rem; background:#f8fafc; }
             .student-exam-summary dt { color:#64748b; font-size:.72rem; }
@@ -189,7 +197,7 @@
 <body class="student-portal student-exam-page">
     <header class="student-topbar">
         <div class="student-topbar-inner">
-            <div><div class="text-xs uppercase tracking-widest text-slate-300">CBT Madrasah</div><h1 dir="auto" class="text-lg font-bold">{{ $exam->title }}</h1></div>
+            <div><div class="text-xs uppercase tracking-widest text-slate-300">CBT Madrasah</div><h1 dir="auto" class="text-lg font-bold"><span class="student-exam-title-mobile">{{ $exam->assessment?->activity_name ?: $exam->title }}</span><span class="student-exam-title-desktop">{{ $exam->title }}</span></h1></div>
             <a href="{{ route('student.exams.index') }}" class="rounded-lg border border-slate-500 px-3 py-2 text-sm">Daftar Ujian</a>
         </div>
     </header>
