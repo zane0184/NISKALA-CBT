@@ -615,3 +615,53 @@ def test_question_bank_card_actions_do_not_submit_form_or_raise_browser_errors()
         assert not errors, "Browser JavaScript errors: " + " | ".join(errors)
         browser.close()
 
+
+
+def test_question_bank_math_overlay_uses_real_hidden_markup_without_intercepting_card_clicks():
+    source = (ROOT / "resources/views/livewire/admin/question-bank.blade.php").read_text()
+    panel_match = re.search(r'<section data-math-panel[^>]*>', source)
+    assert panel_match, "the production question editor must expose its math overlay"
+    panel_tag = panel_match.group(0)
+    assert 'style="display: none;"' in panel_tag
+    assert 'hidden' not in panel_tag.split("class=", 1)[0], "the overlay must use one explicit visibility mechanism"
+    assert 'wire:key="question-card-{{ $q->id }}-{{ $q->updated_at?->timestamp ?? 0 }}"' in source
+    assert 'wire:key="question-editor-modal-{{ $editingQuestionId ?: \'new\' }}"' in source
+
+    errors = []
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True, executable_path=CHROMIUM, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        page = browser.new_page(viewport={"width": 900, "height": 700})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.set_content(f"""
+            <style>
+                .fixed {{ position: fixed; inset: 0; }}
+                .flex {{ display: flex; }}
+                #question-card-action {{ position: absolute; left: 120px; top: 120px; z-index: 1; }}
+            </style>
+            <button id="question-card-action" type="button">Edit</button>
+            {panel_tag}
+                <div>Editor Rumus</div>
+            </section>
+        """)
+        panel = page.locator("[data-math-panel]")
+        action = page.locator("#question-card-action")
+        assert panel.evaluate("(element) => getComputedStyle(element).display") == "none"
+        assert page.evaluate("""() => {
+            const target = document.querySelector('#question-card-action');
+            const rect = target.getBoundingClientRect();
+            return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === target;
+        }"""), "closed math overlay must not intercept the card action"
+
+        panel.evaluate("(element) => { element.style.display = 'flex'; element.setAttribute('aria-hidden', 'false'); }")
+        assert panel.evaluate("(element) => getComputedStyle(element).display") == "flex"
+        assert panel.evaluate("(element) => element.contains(document.elementFromPoint(150, 130))"), "open math overlay must receive hit-testing"
+
+        panel.evaluate("(element) => { element.style.display = 'none'; element.setAttribute('aria-hidden', 'true'); }")
+        assert page.evaluate("""() => {
+            const target = document.querySelector('#question-card-action');
+            const rect = target.getBoundingClientRect();
+            return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === target;
+        }"""), "closing math overlay must restore card hit-testing"
+        browser.close()
+
+    assert not errors, "Browser JavaScript errors: " + " | ".join(errors)
