@@ -124,7 +124,7 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $this->assertStringContainsString('PreventRequestForgery::class', $routes);
         $this->assertStringContainsString('ValidateCsrfToken::class', $routes);
         $this->assertStringNotContainsString("Route::get('/exams/{exam}/session-recovery'", $routes);
-        $this->assertStringContainsString('Auth::guard(\'web\')->login($student)', $controller);
+        $this->assertStringContainsString('Auth::loginUsingId($student->id)', $controller);
         $this->assertStringContainsString('$request->session()->regenerate()', $controller);
         $this->assertStringContainsString('$request->session()->put(\'cbt.student.device_binding_id\', $deviceId)', $controller);
         $this->assertStringContainsString("Route::get('/exam-offline-worker.js'", $routes);
