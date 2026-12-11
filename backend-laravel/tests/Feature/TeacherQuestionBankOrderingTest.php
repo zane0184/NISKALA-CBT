@@ -552,8 +552,22 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $this->assertTrue($validator->passes(), 'Imported DOCX points such as 2.86 must pass backend validation.');
 
         $this->assertStringContainsString('flex flex-wrap items-center gap-1.5 w-full', $view);
-        foreach (['Rata kiri', 'Tengah', 'Rata kanan', 'Daftar', 'RTL Arab', 'fx Rumus', 'Tabel 2×2', 'Insert Gambar'] as $control) {
+        foreach (['B', 'I', 'U', 'S', 'Rata kiri', 'Tengah', 'Rata kanan', 'Daftar', 'RTL Arab', 'fx Rumus', 'Tabel 2×2', 'Insert Gambar'] as $control) {
             $this->assertStringContainsString($control, $view);
+        }
+        foreach ([
+            'data-editor-command="bold"',
+            'data-editor-command="italic"',
+            'data-editor-command="underline"',
+            'data-editor-command="strikeThrough"',
+            'data-editor-direction="rtl"',
+            'data-editor-insert-table',
+            'data-math-insert',
+            'data-editor-insert-image',
+            'document.execCommand',
+            "syncField.dispatchEvent(new Event('input'",
+        ] as $editorContract) {
+            $this->assertStringContainsString($editorContract, $view);
         }
         $this->assertStringContainsString('new MutationObserver(() => initializeEditor())', $view);
         $this->assertStringContainsString("host.addEventListener('click'", $view);
