@@ -461,7 +461,7 @@ class StudentExamController extends Controller
     public function semiOnlineOfflineWorker()
     {
         $source = <<<'JS'
-const CACHE_NAME = 'niskala-cbt-exam-shell-v2';
+const CACHE_NAME = 'niskala-cbt-exam-shell-v3';
 const examPrefix = '/student/exams/';
 const examPath = pathname => pathname.startsWith(examPrefix)
     && pathname.slice(examPrefix.length).length > 0
