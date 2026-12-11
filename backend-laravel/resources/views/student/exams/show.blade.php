@@ -1394,14 +1394,14 @@
         await localTransaction(['attempt_context'], 'readwrite', tx => tx.objectStore('attempt_context').put({
             key, attemptId: key, examId: String(app.dataset.examId), studentId: String(app.dataset.studentId), deviceBinding,
             fenceGeneration: state.fenceGeneration, leaseExpiresAt: state.leaseExpiresAt,
-            deviceLeaseId: state.deviceLeaseId, leaseToken: state.leaseToken,
+            deviceLeaseId: state.deviceLeaseId, leaseToken: state.leaseToken, csrfToken: csrf,
             updatedAt: Date.now()
         }));
         try {
             window.localStorage.setItem('niskala_cbt_attempt_fence_v1:' + key, JSON.stringify({
                 attemptId: key, deviceBinding, fenceGeneration: state.fenceGeneration,
                 fencingToken: String(state.fenceGeneration), deviceLeaseId: state.deviceLeaseId,
-                leaseToken: state.leaseToken, leaseExpiresAt: state.leaseExpiresAt,
+                leaseToken: state.leaseToken, leaseExpiresAt: state.leaseExpiresAt, csrfToken: csrf,
                 updatedAt: Date.now()
             }));
         } catch (_) {
