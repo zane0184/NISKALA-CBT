@@ -49,7 +49,8 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('label.dataset.optionLetter', $exam);
         $this->assertStringContainsString('min-height:52px', $exam);
         $this->assertStringContainsString(':has(input:checked)', $exam);
-        $this->assertStringContainsString('html.exam-offline-lock, body.exam-offline-lock { overscroll-behavior-y: none !important; overflow-y: auto !important; touch-action: pan-y !important; }', $exam);
+        $this->assertStringContainsString('html.exam-offline-lock { overflow-y: auto !important; overscroll-behavior-y: none !important; touch-action: pan-y !important; }', $exam);
+        $this->assertStringContainsString('body.exam-offline-lock { overflow-y: visible !important; overscroll-behavior-y: none !important; touch-action: pan-y !important; }', $exam);
         $this->assertStringNotContainsString("document.addEventListener('touchmove'", $exam);
         $this->assertStringNotContainsString('shouldBlockOfflinePullToRefresh', $exam);
     }
@@ -71,11 +72,15 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringNotContainsString("addEventListener('touchmove'", $exam);
         $this->assertStringNotContainsString('touchmove', $exam);
         $this->assertStringNotContainsString('shouldBlockOfflinePullToRefresh', $exam);
-        $this->assertSame(1, preg_match('/html\\.exam-offline-lock,\\s*body\\.exam-offline-lock\\s*\\{([^}]*)\\}/', $exam, $lockRule));
-        $this->assertStringContainsString('overflow-y: auto !important', $lockRule[1]);
-        $this->assertStringContainsString('overscroll-behavior-y: none !important', $lockRule[1]);
-        $this->assertStringContainsString('touch-action: pan-y !important', $lockRule[1]);
-        $this->assertDoesNotMatchRegularExpression('/overflow(?:-y)?\\s*:\\s*hidden|position\\s*:\\s*fixed/i', $lockRule[1]);
+        $this->assertSame(1, preg_match('/html\.exam-offline-lock\s*\{([^}]*)\}/', $exam, $htmlLockRule));
+        $this->assertSame(1, preg_match('/body\.exam-offline-lock\s*\{([^}]*)\}/', $exam, $bodyLockRule));
+        $this->assertStringContainsString('overflow-y: auto !important', $htmlLockRule[1]);
+        $this->assertStringContainsString('overflow-y: visible !important', $bodyLockRule[1]);
+        foreach ([$htmlLockRule[1], $bodyLockRule[1]] as $lockRule) {
+            $this->assertStringContainsString('overscroll-behavior-y: none !important', $lockRule);
+            $this->assertStringContainsString('touch-action: pan-y !important', $lockRule);
+            $this->assertDoesNotMatchRegularExpression('/overflow(?:-y)?\s*:\s*hidden|position\s*:\s*fixed/i', $lockRule);
+        }
         $this->assertStringContainsString("Boolean(state.attemptId) && deliveryMode === 'SEMI_ONLINE' && state.networkOffline", $exam);
         $this->assertStringContainsString("state.attemptId = String(started.data.id);\n        syncPullToRefreshGuard();", $exam);
     }
