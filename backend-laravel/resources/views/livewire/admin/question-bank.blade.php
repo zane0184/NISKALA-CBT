@@ -839,25 +839,19 @@
 <script>
 (() => {
     const host = $wire.$el;
-    const initializeEditor = () => {
-    const editor = host.querySelector('[data-question-editor]');
-    if (!editor || editor.dataset.initialized === '1') return;
-    editor.dataset.initialized = '1';
-
-    const surface = editor.querySelector('[data-editor-content]');
-    const syncField = editor.querySelector('[data-editor-stem-sync]');
-    const status = editor.querySelector('[data-editor-status]');
-    const imageInput = editor.querySelector('[data-editor-image-input]');
-    const uploadButton = editor.querySelector('[data-editor-insert-image]');
-    const form = editor.closest('form');
-
-    const sync = () => {
+    const currentEditor = () => host.querySelector('[data-question-editor]');
+    const sync = (editor = currentEditor()) => {
+        const surface = editor?.querySelector('[data-editor-content]');
+        const syncField = editor?.querySelector('[data-editor-stem-sync]');
+        if (!surface || !syncField) return;
         syncField.value = surface.innerHTML;
         syncField.dispatchEvent(new Event('input', { bubbles: true }));
     };
-    const setStatus = (message, bad = false) => {
+    const setStatus = (message, bad = false, editor = currentEditor()) => {
+        const status = editor?.querySelector('[data-editor-status]');
+        if (!status) return;
         status.textContent = message;
-        status.className = `text-[11px] ${bad ? 'text-red-700' : 'text-slate-500'}`;
+        status.className = 'text-[11px] ' + (bad ? 'text-red-700' : 'text-slate-500');
     };
 
     const mathCategories = [
@@ -1013,46 +1007,53 @@
         });
     };
     const initializeMathPanel = () => {
-        const panel = editor.querySelector('[data-math-panel]');
-        if (panel && panel.dataset.initialized !== '1') {
-            panel.dataset.initialized = '1';
-            renderMathCategory(0);
-        }
+        const panel = currentEditor()?.querySelector('[data-math-panel]');
+        if (panel && !panel.querySelector('[data-math-tab]')) renderMathCategory(0);
     };
     let activeMathTarget = null;
     let savedMathRange = null;
     let savedInputSelection = null;
-    if (host.dataset.mathEventsBound !== '1') {
-        host.dataset.mathEventsBound = '1';
-        host.addEventListener('mousedown', event => {
-            if (event.target.closest('[data-math-open], [data-math-tab], [data-math-value], [data-math-insert], [data-math-close]')) {
+
+    // One document-level delegation boundary survives Livewire v3 DOM morphs.
+    if (host.dataset.questionBankEditorEventsBound !== '1') {
+        host.dataset.questionBankEditorEventsBound = '1';
+
+        document.addEventListener('mousedown', event => {
+            if (!(event.target instanceof Element) || !host.contains(event.target)) return;
+            if (event.target.closest('[data-math-open], [data-math-tab], [data-math-value], [data-math-insert], [data-math-close], [data-editor-command], [data-editor-direction], [data-editor-insert-table]')) {
                 event.preventDefault();
             }
         });
-        host.addEventListener('input', event => {
+
+        document.addEventListener('input', event => {
+            if (!(event.target instanceof Element) || !host.contains(event.target)) return;
             if (event.target.matches('[data-math-input]')) renderMathPreview();
+            if (event.target.matches('[data-editor-content]')) sync(event.target.closest('[data-question-editor]'));
         });
-        host.addEventListener('click', event => {
+
+        document.addEventListener('click', event => {
+            if (!(event.target instanceof Element) || !host.contains(event.target)) return;
+
             const trigger = event.target.closest('[data-math-open]');
             if (trigger) {
                 activeMathTarget = trigger.dataset.mathOpen;
                 savedMathRange = null;
                 savedInputSelection = null;
-                const currentSurface = host.querySelector('[data-editor-content]');
-                if (activeMathTarget === 'stem' && currentSurface) {
+                const surface = currentEditor()?.querySelector('[data-editor-content]');
+                if (activeMathTarget === 'stem' && surface) {
                     const selection = window.getSelection();
-                    if (selection && selection.rangeCount && currentSurface.contains(selection.anchorNode)) {
+                    if (selection && selection.rangeCount && surface.contains(selection.anchorNode)) {
                         savedMathRange = selection.getRangeAt(0).cloneRange();
                     }
                 } else {
-                    const targetInput = host.querySelector('[data-math-input-target="' + activeMathTarget + '"]');
+                    const targetInput = currentEditor()?.querySelector('[data-math-input-target="' + activeMathTarget + '"]');
                     if (!targetInput) return;
                     savedInputSelection = { start: targetInput.selectionStart, end: targetInput.selectionEnd };
                 }
-                const panel = host.querySelector('[data-math-panel]');
-                if (panel && !panel.querySelector('[data-math-tab]')) renderMathCategory(0);
+                const panel = currentEditor()?.querySelector('[data-math-panel]');
                 const formulaInput = panel?.querySelector('[data-math-input]');
                 if (!panel || !formulaInput) return;
+                initializeMathPanel();
                 formulaInput.value = '';
                 renderMathPreview();
                 panel.style.display = 'flex';
@@ -1060,14 +1061,16 @@
                 formulaInput.focus();
                 return;
             }
+
             const tab = event.target.closest('[data-math-tab]');
             if (tab) {
                 renderMathCategory(Number(tab.dataset.mathTab));
                 return;
             }
+
             const valueButton = event.target.closest('[data-math-value]');
             if (valueButton) {
-                const formulaInput = host.querySelector('[data-math-input]');
+                const formulaInput = currentEditor()?.querySelector('[data-math-input]');
                 if (!formulaInput) return;
                 const start = formulaInput.selectionStart ?? formulaInput.value.length;
                 const end = formulaInput.selectionEnd ?? start;
@@ -1076,42 +1079,41 @@
                 formulaInput.focus();
                 return;
             }
+
             if (event.target.closest('[data-math-close]')) {
-                const panel = host.querySelector('[data-math-panel]');
+                const panel = currentEditor()?.querySelector('[data-math-panel]');
                 if (panel) {
                     panel.style.display = 'none';
                     panel.setAttribute('aria-hidden', 'true');
                 }
                 return;
             }
+
             if (event.target.closest('[data-math-insert]')) {
-                const panel = host.querySelector('[data-math-panel]');
+                const editor = currentEditor();
+                const panel = editor?.querySelector('[data-math-panel]');
                 const formulaInput = panel?.querySelector('[data-math-input]');
                 if (!formulaInput || !activeMathTarget) return;
                 const parsed = parseMath(formulaInput.value);
                 if (activeMathTarget === 'stem') {
-                    const currentSurface = host.querySelector('[data-editor-content]');
-                    if (!currentSurface) return;
-                    currentSurface.focus();
+                    const surface = editor?.querySelector('[data-editor-content]');
+                    if (!surface) return;
+                    surface.focus();
                     const selection = window.getSelection();
                     const range = document.createRange();
-                    if (savedMathRange && currentSurface.contains(savedMathRange.commonAncestorContainer)) {
+                    if (savedMathRange && surface.contains(savedMathRange.commonAncestorContainer)) {
                         range.setStart(savedMathRange.startContainer, savedMathRange.startOffset);
                         range.setEnd(savedMathRange.endContainer, savedMathRange.endOffset);
                     } else {
-                        range.selectNodeContents(currentSurface);
+                        range.selectNodeContents(surface);
                         range.collapse(false);
                     }
                     selection.removeAllRanges();
                     selection.addRange(range);
                     document.execCommand('insertHTML', false, parsed.html);
-                    const syncField = host.querySelector('[data-editor-stem-sync]');
-                    if (syncField) {
-                        syncField.value = currentSurface.innerHTML;
-                        syncField.dispatchEvent(new Event('input', { bubbles: true }));
-                    }
+                    sync(editor);
                 } else {
-                    const targetInput = host.querySelector('[data-math-input-target="' + activeMathTarget + '"]');
+                    const targetInput = editor?.querySelector('[data-math-input-target="' + activeMathTarget + '"]');
                     if (!targetInput) return;
                     const start = savedInputSelection?.start ?? targetInput.value.length;
                     const end = savedInputSelection?.end ?? start;
@@ -1126,9 +1128,142 @@
                 activeMathTarget = null;
                 return;
             }
+
+            const editor = currentEditor();
+            if (!editor) return;
+            const surface = editor.querySelector('[data-editor-content]');
+            const commandButton = event.target.closest('[data-editor-command]');
+            if (commandButton && editor.contains(commandButton) && surface) {
+                surface.focus();
+                document.execCommand(commandButton.dataset.editorCommand, false, null);
+                sync(editor);
+                return;
+            }
+
+            const directionButton = event.target.closest('[data-editor-direction]');
+            if (directionButton && editor.contains(directionButton) && surface) {
+                surface.focus();
+                let rtlWrapper = surface.querySelector(':scope > [data-editor-rtl-wrapper]');
+                if (!rtlWrapper) {
+                    rtlWrapper = document.createElement('div');
+                    rtlWrapper.dataset.editorRtlWrapper = '1';
+                    while (surface.firstChild) rtlWrapper.appendChild(surface.firstChild);
+                    surface.appendChild(rtlWrapper);
+                }
+                rtlWrapper.setAttribute('dir', 'rtl');
+                rtlWrapper.style.textAlign = 'right';
+                sync(editor);
+                return;
+            }
+
+            const tableButton = event.target.closest('[data-editor-insert-table]');
+            if (tableButton && editor.contains(tableButton) && surface) {
+                surface.focus();
+                document.execCommand('insertHTML', false,
+                    '<table><tbody><tr><td>Isi sel</td><td>Isi sel</td></tr><tr><td>Isi sel</td><td>Isi sel</td></tr></tbody></table><p><br></p>');
+                sync(editor);
+                return;
+            }
+
+            const uploadButton = event.target.closest('[data-editor-insert-image]');
+            if (uploadButton && editor.contains(uploadButton)) {
+                editor.querySelector('[data-editor-image-input]')?.click();
+            }
+        });
+
+        document.addEventListener('change', async event => {
+            if (!(event.target instanceof Element) || !event.target.matches('[data-editor-image-input]') || !host.contains(event.target)) return;
+            const imageInput = event.target;
+            const editor = imageInput.closest('[data-question-editor]');
+            const surface = editor?.querySelector('[data-editor-content]');
+            const uploadButton = editor?.querySelector('[data-editor-insert-image]');
+            const file = imageInput.files?.[0];
+            const uploadUrl = editor?.dataset.uploadUrl;
+            if (!file || !editor || !surface) return;
+            if (!uploadUrl) {
+                setStatus('Simpan soal sebagai Draf dan buka Edit sebelum memasukkan gambar.', true, editor);
+                imageInput.value = '';
+                return;
+            }
+            if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
+                setStatus('Gunakan JPG, PNG, atau WebP maksimal 10 MB.', true, editor);
+                imageInput.value = '';
+                return;
+            }
+
+            const data = new FormData();
+            data.append('file', file);
+            data.append('role', 'STEM');
+            data.append('sequence', '0');
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+            setStatus('Mengunggah gambar dan memasangnya ke versi soal…', false, editor);
+            if (uploadButton) uploadButton.disabled = true;
+            try {
+                const response = await fetch(uploadUrl, {
+                    method: 'POST',
+                    body: data,
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' }
+                });
+                const payload = await response.json().catch(() => ({}));
+                if (!response.ok || payload.success !== true || !payload.data?.id) {
+                    throw new Error(payload.message || 'Upload gagal (' + response.status + ').');
+                }
+                surface.focus();
+                const safeId = String(payload.data.id).replace(/[^0-9a-f-]/gi, '');
+                document.execCommand('insertHTML', false,
+                    '<img data-media-id="' + safeId + '" alt="' + String(file.name).replace(/[&<>"']/g, '') + '"><p><br></p>');
+                sync(editor);
+                setStatus('Gambar berhasil dipasang. Simpan/Perbarui Soal untuk menyimpan posisi gambar.', false, editor);
+            } catch (error) {
+                setStatus(error.message || 'Gambar gagal diunggah.', true, editor);
+            } finally {
+                if (uploadButton) uploadButton.disabled = false;
+                imageInput.value = '';
+            }
+        });
+
+        document.addEventListener('paste', event => {
+            if (!(event.target instanceof Element) || !event.target.matches('[data-editor-content]') || !host.contains(event.target)) return;
+            const editor = event.target.closest('[data-question-editor]');
+            const imageInput = editor?.querySelector('[data-editor-image-input]');
+            const item = [...(event.clipboardData?.items || [])].find(entry => entry.kind === 'file' && entry.type.startsWith('image/'));
+            if (item && editor?.dataset.uploadUrl && imageInput) {
+                event.preventDefault();
+                const file = item.getAsFile();
+                if (file) {
+                    const transfer = new DataTransfer();
+                    transfer.items.add(file);
+                    imageInput.files = transfer.files;
+                    imageInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            }
+        });
+
+        document.addEventListener('dragover', event => {
+            if (event.target instanceof Element && event.target.matches('[data-editor-content]') && host.contains(event.target)) event.preventDefault();
+        });
+
+        document.addEventListener('drop', event => {
+            if (!(event.target instanceof Element) || !event.target.matches('[data-editor-content]') || !host.contains(event.target)) return;
+            const editor = event.target.closest('[data-question-editor]');
+            const imageInput = editor?.querySelector('[data-editor-image-input]');
+            const file = [...(event.dataTransfer?.files || [])].find(entry => entry.type.startsWith('image/'));
+            if (!file || !editor?.dataset.uploadUrl || !imageInput) return;
+            event.preventDefault();
+            const transfer = new DataTransfer();
+            transfer.items.add(file);
+            imageInput.files = transfer.files;
+            imageInput.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+
+        document.addEventListener('submit', event => {
+            if (event.target instanceof HTMLFormElement && host.contains(event.target) && event.target.querySelector('[data-editor-stem-sync]')) {
+                sync(event.target.querySelector('[data-question-editor]'));
+            }
         });
     }
-    initializeMathPanel();
+
 
     editor.querySelectorAll('[data-editor-command]').forEach(button => {
         button.addEventListener('mousedown', event => event.preventDefault());
@@ -1235,10 +1370,6 @@
         imageInput.dispatchEvent(new Event('change'));
     });
     form?.addEventListener('submit', sync);
-    };
-    initializeEditor();
-    const observer = new MutationObserver(() => initializeEditor());
-    observer.observe(host, { childList: true, subtree: true });
 })();
 </script>
 @endscript
