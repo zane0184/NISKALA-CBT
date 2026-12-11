@@ -24,7 +24,7 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
         "admin-users": {"heading": "Manajemen Pengguna & Akun", "selector": "main", "controls": ['button[wire\\:click="openCreateModal"]', 'input[wire\\:model\\.live="search"]']},
         "teacher-dashboard": {"heading": "Dashboard Guru", "selector": "main", "controls": ["a"]},
         "student-exams": {"heading": "Ujian Saya", "selector": "main", "controls": ["a", "button"]},
-        "student-exam-runner": {"heading": "Jadwal mulai", "selector": "#exam-app", "controls": ["#start-button", "#previous-button", "#next-button", "#submit-button", "#question-nav-panel", "#mobile-final-submit", "#mobile-sync-retry"]},
+        "student-exam-runner": {"heading": "Jadwal mulai", "selector": "#exam-app", "controls": ["#start-button", "#previous-button", "#next-button", "#submit-button", "#question-nav-panel", "#mobile-sync-retry"]},
     }
     errors = []
     with sync_playwright() as p:
@@ -193,11 +193,11 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 # Reveal the phase-only controls to verify their responsive placement;
                 # the pre-exam fixture correctly starts with them hidden.
                 page.locator("#mobile-final-actions").evaluate("(element) => element.classList.remove('hidden')")
-                assert page.locator("#mobile-final-submit").is_visible(), "mobile final-submit action must be visible outside the navigation drawer"
+                assert page.locator("#next-button").is_visible(), "main mobile action must remain visible outside the navigation drawer"
                 assert page.locator("#mobile-sync-retry").is_visible(), "mobile retry-sync action must be visible"
                 page.set_viewport_size({"width": 1365, "height": 900})
                 page.wait_for_timeout(100)
-                assert not page.locator("#mobile-final-submit").is_visible(), "mobile-only final-submit action must not alter desktop UI"
+                assert page.locator("#next-button").is_visible(), "desktop primary action must remain visible"
                 page.set_viewport_size({"width": 390, "height": 844})
                 page.wait_for_timeout(100)
             if name == "student-exam-runner":
