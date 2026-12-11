@@ -67,7 +67,7 @@
     <!-- Question Cards List -->
     <div class="space-y-4">
         @forelse($questions as $questionIndex => $q)
-            <div class="bg-white border border-cardBorder rounded-2xl shadow-sm p-6 space-y-4">
+            <div wire:key="question-card-{{ $q->id }}-{{ $q->updated_at?->timestamp ?? 0 }}" class="bg-white border border-cardBorder rounded-2xl shadow-sm p-6 space-y-4">
                 <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-2 border-b border-cardBorder pb-3">
                     <div class="flex items-center gap-2 flex-wrap">
                         <span class="bg-indigo-700 text-white font-mono font-bold text-xs px-3 py-1 rounded-lg">Soal {{ (($q->currentVersion?->metadata['import_source'] ?? null) === 'DOCX' && (int) ($q->currentVersion?->metadata['source_question_number'] ?? 0) > 0) ? (int) $q->currentVersion->metadata['source_question_number'] : ((int) $questions->firstItem() + $questionIndex) }}</span>
@@ -299,7 +299,7 @@
 
     <!-- Create / Edit Question Modal -->
     @if($showModal)
-        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-3 backdrop-blur-sm sm:items-center sm:p-4">
+        <div wire:key="question-editor-modal-{{ $editingQuestionId ?: 'new' }}" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-3 backdrop-blur-sm sm:items-center sm:p-4">
             <div class="my-0 flex max-h-[calc(100vh-1.5rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-cardBorder bg-white shadow-2xl sm:my-4 sm:max-h-[calc(100vh-2rem)]">
                 <div class="flex shrink-0 items-center justify-between border-b border-cardBorder bg-white px-5 py-4 sm:px-7">
                     <h3 class="text-lg font-bold text-navy-900">
@@ -379,7 +379,7 @@
                                 <button type="button" data-editor-insert-image {{ $editingQuestionId && $editingQuestionVersionId && $editingQuestionVersionStatus === 'DRAFT' ? '' : 'disabled' }} class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-2 text-xs font-bold text-indigo-800 disabled:cursor-not-allowed disabled:opacity-40">▧ Insert Gambar</button>
                                 <input type="file" data-editor-image-input accept="image/jpeg,image/png,image/webp" class="hidden">
                             </div>
-                            <section data-math-panel hidden class="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm sm:p-5" role="dialog" aria-modal="true" aria-labelledby="question-math-title">
+                            <section data-math-panel style="display: none;" aria-hidden="true" class="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm sm:p-5" role="dialog" aria-modal="true" aria-labelledby="question-math-title">
                                 <div class="mx-auto max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-indigo-200 bg-white p-4 shadow-2xl sm:p-5">
                                 <div class="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-indigo-100 bg-white pb-3">
                                     <div>
@@ -711,7 +711,7 @@
     @endif
 
     @if($showBulkCopyModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="bulk-copy-title">
+        <div wire:key="question-bulk-copy-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="bulk-copy-title">
             <div class="w-full max-w-2xl space-y-5 rounded-2xl border border-cardBorder bg-white p-6 shadow-2xl">
                 <div>
                     <h3 id="bulk-copy-title" class="text-lg font-bold text-navy-900">Salin Mapel Soal</h3>
@@ -764,7 +764,7 @@
 
     <!-- Copy Question Modal -->
     @if($showCopyModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+        <div wire:key="question-copy-modal-{{ $copyingQuestionId }}" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
             <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 border border-cardBorder">
                 <h3 class="text-lg font-bold text-navy-900">Salin Soal Antar-Rombel Setingkat</h3>
                 <p class="text-sm text-textSecondary">Soal <strong class="font-mono text-navy-900">{{ $copyingQuestionCode }}</strong> hanya dapat disalin ke rombel aktif dengan mata pelajaran dan tingkat kelas yang sama.</p>
@@ -821,7 +821,7 @@
 
     <!-- Delete Confirmation Modal -->
     @if($showDeleteModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+        <div wire:key="question-archive-modal-{{ $deletingQuestionId }}" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
             <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 border border-cardBorder">
                 <h3 class="text-lg font-bold text-navy-900">Konfirmasi Hapus Soal</h3>
                 <p class="text-sm text-textSecondary">
@@ -1055,7 +1055,8 @@
                 if (!panel || !formulaInput) return;
                 formulaInput.value = '';
                 renderMathPreview();
-                panel.hidden = false;
+                panel.style.display = 'flex';
+                panel.setAttribute('aria-hidden', 'false');
                 formulaInput.focus();
                 return;
             }
@@ -1077,7 +1078,10 @@
             }
             if (event.target.closest('[data-math-close]')) {
                 const panel = host.querySelector('[data-math-panel]');
-                if (panel) panel.hidden = true;
+                if (panel) {
+                    panel.style.display = 'none';
+                    panel.setAttribute('aria-hidden', 'true');
+                }
                 return;
             }
             if (event.target.closest('[data-math-insert]')) {
@@ -1115,7 +1119,10 @@
                     targetInput.setRangeText(parsed.plain, start, end, 'end');
                     targetInput.dispatchEvent(new Event('input', { bubbles: true }));
                 }
-                if (panel) panel.hidden = true;
+                if (panel) {
+                    panel.style.display = 'none';
+                    panel.setAttribute('aria-hidden', 'true');
+                }
                 activeMathTarget = null;
                 return;
             }
