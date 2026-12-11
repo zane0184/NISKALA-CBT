@@ -94,6 +94,12 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertNotSame('', $source);
         $compiled = Blade::compileString($source);
 
+        $this->assertStringContainsString('$exam->assessment?->activity_name ?: $exam->title', $source);
+        $this->assertStringContainsString('student-exam-title-mobile', $source);
+        $this->assertStringContainsString('student-exam-title-desktop', $source);
+        $this->assertStringContainsString('.student-exam-title-mobile { display:inline !important; }', $source);
+        $this->assertStringContainsString('.student-exam-title-desktop { display:none !important; }', $source);
+        $this->assertStringContainsString('<h2 dir="auto" class="mt-1 text-2xl font-bold">{{ $exam->title }}</h2>', $source);
         $this->assertStringContainsString('data-font-scale="small" aria-pressed="false">A-', $source);
         $this->assertStringContainsString('data-font-scale="normal" aria-pressed="true">A</button>', $source);
         $this->assertStringContainsString('data-font-scale="large" aria-pressed="false">A+', $source);

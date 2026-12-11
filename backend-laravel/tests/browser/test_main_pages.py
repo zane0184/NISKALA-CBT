@@ -193,7 +193,20 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 # The production show.blade.php fixture is the real exam-detail
                 # page in its Not started / pre-exam state. Exercise a long title
                 # that previously forced the mobile topbar into a clipped layout.
-                page.locator(".student-exam-page .student-topbar-inner h1").evaluate(
+                mobile_activity_title = page.locator(".student-exam-title-mobile")
+                # Blade expressions are deliberately stripped when static fixtures
+                # are rendered, so populate the dynamic text before checking layout
+                # visibility (an empty inline span has no visible box in Chromium).
+                mobile_activity_title.evaluate(
+                    "(title) => { title.textContent = 'Asesmen Harian / Sumatif Lingkup Materi'; }"
+                )
+                assert mobile_activity_title.is_visible(), "mobile header must show the activity name"
+                assert mobile_activity_title.inner_text() == "Asesmen Harian / Sumatif Lingkup Materi"
+                mobile_activity_title.evaluate(
+                    "(title) => { title.textContent = 'Kegiatan Khusus Guru - Input Manual'; }"
+                )
+                assert mobile_activity_title.inner_text() == "Kegiatan Khusus Guru - Input Manual", "manual activity name must be shown verbatim"
+                mobile_activity_title.evaluate(
                     "(title) => { title.textContent = 'Asesmen Harian / Sumatif Lingkup Materi Ilmu Pengetahuan Alam dan Sosial - Kelas 6-A'; }"
                 )
                 page.locator(".student-exam-summary").evaluate(
@@ -258,6 +271,19 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert mobile_header["viewport"] == "width=device-width, initial-scale=1.0, maximum-scale=5.0", f"exam briefing/runner must use the native mobile viewport: {mobile_header}"
                 assert mobile_header["headerScrollWidth"] <= mobile_header["headerClientWidth"], f"mobile exam header must not overflow horizontally: {mobile_header}"
                 assert mobile_header["documentScrollWidth"] <= mobile_header["documentClientWidth"], f"390px exam viewport must not overflow horizontally: {mobile_header}"
+                page.set_viewport_size({"width": 1024, "height": 844})
+                page.wait_for_timeout(50)
+                desktop_exam_title = page.locator(".student-exam-title-desktop")
+                # Static Blade fixtures strip PHP expressions from both title spans;
+                # populate the desktop title before checking its rendered visibility.
+                desktop_exam_title.evaluate(
+                    "(title) => { title.textContent = 'Penilaian Sumatif Akhir Semester Matematika'; }"
+                )
+                assert desktop_exam_title.is_visible(), "desktop header must retain the full exam title"
+                assert desktop_exam_title.inner_text() == "Penilaian Sumatif Akhir Semester Matematika"
+                assert not page.locator(".student-exam-title-mobile").is_visible(), "activity-name replacement must be limited to mobile"
+                page.set_viewport_size({"width": 390, "height": 844})
+                page.wait_for_timeout(50)
             if name == "student-exam-runner":
                 offline_scroll_contract = page.evaluate("""() => {
                     const root = document.documentElement;
