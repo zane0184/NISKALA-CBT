@@ -226,7 +226,7 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert mobile_header["titleWhiteSpace"] == "nowrap" and mobile_header["titleOverflow"] == "ellipsis", f"mobile exam title must stay on one truncated line: {mobile_header}"
                 assert mobile_header["buttonFlexShrink"] == "0", f"Daftar Ujian button must not wrap below the title: {mobile_header}"
                 assert mobile_header["headerDisplay"] == "flex" and mobile_header["headerFlexWrap"] == "nowrap", f"mobile header must be one horizontal flex row: {mobile_header}"
-                assert mobile_header["headerMaxWidth"] == "100vw" and mobile_header["headerBoxSizing"] == "border-box", f"mobile header must be viewport-bounded: {mobile_header}"
+                assert float(mobile_header["headerMaxWidth"].replace("px", "")) <= mobile_header["documentClientWidth"] and mobile_header["headerBoxSizing"] == "border-box", f"mobile header must be viewport-bounded: {mobile_header}"
                 assert mobile_header["titleMinWidth"] == "0" and mobile_header["titleFlex"].startswith("1 1"), f"mobile title block must shrink without pushing the button off-screen: {mobile_header}"
                 assert mobile_header["buttonWhiteSpace"] == "nowrap", f"Daftar Ujian label must remain on one line: {mobile_header}"
                 assert mobile_header["button"]["left"] >= mobile_header["header"]["left"], f"Daftar Ujian button must remain inside the header's left edge: {mobile_header}"
