@@ -134,12 +134,34 @@
             .student-exam-summary>div { min-width:0; padding:.8rem; border:1px solid #e2e8f0; border-radius:.85rem; background:#f8fafc; }
             .student-exam-summary dt { color:#64748b; font-size:.72rem; }
             .student-exam-summary dd { margin-top:.25rem; color:#0f172a; font-size:.9rem; font-weight:800; overflow-wrap:anywhere; }
-            .student-exam-page>header.student-topbar { display:block; width:100%; max-width:100%; min-width:0; box-sizing:border-box; overflow:hidden; margin:0; }
-            .student-exam-page .student-topbar-inner { display:flex; width:100%; max-width:100%; min-width:0; box-sizing:border-box; overflow:hidden; min-height:56px; flex-wrap:nowrap; align-items:center; justify-content:space-between; gap:.75rem; padding:.75rem 1rem; }
-            .student-exam-page .student-topbar-inner>div { display:block; min-width:0; flex:1 1 0%; text-align:left; overflow:hidden; }
-            .student-exam-page .student-topbar-inner>div>.text-xs { display:none; }
-            .student-exam-page .student-topbar-inner h1 { display:block; min-width:0; max-width:100%; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; font-size:.9rem; line-height:1.25rem; }
-            .student-exam-page .student-topbar-inner a { display:inline-flex; flex:0 0 auto; flex-shrink:0; align-items:center; justify-content:center; min-height:40px; margin:0; padding:.45rem .7rem; white-space:nowrap; }
+            .student-exam-page>header.student-topbar {
+                display:block !important; width:100% !important; max-width:100% !important;
+                box-sizing:border-box !important; overflow:hidden !important; text-align:left !important;
+                min-width:0 !important; margin:0 !important;
+            }
+            .student-exam-page>header.student-topbar .student-topbar-inner {
+                display:flex !important; flex-direction:row !important; flex-wrap:nowrap !important;
+                align-items:center !important; justify-content:space-between !important; gap:.75rem !important;
+                width:100% !important; max-width:100% !important; min-width:0 !important;
+                box-sizing:border-box !important; overflow:hidden !important; text-align:left !important;
+                min-height:56px !important; padding:.75rem 1rem !important; margin:0 !important;
+            }
+            .student-exam-page>header.student-topbar .student-topbar-inner>div {
+                display:block !important; width:auto !important; max-width:100% !important;
+                min-width:0 !important; flex:1 1 auto !important; text-align:left !important; overflow:hidden !important;
+            }
+            .student-exam-page>header.student-topbar .student-topbar-inner>div>.text-xs { display:none !important; }
+            .student-exam-page>header.student-topbar .student-topbar-inner h1 {
+                display:block !important; width:100% !important; max-width:100% !important;
+                min-width:0 !important; margin:0 !important; overflow:hidden !important;
+                text-overflow:ellipsis !important; white-space:nowrap !important; text-align:left !important;
+                font-size:.9rem !important; line-height:1.25rem !important;
+            }
+            .student-exam-page>header.student-topbar .student-topbar-inner>a {
+                display:inline-flex !important; flex:0 0 auto !important; flex-shrink:0 !important;
+                align-items:center !important; justify-content:center !important; min-height:40px !important;
+                margin:0 !important; padding:.45rem .7rem !important; white-space:nowrap !important;
+            }
             #exam-app { padding:1rem .85rem 11rem; }
             #runner-panel>.sticky { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; padding:.7rem; border:1px solid #e2e8f0; border-radius:1rem; box-shadow:0 2px 10px rgba(15,23,42,.05); }
             #runner-panel>.sticky>div:first-child { min-width:5rem; }
