@@ -1224,7 +1224,7 @@
         });
 
         document.addEventListener('paste', event => {
-            if (!(event.target instanceof Element) || !event.target.matches('[data-editor-content]') || !host.contains(event.target)) return;
+            if (!(event.target instanceof Element) || !event.target.closest('[data-editor-content]') || !host.contains(event.target)) return;
             const editor = event.target.closest('[data-question-editor]');
             const imageInput = editor?.querySelector('[data-editor-image-input]');
             const item = [...(event.clipboardData?.items || [])].find(entry => entry.kind === 'file' && entry.type.startsWith('image/'));
@@ -1241,7 +1241,7 @@
         });
 
         document.addEventListener('dragover', event => {
-            if (event.target instanceof Element && event.target.matches('[data-editor-content]') && host.contains(event.target)) event.preventDefault();
+            if (event.target instanceof Element && event.target.closest('[data-editor-content]') && host.contains(event.target)) event.preventDefault();
         });
 
         document.addEventListener('drop', event => {
