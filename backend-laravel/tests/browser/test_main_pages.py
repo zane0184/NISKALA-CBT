@@ -537,7 +537,7 @@ def test_question_bank_editor_toolbar_clicks_work_after_dynamic_modal_insertion(
         }""")
         page.add_script_tag(content=script)
         page.locator("[data-livewire-host]").evaluate("(host, html) => host.innerHTML = html", markup)
-        page.wait_for_function("document.querySelector('[data-question-editor]')?.dataset.initialized === '1'")
+        page.wait_for_function("document.querySelector('[data-livewire-host]')?.dataset.questionBankEditorEventsBound === '1'")
 
         page.evaluate("""() => {
             const paragraph = document.querySelector('[data-editor-content] p');
