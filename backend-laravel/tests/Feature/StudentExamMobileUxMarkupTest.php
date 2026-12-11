@@ -132,7 +132,7 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('.question-nav-panel[open] { position:fixed; inset:0; z-index:152;', $source);
         $this->assertStringContainsString('z-index:150; pointer-events:auto;', $source);
         $this->assertStringContainsString('padding:.75rem 1rem;', $source);
-        $this->assertStringContainsString('white-space:nowrap;', $source);
+        $this->assertStringContainsString('white-space:nowrap !important;', $source);
         $this->assertStringContainsString('if (questionNavPanel && desktopQuestionNavMode) questionNavPanel.open = true;', $source);
         $this->assertStringContainsString('background:rgb(15 23 42 / 72%)', $source);
         $this->assertStringContainsString('z-index:151;', $source);
