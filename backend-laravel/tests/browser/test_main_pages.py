@@ -583,7 +583,7 @@ def test_question_bank_card_actions_do_not_submit_form_or_raise_browser_errors()
     source = (ROOT / "resources/views/livewire/admin/question-bank.blade.php").read_text()
     for action in ("publishQuestion", "copyQuestion", "openEditModal", "confirmDeleteQuestion"):
         assert re.search(
-            rf'<button type="button" wire:click="{action}\\(',
+            rf'<button type="button" wire:click="{action}\(',
             source,
         ), f"{action} must be a non-submit Livewire action button"
 
