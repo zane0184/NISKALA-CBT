@@ -396,7 +396,7 @@ class StudentExamController extends Controller
     public function recoverSemiOnlineSession(Request $request, Exam $exam)
     {
         $attemptId = $request->input('attempt_id');
-        abort_unless(is_int($attemptId) || (is_string($attemptId) && ctype_digit($attemptId)), 403, 'Identitas Attempt tidak valid.');
+        abort_unless((is_string($attemptId) && (Str::isUuid($attemptId) || ctype_digit($attemptId))) || is_int($attemptId), 403, 'Identitas Attempt tidak valid.');
         $deviceId = trim((string) $request->header('X-Device-Binding-ID', ''));
         abort_unless(Str::isUuid($deviceId), 403, 'Identitas perangkat tidak valid.');
 
