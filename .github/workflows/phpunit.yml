@@ -177,6 +177,9 @@ jobs:
 
       - name: Run real HTTP smoke checks
         run: |
+          # The authenticated browser flow needs a persistent session between requests.
+          export SESSION_DRIVER=file
+          php tests/browser/prepare_question_bank_e2e.php
           php artisan serve --host=127.0.0.1 --port=8080 > /tmp/cbt-laravel-http.log 2>&1 &
           server_pid=$!
           echo "$server_pid" > /tmp/cbt-laravel-http.pid
@@ -207,6 +210,7 @@ jobs:
             exit 1
           fi
           echo "Health endpoint HTTP 200 and guest Preview redirect HTTP 302: PASS."
+          python -m pytest -q tests/browser/test_question_bank_livewire.py
 
       - name: Upload Laravel HTTP log on failure
         if: failure()
