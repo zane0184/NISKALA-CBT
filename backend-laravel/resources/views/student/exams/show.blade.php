@@ -814,13 +814,15 @@
         el('submit-button').classList.toggle('hidden', !state.isReadyToSubmitPhase);
         el('submit-button').disabled = !state.isReadyToSubmitPhase || state.networkOffline || !state.readyPhaseSynced;
         el('mobile-final-actions').classList.toggle('hidden', !state.isReadyToSubmitPhase);
-        el('next-button').textContent = state.isReadyToSubmitPhase
-            ? 'Kirim Ujian Sekarang'
-            : (isLastQuestion ? 'Selesai Ujian & Siap Kirim' : 'Berikutnya');
-        el('next-button').classList.toggle('final-submit-action', state.isReadyToSubmitPhase);
-        el('next-button').disabled = state.isReadyToSubmitPhase
-            ? (state.networkOffline || !state.readyPhaseSynced || state.submitting)
-            : false;
+        if (window.innerWidth < 1024) {
+            el('next-button').textContent = state.isReadyToSubmitPhase
+                ? 'Kirim Ujian Sekarang'
+                : (isLastQuestion ? 'Selesai Ujian & Siap Kirim' : 'Berikutnya');
+            el('next-button').classList.toggle('final-submit-action', state.isReadyToSubmitPhase);
+            el('next-button').disabled = state.isReadyToSubmitPhase
+                ? (state.networkOffline || !state.readyPhaseSynced || state.submitting)
+                : false;
+        }
         el('mobile-sync-retry').disabled = !state.isReadyToSubmitPhase || state.networkOffline || state.connectivityProbeBusy;
         el('semi-online-ready-banner').classList.toggle('hidden', !state.isReadyToSubmitPhase);
         el('ready-phase-back-button').classList.toggle('hidden', !state.isReadyToSubmitPhase);
