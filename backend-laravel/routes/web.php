@@ -74,7 +74,11 @@ Route::get('/exams/{exam}/monitoring', function (\App\Models\Exam $exam) {
     return view('monitoring.dashboard', ['examId' => $exam->id]);
 })->middleware(['auth', 'active.user', 'license'])->name('exams.monitoring');
 
-Route::get('/student/exams/{exam}/session-recovery', [StudentExamController::class, 'recoverSemiOnlineSession'])
+Route::post('/student/exams/{exam}/session-recovery', [StudentExamController::class, 'recoverSemiOnlineSession'])
+    ->withoutMiddleware([
+        \\Illuminate\\Foundation\\Http\\Middleware\\PreventRequestForgery::class,
+        \\Illuminate\\Foundation\\Http\\Middleware\\ValidateCsrfToken::class,
+    ])
     ->middleware('throttle:20,1')->name('student.exams.session-recovery');
 
 Route::middleware(['auth', 'active.user', 'license'])->prefix('student')->name('student.')->group(function () {
