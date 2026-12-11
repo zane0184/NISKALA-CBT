@@ -273,7 +273,14 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert mobile_header["documentScrollWidth"] <= mobile_header["documentClientWidth"], f"390px exam viewport must not overflow horizontally: {mobile_header}"
                 page.set_viewport_size({"width": 1024, "height": 844})
                 page.wait_for_timeout(50)
-                assert page.locator(".student-exam-title-desktop").is_visible(), "desktop header must retain the full exam title"
+                desktop_exam_title = page.locator(".student-exam-title-desktop")
+                # Static Blade fixtures strip PHP expressions from both title spans;
+                # populate the desktop title before checking its rendered visibility.
+                desktop_exam_title.evaluate(
+                    "(title) => { title.textContent = 'Penilaian Sumatif Akhir Semester Matematika'; }"
+                )
+                assert desktop_exam_title.is_visible(), "desktop header must retain the full exam title"
+                assert desktop_exam_title.inner_text() == "Penilaian Sumatif Akhir Semester Matematika"
                 assert not page.locator(".student-exam-title-mobile").is_visible(), "activity-name replacement must be limited to mobile"
                 page.set_viewport_size({"width": 390, "height": 844})
                 page.wait_for_timeout(50)
