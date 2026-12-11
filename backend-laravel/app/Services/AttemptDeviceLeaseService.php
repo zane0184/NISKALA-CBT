@@ -105,9 +105,8 @@ class AttemptDeviceLeaseService
         }
 
         $deviceId = trim((string) $request->header('X-Device-Binding-ID', ''));
-        if ($providedGeneration < (int) $attempt->fence_generation
-            && (!$attempt->device_fingerprint || $deviceId === ''
-                || !hash_equals((string) $attempt->device_fingerprint, $deviceId))) {
+        if ($deviceId === '' || !$attempt->device_fingerprint
+            || !hash_equals((string) $attempt->device_fingerprint, $deviceId)) {
             return false;
         }
 
