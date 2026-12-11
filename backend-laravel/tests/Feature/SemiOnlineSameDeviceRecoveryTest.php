@@ -109,6 +109,10 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
     {
         $view = file_get_contents(resource_path('views/student/exams/show.blade.php'));
         $this->assertStringContainsString('state.fenceGeneration = Number(payload.data.fence_generation)', $view);
+        $this->assertStringContainsString('state.leaseToken = payload.data.lease_token', $view);
+        $this->assertStringContainsString('state.deviceLeaseId = payload.data.device_lease_id', $view);
+        $this->assertStringContainsString('fencing_token', file_get_contents(app_path('Services/AttemptDeviceLeaseService.php')));
+        $this->assertStringContainsString('currentLeasePayload($attempt)', file_get_contents(app_path('Http/Controllers/StudentExamController.php')));
         $this->assertStringContainsString('for (let recoveryAttempt = 0; recoveryAttempt < 3', $view);
         $this->assertStringContainsString('await refreshCsrfCookie()', $view);
         $this->assertStringContainsString('await persistAttemptContext()', $view);
@@ -120,6 +124,12 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $this->assertStringContainsString('response.status === 401 || response.status === 419', $view);
         $this->assertStringContainsString('const recovered = await refreshSameDeviceSession();', $view);
         $this->assertStringContainsString('heartbeatAfterReconnect = true;', $view);
+        $this->assertStringContainsString("'ATTEMPT_FENCE_MISMATCH', 'ATTEMPT_LEASE_INVALID', 'ATTEMPT_SESSION_MISMATCH'", $view);
+        $this->assertStringContainsString("headers['X-CBT-Lease-Token'] = state.leaseToken", $view);
+        $service = file_get_contents(app_path('Services/AttemptDeviceLeaseService.php'));
+        $this->assertStringContainsString('$providedGeneration > $currentGeneration', $service);
+        $this->assertStringContainsString('hash_equals((string) $attempt->device_fingerprint, $deviceId)', $service);
+        $this->assertStringContainsString('X-CBT-Lease-Token', $service);
         $this->assertStringContainsString('if (heartbeatAfterReconnect && state.attemptId', $view);
         $this->assertStringContainsString("deliveryMode !== 'SEMI_ONLINE' || !state.isReadyToSubmitPhase || state.readyPhaseSynced", $view);
         $this->assertStringContainsString('document.querySelector(\'meta[name="csrf-token"]\')?.setAttribute(\'content\', csrf)', $view);

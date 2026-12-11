@@ -420,11 +420,11 @@
     const initialAttemptId = app.dataset.attemptId || null;
     let csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
     const apiBase = `/api/v1/exams/${encodeURIComponent(examId)}`;
-    const state = { attemptLocked: initialAttemptStatus === 'LOCKED', pendingViolationReason: null, airplaneGateActive: false, isReadyToSubmitPhase: false, readyPhaseSynced: false, networkOffline: navigator.onLine === false, connectivityProbeBusy: false, connectivityIntervalId: null, waitingForReconnect: false, hiddenSince: null, visibilityTimer: null, cameraStream: null, offlineDb: null, attemptId: initialAttemptId, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, submitting: false, submitOutcomeUnknown: false, expired: false, allowNavigation: false };
+    const state = { attemptLocked: initialAttemptStatus === 'LOCKED', pendingViolationReason: null, airplaneGateActive: false, isReadyToSubmitPhase: false, readyPhaseSynced: false, networkOffline: navigator.onLine === false, connectivityProbeBusy: false, connectivityIntervalId: null, waitingForReconnect: false, hiddenSince: null, visibilityTimer: null, cameraStream: null, offlineDb: null, attemptId: initialAttemptId, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, leaseToken: null, deviceLeaseId: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, submitting: false, submitOutcomeUnknown: false, expired: false, attemptCompleted: false, allowNavigation: false };
     const el = id => document.getElementById(id);
 
     const syncPullToRefreshGuard = () => {
-        const locked = Boolean(state.attemptId) && deliveryMode === 'SEMI_ONLINE' && state.networkOffline;
+        const locked = Boolean(state.attemptId) && deliveryMode === 'SEMI_ONLINE' && !state.attemptCompleted;
         document.documentElement.classList.toggle('exam-offline-lock', locked);
         document.body.classList.toggle('exam-offline-lock', locked);
     };
@@ -451,10 +451,16 @@
                 || String(payload.data?.attempt_id) !== String(state.attemptId)
                 || !Number.isSafeInteger(Number(payload.data?.fence_generation))
                 || Number(payload.data.fence_generation) < 1
-                || typeof payload.data?.csrf_token !== 'string') return false;
+                || typeof payload.data?.csrf_token !== 'string'
+                || typeof payload.data?.device_lease_id !== 'string'
+                || typeof payload.data?.lease_token !== 'string'
+                || String(payload.data?.fencing_token) !== String(payload.data.fence_generation)) return false;
             csrf = payload.data.csrf_token;
             document.querySelector('meta[name="csrf-token"]')?.setAttribute('content', csrf);
             state.fenceGeneration = Number(payload.data.fence_generation);
+            state.deviceLeaseId = payload.data.device_lease_id;
+            state.leaseToken = payload.data.lease_token;
+            state.leaseExpiresAt = payload.data.lease_expires_at || null;
             await persistAttemptContext();
             return true;
         } catch (_) {
@@ -497,7 +503,10 @@
                 'X-Device-Binding-ID': deviceBinding,
                 ...(options.headers || {})
             };
-            if (attemptScoped && state.attemptId) headers['X-CBT-Fence-Generation'] = String(state.fenceGeneration);
+            if (attemptScoped && state.attemptId) {
+                headers['X-CBT-Fence-Generation'] = String(state.fenceGeneration);
+                if (state.leaseToken) headers['X-CBT-Lease-Token'] = state.leaseToken;
+            }
             if (deliveryMode === 'SEMI_ONLINE' && attemptScoped) headers['X-CBT-OFFLINE-RECOVERY'] = '1';
             return headers;
         };
@@ -541,13 +550,17 @@
         if (mutating && deliveryMode !== 'SEMI_ONLINE' && !readXsrfCookie()) await refreshCsrfCookie();
         let response = await send();
         if (mutating && deliveryMode === 'SEMI_ONLINE') {
-            // Recover stale browser sessions through the persistent device binding.
-            // Retry at most three times with bounded backoff; never reload the page.
-            for (let recoveryAttempt = 0; recoveryAttempt < 3
-                && (response.status === 401 || response.status === 419); recoveryAttempt += 1) {
+            // Recover stale sessions and fencing/lease generations only for this
+            // persistent device, then replay the exact idempotent request body.
+            for (let recoveryAttempt = 0; recoveryAttempt < 3; recoveryAttempt += 1) {
+                const retryBody = await response.clone().json().catch(() => ({}));
+                const fenceMismatch = response.status === 409 && [
+                    'ATTEMPT_FENCE_MISMATCH', 'ATTEMPT_LEASE_INVALID', 'ATTEMPT_SESSION_MISMATCH'
+                ].includes(String(retryBody.code || ''));
+                if (![401, 419].includes(response.status) && !fenceMismatch) break;
                 await new Promise(resolve => window.setTimeout(resolve, 250 * (recoveryAttempt + 1)));
                 const recovered = await refreshCsrfCookie();
-                if (!recovered) continue;
+                if (!recovered) break;
                 response = await send();
             }
         } else if (response.status === 419 && mutating) {
@@ -593,9 +606,19 @@
         if (state.fenceGeneration !== null && generation < state.fenceGeneration) {
             throw new Error('Respons server membawa fencing generation yang lebih lama. Respons diabaikan dan runner dihentikan.');
         }
+        const previousGeneration = state.fenceGeneration;
         state.fenceGeneration = generation;
         const lease = data.lease_expires_at ?? attempt.lease_expires_at ?? body?.lease_expires_at;
         if (typeof lease === 'string' && Number.isFinite(Date.parse(lease))) state.leaseExpiresAt = lease;
+        const leaseToken = data.lease_token ?? attempt.lease_token ?? body?.lease_token;
+        const deviceLeaseId = data.device_lease_id ?? attempt.device_lease_id ?? body?.device_lease_id;
+        if (typeof leaseToken === 'string' && leaseToken) state.leaseToken = leaseToken;
+        if (typeof deviceLeaseId === 'string' && deviceLeaseId) state.deviceLeaseId = deviceLeaseId;
+        if (previousGeneration !== null && generation !== previousGeneration
+            && deliveryMode === 'SEMI_ONLINE' && !leaseToken) {
+            const recovered = await refreshSameDeviceSession();
+            if (!recovered) throw new Error('Lease berubah tetapi token lease terbaru gagal dipulihkan; sinkronisasi dihentikan.');
+        }
         if (state.attemptId && state.localDb) await persistAttemptContext();
         return true;
     }
@@ -1075,6 +1098,9 @@
         state.attemptId = String(context.attemptId);
         state.fenceGeneration = Number(context.fenceGeneration);
         state.leaseExpiresAt = context.leaseExpiresAt || null;
+        state.deviceLeaseId = context.deviceLeaseId || null;
+        state.leaseToken = context.leaseToken || null;
+        syncPullToRefreshGuard();
         const stored = await readSemiOnlineBundle(state.attemptId);
         if (!stored || !stored.bundle) throw new Error('Snapshot paket soal untuk Attempt aktif tidak ditemukan di IndexedDB.');
         const bundle = stored.bundle;
@@ -1322,8 +1348,19 @@
         await localTransaction(['attempt_context'], 'readwrite', tx => tx.objectStore('attempt_context').put({
             key, attemptId: key, examId: String(app.dataset.examId), studentId: String(app.dataset.studentId), deviceBinding,
             fenceGeneration: state.fenceGeneration, leaseExpiresAt: state.leaseExpiresAt,
+            deviceLeaseId: state.deviceLeaseId, leaseToken: state.leaseToken,
             updatedAt: Date.now()
         }));
+        try {
+            window.localStorage.setItem('niskala_cbt_attempt_fence_v1:' + key, JSON.stringify({
+                attemptId: key, deviceBinding, fenceGeneration: state.fenceGeneration,
+                fencingToken: String(state.fenceGeneration), deviceLeaseId: state.deviceLeaseId,
+                leaseToken: state.leaseToken, leaseExpiresAt: state.leaseExpiresAt,
+                updatedAt: Date.now()
+            }));
+        } catch (_) {
+            throw new Error('Token fencing terbaru gagal disimpan ke penyimpanan lokal.');
+        }
     }
     async function readAttemptContext(attemptId) {
         return new Promise((resolve, reject) => {
@@ -2266,7 +2303,9 @@
     }
 
     function showCompletion(status, resultUrl = null, gradingStatus = null, resultVisibility = null) {
+        state.attemptCompleted = true;
         state.allowNavigation = true;
+        syncPullToRefreshGuard();
         stopHeartbeat();
         revokeMediaObjectUrls();
         if (state.timerIntervalId !== null) {

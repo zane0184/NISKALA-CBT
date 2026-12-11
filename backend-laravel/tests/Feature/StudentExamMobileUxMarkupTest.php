@@ -81,7 +81,9 @@ class StudentExamMobileUxMarkupTest extends TestCase
             $this->assertStringContainsString('touch-action: pan-y !important', $lockRule);
             $this->assertDoesNotMatchRegularExpression('/overflow(?:-y)?\s*:\s*hidden|position\s*:\s*fixed/i', $lockRule);
         }
-        $this->assertStringContainsString("Boolean(state.attemptId) && deliveryMode === 'SEMI_ONLINE' && state.networkOffline", $exam);
+        $this->assertStringContainsString("Boolean(state.attemptId) && deliveryMode === 'SEMI_ONLINE' && !state.attemptCompleted", $exam);
+        $this->assertStringContainsString('state.attemptCompleted = true;', $exam);
+        $this->assertStringContainsString('syncPullToRefreshGuard();', $exam);
         $this->assertStringContainsString("state.attemptId = String(started.data.id);\n        syncPullToRefreshGuard();", $exam);
     }
 
