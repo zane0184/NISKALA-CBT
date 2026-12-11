@@ -416,7 +416,9 @@ class StudentExamController extends Controller
                 ->where('device_fingerprint', $deviceId)
                 ->latest('started_at')
                 ->lockForUpdate()
-                ->firstOrFail();
+                ->first();
+
+            abort_unless($attempt, 403, 'Attempt tidak cocok dengan perangkat ini.');
 
             $participant = ExamParticipant::query()
                 ->where('tenant_id', $lockedExam->tenant_id)
