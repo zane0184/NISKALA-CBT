@@ -534,4 +534,29 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $this->assertStringContainsString('/attempts/{attempt}/answers/{snapshot}', $routes);
     }
 
+
+    public function test_question_bank_edit_accepts_two_decimal_points_and_keeps_all_editor_controls_reachable(): void
+    {
+        $component = file_get_contents(app_path('Livewire/Admin/QuestionBank.php'));
+        $view = file_get_contents(resource_path('views/livewire/admin/question-bank.blade.php'));
+
+        $this->assertIsString($component);
+        $this->assertIsString($view);
+        $this->assertStringContainsString("'defaultPoints' => 'required|numeric|min:0.01|decimal:0,2'", $component);
+        $this->assertStringContainsString('wire:model="defaultPoints" type="number" min="0.01" step="0.01"', $view);
+
+        $validator = \\Illuminate\\Support\\Facades\\Validator::make(
+            ['points' => 2.86],
+            ['points' => 'required|numeric|min:0.01|decimal:0,2']
+        );
+        $this->assertTrue($validator->passes(), 'Imported DOCX points such as 2.86 must pass backend validation.');
+
+        $this->assertStringContainsString('flex flex-wrap items-center gap-1.5 w-full', $view);
+        foreach (['Rata kiri', 'Tengah', 'Rata kanan', 'Daftar', 'RTL Arab', 'fx Rumus', 'Tabel 2×2', 'Insert Gambar'] as $control) {
+            $this->assertStringContainsString($control, $view);
+        }
+        $this->assertStringContainsString('new MutationObserver(() => initializeEditor())', $view);
+        $this->assertStringContainsString("host.addEventListener('click'", $view);
+        $this->assertStringContainsString("host.addEventListener('input'", $view);
+    }
 }

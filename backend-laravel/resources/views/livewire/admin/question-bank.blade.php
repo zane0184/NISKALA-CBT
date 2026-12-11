@@ -343,7 +343,7 @@
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-navy-900 uppercase mb-1">Poin Default</label>
-                            <input wire:model="defaultPoints" type="number" min="0.5" step="0.5" class="w-full border border-cardBorder rounded-xl px-3.5 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none">
+                            <input wire:model="defaultPoints" type="number" min="0.01" step="0.01" class="w-full border border-cardBorder rounded-xl px-3.5 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none">
                             @if((float) $defaultPoints <= 0)
                                 <span class="mt-1 block text-xs font-semibold text-amber-700">Bobot belum ditetapkan. Isi sebelum menyimpan atau menerbitkan.</span>
                             @endif
@@ -355,7 +355,7 @@
                         @php($safeStem = app(\App\Support\RichQuestionContent::class)->withTeacherImageUrls($stem))
                         <div class="overflow-hidden rounded-xl border border-cardBorder bg-white" data-question-editor
                              data-upload-url="{{ $editingQuestionId && $editingQuestionVersionId && $editingQuestionVersionStatus === 'DRAFT' ? route('teacher.questions.media.store', ['question' => $editingQuestionId, 'version' => $editingQuestionVersionId]) : '' }}">
-                            <div class="flex flex-wrap items-center gap-1 border-b border-cardBorder bg-slate-50 p-2" role="toolbar" aria-label="Toolbar pemformatan soal">
+                            <div class="flex flex-wrap items-center gap-1.5 w-full border-b border-cardBorder bg-slate-50 p-2" role="toolbar" aria-label="Toolbar pemformatan soal">
                                 <button type="button" data-editor-command="bold" title="Tebal" class="rounded-lg border border-cardBorder bg-white px-3 py-2 text-sm font-black text-slate-900">B</button>
                                 <button type="button" data-editor-command="italic" title="Miring" class="rounded-lg border border-cardBorder bg-white px-3 py-2 text-sm italic text-slate-900">I</button>
                                 <button type="button" data-editor-command="underline" title="Garis bawah" class="rounded-lg border border-cardBorder bg-white px-3 py-2 text-sm underline text-slate-900">U</button>
