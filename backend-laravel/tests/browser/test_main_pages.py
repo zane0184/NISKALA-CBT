@@ -196,6 +196,11 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 page.locator(".student-exam-page .student-topbar-inner h1").evaluate(
                     "(title) => { title.textContent = 'Asesmen Harian / Sumatif Lingkup Materi Ilmu Pengetahuan Alam dan Sosial - Kelas 6-A'; }"
                 )
+                page.locator(".student-exam-summary").evaluate(
+                    "(summary) => { summary.lastElementChild.querySelector('dd').textContent = 'Not started'; }"
+                )
+                assert "Not started" in page.locator(".student-exam-summary").inner_text()
+                assert page.locator("#instruction-panel").is_visible()
                 assert "Jadwal mulai reguler" in page.locator("body").inner_text()
                 assert "Peserta:" in page.locator("body").inner_text()
                 mobile_header = page.locator(".student-exam-page .student-topbar-inner").evaluate("""(header) => {
