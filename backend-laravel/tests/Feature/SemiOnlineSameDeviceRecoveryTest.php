@@ -74,7 +74,15 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
 
         $this->assertIsString($view);
         $this->assertStringContainsString('Internet tersambung · Menyinkronkan jawaban akhir...', $view);
-        $this->assertStringContainsString('Sinkronisasi selesai · Kirim Ujian sudah dapat digunakan.', $view);
+        $this->assertStringContainsString('Sinkronisasi selesai · Tekan Kirim Ujian Sekarang untuk mengumpulkan ujian.', $view);
+        $this->assertStringContainsString('setTimeout(() => controller.abort(), 10000)', $view);
+        $this->assertStringContainsString('await refreshSameDeviceSession()', $view);
+        $this->assertStringContainsString('id="next-button"', $view);
+        $this->assertStringContainsString('Kirim Ujian Sekarang', $view);
+        $this->assertStringContainsString("classList.toggle('final-submit-action', state.isReadyToSubmitPhase)", $view);
+        $this->assertStringContainsString('Nyalakan internet untuk memulihkan sesi dan menyinkronkan jawaban', $view);
+        $this->assertStringContainsString('Sinkronkan Ulang', $view);
+        $this->assertStringContainsString('state.allowNavigation = true;', $view);
         $this->assertStringContainsString('if (!window.localStorage.getItem(persistentDeviceKey)', $view);
         $this->assertStringContainsString('state.allowNavigation = true;', $view);
         $this->assertStringContainsString('if (state.allowNavigation) return;', $view);

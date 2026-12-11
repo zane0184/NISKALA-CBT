@@ -120,7 +120,7 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('margin:0 !important; padding:.45rem .7rem !important; white-space:nowrap !important;', $source);
         $this->assertStringContainsString('#exam-app { padding:1rem .85rem 11rem; }', $source);
         $this->assertStringContainsString('.question-nav-panel { position: relative;', $source);
-        $this->assertMatchesRegularExpression('/<div class="exam-mobile-actionbar"[^>]*>\\s*<button id="previous-button"[^>]*>Sebelumnya<\\/button>\\s*<button id="next-button"[^>]*>Berikutnya<\\/button>\\s*<\\/div>\\s*<details id="question-nav-panel"/s', $source);
+        $this->assertMatchesRegularExpression('/<div class="exam-mobile-actionbar"[^>]*>\\s*<button id="previous-button"[^>]*>Sebelumnya<\\/button>\\s*<button id="next-button"[^>]*>Berikutnya<\\/button>\\s*<div id="mobile-final-actions"[^>]*>.*?<\\/div>\\s*<\\/div>\\s*<details id="question-nav-panel"/s', $source);
         $this->assertSame(1, substr_count($source, 'id="previous-button"'));
         $this->assertSame(1, substr_count($source, 'id="next-button"'));
         $this->assertSame(1, substr_count($source, 'id="question-nav-panel"'));
@@ -238,6 +238,23 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('state.readyPhaseSynced', $exam);
         $this->assertStringContainsString('await flushPendingSaves()', $exam);
         $this->assertStringContainsString('if (deliveryMode === \'SEMI_ONLINE\' && !state.isReadyToSubmitPhase)', $exam);
+    }
+
+    public function test_semi_online_final_submit_is_available_in_mobile_action_bar_after_recovery(): void
+    {
+        $exam = file_get_contents(resource_path('views/student/exams/show.blade.php'));
+
+        $this->assertIsString($exam);
+        $this->assertStringContainsString('id="next-button"', $exam);
+        $this->assertStringContainsString('id="mobile-sync-retry"', $exam);
+        $this->assertStringContainsString('id="mobile-final-actions"', $exam);
+        $this->assertStringContainsString("? 'Kirim Ujian Sekarang'", $exam);
+        $this->assertStringContainsString("submitExam(false);", $exam);
+        $this->assertStringContainsString('Nyalakan internet untuk memulihkan sesi dan menyinkronkan jawaban', $exam);
+        $this->assertStringContainsString('await refreshSameDeviceSession()', $exam);
+        $this->assertStringContainsString('state.allowNavigation = true;', $exam);
+        $this->assertStringContainsString('window.clearTimeout(timeoutId)', $exam);
+        $this->assertStringContainsString('@media (min-width: 1024px)', $exam);
     }
 
     public function test_student_exam_option_prefixes_are_removed_before_rendering_beside_option_badges(): void
