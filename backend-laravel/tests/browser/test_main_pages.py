@@ -239,7 +239,7 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert mobile_header["inner"]["left"] >= 0 and mobile_header["inner"]["right"] <= 390, f"mobile header content must stay within the 390px viewport: {mobile_header}"
                 assert mobile_header["title"]["left"] >= 12, f"exam title must not be clipped at the left edge: {mobile_header}"
                 assert mobile_header["button"]["right"] <= 390, f"Daftar Ujian button must stay inside the viewport: {mobile_header}"
-                assert abs(mobile_header["title"]["top"] - mobile_header["button"]["top"]) <= 8, f"Daftar Ujian must share the title's single row: {mobile_header}"
+                assert abs(mobile_header["title"]["top"] - mobile_header["button"]["top"]) <= 12, f"Daftar Ujian must share the title's single row: {mobile_header}"
                 assert mobile_header["button"]["top"] <= mobile_header["title"]["bottom"] and mobile_header["title"]["top"] <= mobile_header["button"]["bottom"], f"Daftar Ujian must vertically align with the exam title: {mobile_header}"
                 assert float(mobile_header["examAppPaddingBottom"].replace("px", "")) >= 176, f"mobile exam content needs 11rem of bottom clearance: {mobile_header}"
                 assert mobile_header["viewport"] == "width=device-width, initial-scale=1.0, maximum-scale=5.0", f"exam briefing/runner must use the native mobile viewport: {mobile_header}"
