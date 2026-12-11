@@ -248,6 +248,7 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('id="mobile-final-submit"', $exam);
         $this->assertStringContainsString('id="mobile-sync-retry"', $exam);
         $this->assertStringContainsString('id="mobile-final-actions"', $exam);
+        $this->assertStringContainsString('Nyalakan internet untuk memulihkan sesi dan menyinkronkan jawaban', $exam);
         $this->assertStringContainsString('await refreshSameDeviceSession()', $exam);
         $this->assertStringContainsString('state.allowNavigation = true;', $exam);
         $this->assertStringContainsString('window.clearTimeout(timeoutId)', $exam);
