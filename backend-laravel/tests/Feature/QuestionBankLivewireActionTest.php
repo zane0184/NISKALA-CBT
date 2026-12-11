@@ -1,28 +1,28 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Contexts\\TenantContext;
-use App\\Livewire\\Admin\\QuestionBank;
-use App\\Models\\AcademicYear;
-use App\\Models\\Curriculum;
-use App\\Models\\GradeLevel;
-use App\\Models\\Permission;
-use App\\Models\\Phase;
-use App\\Models\\Question;
-use App\\Models\\QuestionOption;
-use App\\Models\\QuestionVersion;
-use App\\Models\\Rombel;
-use App\\Models\\Role;
-use App\\Models\\Semester;
-use App\\Models\\Subject;
-use App\\Models\\TeacherProfile;
-use App\\Models\\TeacherSubjectAssignment;
-use App\\Models\\Tenant;
-use App\\Models\\User;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Livewire\\Livewire;
-use Tests\\TestCase;
+use App\Contexts\TenantContext;
+use App\Livewire\Admin\QuestionBank;
+use App\Models\AcademicYear;
+use App\Models\Curriculum;
+use App\Models\GradeLevel;
+use App\Models\Permission;
+use App\Models\Phase;
+use App\Models\Question;
+use App\Models\QuestionOption;
+use App\Models\QuestionVersion;
+use App\Models\Rombel;
+use App\Models\Role;
+use App\Models\Semester;
+use App\Models\Subject;
+use App\Models\TeacherProfile;
+use App\Models\TeacherSubjectAssignment;
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
 
 class QuestionBankLivewireActionTest extends TestCase
 {
