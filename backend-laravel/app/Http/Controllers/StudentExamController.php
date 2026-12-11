@@ -446,14 +446,20 @@ class StudentExamController extends Controller
             }
 
             $request->session()->regenerateToken();
+            $attempt->refresh();
+            $leasePayload = app(AttemptDeviceLeaseService::class)->currentLeasePayload($attempt);
+            if (!$leasePayload) {
+                Auth::guard('web')->logout();
+                $request->session()->invalidate();
+                abort(409, 'Lease perangkat tidak aktif setelah pemulihan sesi.');
+            }
 
             return response()->json([
                 'success' => true,
-                'data' => [
+                'data' => array_merge($leasePayload, [
                     'csrf_token' => csrf_token(),
                     'attempt_id' => (string) $attempt->id,
-                    'fence_generation' => (int) $attempt->fresh()->fence_generation,
-                ],
+                ]),
             ])->header('Cache-Control', 'no-store, private');
         }, 3);
     }

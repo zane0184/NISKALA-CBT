@@ -123,7 +123,7 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 reconnect_card_class = page.locator("#reconnect-gate > div").get_attribute("class")
                 assert "mb-44" in reconnect_card_class, f"reconnect card must clear the fixed footer: {reconnect_card_class}"
                 assert "if (mutating && deliveryMode === 'SEMI_ONLINE')" in runner_source
-                assert "response.status === 401 || response.status === 419" in runner_source
+                assert "if (![401, 419].includes(response.status) && !fenceMismatch) break;" in runner_source
                 assert "for (let recoveryAttempt = 0; recoveryAttempt < 3" in runner_source
                 assert "const recovered = await refreshCsrfCookie()" in runner_source
                 assert "document.querySelector('meta[name=\"csrf-token\"]')?.setAttribute('content', csrf)" in runner_source
@@ -145,7 +145,7 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 sanitizer_function = re.search(r"    function stripStudentAnswerKeyLines\([\s\S]*?\n    \}", runner_source).group(0)
                 probe_contract = page.evaluate("""async ({probeSource, statusSource, refreshSource, guardSource, sanitizerSource}) => {
                     const harness = [
-                        "const state = {networkOffline: false, connectivityProbeBusy: false, airplaneGateActive: false, attemptId: null, localDb: null, attemptLocked: false};",
+                        "const state = {networkOffline: false, connectivityProbeBusy: false, airplaneGateActive: false, attemptId: null, localDb: null, attemptLocked: false, attemptCompleted: false};",
                         "const deliveryMode = 'SEMI_ONLINE';",
                         "const el = (id) => document.getElementById(id);",
                         "const setSaveStatus = (message) => { el('save-status').textContent = message; };",
@@ -153,7 +153,7 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                         "const updateStartConnectivity = () => {};"
                     ].join("\\n") + "\\n" + guardSource + "\\n" + probeSource + "\\n" + statusSource + "\\n" + refreshSource + "\\n" +
                     "const originalFetch = window.fetch; window.fetch = async () => { throw new TypeError('Failed to fetch'); }; " +
-                    "return refreshConnectivityStatus().then(() => { window.fetch = originalFetch; const offlineWithoutAttempt = document.documentElement.classList.contains('exam-offline-lock'); state.attemptId = 'attempt-1'; syncPullToRefreshGuard(); const offlineWithAttempt = document.documentElement.classList.contains('exam-offline-lock'); state.networkOffline = false; syncPullToRefreshGuard(); const onlineAfterReconnect = document.documentElement.classList.contains('exam-offline-lock'); return {navigatorOnline:navigator.onLine, networkOffline:true, status:el('save-status').textContent, statusClass:el('save-status').className, offlineWithoutAttempt, offlineWithAttempt, onlineAfterReconnect}; });";
+                    "return refreshConnectivityStatus().then(() => { window.fetch = originalFetch; const offlineWithoutAttempt = document.documentElement.classList.contains('exam-offline-lock'); state.attemptId = 'attempt-1'; syncPullToRefreshGuard(); const offlineWithAttempt = document.documentElement.classList.contains('exam-offline-lock'); state.networkOffline = false; syncPullToRefreshGuard(); const onlineAfterReconnect = document.documentElement.classList.contains('exam-offline-lock'); state.attemptCompleted = true; syncPullToRefreshGuard(); const afterFinalSubmit = document.documentElement.classList.contains('exam-offline-lock'); return {navigatorOnline:navigator.onLine, networkOffline:true, status:el('save-status').textContent, statusClass:el('save-status').className, offlineWithoutAttempt, offlineWithAttempt, onlineAfterReconnect, afterFinalSubmit}; });";
                     const runOfflineCheck = new Function('window', 'document', harness);
                     const offline = await runOfflineCheck(window, document);
                     const sanitize = new Function(sanitizerSource + '; return stripStudentAnswerKeyLines;')();
@@ -174,7 +174,8 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert "text-amber-800" in probe_contract["statusClass"], f"offline status must use amber styling: {probe_contract}"
                 assert probe_contract["offlineWithoutAttempt"] is False, f"offline detail page without an active Attempt must retain native pull-to-refresh: {probe_contract}"
                 assert probe_contract["offlineWithAttempt"] is True, f"offline active exam Attempt must lock pull-to-refresh: {probe_contract}"
-                assert probe_contract["onlineAfterReconnect"] is False, f"online reconnect must release the pull-to-refresh lock: {probe_contract}"
+                assert probe_contract["onlineAfterReconnect"] is True, f"active Attempt must retain the pull-to-refresh lock after reconnect: {probe_contract}"
+                assert probe_contract["afterFinalSubmit"] is False, f"pull-to-refresh guard may release only after final submission: {probe_contract}"
                 assert "Pertanyaan siswa" in probe_contract["renderedText"], f"question text must remain visible in the student question area: {probe_contract}"
                 assert "KUNCI:" not in probe_contract["renderedText"] and "Kunci Jawaban:" not in probe_contract["renderedText"], f"answer key must not appear in the rendered student question area: {probe_contract}"
 

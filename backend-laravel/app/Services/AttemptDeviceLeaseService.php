@@ -58,21 +58,74 @@ class AttemptDeviceLeaseService
             return false;
         }
 
-        return (int) $provided === (int) $attempt->fence_generation;
+        $providedGeneration = (int) $provided;
+        $currentGeneration = (int) $attempt->fence_generation;
+        if ($providedGeneration === $currentGeneration) {
+            return true;
+        }
+
+        // A stale generation may be rebased only by the authenticated browser
+        // holding the exact persistent device UUID. Future generations and
+        // requests from another device remain fail-closed.
+        if ($providedGeneration > $currentGeneration || $attempt->status !== 'IN_PROGRESS'
+            || !$attempt->expires_at || $attempt->expires_at->lte(now())) {
+            return false;
+        }
+
+        $deviceId = trim((string) $request->header('X-Device-Binding-ID', ''));
+        $identity = app(AttemptAuthSessionBinding::class)->identity($request);
+        if ($deviceId === '' || !$identity || !$attempt->device_fingerprint
+            || !hash_equals((string) $attempt->device_fingerprint, $deviceId)
+            || !$attempt->auth_session_hash || !$attempt->auth_session_type) {
+            return false;
+        }
+
+        return DeviceLease::query()->withoutGlobalScope('tenant')
+            ->where('tenant_id', $attempt->tenant_id)
+            ->where('exam_attempt_id', $attempt->id)
+            ->where('fence_generation', $currentGeneration)
+            ->where('auth_session_hash', $attempt->auth_session_hash)
+            ->whereIn('status', ['ACTIVE', 'EXPIRED'])
+            ->exists();
     }
 
     public function assertAndRenew(ExamAttempt $attempt, Request $request): bool
     {
         $identity = app(AttemptAuthSessionBinding::class)->identity($request);
-        if (!$identity || !$attempt->auth_session_hash
-            || !hash_equals($attempt->auth_session_hash, $identity['hash'])
-            || $attempt->auth_session_type !== $identity['type']) {
+        $provided = $request->header('X-CBT-Fence-Generation');
+        if (!$identity || !$attempt->auth_session_hash || !$attempt->auth_session_type
+            || !is_string($provided) || preg_match('/\\A[1-9][0-9]*\\z/D', $provided) !== 1
+            || !$this->requestFenceMatches($attempt, $request)) {
             return false;
         }
 
-        if (!$this->requestFenceMatches($attempt, $request)) {
+        $providedGeneration = (int) $provided;
+        if ($providedGeneration > (int) $attempt->fence_generation) {
             return false;
         }
+
+        $deviceId = trim((string) $request->header('X-Device-Binding-ID', ''));
+        if ($deviceId === '' || !$attempt->device_fingerprint
+            || !hash_equals((string) $attempt->device_fingerprint, $deviceId)) {
+            return false;
+        }
+
+        // If the web session changed while this same device was offline, rotate
+        // the lease onto the authenticated session before accepting the batch.
+        if (!hash_equals((string) $attempt->auth_session_hash, $identity['hash'])
+            || $attempt->auth_session_type !== $identity['type']) {
+            if (!$this->recoverSameDeviceSession($attempt, $request)) {
+                return false;
+            }
+            $identity = app(AttemptAuthSessionBinding::class)->identity($request);
+            if (!$identity) {
+                return false;
+            }
+        }
+
+        // The old generation is a recoverable client cache value, not authority:
+        // only the same authenticated account + persistent device can rebase it.
+        $request->headers->set('X-CBT-Fence-Generation', (string) $attempt->fence_generation);
 
         $lease = DeviceLease::query()->withoutGlobalScope('tenant')
             ->where('tenant_id', $attempt->tenant_id)
@@ -85,6 +138,13 @@ class AttemptDeviceLeaseService
         $now = now();
         if (!$lease || !$lease->auth_session_hash
             || !hash_equals($lease->auth_session_hash, $identity['hash'])) {
+            return false;
+        }
+
+        $providedLeaseToken = $request->header('X-CBT-Lease-Token');
+        if ($providedGeneration === (int) $attempt->fence_generation
+            && is_string($providedLeaseToken) && $providedLeaseToken !== ''
+            && !hash_equals($this->leaseTokenFor($attempt, $lease), $providedLeaseToken)) {
             return false;
         }
 
@@ -154,7 +214,21 @@ class AttemptDeviceLeaseService
 
         if (hash_equals((string) $attempt->auth_session_hash, $identity['hash'])
             && $attempt->auth_session_type === $identity['type']) {
-            return true;
+            $currentLease = DeviceLease::query()->withoutGlobalScope('tenant')
+                ->where('tenant_id', $attempt->tenant_id)
+                ->where('exam_attempt_id', $attempt->id)
+                ->where('fence_generation', $attempt->fence_generation)
+                ->where('auth_session_hash', $identity['hash'])
+                ->whereIn('status', ['ACTIVE', 'EXPIRED'])
+                ->lockForUpdate()
+                ->first();
+
+            if (!$currentLease) {
+                return false;
+            }
+            if ($currentLease->status === 'ACTIVE' && $currentLease->expires_at?->gt(now())) {
+                return true;
+            }
         }
 
         $oldGeneration = (int) $attempt->fence_generation;
@@ -207,6 +281,50 @@ class AttemptDeviceLeaseService
         ])->save();
 
         return true;
+    }
+
+    /**
+     * Return the current opaque lease identity for the authenticated session.
+     * The HMAC is derived from the persisted lease row; no migration or raw
+     * session identifier is needed.
+     */
+    public function currentLeasePayload(ExamAttempt $attempt): array
+    {
+        $lease = DeviceLease::query()->withoutGlobalScope('tenant')
+            ->where('tenant_id', $attempt->tenant_id)
+            ->where('exam_attempt_id', $attempt->id)
+            ->where('fence_generation', $attempt->fence_generation)
+            ->where('auth_session_hash', $attempt->auth_session_hash)
+            ->where('status', 'ACTIVE')
+            ->where('expires_at', '>', now())
+            ->first();
+
+        if (!$lease) {
+            return [];
+        }
+
+        return [
+            'device_lease_id' => (string) $lease->id,
+            'lease_token' => $this->leaseTokenFor($attempt, $lease),
+            'fencing_token' => (string) $attempt->fence_generation,
+            'fence_generation' => (int) $attempt->fence_generation,
+            'lease_expires_at' => $lease->expires_at?->toIso8601String(),
+        ];
+    }
+
+    private function leaseTokenFor(ExamAttempt $attempt, DeviceLease $lease): string
+    {
+        $key = (string) config('app.key');
+        return hash_hmac(
+            'sha256',
+            implode('|', [
+                (string) $attempt->id,
+                (string) $lease->id,
+                (string) $lease->fence_generation,
+                (string) $lease->auth_session_hash,
+            ]),
+            $key
+        );
     }
 
     public function isCurrent(ExamAttempt $attempt, Request $request): bool
