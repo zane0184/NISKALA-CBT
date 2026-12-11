@@ -669,4 +669,43 @@ class TeacherQuestionBankOrderingTest extends TestCase
 
         $this->assertSame(2.86, (float) $version->fresh()->default_points);
     }
+
+
+    public function test_question_bank_actions_are_non_submitting_and_publication_failures_are_user_facing(): void
+    {
+        $component = file_get_contents(app_path('Livewire/Admin/QuestionBank.php'));
+        $view = file_get_contents(resource_path('views/livewire/admin/question-bank.blade.php'));
+
+        $this->assertIsString($component);
+        $this->assertIsString($view);
+        $publishMethod = substr(
+            $component,
+            strpos($component, 'public function publishQuestion('),
+            strpos($component, 'public function copyQuestion(') - strpos($component, 'public function publishQuestion(')
+        );
+
+        $this->assertStringContainsString('catch (HttpExceptionInterface $exception)', $publishMethod);
+        $this->assertStringContainsString("$exception->getStatusCode() !== 422", $publishMethod);
+        $this->assertStringContainsString("session()->flash(\n                'warning'", $publishMethod);
+        $this->assertStringContainsString("session()->has('warning')", $view);
+
+        foreach ([
+            'publishQuestion',
+            'copyQuestion',
+            'openEditModal',
+            'confirmDeleteQuestion',
+        ] as $action) {
+            $this->assertStringContainsString(
+                '<button type="button" wire:click="' . $action . '(',
+                $view,
+                "Aksi {$action} harus berupa tombol non-submit."
+            );
+        }
+
+        $this->assertStringContainsString('step="0.01"', $view);
+        foreach (['RTL Arab', 'fx Rumus', 'Tabel 2×2', 'Insert Gambar'] as $toolbarControl) {
+            $this->assertStringContainsString($toolbarControl, $view);
+        }
+    }
+
 }
