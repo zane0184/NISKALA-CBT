@@ -164,6 +164,10 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
 
     public function test_post_recovery_without_session_cookie_or_csrf_restores_auth_for_matching_device_only(): void
     {
+        // This integration test isolates recovery/auth and answer persistence;
+        // production license enforcement remains covered by its own middleware tests.
+        config(['license.testing_bypass' => true]);
+
         $tenant = Tenant::factory()->create();
         $context = new TenantContext();
         $context->setTenantId($tenant->id);
