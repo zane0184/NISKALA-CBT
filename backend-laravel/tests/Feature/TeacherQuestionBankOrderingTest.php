@@ -703,6 +703,10 @@ class TeacherQuestionBankOrderingTest extends TestCase
         }
 
         $this->assertStringContainsString('step="0.01"', $view);
+        $this->assertStringContainsString('grid grid-cols-6 gap-1.5 sm:grid-cols-8', $view);
+        $this->assertStringContainsString('fixed inset-0 z-[70]', $view);
+        $this->assertStringContainsString('max-h-[85vh] w-full max-w-xl overflow-y-auto', $view);
+        $this->assertStringContainsString('inline-flex h-9 items-center justify-center rounded-lg border', $view);
         foreach (['RTL Arab', 'fx Rumus', 'Tabel 2×2', 'Insert Gambar'] as $toolbarControl) {
             $this->assertStringContainsString($toolbarControl, $view);
         }
