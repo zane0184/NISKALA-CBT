@@ -2,10 +2,32 @@
 
 namespace Tests\Feature;
 
+use App\Contexts\TenantContext;
+use App\Models\DeviceLease;
+use App\Models\Exam;
+use App\Models\ExamAttempt;
+use App\Models\ExamParticipant;
+use App\Models\Role;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\AttemptDeviceLeaseService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Session\ArraySessionHandler;
+use Illuminate\Session\Store;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class SemiOnlineSameDeviceRecoveryTest extends TestCase
 {
+    use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        TenantContext::resetInstance();
+        parent::tearDown();
+    }
     public function test_login_form_persists_browser_binding_for_same_device_recovery(): void
     {
         $view = file_get_contents(resource_path('views/auth/login.blade.php'));
@@ -133,6 +155,125 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $this->assertStringContainsString('if (heartbeatAfterReconnect && state.attemptId', $view);
         $this->assertStringContainsString("deliveryMode !== 'SEMI_ONLINE' || !state.isReadyToSubmitPhase || state.readyPhaseSynced", $view);
         $this->assertStringContainsString('document.querySelector(\'meta[name="csrf-token"]\')?.setAttribute(\'content\', csrf)', $view);
+    }
+
+    public function test_stale_fence_rebases_for_same_device_after_session_rotation_and_denies_other_device(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $context = new TenantContext();
+        $context->setTenantId($tenant->id);
+        $this->app->instance(TenantContext::class, $context);
+
+        $student = User::factory()->create([
+            'tenant_id' => $tenant->id,
+            'is_active' => true,
+        ]);
+        $studentRole = Role::create(['name' => 'SISWA', 'label' => 'Siswa']);
+        $student->roles()->attach($studentRole->id);
+
+        $exam = Exam::factory()->create([
+            'tenant_id' => $tenant->id,
+            'created_by' => $student->id,
+            'status' => 'PUBLISHED',
+            'end_at' => now()->addHour(),
+        ]);
+        $participant = ExamParticipant::factory()->create([
+            'tenant_id' => $tenant->id,
+            'exam_id' => $exam->id,
+            'user_id' => $student->id,
+            'status' => 'STARTED',
+        ]);
+
+        $deviceId = (string) Str::uuid();
+        $oldSessionHash = hash_hmac(
+            'sha256',
+            'web-session:previous-session-id',
+            (string) config('app.key')
+        );
+        $attempt = ExamAttempt::factory()->create([
+            'tenant_id' => $tenant->id,
+            'exam_id' => $exam->id,
+            'participant_id' => $participant->id,
+            'status' => 'IN_PROGRESS',
+            'device_fingerprint' => $deviceId,
+            'expires_at' => now()->addHour(),
+        ]);
+        $attempt->forceFill([
+            'fence_generation' => 1,
+            'auth_session_hash' => $oldSessionHash,
+            'auth_session_type' => 'WEB_SESSION',
+            'auth_session_bound_at' => now()->subMinutes(5),
+        ])->save();
+
+        $oldLease = DeviceLease::create([
+            'tenant_id' => $tenant->id,
+            'exam_attempt_id' => $attempt->id,
+            'registered_device_id' => null,
+            'auth_session_hash' => $oldSessionHash,
+            'fence_generation' => 1,
+            'status' => 'ACTIVE',
+            'leased_at' => now()->subMinutes(5),
+            'expires_at' => now()->subMinute(),
+        ]);
+
+        $session = new Store('semi-online-test', new ArraySessionHandler(120), 'fresh-session-id');
+        $session->start();
+        $makeRequest = function (string $bindingId, string $generation) use ($student, $session): Request {
+            $request = Request::create('/_test/attempt-fence', 'POST', [], [], [], [
+                'HTTP_X_DEVICE_BINDING_ID' => $bindingId,
+                'HTTP_X_CBT_FENCE_GENERATION' => $generation,
+            ]);
+            $request->setUserResolver(fn () => $student);
+            $request->setLaravelSession($session);
+
+            return $request;
+        };
+
+        $service = app(AttemptDeviceLeaseService::class);
+        $sameDeviceRequest = $makeRequest($deviceId, '1');
+        $recovered = DB::transaction(function () use ($service, $attempt, $sameDeviceRequest): bool {
+            $lockedAttempt = ExamAttempt::query()->whereKey($attempt->id)->lockForUpdate()->firstOrFail();
+
+            return $service->assertAndRenew($lockedAttempt, $sameDeviceRequest);
+        });
+
+        $attempt->refresh();
+        $this->assertTrue($recovered, 'The authenticated same device must recover and renew its rotated lease.');
+        $this->assertSame(2, (int) $attempt->fence_generation);
+        $this->assertDatabaseHas('device_leases', [
+            'id' => $oldLease->id,
+            'status' => 'REVOKED',
+            'release_reason' => 'SAME_DEVICE_SESSION_RECOVERY',
+        ]);
+
+        $currentLease = DeviceLease::query()->withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('exam_attempt_id', $attempt->id)
+            ->where('fence_generation', 2)
+            ->where('status', 'ACTIVE')
+            ->firstOrFail();
+        $payload = $service->currentLeasePayload($attempt->fresh());
+        $this->assertSame((string) $currentLease->id, $payload['device_lease_id']);
+        $this->assertSame('2', $payload['fencing_token']);
+        $this->assertNotSame('', $payload['lease_token']);
+
+        // The browser can replay its pre-reconnect generation only while its
+        // authenticated session and persistent device UUID still match.
+        $staleSameDeviceRequest = $makeRequest($deviceId, '1');
+        $staleSameDeviceAccepted = DB::transaction(function () use ($service, $attempt, $staleSameDeviceRequest): bool {
+            $lockedAttempt = ExamAttempt::query()->whereKey($attempt->id)->lockForUpdate()->firstOrFail();
+
+            return $service->assertAndRenew($lockedAttempt, $staleSameDeviceRequest);
+        });
+        $this->assertTrue($staleSameDeviceAccepted);
+
+        $differentDeviceRequest = $makeRequest((string) Str::uuid(), '1');
+        $differentDeviceAccepted = DB::transaction(function () use ($service, $attempt, $differentDeviceRequest): bool {
+            $lockedAttempt = ExamAttempt::query()->whereKey($attempt->id)->lockForUpdate()->firstOrFail();
+
+            return $service->assertAndRenew($lockedAttempt, $differentDeviceRequest);
+        });
+        $this->assertFalse($differentDeviceAccepted, 'A different persistent device UUID must remain fenced out.');
     }
 
     public function test_offline_shell_and_pull_to_refresh_guards_are_scoped_to_exam_page(): void
