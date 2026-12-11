@@ -186,7 +186,7 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString("error.isNetworkError === true", $source);
         $this->assertStringContainsString("fetch('/sanctum/csrf-cookie'", $source);
         $this->assertStringContainsString("response.status === 419 && mutating", $source);
-        $this->assertStringContainsString("response.status === 419 && mutating && deliveryMode !== 'SEMI_ONLINE'", $source);
+        $this->assertStringContainsString("else if (response.status === 419 && mutating)", $source);
         $this->assertStringContainsString("if (deliveryMode === 'SEMI_ONLINE') return refreshSameDeviceSession();", $source);
         $this->assertStringContainsString('for (let recoveryAttempt = 0; recoveryAttempt < 3', $source);
         $this->assertStringContainsString('await persistAttemptContext()', $source);
