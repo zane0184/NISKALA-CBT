@@ -508,10 +508,11 @@
             // Build request data before the fetch try/catch so JavaScript/runtime
             // errors cannot be mislabeled as an offline network failure.
             const url = `${apiBase}${path}`;
-            const controller = new AbortController();
-            const timeoutId = window.setTimeout(() => controller.abort(), 10000);
+            const controller = deliveryMode === 'SEMI_ONLINE' ? new AbortController() : null;
+            const timeoutId = controller ? window.setTimeout(() => controller.abort(), 10000) : null;
             const requestOptions = {
-                ...options, method, credentials: 'same-origin', signal: controller.signal,
+                ...options, method, credentials: 'same-origin',
+                ...(controller ? { signal: controller.signal } : {}),
                 referrerPolicy: deliveryMode === 'SEMI_ONLINE' ? 'strict-origin-when-cross-origin' : options.referrerPolicy, headers: buildHeaders()
             };
             try {
@@ -531,7 +532,7 @@
                 }
                 throw fetchError;
             } finally {
-                window.clearTimeout(timeoutId);
+                if (timeoutId !== null) window.clearTimeout(timeoutId);
             }
         };
         // Semi-Online starts with the CSRF token rendered by Blade and must not
