@@ -7,6 +7,7 @@ use App\Models\DeviceLease;
 use App\Models\Exam;
 use App\Models\ExamAttempt;
 use App\Models\ExamParticipant;
+use App\Models\ExamQuestionSnapshot;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
@@ -220,6 +221,37 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
             ->assertJsonStructure(['data' => ['csrf_token', 'lease_token', 'device_lease_id', 'fencing_token', 'fence_generation']]);
         $this->assertAuthenticatedAs($student);
         $this->assertSame(2, (int) $attempt->fresh()->fence_generation);
+
+        $snapshot = ExamQuestionSnapshot::create([
+            'exam_id' => $exam->id,
+            'sequence' => 1,
+            'points' => 1,
+            'snapshot_stem' => 'Pertanyaan pemulihan sesi',
+            'snapshot_options' => [['id' => 'A', 'text' => 'Pilihan A']],
+            'metadata' => ['question_type' => 'MC'],
+        ]);
+        $attempt->forceFill(['question_order' => [(string) $snapshot->id]])->save();
+        $sessionCookie = $response->getCookie(config('session.cookie'));
+        $this->assertNotNull($sessionCookie, 'Recovery without a prior cookie must issue a fresh session cookie.');
+        $headers = [
+            'X-Device-Binding-ID' => $deviceId,
+            'X-CSRF-TOKEN' => $response->json('data.csrf_token'),
+            'X-CBT-Fence-Generation' => (string) $response->json('data.fence_generation'),
+            'X-CBT-Lease-Token' => $response->json('data.lease_token'),
+            'X-CBT-OFFLINE-RECOVERY' => '1',
+        ];
+        $answer = $this->withCookie(config('session.cookie'), $sessionCookie->getValue())
+            ->putJson("/api/v1/exams/{$exam->id}/attempts/{$attempt->id}/answers/{$snapshot->id}", [
+                'client_request_id' => (string) Str::uuid(),
+                'base_revision' => 0,
+                'answer_payload' => ['selected_option_id' => 'A'],
+                'answer_state' => 'ANSWERED',
+            ], $headers);
+        $answer->assertOk()->assertJsonPath('success', true);
+
+        $submitted = $this->withCookie(config('session.cookie'), $sessionCookie->getValue())
+            ->postJson("/api/v1/exams/{$exam->id}/attempts/{$attempt->id}/submit", [], $headers);
+        $submitted->assertSuccessful()->assertJsonPath('success', true)->assertJsonPath('data.status', 'SUBMITTED');
 
         $denied = $this->postJson(route('student.exams.session-recovery', $exam), [
             'attempt_id' => $attempt->id,
