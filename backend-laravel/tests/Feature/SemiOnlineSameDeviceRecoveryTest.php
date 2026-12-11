@@ -8,6 +8,8 @@ use App\Models\Exam;
 use App\Models\ExamAttempt;
 use App\Models\ExamParticipant;
 use App\Models\ExamQuestionSnapshot;
+use App\Models\Question;
+use App\Models\QuestionVersion;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
@@ -222,8 +224,33 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $this->assertAuthenticatedAs($student);
         $this->assertSame(2, (int) $attempt->fresh()->fence_generation);
 
+        $sourceQuestion = Question::create([
+            'owner_type' => 'USER',
+            'owner_user_id' => $student->id,
+            'question_code' => 'RECOVERY-' . Str::upper(Str::random(12)),
+            'status' => 'DRAFT',
+            'visibility' => 'PRIVATE',
+            'created_by' => $student->id,
+            'updated_by' => $student->id,
+        ]);
+        $sourceVersion = QuestionVersion::create([
+            'question_id' => $sourceQuestion->id,
+            'major_version' => 1,
+            'minor_version' => 0,
+            'question_type' => 'MC',
+            'stem' => 'Pertanyaan pemulihan sesi',
+            'difficulty' => 'MEDIUM',
+            'cognitive_level' => 'C1',
+            'estimated_time' => 60,
+            'default_points' => 1,
+            'status' => 'DRAFT',
+            'is_current' => true,
+            'created_by' => $student->id,
+        ]);
         $snapshot = ExamQuestionSnapshot::create([
             'exam_id' => $exam->id,
+            'source_question_id' => $sourceQuestion->id,
+            'source_question_version_id' => $sourceVersion->id,
             'sequence' => 1,
             'points' => 1,
             'snapshot_stem' => 'Pertanyaan pemulihan sesi',
