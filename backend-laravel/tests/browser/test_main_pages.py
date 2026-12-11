@@ -194,10 +194,13 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 # page in its Not started / pre-exam state. Exercise a long title
                 # that previously forced the mobile topbar into a clipped layout.
                 mobile_activity_title = page.locator(".student-exam-title-mobile")
-                assert mobile_activity_title.is_visible(), "mobile header must show the activity name"
+                # Blade expressions are deliberately stripped when static fixtures
+                # are rendered, so populate the dynamic text before checking layout
+                # visibility (an empty inline span has no visible box in Chromium).
                 mobile_activity_title.evaluate(
                     "(title) => { title.textContent = 'Asesmen Harian / Sumatif Lingkup Materi'; }"
                 )
+                assert mobile_activity_title.is_visible(), "mobile header must show the activity name"
                 assert mobile_activity_title.inner_text() == "Asesmen Harian / Sumatif Lingkup Materi"
                 mobile_activity_title.evaluate(
                     "(title) => { title.textContent = 'Kegiatan Khusus Guru - Input Manual'; }"
