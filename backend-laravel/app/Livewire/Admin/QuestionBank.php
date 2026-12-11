@@ -25,6 +25,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 use Livewire\WithPagination;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class QuestionBank extends Component
 {
@@ -973,7 +974,8 @@ class QuestionBank extends Component
         $question = Question::where('id', $questionId)->firstOrFail();
         Gate::authorize('publish', $question);
         $this->authorizeTeacherQuestionAccess($question->subject_id);
-        DB::transaction(function () use ($question) {
+        try {
+            DB::transaction(function () use ($question) {
             $lockedQuestion = Question::query()->whereKey($question->id)->lockForUpdate()->firstOrFail();
             Gate::authorize('publish', $lockedQuestion);
             $version = $lockedQuestion->currentVersion;
@@ -1102,7 +1104,20 @@ class QuestionBank extends Component
                     'curriculum_mapping_status' => $hasAnyCurriculumMapping ? 'MAPPED' : 'NOT_MAPPED',
                 ]
             );
-        });
+            });
+        } catch (HttpExceptionInterface $exception) {
+            if ($exception->getStatusCode() !== 422) {
+                throw $exception;
+            }
+
+            session()->flash(
+                'warning',
+                'Soal belum dapat dipublikasikan: ' . $exception->getMessage()
+                    . ' Silakan klik Edit untuk melengkapi bagian yang masih kurang.'
+            );
+
+            return;
+        }
 
         if ($flashMessage) {
             session()->flash('message', "Soal {$question->question_code} berhasil dipublikasikan.");
