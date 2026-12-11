@@ -192,7 +192,9 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
             if name == "student-exam-runner":
                 mobile_header = page.locator(".student-exam-page .student-topbar-inner").evaluate("""(header) => {
                     const title = header.querySelector("h1");
+                    const titleBlock = title.parentElement;
                     const button = header.querySelector("a");
+                    const pageHeader = header.closest("header");
                     const headerStyle = getComputedStyle(header);
                     const titleStyle = getComputedStyle(title);
                     const buttonStyle = getComputedStyle(button);
@@ -212,7 +214,10 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                         titleFlex: getComputedStyle(title.parentElement).flex,
                         buttonWhiteSpace: buttonStyle.whiteSpace,
                         examAppPaddingBottom: getComputedStyle(document.querySelector('#exam-app')).paddingBottom,
-                        header: header.getBoundingClientRect().toJSON(),
+                        header: pageHeader.getBoundingClientRect().toJSON(),
+                        inner: header.getBoundingClientRect().toJSON(),
+                        title: title.getBoundingClientRect().toJSON(),
+                        titleBlock: titleBlock.getBoundingClientRect().toJSON(),
                         button: button.getBoundingClientRect().toJSON(),
                         headerScrollWidth: header.scrollWidth,
                         headerClientWidth: header.clientWidth,
@@ -226,11 +231,16 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert mobile_header["titleWhiteSpace"] == "nowrap" and mobile_header["titleOverflow"] == "ellipsis", f"mobile exam title must stay on one truncated line: {mobile_header}"
                 assert mobile_header["buttonFlexShrink"] == "0", f"Daftar Ujian button must not wrap below the title: {mobile_header}"
                 assert mobile_header["headerDisplay"] == "flex" and mobile_header["headerFlexWrap"] == "nowrap", f"mobile header must be one horizontal flex row: {mobile_header}"
-                assert float(mobile_header["headerMaxWidth"].replace("px", "")) <= mobile_header["documentClientWidth"] and mobile_header["headerBoxSizing"] == "border-box", f"mobile header must be viewport-bounded: {mobile_header}"
+                assert mobile_header["inner"]["width"] <= mobile_header["documentClientWidth"] and mobile_header["headerBoxSizing"] == "border-box", f"mobile header must be viewport-bounded: {mobile_header}"
                 assert float(mobile_header["titleMinWidth"].replace("px", "")) == 0 and mobile_header["titleFlex"].startswith("1 1"), f"mobile title block must shrink without pushing the button off-screen: {mobile_header}"
                 assert mobile_header["buttonWhiteSpace"] == "nowrap", f"Daftar Ujian label must remain on one line: {mobile_header}"
                 assert mobile_header["button"]["left"] >= mobile_header["header"]["left"], f"Daftar Ujian button must remain inside the header's left edge: {mobile_header}"
-                assert mobile_header["button"]["right"] <= mobile_header["header"]["right"] + 1, f"Daftar Ujian button must remain inside the header's right edge: {mobile_header}"
+                assert mobile_header["header"]["left"] >= 0 and mobile_header["header"]["right"] <= 390, f"mobile header must stay within the 390px viewport: {mobile_header}"
+                assert mobile_header["inner"]["left"] >= 0 and mobile_header["inner"]["right"] <= 390, f"mobile header content must stay within the 390px viewport: {mobile_header}"
+                assert mobile_header["title"]["left"] >= 12, f"exam title must not be clipped at the left edge: {mobile_header}"
+                assert mobile_header["button"]["right"] <= 390, f"Daftar Ujian button must stay inside the viewport: {mobile_header}"
+                assert abs((mobile_header["titleBlock"]["top"] + mobile_header["titleBlock"]["height"] / 2) - (mobile_header["button"]["top"] + mobile_header["button"]["height"] / 2)) <= 1, f"Daftar Ujian must share the title block horizontal row: {mobile_header}"
+                assert mobile_header["button"]["top"] <= mobile_header["title"]["bottom"] and mobile_header["title"]["top"] <= mobile_header["button"]["bottom"], f"Daftar Ujian must vertically align with the exam title: {mobile_header}"
                 assert float(mobile_header["examAppPaddingBottom"].replace("px", "")) >= 176, f"mobile exam content needs 11rem of bottom clearance: {mobile_header}"
                 assert mobile_header["viewport"] == "width=device-width, initial-scale=1.0, maximum-scale=5.0", f"exam briefing/runner must use the native mobile viewport: {mobile_header}"
                 assert mobile_header["headerScrollWidth"] <= mobile_header["headerClientWidth"], f"mobile exam header must not overflow horizontally: {mobile_header}"
