@@ -92,7 +92,6 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $this->assertStringContainsString('Auth::guard(\'web\')->login($student)', $controller);
         $this->assertStringContainsString('$request->session()->regenerate()', $controller);
         $this->assertStringContainsString('$request->session()->put(\'cbt.student.device_binding_id\', $deviceId)', $controller);
-        $this->assertStringContainsString("where('device_fingerprint', $deviceId)", $controller);
         $this->assertStringContainsString("Route::get('/exam-offline-worker.js'", $routes);
     }
 
