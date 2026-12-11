@@ -1,0 +1,216 @@
+<?php
+
+namespace Tests\\Feature;
+
+use App\\Contexts\\TenantContext;
+use App\\Livewire\\Admin\\QuestionBank;
+use App\\Models\\AcademicYear;
+use App\\Models\\Curriculum;
+use App\\Models\\GradeLevel;
+use App\\Models\\Permission;
+use App\\Models\\Phase;
+use App\\Models\\Question;
+use App\\Models\\QuestionOption;
+use App\\Models\\QuestionVersion;
+use App\\Models\\Rombel;
+use App\\Models\\Role;
+use App\\Models\\Semester;
+use App\\Models\\Subject;
+use App\\Models\\TeacherProfile;
+use App\\Models\\TeacherSubjectAssignment;
+use App\\Models\\Tenant;
+use App\\Models\\User;
+use Illuminate\\Foundation\\Testing\\RefreshDatabase;
+use Livewire\\Livewire;
+use Tests\\TestCase;
+
+class QuestionBankLivewireActionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        TenantContext::resetInstance();
+        parent::tearDown();
+    }
+
+    public function test_teacher_can_edit_copy_archive_and_receive_publication_warning_through_livewire(): void
+    {
+        Tenant::create([
+            'id' => Tenant::SYSTEM_TENANT_ID,
+            'name' => 'System Global',
+            'code' => Tenant::SYSTEM_TENANT_CODE,
+        ]);
+        $tenant = Tenant::query()->whereKey(TenantContext::resolveDefaultTenantId())->firstOrFail();
+        $context = new TenantContext();
+        $context->setTenantId($tenant->id);
+        $this->app->instance(TenantContext::class, $context);
+
+        $teacher = User::factory()->create(['is_active' => true]);
+        $role = Role::create(['name' => 'GURU', 'label' => 'Guru']);
+        $permissions = collect([
+            ['question.view', 'Lihat Bank Soal'],
+            ['question.manage', 'Kelola Bank Soal'],
+        ])->map(fn (array $permission) => Permission::create([
+            'name' => $permission[0],
+            'label' => $permission[1],
+        ]));
+        $role->permissions()->attach($permissions->pluck('id')->all());
+        $teacher->roles()->attach($role->id);
+
+        $profile = TeacherProfile::create([
+            'user_id' => $teacher->id,
+            'employment_status' => 'HONORER',
+            'nik' => '3174010101900091',
+            'employee_identifier' => '3174010101900091',
+            'full_name' => 'Guru Uji Aksi Bank Soal',
+        ]);
+
+        $curriculum = Curriculum::factory()->create();
+        $phase = Phase::factory()->create(['curriculum_id' => $curriculum->id]);
+        $grade = GradeLevel::factory()->create([
+            'phase_id' => $phase->id,
+            'name' => 'Kelas 4',
+            'level' => 4,
+        ]);
+        $year = AcademicYear::factory()->create(['name' => '2026/2027']);
+        $semester = Semester::create([
+            'academic_year_id' => $year->id,
+            'term' => 'GANJIL',
+            'is_active' => true,
+        ]);
+        $subject = Subject::factory()->create(['name' => 'Matematika']);
+        $sourceRombel = Rombel::factory()->create([
+            'academic_year_id' => $year->id,
+            'grade_level_id' => $grade->id,
+            'name' => 'IV-A',
+        ]);
+        $targetRombel = Rombel::factory()->create([
+            'academic_year_id' => $year->id,
+            'grade_level_id' => $grade->id,
+            'name' => 'IV-B',
+        ]);
+
+        $makeAssignment = function (Rombel $rombel) use ($profile, $subject, $year, $semester, $teacher): TeacherSubjectAssignment {
+            return TeacherSubjectAssignment::create([
+                'teacher_profile_id' => $profile->id,
+                'subject_id' => $subject->id,
+                'rombel_id' => $rombel->id,
+                'academic_year_id' => $year->id,
+                'semester_id' => $semester->id,
+                'status' => 'ACTIVE',
+                'starts_at' => now()->subDay()->toDateString(),
+                'ends_at' => now()->addMonth()->toDateString(),
+                'created_by' => $teacher->id,
+                'tenant_curriculum_registration_id' => null,
+                'multi_curriculum_version_id' => null,
+                'curriculum_owner_id' => null,
+            ]);
+        };
+        $sourceAssignment = $makeAssignment($sourceRombel);
+        $targetAssignment = $makeAssignment($targetRombel);
+
+        $source = Question::create([
+            'owner_type' => 'SUBJECT',
+            'question_code' => 'LIVEWIRE-ACTION-SOURCE',
+            'status' => 'DRAFT',
+            'visibility' => 'PRIVATE',
+            'curriculum_id' => $curriculum->id,
+            'subject_id' => $subject->id,
+            'phase_id' => $phase->id,
+            'grade_level_id' => $grade->id,
+            'created_by' => $teacher->id,
+            'updated_by' => $teacher->id,
+        ]);
+        $sourceVersion = QuestionVersion::create([
+            'question_id' => $source->id,
+            'major_version' => 1,
+            'minor_version' => 0,
+            'question_type' => 'MULTIPLE_CHOICE',
+            'stem' => 'Berapakah 2 + 2?',
+            'default_points' => 2,
+            'metadata' => [
+                'curriculum_mapping' => ['teacher_subject_assignment_id' => $sourceAssignment->id],
+            ],
+            'status' => 'DRAFT',
+            'is_current' => true,
+            'created_by' => $teacher->id,
+        ]);
+        foreach ([['A', 'Empat', true], ['B', 'Lima', false]] as $index => [$key, $answer, $correct]) {
+            QuestionOption::create([
+                'question_version_id' => $sourceVersion->id,
+                'option_key' => $key,
+                'content' => $answer,
+                'is_correct' => $correct,
+                'sequence' => $index + 1,
+                'score_weight' => $correct ? 1 : 0,
+            ]);
+        }
+
+        $draftForPublication = Question::create([
+            'owner_type' => 'SUBJECT',
+            'question_code' => 'LIVEWIRE-PUBLISH-WARNING',
+            'status' => 'DRAFT',
+            'visibility' => 'PRIVATE',
+            'subject_id' => $subject->id,
+            'phase_id' => $phase->id,
+            'grade_level_id' => $grade->id,
+            'created_by' => $teacher->id,
+            'updated_by' => $teacher->id,
+        ]);
+        QuestionVersion::create([
+            'question_id' => $draftForPublication->id,
+            'major_version' => 1,
+            'minor_version' => 0,
+            'question_type' => 'ESSAY',
+            'stem' => 'Jelaskan hasil penjumlahan.',
+            'explanation' => '',
+            'default_points' => 2,
+            'metadata' => [],
+            'status' => 'DRAFT',
+            'is_current' => true,
+            'created_by' => $teacher->id,
+        ]);
+
+        $this->actingAs($teacher);
+        $questionCountBeforeCopy = Question::query()->count();
+
+        $component = Livewire::test(QuestionBank::class)
+            ->call('openEditModal', $source->id)
+            ->assertSet('showModal', true)
+            ->assertSet('editingQuestionId', $source->id)
+            ->call('copyQuestion', $source->id)
+            ->assertSet('showCopyModal', true)
+            ->set('copyTargetAcademicYearId', $year->id)
+            ->set('copyTargetSemesterId', $semester->id)
+            ->set('copyTargetAssignmentId', $targetAssignment->id)
+            ->call('confirmCopyQuestion')
+            ->assertHasNoErrors()
+            ->assertSet('showCopyModal', false);
+
+        $this->assertSame($questionCountBeforeCopy + 1, Question::query()->count());
+        $this->assertDatabaseHas('questions', [
+            'question_code' => 'LIVEWIRE-ACTION-SOURCE',
+            'status' => 'DRAFT',
+        ]);
+        $this->assertDatabaseHas('questions', [
+            'subject_id' => $subject->id,
+            'status' => 'DRAFT',
+        ]);
+
+        $component->call('confirmDeleteQuestion', $source->id)
+            ->assertSet('showDeleteModal', true)
+            ->call('deleteQuestion')
+            ->assertSet('showDeleteModal', false);
+
+        $this->assertSame('ARCHIVED', $source->fresh()->status);
+        $this->assertSoftDeleted('questions', ['id' => $source->id]);
+
+        $component->call('publishQuestion', $draftForPublication->id)
+            ->assertHasNoErrors()
+            ->assertSee('Soal belum dapat dipublikasikan')
+            ->assertSee('pedoman penskoran/rubrik');
+
+        $this->assertSame('DRAFT', $draftForPublication->fresh()->status);
+    }
+}
