@@ -187,7 +187,9 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString("fetch('/sanctum/csrf-cookie'", $source);
         $this->assertStringContainsString("response.status === 419 && mutating", $source);
         $this->assertStringContainsString("response.status === 419 && mutating && deliveryMode !== 'SEMI_ONLINE'", $source);
-        $this->assertStringContainsString('// reload; do not depend on the optional Sanctum cookie endpoint.', $source);
+        $this->assertStringContainsString("if (deliveryMode === 'SEMI_ONLINE') return refreshSameDeviceSession();", $source);
+        $this->assertStringContainsString('for (let recoveryAttempt = 0; recoveryAttempt < 3', $source);
+        $this->assertStringContainsString('await persistAttemptContext()', $source);
         $this->assertStringContainsString('Token keamanan halaman kedaluwarsa (419 CSRF)', $source);
         $this->assertStringContainsString('401 AUTH_SESSION_REQUIRED', $source);
         $this->assertStringContainsString('Sesi login belum terautentikasi pada API (401)', $source);
@@ -358,7 +360,7 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('html.exam-offline-lock { overflow-y: auto !important; overscroll-behavior-y: none !important; touch-action: pan-y !important; }', $view);
         $this->assertStringContainsString('body.exam-offline-lock { overflow-y: visible !important; overscroll-behavior-y: none !important; touch-action: pan-y !important; }', $view);
         $this->assertStringContainsString('-webkit-overflow-scrolling: touch;', $view);
-        $this->assertStringContainsString('.student-exam-page .student-topbar-inner { display:flex; width:100%; max-width:100%; min-width:0;', $view);
+        $this->assertStringContainsString('.student-exam-page .student-topbar-inner { display:flex; width:100%; max-width:100vw; min-width:0; box-sizing:border-box; overflow:hidden;', $view);
         $this->assertStringContainsString('flex-wrap:nowrap;', $view);
         $this->assertStringContainsString('white-space:nowrap;', $view);
     }

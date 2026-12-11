@@ -57,8 +57,10 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $view = file_get_contents(resource_path('views/student/exams/show.blade.php'));
 
         $this->assertIsString($view);
-        $this->assertStringContainsString("(response.status === 401 || response.status === 419) && mutating && deliveryMode === 'SEMI_ONLINE'", $view);
-        $this->assertStringContainsString("(error.status === 401 || error.status === 419) && deliveryMode === 'SEMI_ONLINE'", $view);
+        $this->assertStringContainsString("if (mutating && deliveryMode === 'SEMI_ONLINE')", $view);
+        $this->assertStringContainsString('response.status === 401 || response.status === 419', $view);
+        $this->assertStringContainsString('for (let recoveryAttempt = 0; recoveryAttempt < 3', $view);
+        $this->assertStringContainsString('const recovered = await refreshCsrfCookie()', $view);
         $this->assertStringContainsString('state.waitingForReconnect = true;', $view);
         $this->assertStringContainsString('collectInlineQuestionImageIds(stemText, snapshotMedia, structuredBlocks)', $view);
         $this->assertStringContainsString("if (inlineSet.has(String(media.id))", $view);
