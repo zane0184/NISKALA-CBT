@@ -181,7 +181,7 @@ jobs:
           # The authenticated browser flow needs a persistent session between requests.
           export SESSION_DRIVER=file
           php tests/browser/prepare_question_bank_e2e.php
-          php artisan serve --host=127.0.0.1 --port=8080 > /tmp/cbt-laravel-http.log 2>&1 &
+          php artisan serve --no-reload --host=127.0.0.1 --port=8080 > /tmp/cbt-laravel-http.log 2>&1 &
           server_pid=$!
           echo "$server_pid" > /tmp/cbt-laravel-http.pid
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
