@@ -102,9 +102,9 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('grid-template-columns:repeat(2,minmax(0,1fr))', $source);
         $this->assertStringContainsString('.question-nav-panel:not([open]) { position:fixed;', $source);
         $this->assertStringContainsString('padding-bottom: calc(10rem + env(safe-area-inset-bottom))', $source);
-        $this->assertStringContainsString('max-width:100vw; min-width:0; box-sizing:border-box; overflow:hidden;', $source);
-        $this->assertStringContainsString('gap:.75rem; padding:.75rem 1rem;', $source);
-        $this->assertStringContainsString('flex:1 1 0%; overflow:hidden;', $source);
+        $this->assertStringContainsString('.student-exam-page .student-topbar-inner { display:flex; width:100%; max-width:100%; min-width:0; box-sizing:border-box; overflow:hidden;', $source);
+        $this->assertStringContainsString('align-items:center; justify-content:space-between; gap:.75rem; padding:.75rem 1rem;', $source);
+        $this->assertStringContainsString('min-width:0; flex:1 1 0%; text-align:left; overflow:hidden;', $source);
         $this->assertStringContainsString('text-overflow:ellipsis; white-space:nowrap;', $source);
         $this->assertStringContainsString('flex-shrink:0;', $source);
         $this->assertStringContainsString('#exam-app { padding:1rem .85rem 11rem; }', $source);
