@@ -231,7 +231,7 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
             'metadata' => ['question_type' => 'MC'],
         ]);
         $attempt->forceFill(['question_order' => [(string) $snapshot->id]])->save();
-        $sessionCookie = $response->getCookie(config('session.cookie'));
+        $sessionCookie = $response->getCookie(config('session.cookie'), false);
         $this->assertNotNull($sessionCookie, 'Recovery without a prior cookie must issue a fresh session cookie.');
         $headers = [
             'X-Device-Binding-ID' => $deviceId,
