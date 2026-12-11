@@ -57,8 +57,10 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $view = file_get_contents(resource_path('views/student/exams/show.blade.php'));
 
         $this->assertIsString($view);
-        $this->assertStringContainsString("(response.status === 401 || response.status === 419) && mutating && deliveryMode === 'SEMI_ONLINE'", $view);
-        $this->assertStringContainsString("(error.status === 401 || error.status === 419) && deliveryMode === 'SEMI_ONLINE'", $view);
+        $this->assertStringContainsString("if (mutating && deliveryMode === 'SEMI_ONLINE')", $view);
+        $this->assertStringContainsString('response.status === 401 || response.status === 419', $view);
+        $this->assertStringContainsString('for (let recoveryAttempt = 0; recoveryAttempt < 3', $view);
+        $this->assertStringContainsString('const recovered = await refreshCsrfCookie()', $view);
         $this->assertStringContainsString('state.waitingForReconnect = true;', $view);
         $this->assertStringContainsString('collectInlineQuestionImageIds(stemText, snapshotMedia, structuredBlocks)', $view);
         $this->assertStringContainsString("if (inlineSet.has(String(media.id))", $view);
@@ -85,8 +87,13 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $routes = file_get_contents(base_path('routes/web.php'));
         $this->assertStringContainsString('recoverSemiOnlineSession', $controller);
         $this->assertStringContainsString('AttemptDeviceLeaseService::class)->recoverSameDeviceSession', $controller);
-        $this->assertStringContainsString('hash_equals($sessionDeviceId, $deviceId)', $controller);
-        $this->assertStringContainsString("Route::get('/exams/{exam}/session-recovery'", $routes);
+        $this->assertStringContainsString('where(\'device_fingerprint\', $deviceId)', $controller);
+        $this->assertStringContainsString('Str::isUuid($deviceId)', $controller);
+        $this->assertStringContainsString("Route::get('/student/exams/{exam}/session-recovery'", $routes);
+        $this->assertStringNotContainsString("Route::get('/exams/{exam}/session-recovery'", $routes);
+        $this->assertStringContainsString('Auth::guard(\'web\')->login($student)', $controller);
+        $this->assertStringContainsString('$request->session()->regenerate()', $controller);
+        $this->assertStringContainsString('$request->session()->put(\'cbt.student.device_binding_id\', $deviceId)', $controller);
         $this->assertStringContainsString("Route::get('/exam-offline-worker.js'", $routes);
     }
 
@@ -94,10 +101,20 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
     {
         $view = file_get_contents(resource_path('views/student/exams/show.blade.php'));
         $this->assertStringContainsString('state.fenceGeneration = Number(payload.data.fence_generation)', $view);
+        $this->assertStringContainsString('for (let recoveryAttempt = 0; recoveryAttempt < 3', $view);
+        $this->assertStringContainsString('await refreshCsrfCookie()', $view);
         $this->assertStringContainsString('await persistAttemptContext()', $view);
         $this->assertStringContainsString('await flushPendingSaves()', $view);
         $this->assertStringContainsString('await submitExam(true, true)', $view);
         $this->assertStringContainsString('data-session-recovery-url', $view);
+        $this->assertStringContainsString("if (deliveryMode === 'SEMI_ONLINE') return refreshSameDeviceSession();", $view);
+        $this->assertStringContainsString('for (let recoveryAttempt = 0; recoveryAttempt < 3', $view);
+        $this->assertStringContainsString('response.status === 401 || response.status === 419', $view);
+        $this->assertStringContainsString('const recovered = await refreshSameDeviceSession();', $view);
+        $this->assertStringContainsString('heartbeatAfterReconnect = true;', $view);
+        $this->assertStringContainsString('if (heartbeatAfterReconnect && state.attemptId', $view);
+        $this->assertStringContainsString("deliveryMode !== 'SEMI_ONLINE' || !state.isReadyToSubmitPhase || state.readyPhaseSynced", $view);
+        $this->assertStringContainsString('document.querySelector(\'meta[name="csrf-token"]\')?.setAttribute(\'content\', csrf)', $view);
     }
 
     public function test_offline_shell_and_pull_to_refresh_guards_are_scoped_to_exam_page(): void

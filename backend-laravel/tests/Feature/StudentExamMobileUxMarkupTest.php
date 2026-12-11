@@ -102,6 +102,12 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('grid-template-columns:repeat(2,minmax(0,1fr))', $source);
         $this->assertStringContainsString('.question-nav-panel:not([open]) { position:fixed;', $source);
         $this->assertStringContainsString('padding-bottom: calc(10rem + env(safe-area-inset-bottom))', $source);
+        $this->assertStringContainsString('max-width:100vw; min-width:0; box-sizing:border-box; overflow:hidden;', $source);
+        $this->assertStringContainsString('gap:.75rem; padding:.75rem 1rem;', $source);
+        $this->assertStringContainsString('flex:1 1 0%; overflow:hidden;', $source);
+        $this->assertStringContainsString('text-overflow:ellipsis; white-space:nowrap;', $source);
+        $this->assertStringContainsString('flex-shrink:0;', $source);
+        $this->assertStringContainsString('#exam-app { padding:1rem .85rem 11rem; }', $source);
         $this->assertStringContainsString('.question-nav-panel { position: relative;', $source);
         $this->assertMatchesRegularExpression('/<div class="exam-mobile-actionbar"[^>]*>\\s*<button id="previous-button"[^>]*>Sebelumnya<\\/button>\\s*<button id="next-button"[^>]*>Berikutnya<\\/button>\\s*<\\/div>\\s*<details id="question-nav-panel"/s', $source);
         $this->assertSame(1, substr_count($source, 'id="previous-button"'));
@@ -180,8 +186,10 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString("error.isNetworkError === true", $source);
         $this->assertStringContainsString("fetch('/sanctum/csrf-cookie'", $source);
         $this->assertStringContainsString("response.status === 419 && mutating", $source);
-        $this->assertStringContainsString("response.status === 419 && mutating && deliveryMode !== 'SEMI_ONLINE'", $source);
-        $this->assertStringContainsString('// reload; do not depend on the optional Sanctum cookie endpoint.', $source);
+        $this->assertStringContainsString("else if (response.status === 419 && mutating)", $source);
+        $this->assertStringContainsString("if (deliveryMode === 'SEMI_ONLINE') return refreshSameDeviceSession();", $source);
+        $this->assertStringContainsString('for (let recoveryAttempt = 0; recoveryAttempt < 3', $source);
+        $this->assertStringContainsString('await persistAttemptContext()', $source);
         $this->assertStringContainsString('Token keamanan halaman kedaluwarsa (419 CSRF)', $source);
         $this->assertStringContainsString('401 AUTH_SESSION_REQUIRED', $source);
         $this->assertStringContainsString('Sesi login belum terautentikasi pada API (401)', $source);
@@ -352,7 +360,7 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('html.exam-offline-lock { overflow-y: auto !important; overscroll-behavior-y: none !important; touch-action: pan-y !important; }', $view);
         $this->assertStringContainsString('body.exam-offline-lock { overflow-y: visible !important; overscroll-behavior-y: none !important; touch-action: pan-y !important; }', $view);
         $this->assertStringContainsString('-webkit-overflow-scrolling: touch;', $view);
-        $this->assertStringContainsString('.student-exam-page .student-topbar-inner { display:flex; width:100%; max-width:100%; min-width:0;', $view);
+        $this->assertStringContainsString('.student-exam-page .student-topbar-inner { display:flex; width:100%; max-width:100vw; min-width:0; box-sizing:border-box; overflow:hidden;', $view);
         $this->assertStringContainsString('flex-wrap:nowrap;', $view);
         $this->assertStringContainsString('white-space:nowrap;', $view);
     }
