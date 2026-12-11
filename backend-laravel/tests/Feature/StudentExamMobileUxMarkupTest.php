@@ -240,6 +240,20 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('if (deliveryMode === \'SEMI_ONLINE\' && !state.isReadyToSubmitPhase)', $exam);
     }
 
+    public function test_semi_online_final_submit_is_available_in_mobile_action_bar_after_recovery(): void
+    {
+        $exam = file_get_contents(resource_path('views/student/exams/show.blade.php'));
+
+        $this->assertIsString($exam);
+        $this->assertStringContainsString('id="mobile-final-submit"', $exam);
+        $this->assertStringContainsString('id="mobile-sync-retry"', $exam);
+        $this->assertStringContainsString('id="mobile-final-actions"', $exam);
+        $this->assertStringContainsString('await refreshSameDeviceSession()', $exam);
+        $this->assertStringContainsString('state.allowNavigation = true;', $exam);
+        $this->assertStringContainsString('window.clearTimeout(timeoutId)', $exam);
+        $this->assertStringContainsString('@media (min-width: 1024px)', $exam);
+    }
+
     public function test_student_exam_option_prefixes_are_removed_before_rendering_beside_option_badges(): void
     {
         $exam = file_get_contents(resource_path('views/student/exams/show.blade.php'));
