@@ -84,7 +84,7 @@
             .question-nav-close { display:none !important; }
         }
         @media (max-width: 1023px) {
-            .mobile-final-actions { grid-column:1 / -1; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.5rem; align-items:center; }
+            .mobile-final-actions { grid-column:1 / -1; display:flex; justify-content:flex-end; gap:.5rem; align-items:center; }
             .mobile-final-actions.hidden { display:none !important; }
         }
         @media (min-width: 1024px) {
@@ -353,7 +353,6 @@
                 <button id="previous-button" type="button" disabled>Sebelumnya</button>
                 <button id="next-button" type="button">Berikutnya</button>
                 <div id="mobile-final-actions" class="hidden mobile-final-actions">
-                    <button id="mobile-final-submit" type="button" class="min-h-14 rounded-xl bg-emerald-700 px-4 py-3 text-base font-black text-white shadow-lg disabled:opacity-50" disabled>Kirim Ujian Sekarang</button>
                     <button id="mobile-sync-retry" type="button" class="min-h-11 rounded-lg border border-emerald-700 bg-white px-3 py-2 text-xs font-bold text-emerald-800">Sinkronkan Ulang</button>
                 </div>
             </div>
@@ -812,7 +811,12 @@
         el('submit-button').classList.toggle('hidden', !state.isReadyToSubmitPhase);
         el('submit-button').disabled = !state.isReadyToSubmitPhase || state.networkOffline || !state.readyPhaseSynced;
         el('mobile-final-actions').classList.toggle('hidden', !state.isReadyToSubmitPhase);
-        el('mobile-final-submit').disabled = !state.isReadyToSubmitPhase || state.networkOffline || !state.readyPhaseSynced || state.submitting;
+        el('next-button').textContent = state.isReadyToSubmitPhase
+            ? 'Kirim Ujian Sekarang'
+            : (isLastQuestion ? 'Selesai Ujian & Siap Kirim' : 'Berikutnya');
+        el('next-button').disabled = state.isReadyToSubmitPhase
+            ? (state.networkOffline || !state.readyPhaseSynced || state.submitting)
+            : false;
         el('mobile-sync-retry').disabled = !state.isReadyToSubmitPhase || state.networkOffline || state.connectivityProbeBusy;
         el('semi-online-ready-banner').classList.toggle('hidden', !state.isReadyToSubmitPhase);
         el('ready-phase-back-button').classList.toggle('hidden', !state.isReadyToSubmitPhase);
@@ -2541,7 +2545,9 @@
     el('start-button').addEventListener('click', startOrResume);
     el('previous-button').addEventListener('click', () => { if (state.current > 0) { state.current--; renderQuestion(); } });
     el('next-button').addEventListener('click', () => {
-        if (state.current < state.questions.length - 1) {
+        if (state.isReadyToSubmitPhase) {
+            submitExam(false);
+        } else if (state.current < state.questions.length - 1) {
             state.current++;
             renderQuestion();
         } else if (deliveryMode === 'SEMI_ONLINE') {
@@ -2555,7 +2561,6 @@
     el('airplane-gate-back').addEventListener('click', () => setReadyToSubmitPhase(false));
     el('doubt-button').addEventListener('click', () => { const question = state.questions[state.current]; if (!question) return; if (state.flaggedQuestions.has(question.id)) state.flaggedQuestions.delete(question.id); else state.flaggedQuestions.add(question.id); renderQuestion(); });
     el('submit-button').addEventListener('click', () => submitExam(false));
-    el('mobile-final-submit').addEventListener('click', () => submitExam(false));
     el('mobile-sync-retry').addEventListener('click', async () => {
         if (state.connectivityProbeBusy || state.networkOffline) return;
         el('mobile-sync-retry').disabled = true;
