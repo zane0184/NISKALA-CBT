@@ -29,6 +29,12 @@
         </div>
     @endif
 
+    @if (session()->has('warning'))
+        <div role="alert" class="bg-amber-50 border-l-4 border-amber-500 text-amber-900 p-4 rounded-xl shadow-sm text-sm">
+            {{ session('warning') }}
+        </div>
+    @endif
+
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div class="rounded-xl border border-indigo-200 bg-indigo-50 p-3"><p class="text-[11px] text-indigo-800">Total soal DOCX</p><p class="text-xl font-extrabold text-indigo-950">{{ $docxImportCounts['total'] }}</p></div>
         <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3"><p class="text-[11px] text-emerald-800">Siap / sudah terbit</p><p class="text-xl font-extrabold text-emerald-950">{{ $docxImportCounts['ready'] }}</p></div>
