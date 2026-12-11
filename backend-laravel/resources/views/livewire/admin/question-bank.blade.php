@@ -849,7 +849,7 @@
     };
     const setStatus = (message, bad = false) => {
         status.textContent = message;
-        status.className = \`text-[11px] \${bad ? 'text-red-700' : 'text-slate-500'}\`;
+        status.className = `text-[11px] ${bad ? 'text-red-700' : 'text-slate-500'}`;
     };
 
     const mathCategories = [
@@ -1127,8 +1127,15 @@
     editor.querySelector('[data-editor-direction]')?.addEventListener('mousedown', event => event.preventDefault());
     editor.querySelector('[data-editor-direction]')?.addEventListener('click', () => {
         surface.focus();
-        surface.setAttribute('dir', 'rtl');
-        surface.style.textAlign = 'right';
+        let rtlWrapper = surface.querySelector(':scope > [data-editor-rtl-wrapper]');
+        if (!rtlWrapper) {
+            rtlWrapper = document.createElement('div');
+            rtlWrapper.dataset.editorRtlWrapper = '1';
+            while (surface.firstChild) rtlWrapper.appendChild(surface.firstChild);
+            surface.appendChild(rtlWrapper);
+        }
+        rtlWrapper.setAttribute('dir', 'rtl');
+        rtlWrapper.style.textAlign = 'right';
         sync();
     });
 

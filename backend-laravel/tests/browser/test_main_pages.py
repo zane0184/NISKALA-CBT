@@ -482,3 +482,100 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
             page.close()
         browser.close()
     assert not errors, "Browser JavaScript errors: " + " | ".join(errors)
+
+
+def test_question_bank_editor_toolbar_clicks_work_after_dynamic_modal_insertion():
+    source = (ROOT / "resources/views/livewire/admin/question-bank.blade.php").read_text()
+    script_match = re.search(r"@script\s*<script>([\s\S]*?)</script>\s*@endscript", source)
+    assert script_match, "QuestionBank Livewire editor script must be present"
+    script = script_match.group(1).replace(
+        "const host = $wire.$el;",
+        "const host = document.querySelector('[data-livewire-host]');",
+    )
+    assert "const host = document.querySelector('[data-livewire-host]');" in script
+
+    markup = """
+    <div data-question-editor data-upload-url="/fake-question-media">
+      <div role="toolbar" class="flex flex-wrap items-center gap-1.5 w-full">
+        <button type="button" data-editor-command="bold">B</button>
+        <button type="button" data-editor-command="italic">I</button>
+        <button type="button" data-editor-command="underline">U</button>
+        <button type="button" data-editor-command="strikeThrough">S</button>
+        <button type="button" data-editor-command="justifyLeft">Rata kiri</button>
+        <button type="button" data-editor-command="justifyCenter">Tengah</button>
+        <button type="button" data-editor-command="justifyRight">Rata kanan</button>
+        <button type="button" data-editor-command="insertUnorderedList">Daftar</button>
+        <button type="button" data-editor-command="insertOrderedList">1. Daftar</button>
+        <button type="button" data-editor-direction="rtl">RTL Arab</button>
+        <button type="button" data-math-open="stem">fx Rumus</button>
+        <button type="button" data-editor-insert-table>Tabel 2x2</button>
+        <button type="button" data-editor-insert-image>Insert Gambar</button>
+        <input type="file" data-editor-image-input accept="image/jpeg,image/png,image/webp">
+      </div>
+      <section data-math-panel hidden>
+        <div data-math-tabs></div><div data-math-palette></div>
+        <input data-math-input>
+        <div data-math-preview></div>
+        <button type="button" data-math-insert>Sisipkan</button>
+        <button type="button" data-math-close>Tutup</button>
+      </section>
+      <div data-editor-content contenteditable="true"><p>Soal awal</p></div>
+      <textarea data-editor-stem-sync></textarea>
+      <span data-editor-status></span>
+    </div>
+    """
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True, executable_path=CHROMIUM, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        page = browser.new_page()
+        page.set_content("<meta name='csrf-token' content='test-token'><div data-livewire-host></div>")
+        page.evaluate("""() => {
+            window.fetch = async () => ({
+                ok: true, status: 200,
+                json: async () => ({success: true, data: {id: '123e4567-e89b-42d3-a456-426614174000'}})
+            });
+        }""")
+        page.add_script_tag(content=script)
+        page.locator("[data-livewire-host]").evaluate("(host, html) => host.innerHTML = html", markup)
+        page.wait_for_function("document.querySelector('[data-question-editor]')?.dataset.initialized === '1'")
+
+        page.evaluate("""() => {
+            const paragraph = document.querySelector('[data-editor-content] p');
+            const range = document.createRange();
+            range.selectNodeContents(paragraph);
+            const selection = window.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+        }""")
+        page.locator('[data-editor-command="bold"]').click()
+        assert page.locator("[data-editor-content] strong, [data-editor-content] b").count() == 1
+
+        page.get_by_role("button", name="RTL Arab").click()
+        assert page.locator("[data-editor-content] [data-editor-rtl-wrapper][dir='rtl']").count() == 1
+        assert 'dir="rtl"' in page.locator("[data-editor-stem-sync]").input_value()
+
+        page.get_by_role("button", name="Tabel 2x2").click()
+        assert page.locator("[data-editor-content] table tr").count() == 2
+        assert page.locator("[data-editor-content] table td").count() == 4
+        assert "<table" in page.locator("[data-editor-stem-sync]").input_value()
+
+        page.get_by_role("button", name="fx Rumus").click()
+        assert page.locator("[data-math-panel]").is_visible()
+        page.locator("[data-math-input]").fill("x^{2}+y_{1}")
+        page.get_by_role("button", name="Sisipkan").click()
+        assert page.locator("[data-editor-content] sup").count() >= 1
+        assert page.locator("[data-editor-content] sub").count() >= 1
+        assert "<sup>2</sup>" in page.locator("[data-editor-stem-sync]").input_value()
+
+        with page.expect_file_chooser() as chooser_info:
+            page.get_by_role("button", name="Insert Gambar").click()
+        chooser_info.value.set_files({
+            "name": "question.png",
+            "mimeType": "image/png",
+            "buffer": b"\x89PNG\r\n\x1a\n",
+        })
+        page.wait_for_selector("[data-editor-content] img[data-media-id='123e4567-e89b-42d3-a456-426614174000']")
+        assert "123e4567-e89b-42d3-a456-426614174000" in page.locator("[data-editor-stem-sync]").input_value()
+        assert "Gambar berhasil dipasang" in page.locator("[data-editor-status]").inner_text()
+        browser.close()
+
