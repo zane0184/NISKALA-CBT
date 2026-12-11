@@ -363,7 +363,7 @@ class QuestionBank extends Component
             'selectedAssignmentId' => 'required|uuid',
             'selectedSubjectId' => 'required|exists:subjects,id',
             'stem' => 'required|string',
-            'defaultPoints' => 'required|numeric|min:0.5',
+            'defaultPoints' => 'required|numeric|min:0.01|decimal:0,2',
         ]);
 
         if ($this->questionType === 'SHORT_ANSWER') {
