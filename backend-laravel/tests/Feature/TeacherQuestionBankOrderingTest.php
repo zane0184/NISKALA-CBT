@@ -573,4 +573,100 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $this->assertStringContainsString("host.addEventListener('click'", $view);
         $this->assertStringContainsString("host.addEventListener('input'", $view);
     }
+
+    public function test_teacher_can_open_and_update_imported_question_with_286_decimal_points(): void
+    {
+        Tenant::create([
+            'id' => Tenant::SYSTEM_TENANT_ID,
+            'name' => 'System Global',
+            'code' => Tenant::SYSTEM_TENANT_CODE,
+        ]);
+        $tenant = Tenant::query()->whereKey(TenantContext::resolveDefaultTenantId())->firstOrFail();
+        $context = new TenantContext();
+        $context->setTenantId($tenant->id);
+        $this->app->instance(TenantContext::class, $context);
+
+        $user = User::factory()->create(['is_active' => true]);
+        $role = Role::create(['name' => 'GURU', 'label' => 'Guru']);
+        $viewPermission = Permission::create(['name' => 'question.view', 'label' => 'Lihat Bank Soal']);
+        $managePermission = Permission::create(['name' => 'question.manage', 'label' => 'Kelola Bank Soal']);
+        $role->permissions()->attach([$viewPermission->id, $managePermission->id]);
+        $user->roles()->attach($role->id);
+        TeacherProfile::create([
+            'user_id' => $user->id,
+            'employment_status' => 'HONORER',
+            'nik' => '3174010101900091',
+            'employee_identifier' => '3174010101900091',
+            'full_name' => 'Guru Uji Poin Desimal',
+        ]);
+
+        $year = AcademicYear::factory()->create(['name' => '2026/2027']);
+        $semester = Semester::create(['academic_year_id' => $year->id, 'term' => 'GANJIL', 'is_active' => true]);
+        $curriculum = Curriculum::factory()->create();
+        $phase = Phase::factory()->create(['curriculum_id' => $curriculum->id]);
+        $grade = GradeLevel::factory()->create(['phase_id' => $phase->id, 'name' => 'Kelas 4', 'level' => 4]);
+        $subject = Subject::factory()->create(['name' => 'Matematika']);
+        $rombel = Rombel::factory()->create([
+            'academic_year_id' => $year->id,
+            'grade_level_id' => $grade->id,
+            'name' => 'IV-A',
+        ]);
+        $assignment = TeacherSubjectAssignment::create([
+            'teacher_profile_id' => $user->teacherProfile->id,
+            'subject_id' => $subject->id,
+            'rombel_id' => $rombel->id,
+            'academic_year_id' => $year->id,
+            'semester_id' => $semester->id,
+            'status' => 'ACTIVE',
+            'starts_at' => now()->subDay()->toDateString(),
+            'ends_at' => now()->addMonth()->toDateString(),
+            'created_by' => $user->id,
+            'tenant_curriculum_registration_id' => null,
+            'multi_curriculum_version_id' => null,
+            'curriculum_owner_id' => null,
+        ]);
+
+        $question = Question::create([
+            'owner_type' => 'SUBJECT',
+            'question_code' => 'DOCX-POINT-286-TEST',
+            'status' => 'DRAFT',
+            'subject_id' => $subject->id,
+            'created_by' => $user->id,
+            'updated_by' => $user->id,
+        ]);
+        $version = QuestionVersion::create([
+            'question_id' => $question->id,
+            'major_version' => 1,
+            'minor_version' => 0,
+            'question_type' => 'MULTIPLE_CHOICE',
+            'stem' => 'Berapakah 1 + 1?',
+            'default_points' => 2.86,
+            'metadata' => ['curriculum_mapping' => ['teacher_subject_assignment_id' => $assignment->id]],
+            'status' => 'DRAFT',
+            'is_current' => true,
+            'created_by' => $user->id,
+        ]);
+        foreach ([['A', 'Dua', true], ['B', 'Tiga', false]] as $index => [$key, $content, $correct]) {
+            QuestionOption::create([
+                'question_version_id' => $version->id,
+                'option_key' => $key,
+                'content' => $content,
+                'is_correct' => $correct,
+                'sequence' => $index + 1,
+                'score_weight' => $correct ? 1 : 0,
+            ]);
+        }
+
+        $this->actingAs($user);
+        Livewire::test(QuestionBank::class)
+            ->call('openEditModal', $question->id)
+            ->assertSet('showModal', true)
+            ->assertSet('defaultPoints', 2.86)
+            ->set('defaultPoints', '2.86')
+            ->call('saveQuestion')
+            ->assertHasNoErrors()
+            ->assertSet('showModal', false);
+
+        $this->assertSame(2.86, (float) $version->fresh()->default_points);
+    }
 }
