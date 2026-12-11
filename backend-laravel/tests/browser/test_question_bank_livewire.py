@@ -60,6 +60,21 @@ def test_authenticated_question_bank_livewire_actions():
         expect(edit_modal.get_by_role("heading", name="Edit Soal")).to_be_visible()
         expect(edit_modal.locator('input[type="number"]').first).to_have_value("2.86")
 
+        editor_surface = edit_modal.locator('[data-editor-content]')
+        edit_modal.get_by_role("button", name="RTL Arab").click()
+        expect(editor_surface.locator('[data-editor-rtl-wrapper]')).to_have_attribute("dir", "rtl")
+        edit_modal.get_by_role("button", name=re.compile(r"Tabel 2×2")).click()
+        expect(editor_surface.locator("table tr")).to_have_count(2)
+        expect(editor_surface.locator("table tr").first.locator("td")).to_have_count(2)
+
+        edit_modal.get_by_role("button", name=re.compile(r"fx Rumus")).click()
+        math_dialog = edit_modal.get_by_role("dialog", name="Editor & Palet Rumus Matematika")
+        expect(math_dialog).to_be_visible()
+        math_dialog.locator("[data-math-input]").fill("2.86")
+        math_dialog.get_by_role("button", name="Sisipkan ke Soal / Jawaban").click()
+        expect(editor_surface).to_contain_text("2.86")
+        expect(edit_modal.get_by_role("button", name=re.compile(r"Insert Gambar"))).to_be_enabled()
+
         edit_modal.locator("button").first.click()
         expect(edit_modal).to_have_count(0)
 
