@@ -86,7 +86,12 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $this->assertStringContainsString('recoverSemiOnlineSession', $controller);
         $this->assertStringContainsString('AttemptDeviceLeaseService::class)->recoverSameDeviceSession', $controller);
         $this->assertStringContainsString('hash_equals($sessionDeviceId, $deviceId)', $controller);
-        $this->assertStringContainsString("Route::get('/exams/{exam}/session-recovery'", $routes);
+        $this->assertStringContainsString("Route::get('/student/exams/{exam}/session-recovery'", $routes);
+        $this->assertStringNotContainsString("Route::get('/exams/{exam}/session-recovery'", $routes);
+        $this->assertStringContainsString('Auth::guard(\'web\')->login($student)', $controller);
+        $this->assertStringContainsString('$request->session()->regenerate()', $controller);
+        $this->assertStringContainsString('$request->session()->put(\'cbt.student.device_binding_id\', $deviceId)', $controller);
+        $this->assertStringContainsString("where('device_fingerprint', $deviceId)", $controller);
         $this->assertStringContainsString("Route::get('/exam-offline-worker.js'", $routes);
     }
 
@@ -94,6 +99,8 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
     {
         $view = file_get_contents(resource_path('views/student/exams/show.blade.php'));
         $this->assertStringContainsString('state.fenceGeneration = Number(payload.data.fence_generation)', $view);
+        $this->assertStringContainsString('for (let recoveryAttempt = 0; recoveryAttempt < 3', $view);
+        $this->assertStringContainsString('await refreshCsrfCookie()', $view);
         $this->assertStringContainsString('await persistAttemptContext()', $view);
         $this->assertStringContainsString('await flushPendingSaves()', $view);
         $this->assertStringContainsString('await submitExam(true, true)', $view);

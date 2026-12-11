@@ -5,11 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\Exam;
 use App\Models\ExamParticipant;
 use App\Models\ExamAttempt;
+use App\Models\User;
 use App\Services\ExamAttemptControlService;
 use App\Services\AttemptAuthSessionBinding;
 use App\Services\AttemptDeviceLeaseService;
 use Illuminate\Http\Request;
 use Illuminate\Support\HtmlString;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -393,44 +395,51 @@ class StudentExamController extends Controller
 
     public function recoverSemiOnlineSession(Request $request, Exam $exam)
     {
-        $user = $request->user();
-        abort_unless($user && $user->hasExactRole('SISWA') && $user->tenant_id, 403);
-        abort_unless($exam->tenant_id === $user->tenant_id, 404);
-
         $deviceId = trim((string) $request->header('X-Device-Binding-ID', ''));
-        $sessionDeviceId = $request->session()->get('cbt.student.device_binding_id');
-        abort_unless(is_string($sessionDeviceId) && \Illuminate\Support\Str::isUuid($sessionDeviceId)
-            && hash_equals($sessionDeviceId, $deviceId), 403);
+        abort_unless(Str::isUuid($deviceId), 403, 'Identitas perangkat tidak valid.');
 
-        return DB::transaction(function () use ($request, $user, $exam, $deviceId) {
+        return DB::transaction(function () use ($request, $exam, $deviceId) {
             $lockedExam = Exam::query()
-                ->where('tenant_id', $user->tenant_id)
+                ->where('tenant_id', $exam->tenant_id)
                 ->whereKey($exam->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $participant = ExamParticipant::query()
-                ->where('tenant_id', $user->tenant_id)
-                ->where('exam_id', $lockedExam->id)
-                ->where('user_id', $user->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
             $attempt = ExamAttempt::query()
-                ->where('tenant_id', $user->tenant_id)
+                ->where('tenant_id', $lockedExam->tenant_id)
                 ->where('exam_id', $lockedExam->id)
-                ->where('participant_id', $participant->id)
                 ->where('status', 'IN_PROGRESS')
                 ->where('expires_at', '>', now())
+                ->where('device_fingerprint', $deviceId)
                 ->latest('started_at')
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            abort_unless(is_string($attempt->device_fingerprint)
-                && hash_equals((string) $attempt->device_fingerprint, $deviceId), 403);
+            $participant = ExamParticipant::query()
+                ->where('tenant_id', $lockedExam->tenant_id)
+                ->where('exam_id', $lockedExam->id)
+                ->whereKey($attempt->participant_id)
+                ->firstOrFail();
+
+            $student = User::query()
+                ->where('tenant_id', $lockedExam->tenant_id)
+                ->whereKey($participant->user_id)
+                ->firstOrFail();
+            abort_unless($student->hasExactRole('SISWA'), 404);
+
+            $currentUser = $request->user();
+            if ($currentUser) {
+                abort_unless((string) $currentUser->id === (string) $student->id, 403);
+            }
+
+            // Restore an expired web login only after the persistent device UUID
+            // has matched an active Attempt belonging to this exact student.
+            Auth::guard('web')->login($student);
+            $request->session()->regenerate();
+            $request->session()->put('cbt.student.device_binding_id', $deviceId);
 
             abort_unless(
-                app(\App\Services\AttemptDeviceLeaseService::class)->recoverSameDeviceSession($attempt, $request),
+                app(AttemptDeviceLeaseService::class)->recoverSameDeviceSession($attempt, $request),
                 409,
                 'Sesi Attempt tidak dapat dipulihkan pada perangkat ini.'
             );

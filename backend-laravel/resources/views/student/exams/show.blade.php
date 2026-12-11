@@ -134,11 +134,11 @@
             .student-exam-summary>div { min-width:0; padding:.8rem; border:1px solid #e2e8f0; border-radius:.85rem; background:#f8fafc; }
             .student-exam-summary dt { color:#64748b; font-size:.72rem; }
             .student-exam-summary dd { margin-top:.25rem; color:#0f172a; font-size:.9rem; font-weight:800; overflow-wrap:anywhere; }
-            .student-exam-page .student-topbar-inner { display:flex; width:100%; max-width:100%; min-width:0; min-height:56px; flex-wrap:nowrap; align-items:center; justify-content:space-between; gap:.75rem; padding:.75rem 1rem; }
-            .student-exam-page .student-topbar-inner>div { min-width:0; flex:1 1 auto; }
-            .student-exam-page .student-topbar-inner h1 { display:block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.9rem; line-height:1.25rem; }
-            .student-exam-page .student-topbar-inner a { display:inline-flex; flex:0 0 auto; align-items:center; justify-content:center; min-height:40px; padding:.45rem .7rem; white-space:nowrap; }
-            #exam-app { padding:1rem .85rem 7rem; }
+            .student-exam-page .student-topbar-inner { display:flex; width:100%; max-width:100vw; min-width:0; box-sizing:border-box; overflow:hidden; min-height:56px; flex-wrap:nowrap; align-items:center; justify-content:space-between; gap:.75rem; padding:.75rem 1rem; }
+            .student-exam-page .student-topbar-inner>div { min-width:0; flex:1 1 0%; overflow:hidden; }
+            .student-exam-page .student-topbar-inner h1 { display:block; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.9rem; line-height:1.25rem; }
+            .student-exam-page .student-topbar-inner a { display:inline-flex; flex:0 0 auto; flex-shrink:0; align-items:center; justify-content:center; min-height:40px; padding:.45rem .7rem; white-space:nowrap; }
+            #exam-app { padding:1rem .85rem 11rem; }
             #runner-panel>.sticky { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; padding:.7rem; border:1px solid #e2e8f0; border-radius:1rem; box-shadow:0 2px 10px rgba(15,23,42,.05); }
             #runner-panel>.sticky>div:first-child { min-width:5rem; }
             #exam-timer { font-size:1.45rem; line-height:1.2; font-variant-numeric:tabular-nums; }
@@ -403,12 +403,7 @@
             document.querySelector('meta[name="csrf-token"]')?.setAttribute('content', csrf);
             state.fenceGeneration = Number(payload.data.fence_generation);
             await persistAttemptContext();
-            const cookieResponse = await fetch('/sanctum/csrf-cookie', {
-                method: 'GET', credentials: 'same-origin', cache: 'no-store',
-                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
-            });
-            if (!cookieResponse.ok) return false;
-            return /(?:^|; )XSRF-TOKEN=/.test(document.cookie);
+            return true;
         } catch (_) {
             return false;
         }
@@ -426,43 +421,17 @@
             return match ? decodeURIComponent(match[1]) : '';
         };
         const refreshCsrfCookie = async () => {
-            // Same-device recovery rotates the Attempt lease and session CSRF token.
-            // Then Sanctum reissues XSRF-TOKEN for the current cookie session.
+            if (deliveryMode === 'SEMI_ONLINE') return refreshSameDeviceSession();
             try {
-                if (deliveryMode === 'SEMI_ONLINE') {
-                    const recoveryResponse = await fetch(app.dataset.sessionRecoveryUrl, {
-                        method: 'GET', credentials: 'same-origin', cache: 'no-store',
-                        headers: {
-                            'Accept': 'application/json',
-                            'X-Requested-With': 'XMLHttpRequest',
-                            'X-Device-Binding-ID': deviceBinding
-                        }
-                    });
-                    const recovery = await recoveryResponse.json().catch(() => ({}));
-                    if (!recoveryResponse.ok || recovery.success !== true
-                        || String(recovery.data?.attempt_id) !== String(state.attemptId)
-                        || !Number.isSafeInteger(Number(recovery.data?.fence_generation))
-                        || Number(recovery.data.fence_generation) < 1
-                        || typeof recovery.data?.csrf_token !== 'string') return false;
-
-                    csrf = recovery.data.csrf_token;
-                    document.querySelector('meta[name="csrf-token"]')?.setAttribute('content', csrf);
-                    state.fenceGeneration = Number(recovery.data.fence_generation);
-                    await persistAttemptContext();
-                }
-
                 const refreshed = await fetch('/sanctum/csrf-cookie', {
                     method: 'GET', credentials: 'same-origin', cache: 'no-store',
                     headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
                 });
                 if (!refreshed.ok) return false;
-                if (deliveryMode !== 'SEMI_ONLINE') {
-                    csrf = document.querySelector('meta[name="csrf-token"]')?.content || csrf;
-                }
+                csrf = document.querySelector('meta[name="csrf-token"]')?.content || csrf;
                 return readXsrfCookie() !== '';
-            } catch (refreshError) {
-                if (deliveryMode === 'SEMI_ONLINE') return false;
-                throw refreshError;
+            } catch (_) {
+                return false;
             }
         };
         const buildHeaders = () => {
@@ -506,17 +475,16 @@
         // Online preflight behavior and camera flow.
         if (mutating && deliveryMode !== 'SEMI_ONLINE' && !readXsrfCookie()) await refreshCsrfCookie();
         let response = await send();
-        if ((response.status === 401 || response.status === 419) && mutating && deliveryMode === 'SEMI_ONLINE') {
-            // Reconnect sync can outlive the rendered CSRF token while the
-            // student is offline. Refresh once and retry without navigating away.
-            try {
-                const csrfRefreshed = await refreshCsrfCookie();
-                if (csrfRefreshed) response = await send();
-            } catch (_) {
-                // Preserve the original response; local answers remain durable.
+        if (mutating && deliveryMode === 'SEMI_ONLINE') {
+            // Recover stale browser sessions through the persistent device binding.
+            // Retry at most three times with bounded backoff; never reload the page.
+            for (let recoveryAttempt = 0; recoveryAttempt < 3
+                && (response.status === 401 || response.status === 419); recoveryAttempt += 1) {
+                await new Promise(resolve => window.setTimeout(resolve, 250 * (recoveryAttempt + 1)));
+                const recovered = await refreshCsrfCookie();
+                if (!recovered) continue;
+                response = await send();
             }
-        // Previous Semi-Online fallback (now superseded by one CSRF refresh/retry): // reload; do not depend on the optional Sanctum cookie endpoint.
-        // Preserve the legacy full-online guard: response.status === 419 && mutating && deliveryMode !== 'SEMI_ONLINE'.
         } else if (response.status === 419 && mutating) {
             const csrfRefreshed = await refreshCsrfCookie();
             if (csrfRefreshed) response = await send();
