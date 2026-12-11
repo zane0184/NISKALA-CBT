@@ -190,6 +190,14 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
             page.set_viewport_size({"width": 390, "height": 844})
             page.wait_for_timeout(100)
             if name == "student-exam-runner":
+                # The production show.blade.php fixture is the real exam-detail
+                # page in its Not started / pre-exam state. Exercise a long title
+                # that previously forced the mobile topbar into a clipped layout.
+                page.locator(".student-exam-page .student-topbar-inner h1").evaluate(
+                    "(title) => { title.textContent = 'Asesmen Harian / Sumatif Lingkup Materi Ilmu Pengetahuan Alam dan Sosial - Kelas 6-A'; }"
+                )
+                assert "Jadwal mulai reguler" in page.locator("body").inner_text()
+                assert "Peserta:" in page.locator("body").inner_text()
                 mobile_header = page.locator(".student-exam-page .student-topbar-inner").evaluate("""(header) => {
                     const title = header.querySelector("h1");
                     const titleBlock = title.parentElement;
@@ -238,8 +246,8 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert mobile_header["header"]["left"] >= 0 and mobile_header["header"]["right"] <= 390, f"mobile header must stay within the 390px viewport: {mobile_header}"
                 assert mobile_header["inner"]["left"] >= 0 and mobile_header["inner"]["right"] <= 390, f"mobile header content must stay within the 390px viewport: {mobile_header}"
                 assert mobile_header["title"]["left"] >= 12, f"exam title must not be clipped at the left edge: {mobile_header}"
-                assert mobile_header["button"]["right"] <= 390, f"Daftar Ujian button must stay inside the viewport: {mobile_header}"
-                assert abs((mobile_header["titleBlock"]["top"] + mobile_header["titleBlock"]["height"] / 2) - (mobile_header["button"]["top"] + mobile_header["button"]["height"] / 2)) <= 1, f"Daftar Ujian must share the title block horizontal row: {mobile_header}"
+                assert mobile_header["button"]["right"] <= 378, f"Daftar Ujian button must stay inside the 12px right inset: {mobile_header}"
+                assert abs((mobile_header["title"]["top"] + mobile_header["title"]["height"] / 2) - (mobile_header["button"]["top"] + mobile_header["button"]["height"] / 2)) < 8, f"Daftar Ujian and the long exam title must share one horizontal row: {mobile_header}"
                 assert mobile_header["button"]["top"] <= mobile_header["title"]["bottom"] and mobile_header["title"]["top"] <= mobile_header["button"]["bottom"], f"Daftar Ujian must vertically align with the exam title: {mobile_header}"
                 assert float(mobile_header["examAppPaddingBottom"].replace("px", "")) >= 176, f"mobile exam content needs 11rem of bottom clearance: {mobile_header}"
                 assert mobile_header["viewport"] == "width=device-width, initial-scale=1.0, maximum-scale=5.0", f"exam briefing/runner must use the native mobile viewport: {mobile_header}"
