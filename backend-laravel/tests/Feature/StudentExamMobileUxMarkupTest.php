@@ -102,11 +102,16 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('grid-template-columns:repeat(2,minmax(0,1fr))', $source);
         $this->assertStringContainsString('.question-nav-panel:not([open]) { position:fixed;', $source);
         $this->assertStringContainsString('padding-bottom: calc(10rem + env(safe-area-inset-bottom))', $source);
-        $this->assertStringContainsString('.student-exam-page .student-topbar-inner { display:flex; width:100%; max-width:100%; min-width:0; box-sizing:border-box; overflow:hidden;', $source);
-        $this->assertStringContainsString('align-items:center; justify-content:space-between; gap:.75rem; padding:.75rem 1rem;', $source);
-        $this->assertStringContainsString('min-width:0; flex:1 1 0%; text-align:left; overflow:hidden;', $source);
-        $this->assertStringContainsString('text-overflow:ellipsis; white-space:nowrap;', $source);
-        $this->assertStringContainsString('flex-shrink:0;', $source);
+        $this->assertStringContainsString('@media (max-width:1023.98px)', $source);
+        $this->assertStringContainsString('.student-exam-page>header.student-topbar .student-topbar-inner {', $source);
+        $this->assertStringContainsString('display:flex !important; flex-direction:row !important; flex-wrap:nowrap !important;', $source);
+        $this->assertStringContainsString('width:100% !important; max-width:100% !important;', $source);
+        $this->assertStringContainsString('align-items:center !important; justify-content:space-between !important; gap:.75rem !important;', $source);
+        $this->assertStringContainsString('padding:.75rem 1rem !important;', $source);
+        $this->assertStringContainsString('min-width:0 !important; flex:1 1 auto !important; text-align:left !important; overflow:hidden !important;', $source);
+        $this->assertStringContainsString('text-overflow:ellipsis !important; white-space:nowrap !important;', $source);
+        $this->assertStringContainsString('flex:0 0 auto !important; flex-shrink:0 !important;', $source);
+        $this->assertStringContainsString('margin:0 !important; padding:.45rem .7rem !important; white-space:nowrap !important;', $source);
         $this->assertStringContainsString('#exam-app { padding:1rem .85rem 11rem; }', $source);
         $this->assertStringContainsString('.question-nav-panel { position: relative;', $source);
         $this->assertMatchesRegularExpression('/<div class="exam-mobile-actionbar"[^>]*>\\s*<button id="previous-button"[^>]*>Sebelumnya<\\/button>\\s*<button id="next-button"[^>]*>Berikutnya<\\/button>\\s*<\\/div>\\s*<details id="question-nav-panel"/s', $source);
@@ -360,13 +365,18 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('html.exam-offline-lock { overflow-y: auto !important; overscroll-behavior-y: none !important; touch-action: pan-y !important; }', $view);
         $this->assertStringContainsString('body.exam-offline-lock { overflow-y: visible !important; overscroll-behavior-y: none !important; touch-action: pan-y !important; }', $view);
         $this->assertStringContainsString('-webkit-overflow-scrolling: touch;', $view);
-        $this->assertStringContainsString('.student-exam-page>header.student-topbar { display:block; width:100%; max-width:100%; min-width:0; box-sizing:border-box; overflow:hidden; margin:0; }', $view);
-        $this->assertStringContainsString('.student-exam-page .student-topbar-inner { display:flex; width:100%; max-width:100%; min-width:0; box-sizing:border-box; overflow:hidden;', $view);
-        $this->assertStringContainsString('align-items:center; justify-content:space-between; gap:.75rem; padding:.75rem 1rem;', $view);
-        $this->assertStringContainsString('min-width:0; flex:1 1 0%; text-align:left;', $view);
-        $this->assertStringContainsString('.student-exam-page .student-topbar-inner>div>.text-xs { display:none; }', $view);
-        $this->assertStringContainsString('text-overflow:ellipsis; white-space:nowrap;', $view);
-        $this->assertStringContainsString('flex-shrink:0;', $view);
+        $this->assertStringContainsString('.student-exam-page>header.student-topbar {', $view);
+        $this->assertStringContainsString('display:block !important; width:100% !important; max-width:100% !important;', $view);
+        $this->assertStringContainsString('box-sizing:border-box !important; overflow:hidden !important; text-align:left !important;', $view);
+        $this->assertStringContainsString('.student-exam-page>header.student-topbar .student-topbar-inner {', $view);
+        $this->assertStringContainsString('display:flex !important; flex-direction:row !important; flex-wrap:nowrap !important;', $view);
+        $this->assertStringContainsString('align-items:center !important; justify-content:space-between !important; gap:.75rem !important;', $view);
+        $this->assertStringContainsString('padding:.75rem 1rem !important;', $view);
+        $this->assertStringContainsString('min-width:0 !important; flex:1 1 auto !important; text-align:left !important;', $view);
+        $this->assertStringContainsString('.student-exam-page>header.student-topbar .student-topbar-inner>div>.text-xs { display:none !important; }', $view);
+        $this->assertStringContainsString('text-overflow:ellipsis !important; white-space:nowrap !important;', $view);
+        $this->assertStringContainsString('flex:0 0 auto !important; flex-shrink:0 !important;', $view);
+        $this->assertStringContainsString('margin:0 !important; padding:.45rem .7rem !important; white-space:nowrap !important;', $view);
     }
 
     public function test_semi_online_worker_versions_exam_cache_and_cleans_previous_shell_caches(): void
