@@ -83,6 +83,13 @@
             .question-nav-content { position:static; width:auto; max-height:calc(100vh - 8rem); overflow:auto; border:1px solid #e2e8f0; padding:1rem; box-shadow:0 8px 24px rgb(15 23 42 / 8%); }
             .question-nav-close { display:none !important; }
         }
+        @media (max-width: 1023px) {
+            .mobile-final-actions { grid-column:1 / -1; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.5rem; align-items:center; }
+            .mobile-final-actions.hidden { display:none !important; }
+        }
+        @media (min-width: 1024px) {
+            .mobile-final-actions { display:none !important; }
+        }
         @media (max-width: 767px) {
             .question-card { padding-bottom: calc(10rem + env(safe-area-inset-bottom)); }
             .exam-mobile-actionbar { position:fixed; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; left:0; right:0; bottom:calc(4.4rem + env(safe-area-inset-bottom)); z-index:150; pointer-events:auto; padding:.65rem .75rem; background:#fff; border-top:1px solid #cbd5e1; box-shadow:0 -8px 24px rgb(15 23 42 / 12%); }
@@ -345,6 +352,10 @@
             <div class="exam-mobile-actionbar" aria-label="Navigasi ujian">
                 <button id="previous-button" type="button" disabled>Sebelumnya</button>
                 <button id="next-button" type="button">Berikutnya</button>
+                <div id="mobile-final-actions" class="hidden mobile-final-actions">
+                    <button id="mobile-final-submit" type="button" class="min-h-14 rounded-xl bg-emerald-700 px-4 py-3 text-base font-black text-white shadow-lg disabled:opacity-50" disabled>Kirim Ujian Sekarang</button>
+                    <button id="mobile-sync-retry" type="button" class="min-h-11 rounded-lg border border-emerald-700 bg-white px-3 py-2 text-xs font-bold text-emerald-800">Sinkronkan Ulang</button>
+                </div>
             </div>
             <details id="question-nav-panel" class="question-nav-panel">
                 <summary class="question-nav-toggle">Nomor soal &amp; kirim ujian</summary>
@@ -421,10 +432,18 @@
     async function refreshSameDeviceSession() {
         if (deliveryMode !== 'SEMI_ONLINE' || !state.attemptId) return false;
         try {
-            const response = await fetch(app.dataset.sessionRecoveryUrl, {
-                method: 'GET', credentials: 'same-origin', cache: 'no-store',
-                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-Device-Binding-ID': deviceBinding }
-            });
+            const controller = new AbortController();
+            const timeoutId = window.setTimeout(() => controller.abort(), 10000);
+            let response;
+            try {
+                response = await fetch(app.dataset.sessionRecoveryUrl, {
+                    method: 'GET', credentials: 'same-origin', cache: 'no-store',
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-Device-Binding-ID': deviceBinding },
+                    signal: controller.signal
+                });
+            } finally {
+                window.clearTimeout(timeoutId);
+            }
             const payload = await response.json().catch(() => ({}));
             if (!response.ok || payload.success !== true
                 || String(payload.data?.attempt_id) !== String(state.attemptId)
@@ -487,12 +506,21 @@
             // Build request data before the fetch try/catch so JavaScript/runtime
             // errors cannot be mislabeled as an offline network failure.
             const url = `${apiBase}${path}`;
+            const controller = new AbortController();
+            const timeoutId = window.setTimeout(() => controller.abort(), 10000);
             const requestOptions = {
-                ...options, method, credentials: 'same-origin', referrerPolicy: deliveryMode === 'SEMI_ONLINE' ? 'strict-origin-when-cross-origin' : options.referrerPolicy, headers: buildHeaders()
+                ...options, method, credentials: 'same-origin', signal: controller.signal,
+                referrerPolicy: deliveryMode === 'SEMI_ONLINE' ? 'strict-origin-when-cross-origin' : options.referrerPolicy, headers: buildHeaders()
             };
             try {
                 return await fetch(url, requestOptions);
             } catch (fetchError) {
+                if (fetchError?.name === 'AbortError') {
+                    const timeoutError = new Error('Permintaan ke server melewati batas waktu 10 detik. Periksa koneksi lalu sinkronkan ulang.');
+                    timeoutError.isNetworkError = true;
+                    timeoutError.cause = fetchError;
+                    throw timeoutError;
+                }
                 if (deliveryMode === 'SEMI_ONLINE' && fetchError instanceof TypeError) {
                     const networkError = new Error('Koneksi jaringan gagal saat menghubungi server.');
                     networkError.isNetworkError = true;
@@ -500,6 +528,8 @@
                     throw networkError;
                 }
                 throw fetchError;
+            } finally {
+                window.clearTimeout(timeoutId);
             }
         };
         // Semi-Online starts with the CSRF token rendered by Blade and must not
@@ -719,9 +749,9 @@
                         state.readyPhaseSynced = true;
                         heartbeatAfterReconnect = true;
                         el('reconnect-gate').classList.add('hidden');
-                        banner.textContent = 'Sinkronisasi selesai · Kirim Ujian sudah dapat digunakan.';
+                        banner.textContent = 'Sinkronisasi selesai · Tekan Kirim Ujian Sekarang untuk mengumpulkan ujian.';
                         el('semi-online-sync-status').textContent = 'Jawaban tersinkron dan receipt server terverifikasi. Silakan tekan Kirim Ujian.';
-                        setSaveStatus('Jawaban tersinkron dan receipt server terverifikasi. Silakan tekan Kirim Ujian.', false);
+                        setSaveStatus('Jawaban tersinkron dan receipt server terverifikasi. Silakan tekan Kirim Ujian Sekarang.', false);
                     } catch (error) {
                         state.readyPhaseSynced = false;
                         if (error.isNetworkError === true || error instanceof TypeError) setSemiOnlineOfflineStatus();
@@ -781,6 +811,9 @@
         el('ready-submit-button').classList.toggle('hidden', state.isReadyToSubmitPhase || !isLastQuestion);
         el('submit-button').classList.toggle('hidden', !state.isReadyToSubmitPhase);
         el('submit-button').disabled = !state.isReadyToSubmitPhase || state.networkOffline || !state.readyPhaseSynced;
+        el('mobile-final-actions').classList.toggle('hidden', !state.isReadyToSubmitPhase);
+        el('mobile-final-submit').disabled = !state.isReadyToSubmitPhase || state.networkOffline || !state.readyPhaseSynced || state.submitting;
+        el('mobile-sync-retry').disabled = !state.isReadyToSubmitPhase || state.networkOffline || state.connectivityProbeBusy;
         el('semi-online-ready-banner').classList.toggle('hidden', !state.isReadyToSubmitPhase);
         el('ready-phase-back-button').classList.toggle('hidden', !state.isReadyToSubmitPhase);
     }
@@ -819,6 +852,14 @@
         state.readyPhaseSynced = false;
         state.waitingForReconnect = state.isReadyToSubmitPhase;
         syncSemiOnlineConnectionGate();
+        if (state.isReadyToSubmitPhase) {
+            const banner = el('reconnect-sync-banner');
+            banner.classList.remove('hidden');
+            banner.textContent = state.networkOffline
+                ? 'Tahap pengumpulan akhir: nyalakan internet untuk menyinkronkan jawaban, lalu tekan Kirim Ujian Sekarang.'
+                : 'Tahap pengumpulan akhir: memulihkan sesi dan menyinkronkan jawaban sebelum tombol kirim diaktifkan.';
+        }
+        updateSemiOnlinePhaseControls();
         if (state.isReadyToSubmitPhase && !state.networkOffline) void refreshConnectivityStatus();
     }
     function requestId() {
@@ -2308,6 +2349,10 @@
         try {
             for (const timer of state.timers.values()) clearTimeout(timer);
             state.timers.clear();
+            if (deliveryMode === 'SEMI_ONLINE') {
+                const recovered = await refreshSameDeviceSession();
+                if (!recovered) throw new Error('Sesi/CSRF belum berhasil dipulihkan. Jawaban lokal tetap aman; tekan Sinkronkan Ulang.');
+            }
             await flushPendingSaves();
             stopHeartbeat();
             // The save barrier is now clear. Lock the runner before the next
@@ -2316,6 +2361,9 @@
             setRunnerLocked(true);
             await persistSubmitState('SUBMITTING');
             submitRequestStarted = true;
+            // Suppress the browser's unload warning only while the final request
+            // and its confirmed result navigation are in progress.
+            state.allowNavigation = true;
             if (state.timerIntervalId !== null) {
                 window.clearInterval(state.timerIntervalId);
                 state.timerIntervalId = null;
@@ -2329,6 +2377,7 @@
             showCompletion(status, result.data?.result_url, result.data?.grading_status, result.data?.result_visibility);
         } catch (error) {
             state.submitting = false;
+            state.allowNavigation = false;
             if ((error.status === 401 || error.status === 419) && deliveryMode === 'SEMI_ONLINE') {
                 if (!recoveredRetry) {
                     const recovered = await refreshSameDeviceSession();
@@ -2497,6 +2546,13 @@
     el('airplane-gate-back').addEventListener('click', () => setReadyToSubmitPhase(false));
     el('doubt-button').addEventListener('click', () => { const question = state.questions[state.current]; if (!question) return; if (state.flaggedQuestions.has(question.id)) state.flaggedQuestions.delete(question.id); else state.flaggedQuestions.add(question.id); renderQuestion(); });
     el('submit-button').addEventListener('click', () => submitExam(false));
+    el('mobile-final-submit').addEventListener('click', () => submitExam(false));
+    el('mobile-sync-retry').addEventListener('click', async () => {
+        if (state.connectivityProbeBusy || state.networkOffline) return;
+        el('mobile-sync-retry').disabled = true;
+        try { await refreshConnectivityStatus(); }
+        finally { updateSemiOnlinePhaseControls(); }
+    });
     el('check-submit-status').addEventListener('click', recoverSubmitStatus);
     el('check-lock-status')?.addEventListener('click', checkServerLockStatus);
     if (initialAttemptStatus === 'LOCKED') {
