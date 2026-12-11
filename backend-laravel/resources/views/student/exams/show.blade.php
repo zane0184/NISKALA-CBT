@@ -86,6 +86,11 @@
         @media (max-width: 1023px) {
             .mobile-final-actions { grid-column:1 / -1; display:flex; justify-content:flex-end; gap:.5rem; align-items:center; }
             .mobile-final-actions.hidden { display:none !important; }
+            .answer-sync-progress { display:block; }
+            .answer-sync-progress.hidden { display:none !important; }
+        }
+        @media (min-width: 1024px) {
+            .answer-sync-progress { display:none !important; }
         }
         @media (max-width: 1023px) {
             #next-button.final-submit-action { background:#059669 !important; color:#fff !important; font-weight:900 !important; }
@@ -336,7 +341,17 @@
             <div id="question-announcement" class="sr-only" aria-live="polite" aria-atomic="true"></div>
             <div class="sticky top-0 z-10 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white p-3 shadow sm:mb-4 sm:gap-3 sm:p-4">
                 <div><div class="text-xs text-slate-500">Sisa waktu</div><div id="exam-timer" class="text-2xl font-black tabular-nums">--:--</div></div>
-                <div class="flex items-center gap-2"><div id="exam-font-controls" role="group" aria-label="Ukuran huruf soal"><button type="button" data-font-scale="small" aria-pressed="false">A-</button><button type="button" data-font-scale="normal" aria-pressed="true">A</button><button type="button" data-font-scale="large" aria-pressed="false">A+</button></div><div class="text-right"><div id="save-status" class="text-sm font-semibold" aria-live="polite">Memuat jawaban…</div><div id="question-progress" class="text-xs text-slate-500"></div><div id="reconnect-sync-banner" class="hidden mt-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-900" role="status" aria-live="polite"></div></div></div>
+                <div class="flex items-center gap-2"><div id="exam-font-controls" role="group" aria-label="Ukuran huruf soal"><button type="button" data-font-scale="small" aria-pressed="false">A-</button><button type="button" data-font-scale="normal" aria-pressed="true">A</button><button type="button" data-font-scale="large" aria-pressed="false">A+</button></div><div class="text-right"><div id="save-status" class="text-sm font-semibold" aria-live="polite">Memuat jawaban…</div><div id="question-progress" class="text-xs text-slate-500"></div><div id="reconnect-sync-banner" class="hidden mt-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-900" role="status" aria-live="polite"></div>
+                    <section id="answer-sync-progress" class="answer-sync-progress hidden mt-3 w-full rounded-xl border border-emerald-200 bg-white p-3 text-left shadow-sm" aria-live="polite" aria-label="Progress Bar Sinkronisasi Jawaban">
+                        <div class="flex items-center justify-between gap-2 text-xs font-bold text-emerald-900">
+                            <span id="answer-sync-progress-label">Memulihkan sesi &amp; keamanan perangkat...</span>
+                            <span id="answer-sync-progress-count" class="shrink-0 tabular-nums">0%</span>
+                        </div>
+                        <div class="mt-2 h-2.5 overflow-hidden rounded-full bg-emerald-100">
+                            <div id="answer-sync-progress-bar" class="h-full rounded-full bg-emerald-500 transition-[width] duration-200" style="width:0%" role="progressbar" aria-label="Progres sinkronisasi jawaban" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+                        </div>
+                    </section>
+                </div></div>
             </div>
             <div class="exam-workspace">
             <div class="runner-layout">
@@ -420,7 +435,7 @@
     const initialAttemptId = app.dataset.attemptId || null;
     let csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
     const apiBase = `/api/v1/exams/${encodeURIComponent(examId)}`;
-    const state = { attemptLocked: initialAttemptStatus === 'LOCKED', pendingViolationReason: null, airplaneGateActive: false, isReadyToSubmitPhase: false, readyPhaseSynced: false, networkOffline: navigator.onLine === false, connectivityProbeBusy: false, connectivityIntervalId: null, waitingForReconnect: false, hiddenSince: null, visibilityTimer: null, cameraStream: null, offlineDb: null, attemptId: initialAttemptId, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, leaseToken: null, deviceLeaseId: null, fenceBlocked: false, mediaObjectUrls: new Set(), mediaRenderVersion: 0, submitting: false, submitOutcomeUnknown: false, expired: false, attemptCompleted: ['SUBMITTED', 'EXPIRED'].includes(initialAttemptStatus), allowNavigation: false };
+    const state = { attemptLocked: initialAttemptStatus === 'LOCKED', pendingViolationReason: null, airplaneGateActive: false, isReadyToSubmitPhase: false, readyPhaseSynced: false, networkOffline: navigator.onLine === false, connectivityProbeBusy: false, connectivityIntervalId: null, waitingForReconnect: false, hiddenSince: null, visibilityTimer: null, cameraStream: null, offlineDb: null, attemptId: initialAttemptId, questions: [], answers: new Map(), revisions: new Map(), current: 0, flaggedQuestions: new Set(), serverEpoch: 0, monotonicAtSync: 0, saving: new Map(), timers: new Map(), pending: new Map(), conflicts: new Map(), undurable: new Set(), localDb: null, timerIntervalId: null, heartbeatIntervalId: null, heartbeatBusy: false, fenceGeneration: null, leaseExpiresAt: null, leaseToken: null, deviceLeaseId: null, fenceBlocked: false, syncProgressActive: false, syncProgressSynced: 0, syncProgressTotal: 0, mediaObjectUrls: new Set(), mediaRenderVersion: 0, submitting: false, submitOutcomeUnknown: false, expired: false, attemptCompleted: ['SUBMITTED', 'EXPIRED'].includes(initialAttemptStatus), allowNavigation: false };
     const el = id => document.getElementById(id);
 
     const syncPullToRefreshGuard = () => {
@@ -439,8 +454,9 @@
             let response;
             try {
                 response = await fetch(app.dataset.sessionRecoveryUrl, {
-                    method: 'GET', credentials: 'same-origin', cache: 'no-store',
-                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-Device-Binding-ID': deviceBinding },
+                    method: 'POST', credentials: 'same-origin', cache: 'no-store',
+                    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-Device-Binding-ID': deviceBinding },
+                    body: JSON.stringify({ attempt_id: state.attemptId }),
                     signal: controller.signal
                 });
             } finally {
@@ -707,6 +723,32 @@
         el('save-status').textContent = message;
         el('save-status').className = `text-sm font-semibold ${bad ? 'text-red-700' : 'text-slate-700'}`;
     }
+    function updateAnswerSyncProgress(phase, synced = 0, total = state.questions.length) {
+        const card = el('answer-sync-progress');
+        if (!card || deliveryMode !== 'SEMI_ONLINE') return;
+        state.syncProgressActive = phase !== 'idle';
+        state.syncProgressTotal = Math.max(0, Number(total) || 0);
+        state.syncProgressSynced = Math.max(0, Math.min(state.syncProgressTotal, Number(synced) || 0));
+        card.classList.toggle('hidden', phase === 'idle');
+        const count = state.syncProgressSynced;
+        const size = state.syncProgressTotal;
+        let percent = 0;
+        let label = 'Memulihkan sesi & keamanan perangkat...';
+        if (phase === 'sending') {
+            percent = size ? Math.min(95, 25 + Math.round((count / size) * 70)) : 95;
+            label = `Mengirim jawaban ke server: ${count} / ${size} soal tersinkron (${percent}%)`;
+        } else if (phase === 'complete') {
+            percent = 100;
+            label = `Selesai! ${size} / ${size} jawaban tersinkron ke server (100%)`;
+        } else if (phase === 'stalled') {
+            percent = size ? Math.min(95, 25 + Math.round((count / size) * 70)) : 25;
+            label = `Tertahan di ${count} / ${size} soal · Tekan Sinkronkan Ulang`;
+        }
+        el('answer-sync-progress-label').textContent = label;
+        el('answer-sync-progress-count').textContent = `${percent}%`;
+        el('answer-sync-progress-bar').style.width = `${percent}%`;
+        el('answer-sync-progress-bar').setAttribute('aria-valuenow', String(percent));
+    }
     function setSemiOnlineOfflineStatus() {
         if (deliveryMode !== 'SEMI_ONLINE') return;
         state.networkOffline = true;
@@ -768,9 +810,12 @@
                     banner.textContent = 'Internet tersambung · Menyinkronkan jawaban akhir...';
                     el('semi-online-sync-status').textContent = 'Sedang menyinkronkan jawaban dan memverifikasi receipt...';
                     try {
+                        updateAnswerSyncProgress('recovering', 0, state.questions.length);
                         const recovered = await refreshSameDeviceSession();
                         if (!recovered) throw new Error('Sesi belum pulih pada perangkat ini.');
+                        updateAnswerSyncProgress('sending', state.questions.length - state.pending.size, state.questions.length);
                         await flushPendingSaves();
+                        updateAnswerSyncProgress('complete', state.questions.length, state.questions.length);
                         state.waitingForReconnect = false;
                         state.readyPhaseSynced = true;
                         heartbeatAfterReconnect = true;
@@ -784,6 +829,7 @@
                             : 'Jawaban tersinkron dan receipt server terverifikasi. Silakan tekan Kirim Ujian.', false);
                     } catch (error) {
                         state.readyPhaseSynced = false;
+                        updateAnswerSyncProgress('stalled', state.questions.length - state.pending.size, state.questions.length);
                         if (error.isNetworkError === true || error instanceof TypeError) setSemiOnlineOfflineStatus();
                         banner.textContent = 'Sinkronisasi belum selesai · Jawaban lokal tetap dipertahankan. Periksa koneksi lalu coba lagi.';
                         el('semi-online-sync-status').textContent = 'Sinkronisasi belum selesai. Periksa koneksi lalu coba lagi.';
@@ -2238,6 +2284,7 @@
                         state.pending.delete(question.id);
                     }
                 }
+                if (state.syncProgressActive) updateAnswerSyncProgress('sending', state.syncProgressTotal - state.pending.size, state.syncProgressTotal);
                 setSaveStatus(state.pending.size ? `${state.pending.size} jawaban menunggu sinkronisasi` : 'Jawaban tersimpan dan receipt server terverifikasi');
             } catch (error) {
                 if (error.status === 409 && error.body?.current_revision !== undefined) {
@@ -2415,10 +2462,13 @@
             for (const timer of state.timers.values()) clearTimeout(timer);
             state.timers.clear();
             if (deliveryMode === 'SEMI_ONLINE') {
+                updateAnswerSyncProgress('recovering', 0, state.questions.length);
                 const recovered = await refreshSameDeviceSession();
                 if (!recovered) throw new Error('Sesi/CSRF belum berhasil dipulihkan. Jawaban lokal tetap aman; tekan Sinkronkan Ulang.');
+                updateAnswerSyncProgress('sending', state.questions.length - state.pending.size, state.questions.length);
             }
             await flushPendingSaves();
+            if (deliveryMode === 'SEMI_ONLINE') updateAnswerSyncProgress('complete', state.questions.length, state.questions.length);
             stopHeartbeat();
             // The save barrier is now clear. Lock the runner before the next
             // asynchronous IndexedDB write so no new edit can slip between
@@ -2443,6 +2493,7 @@
         } catch (error) {
             state.submitting = false;
             state.allowNavigation = false;
+            if (deliveryMode === 'SEMI_ONLINE') updateAnswerSyncProgress('stalled', state.questions.length - state.pending.size, state.questions.length);
             if ((error.status === 401 || error.status === 419) && deliveryMode === 'SEMI_ONLINE') {
                 if (!recoveredRetry) {
                     const recovered = await refreshSameDeviceSession();
