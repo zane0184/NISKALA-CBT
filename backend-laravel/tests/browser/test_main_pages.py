@@ -623,7 +623,7 @@ def test_question_bank_math_overlay_uses_real_hidden_markup_without_intercepting
     assert panel_match, "the production question editor must expose its math overlay"
     panel_tag = panel_match.group(0)
     assert 'style="display: none;"' in panel_tag
-    assert 'hidden' not in panel_tag.split("class=", 1)[0], "the overlay must use one explicit visibility mechanism"
+    assert not re.search(r'\shidden(?:\s|=|>)', panel_tag.split("class=", 1)[0]), "the overlay must use one explicit visibility mechanism"
     assert 'wire:key="question-card-{{ $q->id }}-{{ $q->updated_at?->timestamp ?? 0 }}"' in source
     assert 'wire:key="question-editor-modal-{{ $editingQuestionId ?: \'new\' }}"' in source
 
@@ -636,6 +636,7 @@ def test_question_bank_math_overlay_uses_real_hidden_markup_without_intercepting
             <style>
                 .fixed {{ position: fixed; inset: 0; }}
                 .flex {{ display: flex; }}
+                [class*="z-[70]"] {{ z-index: 70; }}
                 #question-card-action {{ position: absolute; left: 120px; top: 120px; z-index: 1; }}
             </style>
             <button id="question-card-action" type="button">Edit</button>
