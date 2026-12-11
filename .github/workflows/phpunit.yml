@@ -211,7 +211,17 @@ jobs:
             exit 1
           fi
           echo "Health endpoint HTTP 200 and guest Preview redirect HTTP 302: PASS."
-          python -m pytest -q tests/browser/test_question_bank_livewire.py
+          login_status=$(curl --silent --show-error --output /tmp/cbt-login-body.txt --write-out "%{http_code}" http://127.0.0.1:8080/login)
+          if [ "$login_status" != "200" ]; then
+            cat /tmp/cbt-laravel-http.log
+            cat /tmp/cbt-login-body.txt
+            echo "Expected login page HTTP 200; received HTTP $login_status."
+            exit 1
+          fi
+          python -m pytest -q tests/browser/test_question_bank_livewire.py || {
+            cat /tmp/cbt-laravel-http.log
+            exit 1
+          }
 
       - name: Upload Laravel HTTP log on failure
         if: failure()
