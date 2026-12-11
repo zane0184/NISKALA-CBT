@@ -123,7 +123,7 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 reconnect_card_class = page.locator("#reconnect-gate > div").get_attribute("class")
                 assert "mb-44" in reconnect_card_class, f"reconnect card must clear the fixed footer: {reconnect_card_class}"
                 assert "if (mutating && deliveryMode === 'SEMI_ONLINE')" in runner_source
-                assert "response.status === 401 || response.status === 419" in runner_source
+                assert "if (![401, 419].includes(response.status) && !fenceMismatch) break;" in runner_source
                 assert "for (let recoveryAttempt = 0; recoveryAttempt < 3" in runner_source
                 assert "const recovered = await refreshCsrfCookie()" in runner_source
                 assert "document.querySelector('meta[name=\"csrf-token\"]')?.setAttribute('content', csrf)" in runner_source
