@@ -85,7 +85,8 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $routes = file_get_contents(base_path('routes/web.php'));
         $this->assertStringContainsString('recoverSemiOnlineSession', $controller);
         $this->assertStringContainsString('AttemptDeviceLeaseService::class)->recoverSameDeviceSession', $controller);
-        $this->assertStringContainsString('hash_equals($sessionDeviceId, $deviceId)', $controller);
+        $this->assertStringContainsString('where(\'device_fingerprint\', $deviceId)', $controller);
+        $this->assertStringContainsString('Str::isUuid($deviceId)', $controller);
         $this->assertStringContainsString("Route::get('/student/exams/{exam}/session-recovery'", $routes);
         $this->assertStringNotContainsString("Route::get('/exams/{exam}/session-recovery'", $routes);
         $this->assertStringContainsString('Auth::guard(\'web\')->login($student)', $controller);
@@ -105,6 +106,11 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $this->assertStringContainsString('await flushPendingSaves()', $view);
         $this->assertStringContainsString('await submitExam(true, true)', $view);
         $this->assertStringContainsString('data-session-recovery-url', $view);
+        $this->assertStringContainsString("if (deliveryMode === 'SEMI_ONLINE') return refreshSameDeviceSession();", $view);
+        $this->assertStringContainsString('for (let recoveryAttempt = 0; recoveryAttempt < 3', $view);
+        $this->assertStringContainsString('response.status === 401 || response.status === 419', $view);
+        $this->assertStringContainsString('const recovered = await refreshSameDeviceSession();', $view);
+        $this->assertStringContainsString('document.querySelector(\'meta[name="csrf-token"]\')?.setAttribute(\'content\', csrf)', $view);
     }
 
     public function test_offline_shell_and_pull_to_refresh_guards_are_scoped_to_exam_page(): void

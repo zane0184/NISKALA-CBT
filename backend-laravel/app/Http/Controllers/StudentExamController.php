@@ -438,11 +438,12 @@ class StudentExamController extends Controller
             $request->session()->regenerate();
             $request->session()->put('cbt.student.device_binding_id', $deviceId);
 
-            abort_unless(
-                app(AttemptDeviceLeaseService::class)->recoverSameDeviceSession($attempt, $request),
-                409,
-                'Sesi Attempt tidak dapat dipulihkan pada perangkat ini.'
-            );
+            $recovered = app(AttemptDeviceLeaseService::class)->recoverSameDeviceSession($attempt, $request);
+            if (!$recovered) {
+                Auth::guard('web')->logout();
+                $request->session()->invalidate();
+                abort(409, 'Sesi Attempt tidak dapat dipulihkan pada perangkat ini.');
+            }
 
             $request->session()->regenerateToken();
 
