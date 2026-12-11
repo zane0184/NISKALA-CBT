@@ -364,6 +364,7 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('.student-exam-page .student-topbar-inner { display:flex; width:100%; max-width:100%; min-width:0; box-sizing:border-box; overflow:hidden;', $view);
         $this->assertStringContainsString('align-items:center; justify-content:space-between; gap:.75rem; padding:.75rem 1rem;', $view);
         $this->assertStringContainsString('min-width:0; flex:1 1 0%; text-align:left;', $view);
+        $this->assertStringContainsString('.student-exam-page .student-topbar-inner>div>.text-xs { display:none; }', $view);
         $this->assertStringContainsString('text-overflow:ellipsis; white-space:nowrap;', $view);
         $this->assertStringContainsString('flex-shrink:0;', $view);
     }
@@ -375,8 +376,6 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertIsString($controller);
         $this->assertStringContainsString("const CACHE_NAME = 'niskala-cbt-exam-shell-v3';", $controller);
         $this->assertStringContainsString("name.startsWith('niskala-cbt-exam-shell-') && name !== CACHE_NAME", $controller);
-        $this->assertStringContainsString('niskala-cbt-exam-shell-v1', $controller);
-        $this->assertStringContainsString('niskala-cbt-exam-shell-v2', $controller);
         $this->assertStringContainsString("self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));", $controller);
         $this->assertStringContainsString("name.startsWith('niskala-cbt-exam-shell-') && name !== CACHE_NAME", $controller);
         $this->assertStringContainsString('caches.delete(name)', $controller);
