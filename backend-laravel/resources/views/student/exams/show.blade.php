@@ -660,6 +660,7 @@
         if (deliveryMode !== 'SEMI_ONLINE') return !state.networkOffline;
         if (state.connectivityProbeBusy) return !state.networkOffline;
         state.connectivityProbeBusy = true;
+        let heartbeatAfterReconnect = false;
         try {
             const reachable = await probeInternetConnectivity();
             state.networkOffline = !reachable;
@@ -684,6 +685,7 @@
                         await flushPendingSaves();
                         state.waitingForReconnect = false;
                         state.readyPhaseSynced = true;
+                        heartbeatAfterReconnect = true;
                         el('reconnect-gate').classList.add('hidden');
                         banner.textContent = 'Sinkronisasi selesai · Kirim Ujian sudah dapat digunakan.';
                         el('semi-online-sync-status').textContent = 'Jawaban tersinkron dan receipt server terverifikasi. Silakan tekan Kirim Ujian.';
@@ -703,6 +705,9 @@
             return reachable;
         } finally {
             state.connectivityProbeBusy = false;
+            if (heartbeatAfterReconnect && state.attemptId && state.fenceGeneration && !state.attemptLocked) {
+                void sendHeartbeat();
+            }
         }
     }
 
@@ -2355,7 +2360,8 @@
         if (deliveryMode === 'SEMI_ONLINE') {
             await refreshConnectivityStatus();
         }
-        if (state.attemptId && state.fenceGeneration && !state.attemptLocked) sendHeartbeat();
+        if (state.attemptId && state.fenceGeneration && !state.attemptLocked
+            && (deliveryMode !== 'SEMI_ONLINE' || !state.isReadyToSubmitPhase || state.readyPhaseSynced)) sendHeartbeat();
     });
     window.addEventListener('beforeunload', event => {
         stopHeartbeat();

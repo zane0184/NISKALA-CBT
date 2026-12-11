@@ -109,6 +109,9 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $this->assertStringContainsString('for (let recoveryAttempt = 0; recoveryAttempt < 3', $view);
         $this->assertStringContainsString('response.status === 401 || response.status === 419', $view);
         $this->assertStringContainsString('const recovered = await refreshSameDeviceSession();', $view);
+        $this->assertStringContainsString('heartbeatAfterReconnect = true;', $view);
+        $this->assertStringContainsString('if (heartbeatAfterReconnect && state.attemptId', $view);
+        $this->assertStringContainsString("deliveryMode !== 'SEMI_ONLINE' || !state.isReadyToSubmitPhase || state.readyPhaseSynced", $view);
         $this->assertStringContainsString('document.querySelector(\'meta[name="csrf-token"]\')?.setAttribute(\'content\', csrf)', $view);
     }
 
