@@ -685,7 +685,7 @@ class TeacherQuestionBankOrderingTest extends TestCase
         );
 
         $this->assertStringContainsString('catch (HttpExceptionInterface $exception)', $publishMethod);
-        $this->assertStringContainsString("$exception->getStatusCode() !== 422", $publishMethod);
+        $this->assertStringContainsString('$exception->getStatusCode() !== 422', $publishMethod);
         $this->assertStringContainsString("session()->flash(\n                'warning'", $publishMethod);
         $this->assertStringContainsString("session()->has('warning')", $view);
 
