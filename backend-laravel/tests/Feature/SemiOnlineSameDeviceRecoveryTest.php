@@ -121,7 +121,7 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $this->assertStringContainsString('data-session-recovery-url', $view);
         $this->assertStringContainsString("if (deliveryMode === 'SEMI_ONLINE') return refreshSameDeviceSession();", $view);
         $this->assertStringContainsString('for (let recoveryAttempt = 0; recoveryAttempt < 3', $view);
-        $this->assertStringContainsString('response.status === 401 || response.status === 419', $view);
+        $this->assertStringContainsString('if (![401, 419].includes(response.status) && !fenceMismatch) break;', $view);
         $this->assertStringContainsString('const recovered = await refreshSameDeviceSession();', $view);
         $this->assertStringContainsString('heartbeatAfterReconnect = true;', $view);
         $this->assertStringContainsString("'ATTEMPT_FENCE_MISMATCH', 'ATTEMPT_LEASE_INVALID', 'ATTEMPT_SESSION_MISMATCH'", $view);
