@@ -137,6 +137,7 @@
             .student-exam-page>header.student-topbar { display:block; width:100%; max-width:100%; min-width:0; box-sizing:border-box; overflow:hidden; margin:0; }
             .student-exam-page .student-topbar-inner { display:flex; width:100%; max-width:100%; min-width:0; box-sizing:border-box; overflow:hidden; min-height:56px; flex-wrap:nowrap; align-items:center; justify-content:space-between; gap:.75rem; padding:.75rem 1rem; }
             .student-exam-page .student-topbar-inner>div { display:block; min-width:0; flex:1 1 0%; text-align:left; overflow:hidden; }
+            .student-exam-page .student-topbar-inner>div>.text-xs { display:none; }
             .student-exam-page .student-topbar-inner h1 { display:block; min-width:0; max-width:100%; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; font-size:.9rem; line-height:1.25rem; }
             .student-exam-page .student-topbar-inner a { display:inline-flex; flex:0 0 auto; flex-shrink:0; align-items:center; justify-content:center; min-height:40px; margin:0; padding:.45rem .7rem; white-space:nowrap; }
             #exam-app { padding:1rem .85rem 11rem; }
