@@ -105,18 +105,18 @@
                         @can('update', $q)
                             @if($q->status === 'DRAFT')
                                 @can('publish', $q)
-                                    <button wire:click="publishQuestion('{{ $q->id }}')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-1 px-2.5 rounded-lg shadow-sm">
+                                    <button type="button" wire:click="publishQuestion('{{ $q->id }}')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-1 px-2.5 rounded-lg shadow-sm">
                                         Publikasikan
                                     </button>
                                 @endcan
                             @endif
-                            <button wire:click="copyQuestion('{{ $q->id }}')" class="bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold py-1 px-2.5 rounded-lg shadow-sm flex items-center gap-1">
+                            <button type="button" wire:click="copyQuestion('{{ $q->id }}')" class="bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold py-1 px-2.5 rounded-lg shadow-sm flex items-center gap-1">
                                 Salin Soal
                             </button>
-                            <button wire:click="openEditModal('{{ $q->id }}')" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-1 px-2.5 rounded-lg shadow-sm flex items-center gap-1">
+                            <button type="button" wire:click="openEditModal('{{ $q->id }}')" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-1 px-2.5 rounded-lg shadow-sm flex items-center gap-1">
                                 ✎ Edit
                             </button>
-                            <button wire:click="confirmDeleteQuestion('{{ $q->id }}')" class="bg-red-600 hover:bg-red-700 text-white text-xs font-bold py-1 px-2.5 rounded-lg shadow-sm flex items-center gap-1">
+                            <button type="button" wire:click="confirmDeleteQuestion('{{ $q->id }}')" class="bg-red-600 hover:bg-red-700 text-white text-xs font-bold py-1 px-2.5 rounded-lg shadow-sm flex items-center gap-1">
                                 ✕ Arsipkan
                             </button>
                         @endcan
