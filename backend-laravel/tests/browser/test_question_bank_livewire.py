@@ -42,7 +42,8 @@ def test_authenticated_question_bank_livewire_actions():
         page.locator("#identifier").fill(TEACHER_NIK)
         page.locator("#password").fill(TEACHER_PASSWORD)
         page.locator("#loginForm button[type='submit']").click()
-        page.wait_for_url("**/guru/bank-soal", timeout=30000)
+        page.wait_for_url("**/guru/dashboard", timeout=30000)
+        page.goto(BASE_URL + "/guru/bank-soal", wait_until="domcontentloaded")
         expect(page.get_by_role("heading", name="Bank Soal & Modul Asesmen")).to_be_visible()
 
         assert livewire_script_responses and all(
