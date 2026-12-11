@@ -71,6 +71,7 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
+      CBT_LICENSE_TEST_BYPASS: "true"
 
     steps:
       - name: Checkout repository
