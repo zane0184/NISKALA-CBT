@@ -545,7 +545,7 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $this->assertStringContainsString("'defaultPoints' => 'required|numeric|min:0.01|decimal:0,2'", $component);
         $this->assertStringContainsString('wire:model="defaultPoints" type="number" min="0.01" step="0.01"', $view);
 
-        $validator = \\Illuminate\\Support\\Facades\\Validator::make(
+        $validator = \Illuminate\Support\Facades\Validator::make(
             ['points' => 2.86],
             ['points' => 'required|numeric|min:0.01|decimal:0,2']
         );
