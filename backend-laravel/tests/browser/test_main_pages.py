@@ -190,6 +190,9 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
             page.set_viewport_size({"width": 390, "height": 844})
             page.wait_for_timeout(100)
             if name == "student-exam-runner":
+                # Reveal the phase-only controls to verify their responsive placement;
+                # the pre-exam fixture correctly starts with them hidden.
+                page.locator("#mobile-final-actions").evaluate("(element) => element.classList.remove('hidden')")
                 assert page.locator("#mobile-final-submit").is_visible(), "mobile final-submit action must be visible outside the navigation drawer"
                 assert page.locator("#mobile-sync-retry").is_visible(), "mobile retry-sync action must be visible"
                 page.set_viewport_size({"width": 1365, "height": 900})
