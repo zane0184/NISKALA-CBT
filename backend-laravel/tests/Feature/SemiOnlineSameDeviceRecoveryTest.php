@@ -104,7 +104,8 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
     {
         $view = file_get_contents(resource_path('views/student/exams/show.blade.php'));
         $controller = file_get_contents(app_path('Http/Controllers/StudentExamController.php'));
-        $this->assertStringContainsString('html.exam-offline-lock, body.exam-offline-lock', $view);
+        $this->assertStringContainsString('html.exam-offline-lock { overflow-y: auto !important; overscroll-behavior-y: none !important; touch-action: pan-y !important; }', $view);
+        $this->assertStringContainsString('body.exam-offline-lock { overflow-y: visible !important; overscroll-behavior-y: none !important; touch-action: pan-y !important; }', $view);
         $this->assertStringContainsString('overscroll-behavior-y: none !important', $view);
         $this->assertStringContainsString("state.networkOffline = !reachable;\n            syncPullToRefreshGuard();", $view);
         $this->assertStringContainsString("state.networkOffline = true;\n        state.readyPhaseSynced = false;\n        syncPullToRefreshGuard();", $view);

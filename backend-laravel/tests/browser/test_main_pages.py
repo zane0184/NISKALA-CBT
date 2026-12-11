@@ -126,7 +126,7 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 assert "refreshSameDeviceSession()" in runner_source
                 assert "await submitExam(true, true)" in runner_source
                 assert "overscroll-behavior-y: none" in runner_source
-                offline_lock_css = re.search(r"html\.exam-offline-lock,\s*body\.exam-offline-lock\s*\{([^}]*)\}", runner_source).group(1)
+                offline_lock_css = re.search(r"html\.exam-offline-lock\s*\{([^}]*)\}", runner_source).group(1)
                 assert "overflow-y: auto !important" in offline_lock_css
                 assert "overscroll-behavior-y: none !important" in offline_lock_css
                 assert not re.search(r"overflow(?:-y)?\s*:\s*hidden|position\s*:\s*fixed", offline_lock_css)
@@ -201,41 +201,66 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                         titleOverflow: titleStyle.textOverflow,
                         buttonFlexShrink: buttonStyle.flexShrink,
                         header: header.getBoundingClientRect().toJSON(),
-                        button: button.getBoundingClientRect().toJSON()
+                        button: button.getBoundingClientRect().toJSON(),
+                        headerScrollWidth: header.scrollWidth,
+                        headerClientWidth: header.clientWidth,
+                        documentScrollWidth: document.documentElement.scrollWidth,
+                        documentClientWidth: document.documentElement.clientWidth,
+                        viewport: document.querySelector('meta[name="viewport"]')?.content || null
                     };
                 }""")
                 assert mobile_header["paddingTop"] == "12px" and mobile_header["paddingBottom"] == "12px", f"mobile exam header must use compact py-3 padding: {mobile_header}"
                 assert mobile_header["paddingLeft"] == "16px" and mobile_header["paddingRight"] == "16px", f"mobile exam header must use px-4 padding: {mobile_header}"
                 assert mobile_header["titleWhiteSpace"] == "nowrap" and mobile_header["titleOverflow"] == "ellipsis", f"mobile exam title must stay on one truncated line: {mobile_header}"
                 assert mobile_header["buttonFlexShrink"] == "0", f"Daftar Ujian button must not wrap below the title: {mobile_header}"
+                assert mobile_header["viewport"] == "width=device-width, initial-scale=1.0, maximum-scale=5.0", f"exam briefing/runner must use the native mobile viewport: {mobile_header}"
+                assert mobile_header["headerScrollWidth"] <= mobile_header["headerClientWidth"], f"mobile exam header must not overflow horizontally: {mobile_header}"
+                assert mobile_header["documentScrollWidth"] <= mobile_header["documentClientWidth"], f"390px exam viewport must not overflow horizontally: {mobile_header}"
             if name == "student-exam-runner":
                 offline_scroll_contract = page.evaluate("""() => {
                     const root = document.documentElement;
                     const body = document.body;
+                    const stem = document.querySelector("#question-stem");
+                    for (let index = 0; index < 36; index += 1) {
+                        const paragraph = document.createElement("p");
+                        paragraph.textContent = "Konten soal panjang untuk pengujian scroll Mode Pesawat. ".repeat(4);
+                        stem.appendChild(paragraph);
+                    }
                     root.classList.add("exam-offline-lock");
                     body.classList.add("exam-offline-lock");
-                    const maxScroll = Math.max(0, root.scrollHeight - window.innerHeight);
-                    window.scrollTo(0, Math.min(140, maxScroll));
+                    window.scrollTo(0, 0);
                     const style = getComputedStyle(root);
-                    const result = {
-                        maxScroll,
-                        scrolledY: window.scrollY,
+                    return {
+                        maxScroll: Math.max(0, root.scrollHeight - window.innerHeight),
+                        scrollingElement: document.scrollingElement?.tagName || null,
                         overflowY: style.overflowY,
                         bodyOverflowY: getComputedStyle(body).overflowY,
                         overscrollBehaviorY: style.overscrollBehaviorY,
-                        touchAction: style.touchAction
+                        bodyOverscrollBehaviorY: getComputedStyle(body).overscrollBehaviorY,
+                        touchAction: style.touchAction,
+                        bodyTouchAction: getComputedStyle(body).touchAction
                     };
-                    root.classList.remove("exam-offline-lock");
-                    body.classList.remove("exam-offline-lock");
-                    window.scrollTo(0, 0);
-                    return result;
                 }""")
-                assert offline_scroll_contract["maxScroll"] > 0, f"mobile exam fixture must have vertically scrollable content: {offline_scroll_contract}"
-                assert offline_scroll_contract["scrolledY"] > 0, f"offline lock must preserve vertical page scrolling: {offline_scroll_contract}"
-                assert offline_scroll_contract["overflowY"] == "auto" and offline_scroll_contract["bodyOverflowY"] == "auto", f"offline lock must retain vertical overflow scrolling: {offline_scroll_contract}"
-                assert offline_scroll_contract["overscrollBehaviorY"] == "none", f"offline lock must suppress browser pull-to-refresh: {offline_scroll_contract}"
-                assert offline_scroll_contract["touchAction"] == "pan-y", f"offline lock must explicitly preserve native vertical touch scrolling: {offline_scroll_contract}"
-                offline_lock_css = re.search(r"html\.exam-offline-lock,\s*body\.exam-offline-lock\s*\{([^}]*)\}", runner_source).group(1)
+                assert offline_scroll_contract["maxScroll"] > 0, f"mobile exam fixture must include question content taller than 844px: {offline_scroll_contract}"
+                question_stem = page.locator("#question-stem")
+                question_stem.scroll_into_view_if_needed()
+                stem_box = question_stem.bounding_box()
+                assert stem_box is not None, "long question stem must be present for the offline scroll interaction"
+                wheel_x = max(1, min(389, stem_box["x"] + min(stem_box["width"] / 2, 180)))
+                wheel_y = max(1, min(843, stem_box["y"] + min(stem_box["height"] / 2, 180)))
+                page.mouse.move(wheel_x, wheel_y)
+                scroll_before_wheel = page.evaluate("window.scrollY")
+                page.mouse.wheel(0, 700)
+                page.wait_for_timeout(100)
+                offline_scroll_contract["scrollBeforeWheel"] = scroll_before_wheel
+                offline_scroll_contract["scrolledY"] = page.evaluate("window.scrollY")
+                assert offline_scroll_contract["scrolledY"] > scroll_before_wheel, f"real mouse-wheel scrolling over long question content must advance the page while airplane mode is active: {offline_scroll_contract}"
+                assert offline_scroll_contract["scrollingElement"] == "HTML", f"the document root must own viewport scrolling: {offline_scroll_contract}"
+                assert offline_scroll_contract["overflowY"] == "auto" and offline_scroll_contract["bodyOverflowY"] == "visible", f"only the document root should own vertical scrolling so window.scrollY tracks native page movement: {offline_scroll_contract}"
+                assert offline_scroll_contract["overscrollBehaviorY"] == "none" and offline_scroll_contract["bodyOverscrollBehaviorY"] == "none", f"offline lock must suppress browser pull-to-refresh without disabling scroll: {offline_scroll_contract}"
+                assert offline_scroll_contract["touchAction"] == "pan-y" and offline_scroll_contract["bodyTouchAction"] == "pan-y", f"offline lock must explicitly preserve native vertical touch scrolling: {offline_scroll_contract}"
+                assert "html.exam-offline-lock { overflow-y: auto !important; overscroll-behavior-y: none !important; touch-action: pan-y !important; }" in runner_source
+                assert "body.exam-offline-lock { overflow-y: visible !important; overscroll-behavior-y: none !important; touch-action: pan-y !important; }" in runner_source
                 assert "touch-action: pan-y !important" in offline_lock_css
                 assert "touchmove" not in runner_source, "legacy touchmove interception must be absent"
                 assert not re.search(r"(?:html|body)[^{]*\\{[^}]*touch-action\\s*:\\s*none|(?:html|body)[^{]*\\{[^}]*overflow(?:-y)?\\s*:\\s*hidden", runner_source, re.I)
