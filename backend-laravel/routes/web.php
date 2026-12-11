@@ -76,8 +76,8 @@ Route::get('/exams/{exam}/monitoring', function (\App\Models\Exam $exam) {
 
 Route::post('/student/exams/{exam}/session-recovery', [StudentExamController::class, 'recoverSemiOnlineSession'])
     ->withoutMiddleware([
-        \\Illuminate\\Foundation\\Http\\Middleware\\PreventRequestForgery::class,
-        \\Illuminate\\Foundation\\Http\\Middleware\\ValidateCsrfToken::class,
+        \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class,
+        \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class,
     ])
     ->middleware('throttle:20,1')->name('student.exams.session-recovery');
 
