@@ -379,16 +379,17 @@
                                 <button type="button" data-editor-insert-image {{ $editingQuestionId && $editingQuestionVersionId && $editingQuestionVersionStatus === 'DRAFT' ? '' : 'disabled' }} class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-2 text-xs font-bold text-indigo-800 disabled:cursor-not-allowed disabled:opacity-40">▧ Insert Gambar</button>
                                 <input type="file" data-editor-image-input accept="image/jpeg,image/png,image/webp" class="hidden">
                             </div>
-                            <section data-math-panel hidden class="border-b border-indigo-100 bg-indigo-50/50 p-3 space-y-3" aria-label="Editor dan palet rumus matematika">
-                                <div class="flex flex-wrap items-center justify-between gap-2">
+                            <section data-math-panel hidden class="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm sm:p-5" role="dialog" aria-modal="true" aria-labelledby="question-math-title">
+                                <div class="mx-auto max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-indigo-200 bg-white p-4 shadow-2xl sm:p-5">
+                                <div class="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-indigo-100 bg-white pb-3">
                                     <div>
-                                        <h3 class="text-sm font-bold text-indigo-950">Editor & Palet Rumus Matematika</h3>
+                                        <h3 id="question-math-title" class="text-sm font-bold text-indigo-950">Editor & Palet Rumus Matematika</h3>
                                         <p class="text-[11px] text-indigo-800">Pilih simbol atau template, lalu sisipkan ke pertanyaan maupun opsi jawaban.</p>
                                     </div>
                                     <button type="button" data-math-close class="rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-800">Tutup</button>
                                 </div>
                                 <div data-math-tabs class="flex flex-wrap gap-1" role="tablist" aria-label="Kategori rumus"></div>
-                                <div data-math-palette class="grid grid-cols-3 gap-1.5 sm:grid-cols-5 lg:grid-cols-8"></div>
+                                <div data-math-palette class="grid grid-cols-6 gap-1.5 sm:grid-cols-8"></div>
                                 <div class="grid gap-2 md:grid-cols-2">
                                     <div>
                                         <label class="mb-1 block text-xs font-semibold text-navy-900" for="question-math-input">Formula / LaTeX khusus</label>
@@ -402,6 +403,7 @@
                                 <div class="flex flex-wrap items-center justify-between gap-2">
                                     <p class="text-[11px] text-textSecondary">Rumus disisipkan sebagai konten aman yang tetap terbaca pada pratinjau dan layar ujian.</p>
                                     <button type="button" data-math-insert class="rounded-lg bg-indigo-700 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-800">Sisipkan ke Soal / Jawaban</button>
+                                </div>
                                 </div>
                             </section>
                             <div data-editor-content contenteditable="true" dir="auto" spellcheck="true"
@@ -1006,7 +1008,7 @@
             button.dataset.mathValue = item[1];
             button.textContent = item[0];
             button.title = item[1];
-            button.className = 'min-h-9 rounded-lg border border-indigo-200 bg-white px-2 py-1.5 text-sm font-semibold text-navy-900 hover:bg-indigo-100';
+            button.className = 'inline-flex h-9 items-center justify-center rounded-lg border border-indigo-200 bg-white px-2.5 text-sm font-medium text-navy-900 hover:bg-indigo-100';
             palette.appendChild(button);
         });
     };
