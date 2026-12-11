@@ -198,6 +198,7 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 page.set_viewport_size({"width": 1365, "height": 900})
                 page.wait_for_timeout(100)
                 assert page.locator("#next-button").is_visible(), "desktop primary action must remain visible"
+                assert not page.locator("#mobile-sync-retry").is_visible(), "mobile-only retry control must not alter desktop UI"
                 page.set_viewport_size({"width": 390, "height": 844})
                 page.wait_for_timeout(100)
             if name == "student-exam-runner":
