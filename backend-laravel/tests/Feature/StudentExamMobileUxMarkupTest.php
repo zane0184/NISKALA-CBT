@@ -245,9 +245,11 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $exam = file_get_contents(resource_path('views/student/exams/show.blade.php'));
 
         $this->assertIsString($exam);
-        $this->assertStringContainsString('id="mobile-final-submit"', $exam);
+        $this->assertStringContainsString('id="next-button"', $exam);
         $this->assertStringContainsString('id="mobile-sync-retry"', $exam);
         $this->assertStringContainsString('id="mobile-final-actions"', $exam);
+        $this->assertStringContainsString("? 'Kirim Ujian Sekarang'", $exam);
+        $this->assertStringContainsString("submitExam(false);", $exam);
         $this->assertStringContainsString('Nyalakan internet untuk memulihkan sesi dan menyinkronkan jawaban', $exam);
         $this->assertStringContainsString('await refreshSameDeviceSession()', $exam);
         $this->assertStringContainsString('state.allowNavigation = true;', $exam);
