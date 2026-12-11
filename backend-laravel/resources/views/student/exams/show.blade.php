@@ -852,6 +852,15 @@
         state.readyPhaseSynced = false;
         state.waitingForReconnect = state.isReadyToSubmitPhase;
         syncSemiOnlineConnectionGate();
+        const savedBanner = el('semi-online-saved-banner');
+        if (savedBanner) {
+            const title = savedBanner.querySelector('span:first-child');
+            const instruction = savedBanner.querySelector('span:nth-child(2)');
+            if (title) title.textContent = state.isReadyToSubmitPhase ? '✓ Tahap pengumpulan akhir dimulai.' : '✓ Soal sudah tersimpan di perangkat.';
+            if (instruction) instruction.textContent = state.isReadyToSubmitPhase
+                ? 'Nyalakan internet untuk memulihkan sesi dan menyinkronkan jawaban, lalu tekan Kirim Ujian Sekarang.'
+                : 'Silakan nyalakan Mode Pesawat sekarang untuk fokus mengerjakan.';
+        }
         if (state.isReadyToSubmitPhase) {
             const banner = el('reconnect-sync-banner');
             banner.classList.remove('hidden');
