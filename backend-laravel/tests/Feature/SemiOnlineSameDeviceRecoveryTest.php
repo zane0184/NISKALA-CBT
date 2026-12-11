@@ -58,7 +58,7 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
 
         $this->assertIsString($view);
         $this->assertStringContainsString("if (mutating && deliveryMode === 'SEMI_ONLINE')", $view);
-        $this->assertStringContainsString('response.status === 401 || response.status === 419', $view);
+        $this->assertStringContainsString('if (![401, 419].includes(response.status) && !fenceMismatch) break;', $view);
         $this->assertStringContainsString('for (let recoveryAttempt = 0; recoveryAttempt < 3', $view);
         $this->assertStringContainsString('const recovered = await refreshCsrfCookie()', $view);
         $this->assertStringContainsString('state.waitingForReconnect = true;', $view);
