@@ -24,7 +24,7 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
         "admin-users": {"heading": "Manajemen Pengguna & Akun", "selector": "main", "controls": ['button[wire\\:click="openCreateModal"]', 'input[wire\\:model\\.live="search"]']},
         "teacher-dashboard": {"heading": "Dashboard Guru", "selector": "main", "controls": ["a"]},
         "student-exams": {"heading": "Ujian Saya", "selector": "main", "controls": ["a", "button"]},
-        "student-exam-runner": {"heading": "Jadwal mulai", "selector": "#exam-app", "controls": ["#start-button", "#previous-button", "#next-button", "#submit-button", "#question-nav-panel", "#mobile-sync-retry"]},
+        "student-exam-runner": {"heading": "Jadwal mulai", "selector": "#exam-app", "controls": ["#start-button", "#previous-button", "#next-button", "#submit-button", "#question-nav-panel", "#mobile-sync-retry", "#answer-sync-progress", "#answer-sync-progress-bar"]},
     }
     errors = []
     with sync_playwright() as p:
@@ -196,10 +196,20 @@ def test_main_blade_markup_rendering_responsive_layout_and_controls():
                 page.locator("#mobile-final-actions").evaluate("(element) => element.classList.remove('hidden')")
                 assert page.locator("#next-button").is_visible(), "main mobile action must remain visible outside the navigation drawer"
                 assert page.locator("#mobile-sync-retry").is_visible(), "mobile retry-sync action must be visible"
+                progress_card = page.locator("#answer-sync-progress")
+                progress_card.evaluate("(element) => element.classList.remove('hidden')")
+                progress_card.locator("#answer-sync-progress-label").evaluate("(element) => element.textContent = 'Mengirim jawaban ke server: 4 / 50 soal tersinkron (31%)'")
+                progress_card.locator("#answer-sync-progress-count").evaluate("(element) => element.textContent = '31%'")
+                progress_bar = page.locator("#answer-sync-progress-bar")
+                progress_bar.evaluate("(element) => { element.style.width = '31%'; element.setAttribute('aria-valuenow', '31'); }")
+                assert progress_card.is_visible(), "answer sync progress card must be visible on mobile"
+                assert "4 / 50" in progress_card.inner_text(), "progress must expose confirmed synced question count"
+                assert progress_bar.get_attribute("aria-valuenow") == "31", "progress bar must expose its real percentage"
                 page.set_viewport_size({"width": 1365, "height": 900})
                 page.wait_for_timeout(100)
                 assert page.locator("#next-button").is_visible(), "desktop primary action must remain visible"
                 assert not page.locator("#mobile-sync-retry").is_visible(), "mobile-only retry control must not alter desktop UI"
+                assert not progress_card.is_visible(), "sync progress card must not change the desktop layout"
                 page.set_viewport_size({"width": 390, "height": 844})
                 page.wait_for_timeout(100)
             if name == "student-exam-runner":
