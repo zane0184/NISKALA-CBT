@@ -579,3 +579,39 @@ def test_question_bank_editor_toolbar_clicks_work_after_dynamic_modal_insertion(
         assert "Gambar berhasil dipasang" in page.locator("[data-editor-status]").inner_text()
         browser.close()
 
+def test_question_bank_card_actions_do_not_submit_form_or_raise_browser_errors():
+    source = (ROOT / "resources/views/livewire/admin/question-bank.blade.php").read_text()
+    for action in ("publishQuestion", "copyQuestion", "openEditModal", "confirmDeleteQuestion"):
+        assert re.search(
+            rf'<button type="button" wire:click="{action}\(',
+            source,
+        ), f"{action} must be a non-submit Livewire action button"
+
+    errors = []
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True, executable_path=CHROMIUM, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        page = browser.new_page()
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.set_content("""
+            <form id="question-actions">
+              <button type="button" wire:click="publishQuestion('q1')">Publikasikan</button>
+              <button type="button" wire:click="copyQuestion('q1')">Salin Soal</button>
+              <button type="button" wire:click="openEditModal('q1')">Edit</button>
+              <button type="button" wire:click="confirmDeleteQuestion('q1')">Arsipkan</button>
+            </form>
+        """)
+        page.evaluate("""
+            () => {
+              window.questionFormSubmits = 0;
+              document.querySelector('form').addEventListener('submit', event => {
+                event.preventDefault();
+                window.questionFormSubmits += 1;
+              });
+            }
+        """)
+        for label in ("Publikasikan", "Salin Soal", "Edit", "Arsipkan"):
+            page.get_by_role("button", name=label).click()
+        assert page.evaluate("window.questionFormSubmits") == 0
+        assert not errors, "Browser JavaScript errors: " + " | ".join(errors)
+        browser.close()
+
