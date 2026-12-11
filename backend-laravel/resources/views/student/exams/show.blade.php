@@ -87,6 +87,9 @@
             .mobile-final-actions { grid-column:1 / -1; display:flex; justify-content:flex-end; gap:.5rem; align-items:center; }
             .mobile-final-actions.hidden { display:none !important; }
         }
+        @media (max-width: 1023px) {
+            #next-button.final-submit-action { background:#059669 !important; color:#fff !important; font-weight:900 !important; }
+        }
         @media (min-width: 1024px) {
             .mobile-final-actions { display:none !important; }
         }
@@ -814,6 +817,7 @@
         el('next-button').textContent = state.isReadyToSubmitPhase
             ? 'Kirim Ujian Sekarang'
             : (isLastQuestion ? 'Selesai Ujian & Siap Kirim' : 'Berikutnya');
+        el('next-button').classList.toggle('final-submit-action', state.isReadyToSubmitPhase);
         el('next-button').disabled = state.isReadyToSubmitPhase
             ? (state.networkOffline || !state.readyPhaseSynced || state.submitting)
             : false;
