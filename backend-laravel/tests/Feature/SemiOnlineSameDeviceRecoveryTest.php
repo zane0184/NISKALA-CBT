@@ -274,6 +274,11 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
             return $service->assertAndRenew($lockedAttempt, $differentDeviceRequest);
         });
         $this->assertFalse($differentDeviceAccepted, 'A different persistent device UUID must remain fenced out.');
+
+        $answerController = file_get_contents(app_path('Http/Controllers/Api/V1/ExamAnswerController.php'));
+        $submitController = file_get_contents(app_path('Http/Controllers/Api/V1/ExamAttemptController.php'));
+        $this->assertStringContainsString('assertAndRenew($lockedAttempt, $request)', $answerController);
+        $this->assertStringContainsString('assertAndRenew($lockedAttempt, $request)', $submitController);
     }
 
     public function test_offline_shell_and_pull_to_refresh_guards_are_scoped_to_exam_page(): void
