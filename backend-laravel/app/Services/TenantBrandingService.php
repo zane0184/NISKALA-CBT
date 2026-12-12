@@ -145,7 +145,7 @@ class TenantBrandingService
     /**
      * Normalize image dimensions on the server without asking the Admin to crop.
      * Logos are proportionally fitted inside 1600x1200. Favicons are fitted
-     * inside a transparent 64x64 canvas, preserving the complete source image.
+     * inside a transparent 128x128 canvas, preserving the complete source image.
      * Every stored asset is re-encoded as PNG.
      */
     private function normalizeAndStorePng(string $sourcePath, string $absolutePath, string $kind, int $sourceWidth, int $sourceHeight): void
@@ -176,8 +176,8 @@ class TenantBrandingService
             $sourceHeight = imagesy($source);
 
             if ($kind === 'favicon') {
-                $canvasSize = 64;
-                $fitSize = 56;
+                $canvasSize = 128;
+                $fitSize = 112;
                 $scale = min($fitSize / $sourceWidth, $fitSize / $sourceHeight);
                 $targetWidth = max(1, (int) round($sourceWidth * $scale));
                 $targetHeight = max(1, (int) round($sourceHeight * $scale));
@@ -542,28 +542,42 @@ class TenantBrandingService
     }
 
     /**
-     * Always provide a PNG favicon URL. The endpoint resolves the active
-     * installation's validated logo and falls back to a transparent PNG.
+     * Return a favicon URL only when the stored bytes, detected MIME, and
+     * extension agree on a supported PNG or WebP image.
      *
-     * @return array{url: string, mime: string}
+     * @return array{url: string, mime: string}|null
      */
-    public function faviconAttributes(?string $relativePath, ?string $tenantId = null): array
+    public function faviconAttributes(?string $relativePath, ?string $tenantId = null): ?array
     {
         $absolutePath = $this->localPath($relativePath, $tenantId);
-        $version = 'fallback-v1';
+        if (!$absolutePath || !is_readable($absolutePath)) {
+            return null;
+        }
 
-        if ($absolutePath && is_readable($absolutePath)) {
-            $image = @getimagesize($absolutePath);
-            $detectedMime = (new \finfo(FILEINFO_MIME_TYPE))->file($absolutePath);
+        $image = @getimagesize($absolutePath);
+        if ($image === false) {
+            return null;
+        }
 
-            if ($image !== false && ($image[2] ?? null) === IMAGETYPE_PNG && $detectedMime === 'image/png') {
-                $version = hash_file('sha256', $absolutePath) ?: (string) filemtime($absolutePath);
-            }
+        $extension = strtolower(pathinfo((string) $relativePath, PATHINFO_EXTENSION));
+        $expected = match ($extension) {
+            'png' => ['type' => IMAGETYPE_PNG, 'mime' => 'image/png'],
+            'webp' => ['type' => IMAGETYPE_WEBP, 'mime' => 'image/webp'],
+            default => null,
+        };
+
+        if (!$expected || ($image[2] ?? null) !== $expected['type']) {
+            return null;
+        }
+
+        $detectedMime = (new \finfo(FILEINFO_MIME_TYPE))->file($absolutePath);
+        if ($detectedMime !== $expected['mime']) {
+            return null;
         }
 
         return [
-            'url' => route('favicon', ['v' => substr($version, 0, 20)], false),
-            'mime' => 'image/png',
+            'url' => asset('storage/' . ltrim((string) $relativePath, '/')) . '?v=' . rawurlencode((string) filemtime($absolutePath)),
+            'mime' => $expected['mime'],
         ];
     }
 
