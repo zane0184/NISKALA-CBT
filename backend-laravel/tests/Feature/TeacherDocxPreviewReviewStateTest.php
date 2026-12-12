@@ -383,6 +383,15 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
 
     public function test_student_live_preview_controls_are_livewire_backed_and_render_font_sizes(): void
     {
+        $view = file_get_contents(resource_path('views/livewire/teacher/question-docx-import.blade.php'));
+        $this->assertStringContainsString('class="hidden lg:grid grid-cols-2 gap-2" data-student-preview-actions', $view);
+        $this->assertStringContainsString('width: 340px; min-width: 320px; max-width: 92vw; height: min(760px, 88vh); max-height: 88vh;', $view);
+        $this->assertStringContainsString('absolute bottom-full left-3 right-3 z-40 mb-2', $view);
+        $this->assertStringContainsString('max-height: min(55vh, 360px); overflow-y: auto;', $view);
+        $this->assertStringNotContainsString('x-data', $view);
+        $this->assertStringContainsString('wire:click="setStudentPreviewFontScale(\'sm\')"', $view);
+        $this->assertStringContainsString('wire:click="setStudentPreviewFontScale(\'base\')"', $view);
+        $this->assertStringContainsString('wire:click="setStudentPreviewFontScale(\'lg\')"', $view);
         $fixture = $this->createGuruAssignment();
         $this->actingAs($fixture['user']);
         $questionRows = [
@@ -397,6 +406,9 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'file_sha256' => str_repeat('a', 64), 'excluded_content' => [],
         ]);
         $this->app->instance(DocxQuestionParser::class, $parser);
+        $mediaExtractor = \\Mockery::mock(\\App\\Services\\Questions\\DocxQuestionMediaExtractor::class);
+        $mediaExtractor->shouldReceive('extractForQuestions')->once()->andReturn([]);
+        $this->app->instance(\\App\\Services\\Questions\\DocxQuestionMediaExtractor::class, $mediaExtractor);
         $file = UploadedFile::fake()->createWithContent('preview.docx', 'DOCX preview fixture');
         $component = Livewire::test(QuestionDocxImport::class)
             ->set('file', $file)->set('selectedAssignmentId', (string) $fixture['assignment']->id)
