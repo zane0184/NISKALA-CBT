@@ -168,7 +168,8 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $parallelAssignment = $makeAssignment('IV-B', $grade4, $math, $targetYear, $targetSemester);
         $grade5Assignment = $makeAssignment('V-A', $grade5, $math, $targetYear, $targetSemester);
         $grade3Assignment = $makeAssignment('III-A', $grade3, $math, $targetYear, $targetSemester);
-        $otherSubjectAssignment = $makeAssignment('IV-C', $grade4, $science, $targetYear, $targetSemester);
+        $parallelAssignmentC = $makeAssignment('IV-C', $grade4, $math, $targetYear, $targetSemester);
+        $otherSubjectAssignment = $makeAssignment('IV-D', $grade4, $science, $targetYear, $targetSemester);
 
         $source = Question::create([
             'owner_type' => 'SUBJECT',
@@ -259,11 +260,11 @@ class TeacherQuestionBankOrderingTest extends TestCase
         Livewire::test(QuestionBank::class)
             ->set('assignmentFilter', '') // Semua Penugasan
             ->call('openBulkCopyModal')
-            ->set('bulkCopyTargetAssignmentId', null)
+            ->set('bulkCopyTargetAssignmentIds', [])
             ->call('confirmBulkCopy')
-            ->assertHasErrors(['bulkCopyTargetAssignmentId'])
+            ->assertHasErrors(['bulkCopyTargetAssignmentIds'])
             ->assertSet('showBulkCopyModal', true)
-            ->assertSee('Penugasan / Kelas Tujuan');
+            ->assertSee('Penugasan Tujuan');
 
         $copied = Question::query()->where('question_code', 'like', 'SALIN-%')
             ->where('id', '!=', $source->id)->latest()->firstOrFail();
@@ -285,36 +286,56 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $this->assertSame($targetSemester->id, data_get($copiedVersion->metadata, 'copy_context.semester_id'));
 
         $source->update(['status' => 'PUBLISHED']);
-        Livewire::test(QuestionBank::class)
+        $bulkComponent = Livewire::test(QuestionBank::class)
             ->assertSee('Salin Mapel Soal')
             ->call('openBulkCopyModal')
             ->assertSet('showBulkCopyModal', true)
             ->assertSee('Penugasan / Kelas Sumber')
-            ->assertSee('Penugasan / Kelas Tujuan')
+            ->assertSee('Penugasan Tujuan')
+            ->assertSee('2025/2026 (GANJIL)')
             ->set('bulkCopySourceAssignmentId', $sourceAssignment->id)
-            ->set('bulkCopyTargetAssignmentId', $otherSubjectAssignment->id)
+            ->assertSee('Matematika · Kelas 4 · IV-B')
+            ->assertSee('Matematika · Kelas 4 · IV-C')
+            ->assertDontSee('IPAS · Kelas 4 · IV-D')
+            ->assertDontSee('Kelas 5 · V-A')
+            ->set('bulkCopyTargetAssignmentIds', [$parallelAssignment->id, $parallelAssignmentC->id])
             ->set('bulkCopyFilter', 'PUBLISHED')
             ->call('confirmBulkCopy')
             ->assertHasNoErrors()
             ->assertSet('showBulkCopyModal', false);
 
-        $bulkCopied = Question::query()
-            ->where('subject_id', $science->id)
+        $bulkCopies = Question::query()
+            ->where('subject_id', $math->id)
             ->where('question_code', 'like', 'SALIN-%')
-            ->latest()
-            ->firstOrFail();
-        $bulkCopiedVersion = $bulkCopied->currentVersion()->with(['options', 'media'])->firstOrFail();
-        $this->assertSame($science->id, $bulkCopied->subject_id);
-        $this->assertSame($grade4->id, $bulkCopied->grade_level_id);
-        $this->assertSame('DRAFT', $bulkCopied->status);
-        $this->assertSame('Berapakah 2 + 2?', $bulkCopiedVersion->stem);
-        $this->assertSame(4.0, (float) $bulkCopiedVersion->default_points);
-        $this->assertSame(['A', 'B'], $bulkCopiedVersion->options->pluck('option_key')->all());
-        $this->assertTrue((bool) $bulkCopiedVersion->options->firstWhere('option_key', 'A')->is_correct);
-        $this->assertSame(1.75, (float) $bulkCopiedVersion->options->firstWhere('option_key', 'A')->score_weight);
-        $this->assertSame('STEM', $bulkCopiedVersion->media->first()->pivot->role);
-        $this->assertSame('stimulus-bersama-01', data_get($bulkCopiedVersion->metadata, 'stimulus.id'));
-        $this->assertSame($otherSubjectAssignment->id, data_get($bulkCopiedVersion->metadata, 'copy_context.teacher_subject_assignment_id'));
+            ->where('id', '!=', $source->id)
+            ->whereHas('currentVersion', fn ($query) => $query->where('metadata->copy_context->source_question_id', $source->id))
+            ->get();
+        $this->assertCount(2, $bulkCopies);
+        foreach ($bulkCopies as $bulkCopied) {
+            $bulkCopiedVersion = $bulkCopied->currentVersion()->with(['options', 'media'])->firstOrFail();
+            $targetId = (string) data_get($bulkCopiedVersion->metadata, 'copy_context.teacher_subject_assignment_id');
+            $this->assertContains($targetId, [(string) $parallelAssignment->id, (string) $parallelAssignmentC->id]);
+            $this->assertSame($math->id, $bulkCopied->subject_id);
+            $this->assertSame($grade4->id, $bulkCopied->grade_level_id);
+            $this->assertSame('DRAFT', $bulkCopied->status);
+            $this->assertSame('DRAFT', $bulkCopiedVersion->status);
+            $this->assertSame('Berapakah 2 + 2?', $bulkCopiedVersion->stem);
+            $this->assertSame(4.0, (float) $bulkCopiedVersion->default_points);
+            $this->assertSame(['A', 'B'], $bulkCopiedVersion->options->pluck('option_key')->all());
+            $this->assertTrue((bool) $bulkCopiedVersion->options->firstWhere('option_key', 'A')->is_correct);
+            $this->assertSame(1.75, (float) $bulkCopiedVersion->options->firstWhere('option_key', 'A')->score_weight);
+            $this->assertSame('STEM', $bulkCopiedVersion->media->first()->pivot->role);
+            $this->assertSame('stimulus-bersama-01', data_get($bulkCopiedVersion->metadata, 'stimulus.id'));
+        }
+
+        // A cross-subject, cross-grade, or historical target is rejected again by the backend.
+        foreach ([$grade5Assignment, $grade3Assignment, $otherSubjectAssignment, $sourceAssignment] as $invalidAssignment) {
+            Livewire::test(QuestionBank::class)
+                ->set('bulkCopySourceAssignmentId', $sourceAssignment->id)
+                ->set('bulkCopyTargetAssignmentIds', [$invalidAssignment->id])
+                ->call('confirmBulkCopy')
+                ->assertHasErrors(['bulkCopyTargetAssignmentIds']);
+        }
 
         foreach ([$grade5Assignment, $grade3Assignment, $otherSubjectAssignment] as $invalidAssignment) {
             Livewire::test(QuestionBank::class)
