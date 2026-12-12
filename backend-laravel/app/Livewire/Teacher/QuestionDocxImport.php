@@ -125,6 +125,10 @@ class QuestionDocxImport extends Component
             'valid' => $validCount,
             'invalid' => $reviewCount,
         ]);
+
+        $this->previewActiveIndex = $this->questions === []
+            ? 0
+            : min(max(0, $this->previewActiveIndex), count($this->questions) - 1);
     }
 
     /**
