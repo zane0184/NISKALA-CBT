@@ -51,7 +51,7 @@ Route::get('/favicon.ico', function () {
         }
     }
 
-    $fallback = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=', true);
+    $fallback = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg==', true);
 
     return response($fallback ?: '', 200, [
         'Content-Type' => 'image/png',
