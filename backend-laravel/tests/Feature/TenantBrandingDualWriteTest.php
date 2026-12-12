@@ -185,7 +185,7 @@ class TenantBrandingDualWriteTest extends TestCase
         $response->assertOk();
         $this->assertSame('image/png', $response->headers->get('Content-Type'));
         $this->assertNotEmpty($response->getContent());
-        $this->assertStringStartsWith("\\x89PNG\\r\\n\\x1a\\n", $response->getContent());
+        $this->assertSame(hex2bin('89504e470d0a1a0a'), substr($response->getContent(), 0, 8));
         $image = getimagesizefromstring($response->getContent());
         $this->assertNotFalse($image);
         $this->assertSame(IMAGETYPE_PNG, $image[2]);
