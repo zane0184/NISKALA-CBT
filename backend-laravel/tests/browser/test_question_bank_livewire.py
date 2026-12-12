@@ -79,18 +79,28 @@ def test_authenticated_question_bank_livewire_actions():
         edit_modal.locator("button").first.click()
         expect(edit_modal).to_have_count(0)
 
-        copy_button = page.get_by_role("button", name="Salin Soal")
+        expect(page.get_by_role("button", name="Salin Soal")).to_have_count(0)
         with page.expect_response(
             lambda response: "/livewire/update" in response.url
             and response.request.method == "POST"
         ) as copy_response:
-            copy_button.click()
+            page.get_by_role("button", name="Salin Mapel Soal").click()
         assert copy_response.value.status == 200
 
-        copy_modal = page.locator('[wire\\:key^="question-copy-modal"]')
-        expect(
-            copy_modal.get_by_role("heading", name="Salin Mapel Soal")
-        ).to_be_visible()
+        copy_modal = page.locator('[wire\\:key="question-bulk-copy-modal"]')
+        expect(copy_modal.get_by_role("heading", name="Salin Mapel Soal")).to_be_visible()
+        for label in [
+            "1. Tahun Ajaran",
+            "2. Semester",
+            "3. Mata Pelajaran",
+            "4. Tingkatan Kelas",
+            "5. Rombel Sumber",
+            "1. Mata Pelajaran Tujuan",
+            "2. Tingkatan Kelas Tujuan",
+            "3. Rombel Tujuan",
+        ]:
+            expect(copy_modal.get_by_text(label, exact=True)).to_be_visible()
+        expect(copy_modal.locator("select")).to_have_count(9)
         copy_modal.get_by_label(re.compile(r"3\. Rombel Tujuan")).select_option(label="IV-B (0 soal)")
 
         with page.expect_response(
@@ -100,7 +110,7 @@ def test_authenticated_question_bank_livewire_actions():
             copy_modal.get_by_role("button", name="Salin Paket Soal").click()
         assert confirm_copy_response.value.status == 200
         expect(
-            page.get_by_text(re.compile(r"Soal berhasil disalin sebagai Draf dengan kode SALIN-"))
+            page.get_by_text(re.compile(r"Berhasil menyalin \d+ soal ke rombel tujuan sebagai DRAFT\."))
         ).to_be_visible()
         expect(page.get_by_text(re.compile(r"SALIN-[A-Z0-9]+")).first).to_be_visible()
 
