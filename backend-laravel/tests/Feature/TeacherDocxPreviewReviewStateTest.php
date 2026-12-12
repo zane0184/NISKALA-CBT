@@ -72,6 +72,71 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame('Valid Awal', $component->questionSummaries[0]['status']);
     }
 
+
+    public function test_preview_applies_multiple_response_source_key_and_preserves_pgk_type(): void
+    {
+        $component = new QuestionDocxImport();
+        $apply = new \\ReflectionMethod($component, 'applyParsedAnswerKey');
+        $question = [
+            'question_type' => 'MULTIPLE_RESPONSE',
+            'stem' => 'Pilih dua jawaban yang benar.',
+            'source_answer_key' => [
+                'text' => 'Pernyataan 1 & 3',
+                'status' => 'DETECTED_NEEDS_TEACHER_CONFIRMATION',
+            ],
+            'options' => [
+                ['option_key' => 'A', 'content' => 'Pilihan satu', 'is_correct' => false],
+                ['option_key' => 'B', 'content' => 'Pilihan dua', 'is_correct' => false],
+                ['option_key' => 'C', 'content' => 'Pilihan tiga', 'is_correct' => false],
+                ['option_key' => 'D', 'content' => 'Pilihan empat', 'is_correct' => false],
+            ],
+            'errors' => [],
+        ];
+
+        $question = $apply->invoke($component, $question);
+
+        $this->assertSame('MULTIPLE_RESPONSE', $question['question_type']);
+        $this->assertSame('APPLIED_AUTOMATICALLY', $question['source_answer_key']['status']);
+        $this->assertSame(['A', 'C'], collect($question['options'])
+            ->filter(fn (array $option): bool => $option['is_correct'])
+            ->pluck('option_key')->all());
+    }
+
+    public function test_preview_binds_grouped_true_false_keys_and_marks_item_valid(): void
+    {
+        \\Illuminate\\Support\\Facades\\Cache::shouldReceive('put')->once();
+
+        $component = new QuestionDocxImport();
+        $apply = new \\ReflectionMethod($component, 'applyParsedAnswerKey');
+        $question = [
+            'source_number' => 4,
+            'question_type' => 'TRUE_FALSE_GROUP',
+            'stem' => 'Tentukan benar atau salah untuk setiap pernyataan.',
+            'source_answer_key' => [
+                'text' => 'B – B – S',
+                'status' => 'DETECTED_NEEDS_TEACHER_CONFIRMATION',
+            ],
+            'statements' => [
+                ['id' => 'sa', 'text' => 'Pernyataan pertama', 'is_true' => true],
+                ['id' => 'sb', 'text' => 'Pernyataan kedua', 'is_true' => true],
+                ['id' => 'sc', 'text' => 'Pernyataan ketiga', 'is_true' => false],
+            ],
+            'options' => [],
+            'errors' => [],
+        ];
+
+        $question = $apply->invoke($component, $question);
+        $this->assertSame(['1', '1', '0'], array_column($question['statements'], 'is_true'));
+        $this->assertSame('APPLIED_AUTOMATICALLY', $question['source_answer_key']['status']);
+        $this->assertTrue($question['answer_key_confirmed']);
+
+        $questions = new \\ReflectionProperty($component, 'questions');
+        $questions->setValue($component, [$question]);
+        (new \\ReflectionMethod($component, 'persistQuestionCache'))->invoke($component);
+
+        $this->assertSame('Valid Awal', $component->questionSummaries[0]['status']);
+    }
+
     public function test_preview_view_exposes_contrasting_status_markers_and_sequential_review_navigation(): void
     {
         $view = file_get_contents(resource_path('views/livewire/teacher/question-docx-import.blade.php'));
