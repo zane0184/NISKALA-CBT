@@ -1619,7 +1619,8 @@ class DocxQuestionParser
                         $active['hint'] = 'PGK';
                         $active['inferred_type'] = true;
                     }
-                    $tableOptions = $this->extractTableOptions(array_slice($cells, 1), $hint);
+                    $optionCells = $tableHeaderContainsQuestion ? array_slice($cells, 1) : $cells;
+                    $tableOptions = $this->extractTableOptions($optionCells, $hint);
                     if ($tableOptions !== []) {
                         foreach ($tableOptions as $tableOption) {
                             $optionKey = strtoupper((string) ($tableOption['option_key'] ?? ''));
@@ -1636,11 +1637,10 @@ class DocxQuestionParser
                             }
                             $active['options'][] = $tableOption;
                         }
-                    } elseif (!$tableHeaderContainsQuestion
-                        && count(array_filter(array_slice($cells, 1), fn ($cell) => trim((string) $cell) !== '')) > 0) {
+                    } elseif (count(array_filter($optionCells, fn ($cell) => trim((string) $cell) !== '')) > 0) {
                         $active['table_unclassified'] = true;
                         if (empty($block['has_nested_table'])) {
-                            $active['stem_parts'][] = implode(' | ', array_slice($cells, 1));
+                            $active['stem_parts'][] = implode(' | ', $optionCells);
                         }
                     }
                 }
