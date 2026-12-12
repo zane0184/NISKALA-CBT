@@ -1179,7 +1179,11 @@ class DocxQuestionParser
             // numbered question. It changes that question's type; it is not a
             // sequentially numbered question header unless numbering is present.
             $midQuestionTypeTag = null;
-            if ($active !== null && !$isTableRow && !$isExplicitQuestionStart && !$isAutomaticQuestionStart
+            if ($active !== null
+                && !((count($active['options'] ?? []) >= 2)
+                    || ($this->isTrueFalseGroupHint($active['hint'] ?? null)
+                        && count($active['statements'] ?? []) >= 3))
+                && !$isTableRow && !$isExplicitQuestionStart && !$isAutomaticQuestionStart
                 && preg_match('/^\\s*[\\(\\[]\\s*(?:PGK|PG|B\\s*\\/\\s*S|BS|ISIAN|URAIAN|MENJODOHKAN)\\b[^\\)\\]]*[\\)\\]]/iu', $primaryText) === 1) {
                 $midQuestionTypeTag = $this->extractQuestionTypeHint($primaryText);
                 $isTaggedQuestionStart = false;
@@ -1305,7 +1309,7 @@ class DocxQuestionParser
                         && count($active['statements'] ?? []) >= 3));
 
             if ($midQuestionTypeTag !== null && !$activeQuestionComplete && $active !== null) {
-                $readingContext = trim(implode("\\n", $active['stem_parts'] ?? []));
+                $readingContext = trim(implode("\n", $active['stem_parts'] ?? []));
                 if ($readingContext !== '') {
                     if (empty($active['stimulus'])) {
                         $active['stimulus'] = [
@@ -1325,7 +1329,7 @@ class DocxQuestionParser
                         ];
                     } else {
                         $active['stimulus']['content'] = trim(
-                            (string) ($active['stimulus']['content'] ?? '') . "\\n" . $readingContext
+                            (string) ($active['stimulus']['content'] ?? '') . "\n" . $readingContext
                         );
                         $active['stimulus']['scope'] = 'ONE_QUESTION';
                     }
