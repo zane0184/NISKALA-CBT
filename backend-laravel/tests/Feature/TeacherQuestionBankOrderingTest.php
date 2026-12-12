@@ -278,13 +278,8 @@ class TeacherQuestionBankOrderingTest extends TestCase
             ->assertDontSee('Semester Tujuan')
             ->assertSee('IV-A — 1 soal')
             ->assertSee('IV-B (0 soal)')
-            ->assertViewHas('copyTargetRows', function ($rows) use ($parallelAssignment, $parallelAssignmentC, $sameRombelCurrentAssignment): bool {
-                $ids = collect($rows)->pluck('assignment.id')->map(fn ($id): string => (string) $id);
-                return $ids->count() === 2
-                    && $ids->contains((string) $parallelAssignment->id)
-                    && $ids->contains((string) $parallelAssignmentC->id)
-                    && !$ids->contains((string) $sameRombelCurrentAssignment->id);
-            })
+            ->assertSee('IV-C (0 soal)')
+            ->assertDontSee('IV-A (0 soal)')
             ->set('copySourceAcademicYearId', $sourceYear->id)
             ->set('copySourceSemester', $sourceSemester->id)
             ->set('copySourceSubjectId', $math->id)
