@@ -569,9 +569,14 @@ class TeacherQuestionBankOrderingTest extends TestCase
         ] as $editorContract) {
             $this->assertStringContainsString($editorContract, $view);
         }
-        $this->assertStringContainsString('new MutationObserver(() => initializeEditor())', $view);
-        $this->assertStringContainsString("host.addEventListener('click'", $view);
-        $this->assertStringContainsString("host.addEventListener('input'", $view);
+        $this->assertStringNotContainsString('MutationObserver', $view);
+        $this->assertStringNotContainsString('initializeEditor', $view);
+        $this->assertStringContainsString('host.dataset.questionBankEditorEventsBound', $view);
+        $this->assertStringContainsString("document.addEventListener('click'", $view);
+        $this->assertStringContainsString("document.addEventListener('input'", $view);
+        $this->assertStringContainsString("document.addEventListener('change'", $view);
+        $this->assertStringContainsString("document.addEventListener('paste'", $view);
+        $this->assertStringContainsString("document.addEventListener('drop'", $view);
     }
 
     public function test_teacher_can_open_and_update_imported_question_with_286_decimal_points(): void

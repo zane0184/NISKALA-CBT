@@ -71,6 +71,7 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
+      CBT_LICENSE_TEST_BYPASS: "true"
 
     steps:
       - name: Checkout repository
@@ -177,7 +178,10 @@ jobs:
 
       - name: Run real HTTP smoke checks
         run: |
-          php artisan serve --host=127.0.0.1 --port=8080 > /tmp/cbt-laravel-http.log 2>&1 &
+          # The authenticated browser flow needs a persistent session between requests.
+          export SESSION_DRIVER=file
+          php tests/browser/prepare_question_bank_e2e.php
+          php artisan serve --no-reload --host=127.0.0.1 --port=8080 > /tmp/cbt-laravel-http.log 2>&1 &
           server_pid=$!
           echo "$server_pid" > /tmp/cbt-laravel-http.pid
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
@@ -207,6 +211,17 @@ jobs:
             exit 1
           fi
           echo "Health endpoint HTTP 200 and guest Preview redirect HTTP 302: PASS."
+          login_status=$(curl --silent --show-error --output /tmp/cbt-login-body.txt --write-out "%{http_code}" http://127.0.0.1:8080/login)
+          if [ "$login_status" != "200" ]; then
+            cat /tmp/cbt-laravel-http.log
+            cat /tmp/cbt-login-body.txt
+            echo "Expected login page HTTP 200; received HTTP $login_status."
+            exit 1
+          fi
+          python -m pytest -q tests/browser/test_question_bank_livewire.py || {
+            cat /tmp/cbt-laravel-http.log
+            exit 1
+          }
 
       - name: Upload Laravel HTTP log on failure
         if: failure()
