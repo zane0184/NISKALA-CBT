@@ -71,7 +71,7 @@ def test_authenticated_question_bank_livewire_actions():
         expect(rtl_wrapper).to_have_attribute("dir", "ltr")
         expect(rtl_wrapper).to_have_css("text-align", "left")
         expect(rtl_button).to_have_attribute("aria-pressed", "false")
-        expect(editor_surface.locator('[data-editor-command="justifyLeft"]')).to_have_attribute("aria-pressed", "true")
+        expect(edit_modal.locator('[data-editor-command="justifyLeft"]')).to_have_attribute("aria-pressed", "true")
         option_a = edit_modal.locator('[data-math-input-target="optionA"]').first
         option_a.fill("nilai ")
         edit_modal.locator('[data-math-open="optionA"]').first.click()
