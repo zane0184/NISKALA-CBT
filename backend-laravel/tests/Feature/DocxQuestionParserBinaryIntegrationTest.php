@@ -716,7 +716,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             $this->assertSame('Apa manfaat air bersih?', $questions[0]['stem']);
             $this->assertStringContainsString('Air bersih penting', (string) ($questions[0]['stimulus']['content'] ?? ''));
             $this->assertSame($questions[0]['stimulus']['id'], $questions[1]['stimulus']['id']);
-            $this->assertNull($questions[2]['stimulus']);
+            $this->assertSame($questions[0]['stimulus']['id'], $questions[2]['stimulus']['id']);
             $this->assertSame([true, false, true], array_column($questions[2]['statements'], 'is_true'));
             $this->assertSame(['A', 'C'], array_column(array_filter($questions[1]['options'], fn (array $option): bool => $option['is_correct']), 'option_key'));
             foreach ($questions as $question) {

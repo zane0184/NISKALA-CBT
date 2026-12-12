@@ -1860,7 +1860,7 @@ class DocxQuestionParser
                 $raw['hint'] = 'B/S';
                 $raw['inferred_type'] = true;
             }
-            if (empty($raw['hint']) && preg_match('/PILIHLAH?\\s+(?:DUA|2)\\s+JAWABAN|PILIH\\s+LEBIH\\s+DARI\\s+SATU|JAWABAN\\s+BENAR\\s+LEBIH\\s+DARI\\s+SATU/iu', $inferenceText) === 1) {
+            if (empty($raw['hint']) && preg_match('/PILIH(?:LAH)?\\s+(?:DUA|2)\\s+JAWABAN|PILIH\\s+LEBIH\\s+DARI\\s+SATU|JAWABAN\\s+BENAR\\s+LEBIH\\s+DARI\\s+SATU/iu', $inferenceText) === 1) {
                 $raw['hint'] = 'PGK';
                 $raw['inferred_type'] = true;
             }
@@ -2221,7 +2221,7 @@ class DocxQuestionParser
 
     private function extractExpectedSelections(?string $hint): ?int
     {
-        if ($hint === null || preg_match('/\\bPILIHLAH?\\s+(DUA|2)\\b/iu', $hint, $match) !== 1) {
+        if ($hint === null || preg_match('/\\bPILIH(?:LAH)?\\s+(DUA|2)\\b/iu', $hint, $match) !== 1) {
             return null;
         }
         return in_array(strtoupper($match[1]), ['DUA', '2'], true) ? 2 : null;
