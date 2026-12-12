@@ -381,9 +381,10 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
     }
 
 
-    public function test_student_live_preview_opens_full_viewport_mobile_and_desktop_modal(): void
+    public function test_student_live_preview_opens_full_viewport_and_matches_student_exam_navigation(): void
     {
         $view = file_get_contents(resource_path('views/livewire/teacher/question-docx-import.blade.php'));
+        $studentView = file_get_contents(resource_path('views/student/exams/show.blade.php'));
         $component = file_get_contents(app_path('Livewire/Teacher/QuestionDocxImport.php'));
         $this->assertStringContainsString('Preview Tampilan Mobile', $view);
         $this->assertStringContainsString('Preview Tampilan Desktop', $view);
@@ -395,19 +396,30 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertStringContainsString('Tampilan Desktop (PC)', $view);
         $this->assertStringContainsString('Tutup Preview', $view);
         $this->assertStringContainsString('w-[390px] max-w-full h-[82vh]', $view);
-        $this->assertStringContainsString('w-full max-w-7xl h-[85vh]', $view);
+        $this->assertStringContainsString('w-full max-w-7xl', $view);
         foreach ([
-            'grid grid-cols-12', 'col-span-8', 'col-span-4', 'Navigasi Nomor Soal',
-            'wire:click="showQuestionInStudentPreview({{ $questionIndex }})"',
-            '‹ Sebelumnya', 'Ragu-ragu', 'Berikutnya ›', 'Stimulus Bacaan',
-            'preview_stem_media', 'MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE_GROUP',
-            'Pernyataan', 'SHORT_ANSWER', 'ESSAY',
+            'student-topbar', 'CBT Madrasah', 'Sisa waktu', 'exam-font-controls',
+            'exam-workspace', 'grid-cols-12', 'col-span-8', 'col-span-4',
+            'question-media', 'question-stimulus', 'question-stem', 'question-math',
+            'question-tables', 'question-input', 'preview_stem_media', 'preview_media',
+            'MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE_GROUP', 'Pernyataan',
+            'Sebelumnya', 'Ragu-Ragu', 'Berikutnya', 'Nomor soal &amp; navigasi',
+            'grid grid-cols-5', 'wire:model.live="studentPreviewAnswers.',
+            'details class="absolute inset-x-3 bottom-2',
         ] as $expected) {
             $this->assertStringContainsString($expected, $view);
         }
-        $this->assertStringContainsString('openStudentPreview', $component);
-        $this->assertStringContainsString('closeStudentPreview', $component);
-        $this->assertStringContainsString('studentPreviewModalOpen', $component);
+        foreach ([
+            'id="exam-timer"', 'id="exam-font-controls"', 'id="question-stimulus"',
+            'id="question-media"', 'id="question-input"', 'id="previous-button"',
+            'id="next-button"', 'id="doubt-button"', 'id="question-nav"',
+            'exam-mobile-actionbar', 'exam-workspace',
+        ] as $expected) {
+            $this->assertStringContainsString($expected, $studentView);
+        }
+        $this->assertStringContainsString('studentPreviewAnswers', $component);
+        $this->assertStringContainsString('studentPreviewFlaggedQuestions', $component);
+        $this->assertStringContainsString('toggleStudentPreviewFlag', $component);
 
         $fixture = $this->createGuruAssignment();
         $this->actingAs($fixture['user']);
@@ -420,6 +432,10 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame('mobile', $livewireComponent->previewDevice);
         $livewireComponent->setStudentPreviewDevice('desktop');
         $this->assertSame('desktop', $livewireComponent->previewDevice);
+        $livewireComponent->toggleStudentPreviewFlag();
+        $this->assertSame([0], $livewireComponent->studentPreviewFlaggedQuestions);
+        $livewireComponent->toggleStudentPreviewFlag();
+        $this->assertSame([], $livewireComponent->studentPreviewFlaggedQuestions);
         $livewireComponent->showQuestionInStudentPreview(2);
         $this->assertSame(2, $livewireComponent->previewActiveIndex);
         $livewireComponent->closeStudentPreview();
