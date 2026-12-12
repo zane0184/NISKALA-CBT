@@ -1128,6 +1128,7 @@ class DocxQuestionParser
             // when the teacher omitted its literal question number.
             if (!$isTableRow && $active === null && $rawQuestions === [] && $stimulus === null
                 && !empty($block['has_media']) && trim($primaryText) !== ''
+                && empty($block['automatic_number'])
                 && !$isExplicitQuestionStart && !$isTaggedQuestionStart) {
                 $isTaggedQuestionStart = true;
             }
