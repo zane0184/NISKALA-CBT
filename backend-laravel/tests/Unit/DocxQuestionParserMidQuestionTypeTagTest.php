@@ -1,16 +1,16 @@
 <?php
 
-namespace Tests\\Unit;
+namespace Tests\Unit;
 
-use App\\Services\\Questions\\DocxQuestionParser;
-use PHPUnit\\Framework\\TestCase;
+use App\Services\Questions\DocxQuestionParser;
+use PHPUnit\Framework\TestCase;
 
 class DocxQuestionParserMidQuestionTypeTagTest extends TestCase
 {
     public function test_mid_question_grouped_true_false_tag_keeps_reading_as_stimulus_and_closes_before_next_number(): void
     {
         $parser = new DocxQuestionParser();
-        $build = new \\ReflectionMethod($parser, 'buildQuestions');
+        $build = new \ReflectionMethod($parser, 'buildQuestions');
 
         $blocks = [
             $this->paragraph('Bacalah teks berikut!', 5),
