@@ -397,9 +397,16 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertStringContainsString('Tampilan Mobile (HP)', $view);
         $this->assertStringContainsString('Tampilan Desktop (PC)', $view);
         $this->assertStringContainsString('Tutup Preview', $view);
-        $this->assertStringContainsString("width: 340px; min-width: 320px; max-width: 92vw; height: min(740px, 84vh); max-height: 84vh;", $view);
+        $this->assertStringContainsString("width: 340px; min-width: 320px; max-width: 92vw; height: min(760px, 88vh); max-height: 88vh;", $view);
         $this->assertStringContainsString('style="{{ $previewDevice === \'mobile\' ?', $view);
         $this->assertStringContainsString('style="max-height: 56%; overflow-y: auto;"', $view);
+        $this->assertStringContainsString('details class="relative z-30 shrink-0 px-3 pb-2" aria-label="Navigasi Nomor Soal" data-mobile-question-navigation', $view);
+        $this->assertStringContainsString('data-mobile-question-navigation-trigger', $view);
+        $this->assertStringContainsString('data-mobile-question-navigation-panel', $view);
+        $this->assertStringNotContainsString('details class="absolute inset-x-3 bottom-2 top-2', $view);
+        $this->assertStringContainsString('bottom-full left-3 right-3 z-40', $view);
+        $this->assertStringContainsString('student-topbar flex min-h-[48px]', $view);
+        $this->assertStringContainsString('absolute inset-x-0 bottom-14 z-20', $view);
         $this->assertStringContainsString('Daftar Nomor Soal', $view);
         $this->assertStringContainsString('aria-label="Tutup daftar nomor soal"', $view);
         $this->assertStringContainsString('w-full max-w-7xl', $view);
@@ -411,7 +418,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE_GROUP', 'Pernyataan',
             'Sebelumnya', 'Ragu-Ragu', 'Berikutnya', 'Nomor soal &amp; navigasi',
             'grid grid-cols-5', 'wire:model.live="studentPreviewAnswers.',
-            'details class="absolute inset-x-3 bottom-2',
+            'data-mobile-question-navigation', 'data-mobile-question-navigation-panel',
         ] as $expected) {
             $this->assertStringContainsString($expected, $view);
         }
