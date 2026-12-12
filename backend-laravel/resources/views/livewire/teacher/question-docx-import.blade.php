@@ -382,8 +382,8 @@
                                     <div class="flex items-center gap-2">
                                         <select wire:change="updateQuestionField({{ $index }}, 'statements.{{ $statementIndex }}.is_true', $event.target.value)" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
                                             <option value="">Pilih kunci</option>
-                                            <option value="1">Benar</option>
-                                            <option value="0">Salah</option>
+                                            <option value="1" {{ (string) ($statement['is_true'] ?? '') === '1' ? 'selected' : '' }}>Benar</option>
+                                            <option value="0" {{ (string) ($statement['is_true'] ?? '') === '0' ? 'selected' : '' }}>Salah</option>
                                         </select>
                                         @if(count($question['statements']) > 3)
                                             <button type="button" wire:click="removeGroupedStatement({{ $index }}, {{ $statementIndex }})" class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-xs font-bold text-rose-700">Hapus</button>
