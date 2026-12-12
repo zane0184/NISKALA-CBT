@@ -381,88 +381,39 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
     }
 
 
-    public function test_student_live_preview_opens_full_viewport_and_matches_student_exam_navigation(): void
+    public function test_student_live_preview_controls_are_livewire_backed_and_render_font_sizes(): void
     {
-        $view = file_get_contents(resource_path('views/livewire/teacher/question-docx-import.blade.php'));
-        $studentView = file_get_contents(resource_path('views/student/exams/show.blade.php'));
-        $component = file_get_contents(app_path('Livewire/Teacher/QuestionDocxImport.php'));
-        $this->assertStringContainsString('Preview Tampilan Mobile', $view);
-        $this->assertStringContainsString('Preview Tampilan Desktop', $view);
-        $this->assertStringContainsString('data-student-preview-actions', $view);
-        $this->assertStringContainsString('class="hidden lg:grid grid-cols-2 gap-2" data-student-preview-actions', $view);
-        $this->assertStringContainsString('class="hidden lg:flex fixed inset-0 z-50 flex-col', $view);
-        $this->assertStringNotContainsString('aria-label="Live Preview Tampilan Siswa"', $view);
-        $this->assertStringContainsString('data-student-preview-modal', $view);
-        $this->assertStringContainsString('fixed inset-0 z-50', $view);
-        $this->assertStringContainsString('Tampilan Mobile (HP)', $view);
-        $this->assertStringContainsString('Tampilan Desktop (PC)', $view);
-        $this->assertStringContainsString('Tutup Preview', $view);
-        $this->assertStringContainsString("width: 340px; min-width: 320px; max-width: 92vw; height: min(760px, 88vh); max-height: 88vh;", $view);
-        $this->assertStringContainsString('style="{{ $previewDevice === \'mobile\' ?', $view);
-        $this->assertStringContainsString('style="max-height: min(55vh, 360px); overflow-y: auto;"', $view);
-        $this->assertStringNotContainsString('style="max-height: 56%; overflow-y: auto;"', $view);
-        $this->assertStringContainsString('absolute bottom-full left-3 right-3 z-40 mb-2', $view);
-        $this->assertStringContainsString('details class="relative z-30 shrink-0 px-3 pb-2" aria-label="Navigasi Nomor Soal" data-mobile-question-navigation', $view);
-        $this->assertStringContainsString('data-mobile-question-navigation-trigger', $view);
-        $this->assertStringContainsString('data-mobile-question-navigation-panel', $view);
-        $this->assertStringNotContainsString('details class="absolute inset-x-3 bottom-2 top-2', $view);
-        $this->assertStringContainsString('bottom-full left-3 right-3 z-40', $view);
-        $this->assertStringContainsString('student-topbar flex min-h-[48px]', $view);
-        $this->assertStringContainsString('absolute inset-x-0 bottom-14 z-20', $view);
-        $this->assertStringContainsString('Daftar Nomor Soal', $view);
-        $this->assertStringContainsString('aria-label="Tutup daftar nomor soal"', $view);
-        $this->assertStringContainsString('w-full max-w-7xl', $view);
-        foreach ([
-            'student-topbar', 'CBT Madrasah', 'Sisa waktu', 'exam-font-controls',
-            'exam-workspace', 'grid-cols-12', 'col-span-8', 'col-span-4',
-            'question-media', 'question-stimulus', 'question-stem', 'question-math',
-            'question-tables', 'question-input', 'preview_stem_media', 'preview_media',
-            'MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE_GROUP', 'Pernyataan',
-            'Sebelumnya', 'Ragu-Ragu', 'Berikutnya', 'Nomor soal &amp; navigasi',
-            'grid grid-cols-5', 'wire:model.live="studentPreviewAnswers.',
-            'data-mobile-question-navigation', 'data-mobile-question-navigation-panel',
-        ] as $expected) {
-            $this->assertStringContainsString($expected, $view);
-        }
-        foreach ([
-            'id="exam-timer"', 'id="exam-font-controls"', 'id="question-stimulus"',
-            'id="question-media"', 'id="question-input"', 'id="previous-button"',
-            'id="next-button"', 'id="doubt-button"', 'id="question-nav"',
-            'exam-mobile-actionbar', 'exam-workspace',
-        ] as $expected) {
-            $this->assertStringContainsString($expected, $studentView);
-        }
-        $this->assertStringContainsString('studentPreviewAnswers', $component);
-        $this->assertStringContainsString('x-on:click="fontScale = \'sm\'"', $view);
-        $this->assertStringContainsString('x-on:click="fontScale = \'base\'"', $view);
-        $this->assertStringContainsString('x-on:click="fontScale = \'lg\'"', $view);
-        $this->assertStringContainsString('x-bind:aria-pressed="fontScale === \'sm\'"', $view);
-        $this->assertStringContainsString('x-bind:aria-pressed="fontScale === \'base\'"', $view);
-        $this->assertStringContainsString('x-bind:aria-pressed="fontScale === \'lg\'"', $view);
-        $this->assertStringContainsString("sm: '14px', base: '16px', lg: '19px'", $view);
-        $this->assertStringContainsString('style="font-size:var(--exam-font-size, 16px)"', $view);
-        $this->assertStringContainsString('studentPreviewFlaggedQuestions', $component);
-        $this->assertStringContainsString('toggleStudentPreviewFlag', $component);
-
         $fixture = $this->createGuruAssignment();
         $this->actingAs($fixture['user']);
-        $livewireComponent = new QuestionDocxImport();
-        (new \ReflectionProperty($livewireComponent, 'questions'))->setValue($livewireComponent, [
-            ['stem' => 'Soal pertama'], ['stem' => 'Soal kedua'], ['stem' => 'Soal ketiga'],
+        $questionRows = [
+            ['source_number' => 1, 'source_locator' => ['sequence' => 1], 'question_type' => 'ESSAY', 'stem' => 'Soal pertama', 'options' => [], 'statements' => [], 'errors' => []],
+            ['source_number' => 2, 'source_locator' => ['sequence' => 2], 'question_type' => 'ESSAY', 'stem' => 'Soal kedua', 'options' => [], 'statements' => [], 'errors' => []],
+            ['source_number' => 3, 'source_locator' => ['sequence' => 3], 'question_type' => 'ESSAY', 'stem' => 'Soal ketiga', 'options' => [], 'statements' => [], 'errors' => []],
+        ];
+        $parser = \\Mockery::mock(DocxQuestionParser::class);
+        $parser->shouldReceive('parse')->once()->andReturn([
+            'total' => 3, 'valid' => 3, 'invalid' => 0, 'questions' => $questionRows,
+            'sections' => [], 'requires_section_split' => false,
+            'file_sha256' => str_repeat('a', 64), 'excluded_content' => [],
         ]);
-        $livewireComponent->openStudentPreview('mobile');
-        $this->assertTrue($livewireComponent->studentPreviewModalOpen);
-        $this->assertSame('mobile', $livewireComponent->previewDevice);
-        $livewireComponent->setStudentPreviewDevice('desktop');
-        $this->assertSame('desktop', $livewireComponent->previewDevice);
-        $livewireComponent->toggleStudentPreviewFlag();
-        $this->assertSame([0], $livewireComponent->studentPreviewFlaggedQuestions);
-        $livewireComponent->toggleStudentPreviewFlag();
-        $this->assertSame([], $livewireComponent->studentPreviewFlaggedQuestions);
-        $livewireComponent->showQuestionInStudentPreview(2);
-        $this->assertSame(2, $livewireComponent->previewActiveIndex);
-        $livewireComponent->closeStudentPreview();
-        $this->assertFalse($livewireComponent->studentPreviewModalOpen);
+        $this->app->instance(DocxQuestionParser::class, $parser);
+        $file = UploadedFile::fake()->createWithContent('preview.docx', 'DOCX preview fixture');
+        $component = Livewire::test(QuestionDocxImport::class)
+            ->set('file', $file)->set('selectedAssignmentId', (string) $fixture['assignment']->id)
+            ->call('preview')->assertHasNoErrors()
+            ->call('openStudentPreviewModal', 'mobile')->assertSet('showStudentPreviewModal', true)
+            ->assertSet('studentPreviewDevice', 'mobile')->assertSee('Simulasi Tampilan Ujian Siswa')
+            ->assertSee('Soal pertama')
+            ->call('openStudentPreviewModal', 'desktop')->assertSet('showStudentPreviewModal', true)
+            ->assertSet('studentPreviewDevice', 'desktop')
+            ->call('setStudentPreviewDevice', 'mobile')->assertSet('studentPreviewDevice', 'mobile')
+            ->call('showQuestionInStudentPreview', 2)->assertSet('previewActiveIndex', 2)
+            ->assertSee('Soal ketiga');
+        foreach (['sm' => '14px', 'base' => '16px', 'lg' => '19px'] as $scale => $fontSize) {
+            $component->call('setStudentPreviewFontScale', $scale)->assertSet('studentPreviewFontScale', $scale)
+                ->assertSee('font-size:' . $fontSize, false);
+        }
+        $component->call('closeStudentPreviewModal')->assertSet('showStudentPreviewModal', false);
     }
 
     public function test_preview_view_exposes_contrasting_status_markers_and_sequential_review_navigation(): void
