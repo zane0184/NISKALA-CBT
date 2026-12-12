@@ -970,7 +970,7 @@
                         savedMathRange = selection.getRangeAt(0).cloneRange();
                     }
                 } else {
-                    const targetInput = currentEditor()?.querySelector('[data-math-input-target="' + activeMathTarget + '"]');
+                    const targetInput = host.querySelector('[data-math-input-target="' + activeMathTarget + '"]');
                     if (!targetInput) return;
                     savedInputSelection = { start: targetInput.selectionStart, end: targetInput.selectionEnd };
                 }
@@ -1037,7 +1037,7 @@
                     document.execCommand('insertHTML', false, parsed.html);
                     sync(editor);
                 } else {
-                    const targetInput = editor?.querySelector('[data-math-input-target="' + activeMathTarget + '"]');
+                    const targetInput = host.querySelector('[data-math-input-target="' + activeMathTarget + '"]');
                     if (!targetInput) return;
                     const start = savedInputSelection?.start ?? targetInput.value.length;
                     const end = savedInputSelection?.end ?? start;
@@ -1074,8 +1074,20 @@
                     while (surface.firstChild) rtlWrapper.appendChild(surface.firstChild);
                     surface.appendChild(rtlWrapper);
                 }
-                rtlWrapper.setAttribute('dir', 'rtl');
-                rtlWrapper.style.textAlign = 'right';
+                const nextDirection = rtlWrapper.getAttribute('dir') === 'rtl' ? 'ltr' : 'rtl';
+                rtlWrapper.setAttribute('dir', nextDirection);
+                rtlWrapper.style.direction = nextDirection;
+                rtlWrapper.style.textAlign = nextDirection === 'rtl' ? 'right' : 'left';
+                surface.setAttribute('dir', nextDirection);
+                directionButton.setAttribute('aria-pressed', nextDirection === 'rtl' ? 'true' : 'false');
+                directionButton.classList.toggle('border-indigo-700', nextDirection === 'rtl');
+                directionButton.classList.toggle('bg-indigo-700', nextDirection === 'rtl');
+                directionButton.classList.toggle('text-white', nextDirection === 'rtl');
+                directionButton.classList.toggle('border-cardBorder', nextDirection !== 'rtl');
+                directionButton.classList.toggle('bg-white', nextDirection !== 'rtl');
+                directionButton.classList.toggle('text-slate-900', nextDirection !== 'rtl');
+                editor.querySelector('[data-editor-command="justifyLeft"]')?.setAttribute('aria-pressed', nextDirection === 'ltr' ? 'true' : 'false');
+                editor.querySelector('[data-editor-command="justifyRight"]')?.setAttribute('aria-pressed', nextDirection === 'rtl' ? 'true' : 'false');
                 sync(editor);
                 return;
             }
