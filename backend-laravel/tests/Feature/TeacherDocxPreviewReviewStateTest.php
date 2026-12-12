@@ -167,6 +167,9 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertStringContainsString('border-emerald-200 bg-white', $view);
         $this->assertStringContainsString('bg-emerald-600 text-white', $view);
         $this->assertStringContainsString('data-docx-review-next', $view);
+        $this->assertStringContainsString("=== 'MULTIPLE_RESPONSE' ? 'selected' : ''", $view);
+        $this->assertStringContainsString("=== '1' ? 'selected' : ''", $view);
+        $this->assertStringContainsString("=== '0' ? 'selected' : ''", $view);
         $this->assertStringContainsString('scrollIntoView({ behavior: \'smooth\', block: \'center\' })', $view);
         $this->assertStringContainsString("'invalid' => \$reviewCount", $component);
         $this->assertStringContainsString("'valid' => \$validCount", $component);
