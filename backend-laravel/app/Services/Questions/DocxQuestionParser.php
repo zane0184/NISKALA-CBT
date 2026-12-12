@@ -2433,11 +2433,9 @@ class DocxQuestionParser
             ];
         }
 
-        $normalizedAnswer = strtoupper(trim($answer));
-        $normalizedAnswer = preg_replace('/\\bPERNYATAAN\\b/iu', '', $normalizedAnswer) ?? $normalizedAnswer;
-        $normalizedAnswer = str_replace('&', ',', $normalizedAnswer);
-        $normalizedAnswer = preg_replace('/\\bDAN\\b/iu', ',', $normalizedAnswer) ?? $normalizedAnswer;
-        $normalizedAnswer = preg_replace('/[–—-]/u', ',', $normalizedAnswer) ?? $normalizedAnswer;
+        $normalizedAnswer = str_ireplace('PERNYATAAN', '', strtoupper(trim($answer)));
+        $normalizedAnswer = str_ireplace('DAN', ',', $normalizedAnswer);
+        $normalizedAnswer = str_replace(['&', '–', '—', '-'], ',', $normalizedAnswer);
         $tokens = preg_split('/[,;|\\s]+/u', $normalizedAnswer, -1, PREG_SPLIT_NO_EMPTY) ?: [];
         if ($tokens === [] || count($tokens) !== count(array_unique($tokens))) {
             return [

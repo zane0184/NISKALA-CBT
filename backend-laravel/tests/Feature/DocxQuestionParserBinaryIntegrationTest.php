@@ -721,7 +721,11 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             $this->assertSame(
                 ['A', 'C'],
                 array_column(array_filter($questions[1]['options'], fn (array $option): bool => $option['is_correct']), 'option_key'),
-                'PGK source key mapping: ' . json_encode($questions[1]['source_answer_key'] ?? null)
+                'PGK source key mapping: ' . json_encode([
+                    'source' => $questions[1]['source_answer_key'] ?? null,
+                    'options' => array_column($questions[1]['options'], 'option_key'),
+                    'expected_selections' => $questions[1]['expected_selections'] ?? null,
+                ])
             );
             foreach ($questions as $question) {
                 $this->assertSame('READY', $question['status']);
