@@ -13,6 +13,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $method = new \ReflectionMethod($component, 'reviewReasons');
 
         $question = [
+            'question_type' => 'MULTIPLE_CHOICE',
             'stem' => '',
             'options' => [
                 ['option_key' => 'A', 'content' => 'Pilihan A', 'is_correct' => false],
@@ -39,6 +40,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $component = new QuestionDocxImport();
         $question = [
             'source_number' => 1,
+            'question_type' => 'MULTIPLE_CHOICE',
             'question_type' => 'MULTIPLE_CHOICE',
             'publish_on_import' => true,
             'stem' => '',
