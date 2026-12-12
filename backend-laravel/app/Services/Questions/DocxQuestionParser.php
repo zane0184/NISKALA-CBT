@@ -290,6 +290,7 @@ class DocxQuestionParser
                 'target' => $resolvedTarget,
                 'type' => $type,
                 'is_image' => str_ends_with(strtolower($type), '/image'),
+                'is_chart' => str_ends_with(strtolower($type), '/chart'),
                 'resolved' => $resolvedTarget !== null && $zip->locateName($resolvedTarget) !== false,
             ];
         }
@@ -520,7 +521,9 @@ class DocxQuestionParser
             $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
             $xpath->registerNamespace('m', 'http://schemas.openxmlformats.org/officeDocument/2006/math');
             $xpath->registerNamespace('a', 'http://schemas.openxmlformats.org/drawingml/2006/main');
+            $xpath->registerNamespace('c', 'http://schemas.openxmlformats.org/drawingml/2006/chart');
             $xpath->registerNamespace('r', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships');
+            $xpath->registerNamespace('c', 'http://schemas.openxmlformats.org/drawingml/2006/chart');
             $xpath->registerNamespace('v', 'urn:schemas-microsoft-com:vml');
             $body = $xpath->query('/w:document/w:body')->item(0);
             if (!$body) {
@@ -536,7 +539,7 @@ class DocxQuestionParser
                 }
                 if ($node->localName === 'p') {
                     $text = $this->paragraphText($node, $xpath);
-                    $hasMedia = $xpath->query('.//w:drawing[.//a:blip] | .//w:pict[.//v:imagedata]', $node)->length > 0;
+                    $hasMedia = $xpath->query('.//w:drawing[.//a:blip or .//c:chart] | .//w:pict[.//v:imagedata]', $node)->length > 0;
                     $hasMath = $xpath->query('.//m:oMath | .//m:oMathPara', $node)->length > 0;
                     $sourceFragments = $this->extractSourceFragments($node, $xpath, $relationships, $zip);
                     $automaticNumber = $this->paragraphAutomaticNumber($node, $xpath, $numberingDefinitions, $numberingCounters);
@@ -586,7 +589,7 @@ class DocxQuestionParser
                                 if (trim($cellText) !== '') {
                                     $paragraphTexts[] = $cellText;
                                 }
-                                $rowHasMedia = $rowHasMedia || $xpath->query('.//w:drawing[.//a:blip] | .//w:pict[.//v:imagedata]', $paragraph)->length > 0;
+                                $rowHasMedia = $rowHasMedia || $xpath->query('.//w:drawing[.//a:blip or .//c:chart] | .//w:pict[.//v:imagedata]', $paragraph)->length > 0;
                                 $rowHasMath = $rowHasMath || $xpath->query('.//m:oMath | .//m:oMathPara', $paragraph)->length > 0;
                                 $paragraphFragments = $this->extractSourceFragments($paragraph, $xpath, $relationships, $zip);
                                 foreach ($paragraphFragments as &$paragraphFragment) {
@@ -792,6 +795,29 @@ class DocxQuestionParser
             ];
         }
 
+        foreach ($xpath->query('.//w:drawing[.//c:chart]', $node) as $chartDrawing) {
+            $chartAttribute = $xpath->query('.//c:chart/@r:id', $chartDrawing)->item(0);
+            $relationshipId = $chartAttribute ? trim((string) $chartAttribute->nodeValue) : '';
+            $relationship = $relationshipId !== '' ? ($relationships[$relationshipId] ?? null) : null;
+            $target = (string) ($relationship['target'] ?? '');
+            $resolved = (bool) (($relationship['is_chart'] ?? false) && ($relationship['resolved'] ?? false));
+            $chartXml = $resolved && $target !== '' ? $zip->getFromName($target) : false;
+            $chartValid = is_string($chartXml) && $chartXml !== '' && strlen($chartXml) <= 2 * 1024 * 1024
+                && preg_match('/<!DOCTYPE|<!ENTITY/i', $chartXml) !== 1;
+            $chartDrawingXml = $chartDrawing->ownerDocument?->saveXML($chartDrawing) ?: '';
+            $fragments[] = [
+                'kind' => 'IMAGE_REFERENCE',
+                'source_kind' => 'OOXML_CHART',
+                'relationship_id' => $relationshipId,
+                'relationship_resolved' => $resolved,
+                'media_valid' => $chartValid,
+                'mime_type' => 'image/png',
+                'target' => $target !== '' ? $target : null,
+                'xml' => $chartDrawingXml,
+                'xml_sha256' => hash('sha256', $chartDrawingXml),
+            ];
+        }
+
         foreach ($xpath->query('.//m:oMath | .//m:oMathPara', $node) as $mathNode) {
             $fragmentXml = $mathNode->ownerDocument?->saveXML($mathNode) ?: '';
             $fragments[] = [
@@ -909,6 +935,7 @@ class DocxQuestionParser
                 . ' xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
                 . ' xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
                 . ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+                . ' xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"'
                 . ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
                 . ' xmlns:v="urn:schemas-microsoft-com:vml">'
                 . $xml
@@ -1107,10 +1134,13 @@ class DocxQuestionParser
                 foreach ($imageFragments as $imageFragment) {
                     $target = (string) ($imageFragment['target'] ?? '');
                     $extension = strtolower(pathinfo($target, PATHINFO_EXTENSION));
+                    $isChart = ($imageFragment['source_kind'] ?? null) === 'OOXML_CHART';
+                    $validTarget = $isChart
+                        ? (str_starts_with($target, 'word/charts/') && $extension === 'xml')
+                        : (str_starts_with($target, 'word/media/') && in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true));
                     if (empty($imageFragment['relationship_resolved'])
                         || empty($imageFragment['media_valid'])
-                        || !str_starts_with($target, 'word/media/')
-                        || !in_array($extension, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true)) {
+                        || !$validTarget) {
                         $supportedImages = false;
                         break;
                     }
