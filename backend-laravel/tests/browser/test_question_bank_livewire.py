@@ -89,15 +89,15 @@ def test_authenticated_question_bank_livewire_actions():
 
         copy_modal = page.locator('[wire\\:key^="question-copy-modal"]')
         expect(
-            copy_modal.get_by_role("heading", name="Salin Soal Antar-Rombel Setingkat")
+            copy_modal.get_by_role("heading", name="Salin Mapel Soal")
         ).to_be_visible()
-        copy_modal.get_by_label("Rombel Tujuan").select_option(label="IV-B · Matematika E2E")
+        copy_modal.get_by_label(re.compile(r"3\. Rombel Tujuan")).select_option(label="IV-B (0 soal)")
 
         with page.expect_response(
             lambda response: "/livewire/update" in response.url
             and response.request.method == "POST"
         ) as confirm_copy_response:
-            copy_modal.get_by_role("button", name="Salin sebagai Draf").click()
+            copy_modal.get_by_role("button", name="Salin Paket Soal").click()
         assert confirm_copy_response.value.status == 200
         expect(
             page.get_by_text(re.compile(r"Soal berhasil disalin sebagai Draf dengan kode SALIN-"))
