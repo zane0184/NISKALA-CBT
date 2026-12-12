@@ -158,7 +158,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
     public function test_grouped_true_false_preview_normalizes_all_supported_key_formats_to_select_values(): void
     {
         $component = new QuestionDocxImport();
-        $apply = new \\ReflectionMethod($component, 'applyParsedAnswerKey');
+        $apply = new \ReflectionMethod($component, 'applyParsedAnswerKey');
 
         foreach ([
             [true, true, false],
