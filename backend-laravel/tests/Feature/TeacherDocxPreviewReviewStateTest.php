@@ -82,7 +82,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'stem' => 'Pilih dua jawaban yang benar.',
             'source_answer_key' => [
                 'text' => 'Pernyataan 1 & 3',
-                'status' => 'DETECTED_NEEDS_TEACHER_CONFIRMATION',
+                'status' => 'APPLIED_AUTOMATICALLY',
             ],
             'options' => [
                 ['option_key' => 'A', 'content' => 'Pilihan satu', 'is_correct' => false],
@@ -114,7 +114,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'stem' => 'Tentukan benar atau salah untuk setiap pernyataan.',
             'source_answer_key' => [
                 'text' => 'B – B – S',
-                'status' => 'DETECTED_NEEDS_TEACHER_CONFIRMATION',
+                'status' => 'APPLIED_AUTOMATICALLY',
             ],
             'statements' => [
                 ['id' => 'sa', 'text' => 'Pernyataan pertama', 'is_true' => true],
