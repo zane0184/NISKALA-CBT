@@ -93,8 +93,8 @@
 
                         @if(count($questions) > 0)
                 <div class="hidden lg:grid grid-cols-2 gap-2" data-student-preview-actions>
-                    <button type="button" wire:click="openStudentPreview('mobile')" class="inline-flex items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm font-extrabold text-indigo-800 transition hover:bg-indigo-100">Preview Tampilan Mobile</button>
-                    <button type="button" wire:click="openStudentPreview('desktop')" class="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-4 py-3 text-sm font-extrabold text-white transition hover:bg-indigo-700">Preview Tampilan Desktop</button>
+                    <button type="button" wire:click="openStudentPreviewModal('mobile')" class="inline-flex items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm font-extrabold text-indigo-800 transition hover:bg-indigo-100">Preview Tampilan Mobile</button>
+                    <button type="button" wire:click="openStudentPreviewModal('desktop')" class="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-4 py-3 text-sm font-extrabold text-white transition hover:bg-indigo-700">Preview Tampilan Desktop</button>
                 </div>
             @endif
         </aside>
@@ -102,19 +102,19 @@
 
 
 
-    @if($studentPreviewModalOpen && count($questions) > 0)
+    @if($showStudentPreviewModal && count($questions) > 0)
         @php($activeStudentQuestion = $questions[$previewActiveIndex] ?? $questions[0])
-        <div class="hidden lg:flex fixed inset-0 z-50 flex-col bg-slate-950/90 p-2 sm:p-4" role="dialog" aria-modal="true" aria-label="Simulasi Tampilan Ujian Siswa" data-student-preview-modal x-on:keydown.escape.window="$wire.closeStudentPreview()">
+        <div class="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-slate-950/90 p-2 sm:p-4" role="dialog" aria-modal="true" aria-label="Simulasi Tampilan Ujian Siswa" data-student-preview-modal @keydown.escape.window="$wire.closeStudentPreviewModal()">
             <header class="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-lg">
                 <div class="min-w-0"><h2 class="text-base font-extrabold text-slate-900">Simulasi Tampilan Ujian Siswa</h2><p class="text-xs text-slate-500">Soal {{ $previewActiveIndex + 1 }} dari {{ count($questions) }}</p></div>
                 <div class="flex flex-wrap items-center gap-2">
-                    <button type="button" wire:click="setStudentPreviewDevice('mobile')" aria-pressed="{{ $previewDevice === 'mobile' ? 'true' : 'false' }}" class="rounded-lg px-3 py-2 text-xs font-bold {{ $previewDevice === 'mobile' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700' }}">Tampilan Mobile (HP)</button>
-                    <button type="button" wire:click="setStudentPreviewDevice('desktop')" aria-pressed="{{ $previewDevice === 'desktop' ? 'true' : 'false' }}" class="rounded-lg px-3 py-2 text-xs font-bold {{ $previewDevice === 'desktop' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700' }}">Tampilan Desktop (PC)</button>
-                    <button type="button" wire:click="closeStudentPreview" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Tutup Preview <span class="text-slate-400">(Esc)</span></button>
+                    <button type="button" wire:click="setStudentPreviewDevice('mobile')" aria-pressed="{{ $studentPreviewDevice === 'mobile' ? 'true' : 'false' }}" class="rounded-lg px-3 py-2 text-xs font-bold {{ $studentPreviewDevice === 'mobile' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700' }}">Tampilan Mobile (HP)</button>
+                    <button type="button" wire:click="setStudentPreviewDevice('desktop')" aria-pressed="{{ $studentPreviewDevice === 'desktop' ? 'true' : 'false' }}" class="rounded-lg px-3 py-2 text-xs font-bold {{ $studentPreviewDevice === 'desktop' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700' }}">Tampilan Desktop (PC)</button>
+                    <button type="button" wire:click="closeStudentPreviewModal" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Tutup Preview <span class="text-slate-400">(Esc)</span></button>
                 </div>
             </header>
             <div class="flex min-h-0 flex-1 items-center justify-center overflow-auto py-3" data-student-preview-stage>
-                <div class="{{ $previewDevice === 'mobile' ? 'relative flex max-w-full flex-col overflow-hidden rounded-[32px] border-[6px] border-slate-800 bg-slate-50 shadow-2xl' : 'flex h-[85vh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-slate-100 shadow-2xl' }}" style="{{ $previewDevice === 'mobile' ? 'width: 340px; min-width: 320px; max-width: 92vw; height: min(760px, 88vh); max-height: 88vh;' : '' }}" data-preview-device="{{ $previewDevice }}">
+                <div class="{{ $studentPreviewDevice === 'mobile' ? 'relative flex max-w-full flex-col overflow-hidden rounded-[32px] border-[6px] border-slate-800 bg-slate-50 shadow-2xl' : 'flex h-[85vh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-slate-100 shadow-2xl' }}" style="{{ $studentPreviewDevice === 'mobile' ? 'width: 340px; min-width: 320px; max-width: 92vw; height: min(760px, 88vh); max-height: 88vh;' : '' }}" data-preview-device="{{ $studentPreviewDevice }}">
                     <div class="student-topbar flex min-h-[48px] shrink-0 items-center justify-between gap-2 bg-slate-900 px-3 py-2 text-white">
                         <div class="min-w-0">
                             <p class="text-[9px] font-bold uppercase tracking-[0.18em] text-slate-300">CBT Madrasah</p>
@@ -123,7 +123,7 @@
                         <span class="shrink-0 rounded-lg border border-white/30 px-2 py-1 text-[10px] font-bold text-slate-100">Daftar Ujian</span>
                     </div>
 
-                    <div x-data="{ fontScale: 'base' }" :style="'--exam-font-size:' + ({ sm: '14px', base: '16px', lg: '19px' }[fontScale])" class="flex min-h-0 flex-1 flex-col">
+                    <div class="flex min-h-0 flex-1 flex-col">
                         <div class="sticky top-0 z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white p-2 shadow-sm sm:px-3">
                             <div>
                                 <p class="text-[10px] text-slate-500">Sisa waktu</p>
@@ -131,9 +131,9 @@
                             </div>
                             <div class="flex min-w-0 flex-wrap items-center justify-end gap-2">
                                 <div class="flex items-center gap-1" id="exam-font-controls" role="group" aria-label="Ukuran huruf soal">
-                                    <button type="button" x-on:click="fontScale = 'sm'" x-bind:aria-pressed="fontScale === 'sm'" x-bind:class="fontScale === 'sm' ? 'border-indigo-700 bg-indigo-700 text-white' : 'border-slate-300 bg-white text-slate-700'" class="min-h-8 min-w-8 rounded-lg border px-2 text-xs font-extrabold" style="transition: background-color 150ms, color 150ms;">A-</button>
-                                    <button type="button" x-on:click="fontScale = 'base'" x-bind:aria-pressed="fontScale === 'base'" x-bind:class="fontScale === 'base' ? 'border-indigo-700 bg-indigo-700 text-white' : 'border-slate-300 bg-white text-slate-700'" class="min-h-9 min-w-9 rounded-lg border px-2 text-xs font-extrabold" style="transition: background-color 150ms, color 150ms;">A</button>
-                                    <button type="button" x-on:click="fontScale = 'lg'" x-bind:aria-pressed="fontScale === 'lg'" x-bind:class="fontScale === 'lg' ? 'border-indigo-700 bg-indigo-700 text-white' : 'border-slate-300 bg-white text-slate-700'" class="min-h-9 min-w-9 rounded-lg border px-2 text-xs font-extrabold" style="transition: background-color 150ms, color 150ms;">A+</button>
+                                    <button type="button" wire:click="setStudentPreviewFontScale('sm')" aria-pressed="{{ $studentPreviewFontScale === 'sm' ? 'true' : 'false' }}" class="{{ $studentPreviewFontScale === 'sm' ? 'border-indigo-700 bg-indigo-700 text-white' : 'border-slate-300 bg-white text-slate-700' }} min-h-8 min-w-8 rounded-lg border px-2 text-xs font-extrabold" style="transition: background-color 150ms, color 150ms;">A-</button>
+                                    <button type="button" wire:click="setStudentPreviewFontScale('base')" aria-pressed="{{ $studentPreviewFontScale === 'base' ? 'true' : 'false' }}" class="{{ $studentPreviewFontScale === 'base' ? 'border-indigo-700 bg-indigo-700 text-white' : 'border-slate-300 bg-white text-slate-700' }} min-h-9 min-w-9 rounded-lg border px-2 text-xs font-extrabold" style="transition: background-color 150ms, color 150ms;">A</button>
+                                    <button type="button" wire:click="setStudentPreviewFontScale('lg')" aria-pressed="{{ $studentPreviewFontScale === 'lg' ? 'true' : 'false' }}" class="{{ $studentPreviewFontScale === 'lg' ? 'border-indigo-700 bg-indigo-700 text-white' : 'border-slate-300 bg-white text-slate-700' }} min-h-9 min-w-9 rounded-lg border px-2 text-xs font-extrabold" style="transition: background-color 150ms, color 150ms;">A+</button>
                                 </div>
                                 <div class="text-right">
                                     <span class="inline-flex rounded-full border border-blue-200 bg-blue-50 px-2 py-1 text-[10px] font-bold text-blue-800">Mode Preview</span>
@@ -142,10 +142,10 @@
                             </div>
                         </div>
 
-                        @if($previewDevice === 'desktop')
+                        @if($studentPreviewDevice === 'desktop')
                             <div class="exam-workspace grid min-h-0 flex-1 grid-cols-12 items-start gap-4 overflow-y-auto p-5">
                                 <div class="col-span-8 min-w-0">
-                                    <article class="question-card min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" style="font-size:var(--exam-font-size, 16px)">
+                                    <article class="question-card min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" style="font-size:{{ $studentPreviewFontScale === 'sm' ? '14px' : ($studentPreviewFontScale === 'lg' ? '19px' : '16px') }}">
                                         <div class="mb-4 flex items-center justify-between gap-2">
                                             <span class="text-sm font-semibold text-blue-700">Soal {{ $previewActiveIndex + 1 }} dari {{ count($questions) }}</span>
                                             <span class="shrink-0 text-xs text-slate-500">{{ $activeStudentQuestion['default_points'] ?? 1 }} poin</span>
@@ -162,10 +162,10 @@
                                         @if(filled(data_get($activeStudentQuestion, 'stimulus.content')))
                                             <div id="question-stimulus" class="mb-5 rounded-xl border border-blue-200 bg-blue-50 p-4 text-base leading-relaxed text-slate-800">
                                                 <p class="mb-1 text-xs font-extrabold uppercase tracking-wide text-blue-800">Stimulus Bacaan</p>
-                                                <div class="whitespace-pre-line" style="font-size:var(--exam-font-size, 16px)">{{ data_get($activeStudentQuestion, 'stimulus.content') }}</div>
+                                                <div class="whitespace-pre-line" style="font-size:{{ $studentPreviewFontScale === 'sm' ? '14px' : ($studentPreviewFontScale === 'lg' ? '19px' : '16px') }}">{{ data_get($activeStudentQuestion, 'stimulus.content') }}</div>
                                             </div>
                                         @endif
-                                        <div id="question-stem" dir="auto" style="font-size:var(--exam-font-size, 16px)" class="mb-3 whitespace-pre-wrap leading-relaxed text-slate-900">{{ $activeStudentQuestion['stem'] ?? 'Teks soal belum diisi.' }}</div>
+                                        <div id="question-stem" dir="auto" style="font-size:{{ $studentPreviewFontScale === 'sm' ? '14px' : ($studentPreviewFontScale === 'lg' ? '19px' : '16px') }}" class="mb-3 whitespace-pre-wrap leading-relaxed text-slate-900">{{ $activeStudentQuestion['stem'] ?? 'Teks soal belum diisi.' }}</div>
                                         <div id="question-math" class="mb-4 flex flex-wrap items-center gap-4 overflow-x-auto text-xl">
                                             @foreach(data_get($activeStudentQuestion, 'metadata.rich_content.mathml_fragments', []) as $formula)
                                                 <span>{{ $formula['fallback_text'] ?? '' }}</span>
@@ -178,7 +178,7 @@
                                                     <tbody>
                                                         @foreach($activeStudentQuestion['statements'] ?? [] as $statementIndex => $statement)
                                                             <tr>
-                                                                <td class="border border-slate-200 p-3" style="font-size:var(--exam-font-size, 16px)">{{ $statement['text'] ?? '' }}</td>
+                                                                <td class="border border-slate-200 p-3" style="font-size:{{ $studentPreviewFontScale === 'sm' ? '14px' : ($studentPreviewFontScale === 'lg' ? '19px' : '16px') }}">{{ $statement['text'] ?? '' }}</td>
                                                                 <td class="border border-slate-200 p-3 text-center"><input type="radio" wire:model.live="studentPreviewAnswers.{{ $previewActiveIndex }}.statements.{{ $statementIndex }}" value="true" aria-label="Benar untuk pernyataan {{ $statementIndex + 1 }}"></td>
                                                                 <td class="border border-slate-200 p-3 text-center"><input type="radio" wire:model.live="studentPreviewAnswers.{{ $previewActiveIndex }}.statements.{{ $statementIndex }}" value="false" aria-label="Salah untuk pernyataan {{ $statementIndex + 1 }}"></td>
                                                             </tr>
@@ -196,7 +196,7 @@
                                                         @else
                                                             <input type="radio" wire:model.live="studentPreviewAnswers.{{ $previewActiveIndex }}.selected_option" value="{{ $option['option_key'] ?? $optionIndex }}" name="student-preview-answer-{{ $previewActiveIndex }}" class="h-5 w-5 shrink-0">
                                                         @endif
-                                                        <span class="min-w-0 flex-1" style="font-size:var(--exam-font-size, 16px)"><strong>{{ $option['option_key'] ?? '' }}.</strong> {{ $option['content'] ?? '' }}</span>
+                                                        <span class="min-w-0 flex-1" style="font-size:{{ $studentPreviewFontScale === 'sm' ? '14px' : ($studentPreviewFontScale === 'lg' ? '19px' : '16px') }}"><strong>{{ $option['option_key'] ?? '' }}.</strong> {{ $option['content'] ?? '' }}</span>
                                                     </label>
                                                     @foreach($option['preview_media'] ?? [] as $optionMedia)
                                                         @if(str_starts_with((string) ($optionMedia['mime_type'] ?? 'image/'), 'image/'))
@@ -236,7 +236,7 @@
                         @else
                             <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
                                 <div class="min-h-0 flex-1 overflow-y-auto p-3 pb-28">
-                                    <article class="question-card space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" style="font-size:var(--exam-font-size, 16px)">
+                                    <article class="question-card space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" style="font-size:{{ $studentPreviewFontScale === 'sm' ? '14px' : ($studentPreviewFontScale === 'lg' ? '19px' : '16px') }}">
                                         <div class="mb-4 flex items-center justify-between gap-2"><span class="text-sm font-semibold text-blue-700">Soal {{ $previewActiveIndex + 1 }} dari {{ count($questions) }}</span><span class="text-xs text-slate-500">{{ $activeStudentQuestion['default_points'] ?? 1 }} poin</span></div>
                                         @if(!empty($activeStudentQuestion['preview_stem_media']))
                                             <div id="question-media" class="mb-5 space-y-3">
@@ -248,15 +248,15 @@
                                             </div>
                                         @endif
                                         @if(filled(data_get($activeStudentQuestion, 'stimulus.content')))
-                                            <div id="question-stimulus" class="mb-5 rounded-xl border border-blue-200 bg-blue-50 p-4 text-base leading-relaxed text-slate-800"><p class="mb-1 text-xs font-extrabold uppercase tracking-wide text-blue-800">Stimulus Bacaan</p><div class="whitespace-pre-line" style="font-size:var(--exam-font-size, 16px)">{{ data_get($activeStudentQuestion, 'stimulus.content') }}</div></div>
+                                            <div id="question-stimulus" class="mb-5 rounded-xl border border-blue-200 bg-blue-50 p-4 text-base leading-relaxed text-slate-800"><p class="mb-1 text-xs font-extrabold uppercase tracking-wide text-blue-800">Stimulus Bacaan</p><div class="whitespace-pre-line" style="font-size:{{ $studentPreviewFontScale === 'sm' ? '14px' : ($studentPreviewFontScale === 'lg' ? '19px' : '16px') }}">{{ data_get($activeStudentQuestion, 'stimulus.content') }}</div></div>
                                         @endif
-                                        <div id="question-stem" dir="auto" style="font-size:var(--exam-font-size, 16px)" class="mb-3 whitespace-pre-wrap leading-relaxed text-slate-900">{{ $activeStudentQuestion['stem'] ?? 'Teks soal belum diisi.' }}</div>
+                                        <div id="question-stem" dir="auto" style="font-size:{{ $studentPreviewFontScale === 'sm' ? '14px' : ($studentPreviewFontScale === 'lg' ? '19px' : '16px') }}" class="mb-3 whitespace-pre-wrap leading-relaxed text-slate-900">{{ $activeStudentQuestion['stem'] ?? 'Teks soal belum diisi.' }}</div>
                                         <div id="question-math" class="mb-4 flex flex-wrap items-center gap-4 overflow-x-auto text-xl">@foreach(data_get($activeStudentQuestion, 'metadata.rich_content.mathml_fragments', []) as $formula)<span>{{ $formula['fallback_text'] ?? '' }}</span>@endforeach</div>
                                         <div id="question-tables" class="mb-6 space-y-3 overflow-x-auto">
                                             @if(($activeStudentQuestion['question_type'] ?? '') === 'TRUE_FALSE_GROUP')
                                                 <table class="w-full border-collapse text-sm"><thead><tr class="bg-slate-100"><th class="border border-slate-200 p-3 text-left">Pernyataan</th><th class="border border-slate-200 p-3">Benar</th><th class="border border-slate-200 p-3">Salah</th></tr></thead><tbody>
                                                     @foreach($activeStudentQuestion['statements'] ?? [] as $statementIndex => $statement)
-                                                        <tr><td class="border border-slate-200 p-3" style="font-size:var(--exam-font-size, 16px)">{{ $statement['text'] ?? '' }}</td><td class="border border-slate-200 p-3 text-center"><input type="radio" wire:model.live="studentPreviewAnswers.{{ $previewActiveIndex }}.statements.{{ $statementIndex }}" value="true" aria-label="Benar"></td><td class="border border-slate-200 p-3 text-center"><input type="radio" wire:model.live="studentPreviewAnswers.{{ $previewActiveIndex }}.statements.{{ $statementIndex }}" value="false" aria-label="Salah"></td></tr>
+                                                        <tr><td class="border border-slate-200 p-3" style="font-size:{{ $studentPreviewFontScale === 'sm' ? '14px' : ($studentPreviewFontScale === 'lg' ? '19px' : '16px') }}">{{ $statement['text'] ?? '' }}</td><td class="border border-slate-200 p-3 text-center"><input type="radio" wire:model.live="studentPreviewAnswers.{{ $previewActiveIndex }}.statements.{{ $statementIndex }}" value="true" aria-label="Benar"></td><td class="border border-slate-200 p-3 text-center"><input type="radio" wire:model.live="studentPreviewAnswers.{{ $previewActiveIndex }}.statements.{{ $statementIndex }}" value="false" aria-label="Salah"></td></tr>
                                                     @endforeach
                                                 </tbody></table>
                                             @endif
@@ -270,7 +270,7 @@
                                                         @else
                                                             <input type="radio" wire:model.live="studentPreviewAnswers.{{ $previewActiveIndex }}.selected_option" value="{{ $option['option_key'] ?? $optionIndex }}" name="student-preview-answer-{{ $previewActiveIndex }}" class="h-5 w-5 shrink-0">
                                                         @endif
-                                                        <span class="min-w-0 flex-1" style="font-size:var(--exam-font-size, 16px)"><strong>{{ $option['option_key'] ?? '' }}.</strong> {{ $option['content'] ?? '' }}</span>
+                                                        <span class="min-w-0 flex-1" style="font-size:{{ $studentPreviewFontScale === 'sm' ? '14px' : ($studentPreviewFontScale === 'lg' ? '19px' : '16px') }}"><strong>{{ $option['option_key'] ?? '' }}.</strong> {{ $option['content'] ?? '' }}</span>
                                                     </label>
                                                     @foreach($option['preview_media'] ?? [] as $optionMedia)
                                                         @if(str_starts_with((string) ($optionMedia['mime_type'] ?? 'image/'), 'image/'))
