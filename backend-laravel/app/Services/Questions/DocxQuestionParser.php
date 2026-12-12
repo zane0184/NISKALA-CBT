@@ -1147,6 +1147,21 @@ class DocxQuestionParser
                 $isTaggedQuestionStart = true;
             }
 
+            // Preserve an unnumbered type tag inside an unfinished question
+            // for the active-question update below, instead of converting it to
+            // a synthetic sequential question start.
+            $midQuestionTypeTag = null;
+            $activeAnswerAlreadyComplete = $active !== null
+                && ((count($active['options'] ?? []) >= 2)
+                    || ($this->isTrueFalseGroupHint($active['hint'] ?? null)
+                        && count($active['statements'] ?? []) >= 3));
+            if ($active !== null && !$activeAnswerAlreadyComplete && !$isTableRow
+                && !$isExplicitQuestionStart && $isTaggedQuestionStart
+                && !is_array($block['automatic_number'] ?? null)) {
+                $midQuestionTypeTag = $this->extractQuestionTypeHint($primaryText);
+                $isTaggedQuestionStart = false;
+            }
+
             if (!$isExplicitQuestionStart && $isTaggedQuestionStart) {
                 $questionMatch = ['', '', (string) ($lastDetectedQuestionNumber + 1), $primaryText];
                 $isExplicitQuestionStart = true;
@@ -1293,6 +1308,45 @@ class DocxQuestionParser
                 && ((count($active['options'] ?? []) >= 2)
                     || ($this->isTrueFalseGroupHint($active['hint'] ?? null)
                         && count($active['statements'] ?? []) >= 3));
+
+            if ($midQuestionTypeTag !== null && !$activeQuestionComplete && $active !== null) {
+                $readingContext = trim(implode("\n", $active['stem_parts'] ?? []));
+                if ($readingContext !== '') {
+                    if (empty($active['stimulus'])) {
+                        $active['stimulus'] = [
+                            'id' => 'STIMULUS-' . ($active['number'] ?? ($locator['sequence'] ?? count($rawQuestions) + 1)),
+                            'content' => $readingContext,
+                            'source' => $active['locator'] ?? $locator,
+                            'scope' => 'ONE_QUESTION',
+                            'first_question_pending' => false,
+                            'unsupported_blocks' => [],
+                            'unsupported_features' => [],
+                            'source_fragments' => [],
+                            'source_warnings' => [],
+                            'table_rows' => [],
+                            'question_numbers' => [(int) ($active['number'] ?? 0)],
+                            'quote_boxes' => [],
+                            'has_table_content' => false,
+                        ];
+                    } else {
+                        $active['stimulus']['content'] = trim(
+                            (string) ($active['stimulus']['content'] ?? '') . "\n" . $readingContext
+                        );
+                        $active['stimulus']['scope'] = 'ONE_QUESTION';
+                    }
+                    $active['stem_parts'] = [];
+                }
+
+                $active['hint'] = $midQuestionTypeTag['hint'];
+                $active['expected_selections'] = $this->extractExpectedSelections($active['hint']);
+                $cleanQuestionText = trim((string) ($midQuestionTypeTag['header'] ?? ''));
+                if ($cleanQuestionText !== '') {
+                    $active['stem_parts'][] = $cleanQuestionText;
+                }
+                $primaryText = $cleanQuestionText;
+                $text = $cleanQuestionText;
+            }
+
             $isTableOptionRow = $isTableRow && $active !== null
                 && $this->extractTableOptions($cells, $active['hint'] ?? null) !== [];
             $automaticOptionCandidate = $block['automatic_number'] ?? null;
