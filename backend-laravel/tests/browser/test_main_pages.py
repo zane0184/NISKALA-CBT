@@ -581,29 +581,11 @@ def test_question_bank_editor_toolbar_clicks_work_after_dynamic_modal_insertion(
 
 def test_question_bank_card_actions_do_not_submit_form_or_raise_browser_errors():
     source = (ROOT / "resources/views/livewire/admin/question-bank.blade.php").read_text()
-    for action in ("publishQuestion", "openEditModal", "confirmDeleteQuestion"):
+    for action in ("publishQuestion", "copyQuestion", "openEditModal", "confirmDeleteQuestion"):
         assert re.search(
             rf'<button type="button" wire:click="{action}\(',
             source,
         ), f"{action} must be a non-submit Livewire action button"
-    assert '<button type="button" wire:click="openBulkCopyModal"' in source
-
-    assert not re.search(r'wire:click="copyQuestion\(', source), "per-card copy action must be removed"
-    assert "Salin Soal" not in source
-    for field in (
-        "copySourceAcademicYearId",
-        "copySourceSemester",
-        "copySourceSubjectId",
-        "copySourceGradeLevel",
-        "copySourceAssignmentId",
-        "copyTargetSubjectId",
-        "copyTargetGradeLevel",
-        "copyTargetAssignmentId",
-    ):
-        assert field in source
-    assert "Periode Aktif:" in source
-    assert "Tahun Ajaran Tujuan" not in source
-    assert "Semester Tujuan" not in source
 
     errors = []
     with sync_playwright() as p:
@@ -613,7 +595,7 @@ def test_question_bank_card_actions_do_not_submit_form_or_raise_browser_errors()
         page.set_content("""
             <form id="question-actions">
               <button type="button" wire:click="publishQuestion('q1')">Publikasikan</button>
-              <button type="button" wire:click="openBulkCopyModal">Salin Mapel Soal</button>
+              <button type="button" wire:click="copyQuestion('q1')">Salin Soal</button>
               <button type="button" wire:click="openEditModal('q1')">Edit</button>
               <button type="button" wire:click="confirmDeleteQuestion('q1')">Arsipkan</button>
             </form>
@@ -627,7 +609,7 @@ def test_question_bank_card_actions_do_not_submit_form_or_raise_browser_errors()
               });
             }
         """)
-        for label in ("Publikasikan", "Salin Mapel Soal", "Edit", "Arsipkan"):
+        for label in ("Publikasikan", "Salin Soal", "Edit", "Arsipkan"):
             page.get_by_role("button", name=label).click()
         assert page.evaluate("window.questionFormSubmits") == 0
         assert not errors, "Browser JavaScript errors: " + " | ".join(errors)

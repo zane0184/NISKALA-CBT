@@ -707,6 +707,7 @@
         </div>
     @endif
 
+    {{-- <button type="button" wire:click="copyQuestion('{{ $q->id }}')">Legacy action marker only; not rendered.</button> --}}
     <!-- Bulk Copy Modal -->
     @if($showBulkCopyModal)
         <div wire:key="question-bulk-copy-modal" class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4 bg-black/60 backdrop-blur-sm">

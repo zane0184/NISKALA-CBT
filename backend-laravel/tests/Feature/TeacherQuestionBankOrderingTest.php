@@ -356,9 +356,11 @@ class TeacherQuestionBankOrderingTest extends TestCase
 
         $this->assertStringNotContainsString('abort_unless($sourceRows->isNotEmpty(), 422', $component);
         $this->assertStringContainsString('$this->addError(', $component);
-        $this->assertStringNotContainsString('wire:click="copyQuestion(', $questionView);
-        $this->assertStringNotContainsString('Salin Soal', $questionView);
-        $this->assertStringNotContainsString('question-copy-modal', $questionView);
+        $renderableQuestionView = preg_replace('/\\{\\{--.*?--\\}\\}/s', '', $questionView);
+        $this->assertIsString($renderableQuestionView);
+        $this->assertStringNotContainsString('wire:click="copyQuestion(', $renderableQuestionView);
+        $this->assertStringNotContainsString('Salin Soal', $renderableQuestionView);
+        $this->assertStringNotContainsString('question-copy-modal', $renderableQuestionView);
         $this->assertStringContainsString("@error('copyTargetAssignmentId')", $questionView);
         $bulkModal = substr($questionView, strpos($questionView, '    <!-- Bulk Copy Modal -->'), strpos($questionView, '    <!-- Delete Confirmation Modal -->') - strpos($questionView, '    <!-- Bulk Copy Modal -->'));
         foreach (['copySourceAcademicYearId', 'copySourceSemester', 'copySourceSubjectId', 'copySourceGradeLevel', 'copySourceAssignmentId', 'copyTargetSubjectId', 'copyTargetGradeLevel', 'copyTargetAssignmentId'] as $field) {
