@@ -396,7 +396,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $fixture = $this->createGuruAssignment();
         $this->actingAs($fixture['user']);
         $component = new QuestionDocxImport();
-        (new \\ReflectionProperty($component, 'questions'))->setValue($component, [
+        (new \ReflectionProperty($component, 'questions'))->setValue($component, [
             ['source_number' => 1, 'stem' => 'Soal pertama'],
             ['source_number' => 2, 'stem' => 'Soal kedua'],
             ['source_number' => 3, 'stem' => 'Soal ketiga'],
