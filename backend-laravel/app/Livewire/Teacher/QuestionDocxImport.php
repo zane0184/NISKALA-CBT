@@ -126,6 +126,90 @@ class QuestionDocxImport extends Component
     }
 
     /**
+     * Preserve parser-mapped source answers when creating Livewire preview state.
+     *
+     * @param array<string, mixed> $question
+     * @return array<string, mixed>
+     */
+    private function applyParsedAnswerKey(array $question): array
+    {
+        $type = (string) ($question['question_type'] ?? '');
+        $sourceKey = strtoupper(trim((string) ($question['source_answer_key']['text'] ?? '')));
+        $sourceStatus = (string) ($question['source_answer_key']['status'] ?? 'NOT_FOUND');
+        $options = array_values($question['options'] ?? []);
+        $availableKeys = array_map(
+            static fn (array $option): string => strtoupper(trim((string) ($option['option_key'] ?? ''))),
+            $options
+        );
+        $resolvedKeys = [];
+
+        if (in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE'], true)) {
+            // Accept "Pernyataan 1 & 3", "1 & 3", "1, 3", and "A, C".
+            $normalized = preg_replace('/\\bPERNYATAAN\\s*/iu', '', $sourceKey) ?? $sourceKey;
+            $normalized = str_ireplace('DAN', ',', $normalized);
+            $normalized = str_replace(['&', '+', '–', '—', '-'], ',', $normalized);
+            $tokens = preg_split('/[,;|\\s]+/u', $normalized, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+            foreach ($tokens as $token) {
+                $resolvedKey = null;
+                if (preg_match('/^[A-E]$/', $token) === 1 && in_array($token, $availableKeys, true)) {
+                    $resolvedKey = $token;
+                } elseif (preg_match('/^[1-5]$/', $token) === 1) {
+                    $resolvedKey = $availableKeys[(int) $token - 1] ?? null;
+                }
+                if ($resolvedKey === null || in_array($resolvedKey, $resolvedKeys, true)) {
+                    $resolvedKeys = [];
+                    break;
+                }
+                $resolvedKeys[] = $resolvedKey;
+            }
+        }
+
+        $expectedSelections = $question['metadata']['expected_selections'] ?? null;
+        $canApply = in_array($sourceStatus, ['DETECTED_NEEDS_TEACHER_CONFIRMATION', 'APPLIED_AUTOMATICALLY'], true)
+            && $resolvedKeys !== []
+            && count(array_diff($resolvedKeys, $availableKeys)) === 0
+            && (in_array($type, ['MULTIPLE_CHOICE', 'TRUE_FALSE'], true)
+                ? count($resolvedKeys) === 1
+                : ($expectedSelections === null || count($resolvedKeys) === (int) $expectedSelections));
+
+        if ($type === 'TRUE_FALSE_GROUP') {
+            $statements = array_values($question['statements'] ?? []);
+            $canApply = in_array($sourceStatus, ['DETECTED_NEEDS_TEACHER_CONFIRMATION', 'APPLIED_AUTOMATICALLY'], true)
+                && count($statements) === 3
+                && collect($statements)->every(fn (array $statement): bool => is_bool($statement['is_true'] ?? null));
+
+            // Blade select option values are strings "1" and "0".
+            $question['statements'] = array_map(static function (array $statement): array {
+                $statement['is_true'] = is_bool($statement['is_true'] ?? null)
+                    ? ($statement['is_true'] ? '1' : '0')
+                    : '';
+                return $statement;
+            }, $statements);
+        }
+
+        if (in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE'], true)) {
+            $question['options'] = array_map(
+                static function (array $option) use ($resolvedKeys, $canApply): array {
+                    $option['is_correct'] = $canApply
+                        && in_array(strtoupper(trim((string) ($option['option_key'] ?? ''))), $resolvedKeys, true);
+                    return $option;
+                },
+                $options
+            );
+        }
+
+        if (in_array($sourceStatus, ['DETECTED_NEEDS_TEACHER_CONFIRMATION', 'APPLIED_AUTOMATICALLY'], true)) {
+            $question['source_answer_key']['status'] = $canApply
+                ? 'APPLIED_AUTOMATICALLY'
+                : 'DETECTED_OPTION_NOT_FOUND';
+            $question['answer_key_confirmed'] = $canApply;
+        }
+
+        return $question;
+    }
+
+    /**
      * Re-evaluate only repairable parser findings against the current preview
      * values. Unsupported source structures remain fail-closed until re-import.
      *
@@ -589,50 +673,8 @@ class QuestionDocxImport extends Component
                 $question['source_answer_key']['status'] ?? 'NOT_FOUND'
             );
 
-            $questionType = $question['question_type'] ?? null;
-            $sourceAnswerKeys = [];
-            $availableOptions = array_values($question['options'] ?? []);
-            $availableKeys = array_map(
-                fn (array $option): string => strtoupper(trim((string) ($option['option_key'] ?? ''))),
-                $availableOptions
-            );
-            if (in_array($questionType, ['MULTIPLE_CHOICE', 'TRUE_FALSE', 'MULTIPLE_RESPONSE'], true)) {
-                $tokens = preg_split('/[\s,;|]+/u', $sourceAnswerKey, -1, PREG_SPLIT_NO_EMPTY) ?: [];
-                foreach ($tokens as $token) {
-                    $resolvedKey = null;
-                    if (preg_match('/^[A-E]$/', $token) === 1 && in_array($token, $availableKeys, true)) {
-                        $resolvedKey = $token;
-                    } elseif (preg_match('/^[1-5]$/', $token) === 1) {
-                        $resolvedKey = $availableKeys[(int) $token - 1] ?? null;
-                    }
-                    if ($resolvedKey === null || in_array($resolvedKey, $sourceAnswerKeys, true)) {
-                        $sourceAnswerKeys = [];
-                        break;
-                    }
-                    $sourceAnswerKeys[] = $resolvedKey;
-                }
-            }
-            $expectedSelections = $question['metadata']['expected_selections'] ?? null;
-            $canApplySourceKey = $sourceAnswerKeyStatus === 'DETECTED_NEEDS_TEACHER_CONFIRMATION'
-                && $sourceAnswerKeys !== []
-                && count(array_diff($sourceAnswerKeys, $availableKeys)) === 0
-                && count($sourceAnswerKeys) === count(array_unique($sourceAnswerKeys))
-                && (in_array($questionType, ['MULTIPLE_CHOICE', 'TRUE_FALSE'], true)
-                    ? count($sourceAnswerKeys) === 1
-                    : ($expectedSelections === null || count($sourceAnswerKeys) === (int) $expectedSelections));
-
-            if ($questionType === 'TRUE_FALSE_GROUP') {
-                $statements = $question['statements'] ?? [];
-                $canApplySourceKey = $sourceAnswerKeyStatus === 'DETECTED_NEEDS_TEACHER_CONFIRMATION'
-                    && count($statements) === 3
-                    && collect($statements)->every(fn (array $statement): bool => is_bool($statement['is_true'] ?? null));
-            }
-
-            $question['options'] = array_map(function (array $option) use ($sourceAnswerKeys, $canApplySourceKey): array {
-                // Apply only explicit, unambiguous option labels from the source.
-                // Never infer correctness from option order, content, or styling.
-                $optionKey = strtoupper(trim((string) ($option['option_key'] ?? '')));
-                $option['is_correct'] = $canApplySourceKey && in_array($optionKey, $sourceAnswerKeys, true);
+            $question = $this->applyParsedAnswerKey($question);
+            $question['options'] = array_map(function (array $option): array {
                 $option['source_fragments'] = array_map(function (array $fragment): array {
                     unset($fragment['xml'], $fragment['structure']);
                     return $fragment;
@@ -641,12 +683,6 @@ class QuestionDocxImport extends Component
                 return $option;
             }, $question['options'] ?? []);
 
-            if ($sourceAnswerKeyStatus === 'DETECTED_NEEDS_TEACHER_CONFIRMATION') {
-                $question['source_answer_key']['status'] = $canApplySourceKey
-                    ? 'APPLIED_AUTOMATICALLY'
-                    : 'DETECTED_OPTION_NOT_FOUND';
-                $question['answer_key_confirmed'] = $canApplySourceKey;
-            }
             $question['source_fragments'] = array_map(function (array $fragment): array {
                 unset($fragment['xml'], $fragment['structure']);
                 return $fragment;

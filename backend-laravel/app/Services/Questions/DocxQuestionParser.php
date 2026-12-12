@@ -1872,7 +1872,11 @@ class DocxQuestionParser
             if (empty($raw['hint']) && count($keyTokensForInference) >= 2 && !in_array(null, $booleanKeyTokens, true)) {
                 $raw['hint'] = 'B/S';
                 $raw['inferred_type'] = true;
-            } elseif (empty($raw['hint']) && count($keyTokensForInference) > 1 && count($raw['options'] ?? []) >= 2) {
+            } elseif (count($keyTokensForInference) > 1
+                && count($raw['options'] ?? []) >= 2
+                && in_array(mb_strtoupper(trim((string) ($raw['hint'] ?? ''))), ['', 'PG'], true)) {
+                // Multiple explicit option keys are authoritative evidence of PGK,
+                // even when the document's generic type marker says only PG.
                 $raw['hint'] = 'PGK';
                 $raw['inferred_type'] = true;
             }
@@ -2000,7 +2004,8 @@ class DocxQuestionParser
                 // Type inference is informational when the option structure is
                 // complete; do not force a manual source review solely because
                 // the DOCX omits a [PG] marker.
-                $warningsForQuestion[] = 'Jenis soal PG dikenali otomatis dari struktur pilihan jawaban. Guru tetap dapat mengubah jenis soal.';
+                $detectedTypeLabel = $type === 'MULTIPLE_RESPONSE' ? 'PGK' : 'PG';
+                $warningsForQuestion[] = 'Jenis soal ' . $detectedTypeLabel . ' dikenali otomatis dari struktur pilihan jawaban. Guru tetap dapat mengubah jenis soal.';
             }
             if ($stem === '') {
                 $errors[] = 'Teks soal belum ditemukan.';
@@ -2028,10 +2033,6 @@ class DocxQuestionParser
                 if (count($raw['statements']) !== 3) {
                     $errors[] = 'Benar/Salah kelompok wajib memiliki tepat tiga pernyataan.';
                 }
-                foreach ($raw['statements'] as &$statement) {
-                    $statement['is_true'] = null;
-                }
-                unset($statement);
             } elseif ($type === 'TRUE_FALSE') {
                 // Answer keys are intentionally not extracted by the parser.
             } elseif ($type === 'MATCHING') {
