@@ -415,7 +415,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $archive->close();
         $file = new UploadedFile($docxPath, 'preview.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', UPLOAD_ERR_OK, true);
         $component = Livewire::test(QuestionDocxImport::class)
-            ->upload('file', $file)->set('selectedAssignmentId', (string) $fixture['assignment']->id)
+            ->upload('file', [$file])->set('selectedAssignmentId', (string) $fixture['assignment']->id)
             ->call('preview')->assertHasNoErrors()
             ->call('openStudentPreviewModal', 'mobile')->assertSet('showStudentPreviewModal', true)
             ->assertSet('studentPreviewDevice', 'mobile')->assertSee('Simulasi Tampilan Ujian Siswa')
