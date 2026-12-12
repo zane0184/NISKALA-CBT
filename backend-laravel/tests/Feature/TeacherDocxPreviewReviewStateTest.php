@@ -399,16 +399,16 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             ['source_number' => 2, 'source_locator' => ['sequence' => 2], 'question_type' => 'ESSAY', 'stem' => 'Soal kedua', 'options' => [], 'statements' => [], 'errors' => []],
             ['source_number' => 3, 'source_locator' => ['sequence' => 3], 'question_type' => 'ESSAY', 'stem' => 'Soal ketiga', 'options' => [], 'statements' => [], 'errors' => []],
         ];
-        $parser = \\Mockery::mock(DocxQuestionParser::class);
+        $parser = \Mockery::mock(DocxQuestionParser::class);
         $parser->shouldReceive('parse')->once()->andReturn([
             'total' => 3, 'valid' => 3, 'invalid' => 0, 'questions' => $questionRows,
             'sections' => [], 'requires_section_split' => false,
             'file_sha256' => str_repeat('a', 64), 'excluded_content' => [],
         ]);
         $this->app->instance(DocxQuestionParser::class, $parser);
-        $mediaExtractor = \\Mockery::mock(\\App\\Services\\Questions\\DocxQuestionMediaExtractor::class);
+        $mediaExtractor = \Mockery::mock(\App\Services\Questions\DocxQuestionMediaExtractor::class);
         $mediaExtractor->shouldReceive('extractForQuestions')->once()->andReturn([]);
-        $this->app->instance(\\App\\Services\\Questions\\DocxQuestionMediaExtractor::class, $mediaExtractor);
+        $this->app->instance(\App\Services\Questions\DocxQuestionMediaExtractor::class, $mediaExtractor);
         $file = UploadedFile::fake()->createWithContent('preview.docx', 'DOCX preview fixture');
         $component = Livewire::test(QuestionDocxImport::class)
             ->set('file', $file)->set('selectedAssignmentId', (string) $fixture['assignment']->id)
