@@ -1147,6 +1147,21 @@ class DocxQuestionParser
                 $isTaggedQuestionStart = true;
             }
 
+            // Preserve an unnumbered type tag inside an unfinished question
+            // for the active-question update below, instead of converting it to
+            // a synthetic sequential question start.
+            $midQuestionTypeTag = null;
+            $activeAnswerAlreadyComplete = $active !== null
+                && ((count($active['options'] ?? []) >= 2)
+                    || ($this->isTrueFalseGroupHint($active['hint'] ?? null)
+                        && count($active['statements'] ?? []) >= 3));
+            if ($active !== null && !$activeAnswerAlreadyComplete && !$isTableRow
+                && !$isExplicitQuestionStart && $isTaggedQuestionStart
+                && !is_array($block['automatic_number'] ?? null)) {
+                $midQuestionTypeTag = $this->extractQuestionTypeHint($primaryText);
+                $isTaggedQuestionStart = false;
+            }
+
             if (!$isExplicitQuestionStart && $isTaggedQuestionStart) {
                 $questionMatch = ['', '', (string) ($lastDetectedQuestionNumber + 1), $primaryText];
                 $isExplicitQuestionStart = true;
@@ -1175,20 +1190,6 @@ class DocxQuestionParser
                 && $dominantDecimalListFamily !== null
                 && ((string) ($automaticNumber['abstract_num_id'] ?? $automaticNumber['num_id'] ?? '')
                     . '|' . (string) ($automaticNumber['suffix'] ?? '')) === $dominantDecimalListFamily;
-            // A type tag may appear after reading material inside an already
-            // numbered question. It changes that question's type; it is not a
-            // sequentially numbered question header unless numbering is present.
-            $midQuestionTypeTag = null;
-            if ($active !== null
-                && !((count($active['options'] ?? []) >= 2)
-                    || ($this->isTrueFalseGroupHint($active['hint'] ?? null)
-                        && count($active['statements'] ?? []) >= 3))
-                && !$isTableRow && !$isExplicitQuestionStart && !is_array($automaticNumber)
-                && preg_match('/^\\s*[\\(\\[]\\s*(?:PGK|PG|B\\s*\\/\\s*S|BS|ISIAN|URAIAN|MENJODOHKAN)\\b[^\\)\\]]*[\\)\\]]/iu', $primaryText) === 1) {
-                $midQuestionTypeTag = $this->extractQuestionTypeHint($primaryText);
-                $isTaggedQuestionStart = false;
-            }
-
             $isQuestionStart = $isTableRow
                 ? (!$answerSection
                     && $active === null
