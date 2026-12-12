@@ -397,7 +397,11 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertStringContainsString('Tampilan Mobile (HP)', $view);
         $this->assertStringContainsString('Tampilan Desktop (PC)', $view);
         $this->assertStringContainsString('Tutup Preview', $view);
-        $this->assertStringContainsString('w-[390px] max-w-full h-[82vh]', $view);
+        $this->assertStringContainsString("width: 340px; min-width: 320px; max-width: 92vw; height: min(740px, 84vh); max-height: 84vh;", $view);
+        $this->assertStringContainsString('style="{{ $previewDevice === \'mobile\' ?', $view);
+        $this->assertStringContainsString('style="max-height: 56%; overflow-y: auto;"', $view);
+        $this->assertStringContainsString('Daftar Nomor Soal', $view);
+        $this->assertStringContainsString('aria-label="Tutup daftar nomor soal"', $view);
         $this->assertStringContainsString('w-full max-w-7xl', $view);
         foreach ([
             'student-topbar', 'CBT Madrasah', 'Sisa waktu', 'exam-font-controls',
