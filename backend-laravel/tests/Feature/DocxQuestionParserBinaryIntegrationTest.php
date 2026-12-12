@@ -818,7 +818,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $this->assertNotNull($chartPayload, 'The native chart must become a normal question media payload.');
         $this->assertSame('image/png', $chartPayload['mime_type']);
         $this->assertSame('png', $chartPayload['extension']);
-        $this->assertStringStartsWith("\\x89PNG\\r\\n\\x1a\\n", $chartPayload['bytes']);
+        $this->assertSame('89504e470d0a1a0a', bin2hex(substr($chartPayload['bytes'], 0, 8)));
         $imageInfo = getimagesizefromstring($chartPayload['bytes']);
         $this->assertIsArray($imageInfo);
         $this->assertGreaterThan(0, $imageInfo[0]);
