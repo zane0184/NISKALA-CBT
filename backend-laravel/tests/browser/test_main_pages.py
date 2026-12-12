@@ -581,11 +581,12 @@ def test_question_bank_editor_toolbar_clicks_work_after_dynamic_modal_insertion(
 
 def test_question_bank_card_actions_do_not_submit_form_or_raise_browser_errors():
     source = (ROOT / "resources/views/livewire/admin/question-bank.blade.php").read_text()
-    for action in ("publishQuestion", "openBulkCopyModal", "openEditModal", "confirmDeleteQuestion"):
+    for action in ("publishQuestion", "openEditModal", "confirmDeleteQuestion"):
         assert re.search(
             rf'<button type="button" wire:click="{action}\(',
             source,
         ), f"{action} must be a non-submit Livewire action button"
+    assert '<button type="button" wire:click="openBulkCopyModal"' in source
 
     assert not re.search(r'wire:click="copyQuestion\(', source), "per-card copy action must be removed"
     assert "Salin Soal" not in source
