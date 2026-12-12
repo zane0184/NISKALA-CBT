@@ -680,7 +680,9 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             $pgk = $tagged ? '[PGK - Pilih 2 Jawaban Benar] ' : '';
             $bs = $tagged ? '[B/S - 3 Pernyataan] ' : '';
             $path = $this->createRawDocx([
-                $paragraph('Bacalah teks berikut untuk menjawab soal nomor 1 – 3!'),
+                ...($tagged
+                    ? [$paragraph('Bacalah teks berikut untuk menjawab soal nomor 1 – 3!')]
+                    : [$table([['Bacalah teks berikut untuk menjawab soal nomor 1 – 3!']])]),
                 $paragraph('Air bersih penting bagi kehidupan dan kesehatan manusia.'),
                 $paragraph('1. ' . $pg . 'Apa manfaat air bersih?'),
                 $paragraph('A. Menjaga kesehatan'),
