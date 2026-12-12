@@ -383,7 +383,7 @@ final class DocxQuestionMediaExtractor
      */
     private function renderNativeChartPng(string $xml): ?string
     {
-        foreach (['imagecreatetruecolor', 'imagepng', 'imagefilledrectangle', 'imageline', 'imagestring', 'imagecolorallocate'] as $function) {
+        foreach (['imagecreatetruecolor', 'imagepng', 'imagefilledrectangle', 'imagefilledellipse', 'imagefilledarc', 'imageline', 'imagestring', 'imagecolorallocate'] as $function) {
             if (!function_exists($function)) {
                 return null;
             }
@@ -498,6 +498,23 @@ final class DocxQuestionMediaExtractor
                         $previousPoint = [$x, $y];
                     }
                 }
+                foreach ($labels as $index => $label) {
+                    $x = (int) ($left + ($index / $count) * ($right - $left));
+                    imagestring($image, 2, $x, $bottom + 12, substr($label, 0, 12), $muted);
+                }
+            } elseif ($type === 'barChart' && $barDirection === 'bar') {
+                $seriesCount = count($series);
+                $groupHeight = ($bottom - $top) / $count;
+                foreach ($labels as $categoryIndex => $label) {
+                    $barHeight = max(5, (int) floor($groupHeight * 0.72 / $seriesCount));
+                    imagestring($image, 2, 8, (int) ($top + $categoryIndex * $groupHeight + 3), substr($label, 0, 10), $muted);
+                    foreach ($series as $seriesIndex => $item) {
+                        $value = (float) ($item['values'][$categoryIndex] ?? 0);
+                        $y1 = (int) ($top + $categoryIndex * $groupHeight + $groupHeight * 0.14 + $seriesIndex * $barHeight);
+                        $x2 = (int) round($left + (($value - $minValue) / $range) * ($right - $left));
+                        imagefilledrectangle($image, $left, $y1, max($left, $x2), $y1 + $barHeight - 2, $palette[$seriesIndex % count($palette)]);
+                    }
+                }
             } else {
                 $seriesCount = count($series);
                 foreach ($labels as $categoryIndex => $label) {
@@ -510,10 +527,6 @@ final class DocxQuestionMediaExtractor
                         imagefilledrectangle($image, $x1, min($bottom, $y), $x1 + $barWidth - 2, max($top, $y), $palette[$seriesIndex % count($palette)]);
                     }
                     imagestring($image, 2, (int) ($left + $categoryIndex * $groupWidth), $bottom + 12, substr($label, 0, 12), $muted);
-                }
-                if ($type === 'barChart' && $barDirection === 'bar') {
-                    // Keep a legible column-oriented fallback for horizontal Word bars.
-                    // Values remain faithful; chart orientation does not affect question data.
                 }
             }
             foreach ($series as $index => $item) {
