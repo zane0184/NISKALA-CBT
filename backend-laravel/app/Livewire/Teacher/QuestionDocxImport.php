@@ -47,6 +47,9 @@ class QuestionDocxImport extends Component
     public bool $hasPreview = false;
     public int $previewActiveIndex = 0;
     public string $previewDevice = 'mobile';
+    public bool $studentPreviewModalOpen = false;
+    public array $studentPreviewAnswers = [];
+    public array $studentPreviewFlaggedQuestions = [];
 
     public function mount(): void
     {
@@ -1051,6 +1054,37 @@ class QuestionDocxImport extends Component
         $this->authorizeAccess();
         abort_unless(array_key_exists($index, $this->questions), 404, 'Soal preview tidak ditemukan.');
         $this->previewActiveIndex = $index;
+    }
+
+    public function openStudentPreview(string $device): void
+    {
+        $this->authorizeAccess();
+        abort_unless(in_array($device, ['mobile', 'desktop'], true), 422);
+        abort_unless($this->questions !== [], 404, 'Preview soal belum tersedia.');
+        $this->previewDevice = $device;
+        $this->studentPreviewModalOpen = true;
+    }
+
+    public function toggleStudentPreviewFlag(): void
+    {
+        $this->authorizeAccess();
+        abort_unless(array_key_exists($this->previewActiveIndex, $this->questions), 404, 'Soal preview tidak ditemukan.');
+
+        if (in_array($this->previewActiveIndex, $this->studentPreviewFlaggedQuestions, true)) {
+            $this->studentPreviewFlaggedQuestions = array_values(array_diff(
+                $this->studentPreviewFlaggedQuestions,
+                [$this->previewActiveIndex]
+            ));
+            return;
+        }
+
+        $this->studentPreviewFlaggedQuestions[] = $this->previewActiveIndex;
+    }
+
+    public function closeStudentPreview(): void
+    {
+        $this->authorizeAccess();
+        $this->studentPreviewModalOpen = false;
     }
 
     public function setStudentPreviewDevice(string $device): void
