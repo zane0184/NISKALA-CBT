@@ -106,8 +106,8 @@
             </a>
             <div class="student-sidebar-backdrop" id="student-sidebar-backdrop" aria-hidden="true"></div>
             <nav class="student-nav" id="student-sidebar" aria-label="Navigasi Siswa">
+                <a href="{{ route('student.exams.index') }}" @class(['student-nav-link', 'is-active' => request()->routeIs('student.exams.index')])><span class="student-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10h-6v-7H9v7H3z"/></svg></span><span class="student-nav-label">Dashboard</span></a>
                 <details class="student-nav-group" open><summary>Belajar</summary><div>
-                    <a href="{{ route('student.exams.index') }}" @class(['student-nav-link', 'is-active' => request()->routeIs('student.exams.index')])><span class="student-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10h-6v-7H9v7H3z"/></svg></span><span class="student-nav-label">Beranda</span></a>
                     <a href="{{ route('student.classes.index') }}" @class(['student-nav-link', 'is-active' => request()->routeIs('student.classes.*')])><span class="student-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></span><span class="student-nav-label">Kelas Saya</span></a>
                 </div></details>
                 <details class="student-nav-group" open><summary>Asesmen</summary><div>
