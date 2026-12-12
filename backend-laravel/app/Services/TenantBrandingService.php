@@ -554,7 +554,7 @@ class TenantBrandingService
 
         if ($absolutePath && is_readable($absolutePath)) {
             $image = @getimagesize($absolutePath);
-            $detectedMime = (new \\finfo(FILEINFO_MIME_TYPE))->file($absolutePath);
+            $detectedMime = (new \finfo(FILEINFO_MIME_TYPE))->file($absolutePath);
 
             if ($image !== false && ($image[2] ?? null) === IMAGETYPE_PNG && $detectedMime === 'image/png') {
                 $version = hash_file('sha256', $absolutePath) ?: (string) filemtime($absolutePath);
