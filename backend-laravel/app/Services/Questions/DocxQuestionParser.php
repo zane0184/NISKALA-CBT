@@ -1176,7 +1176,8 @@ class DocxQuestionParser
                 && ((string) ($automaticNumber['abstract_num_id'] ?? $automaticNumber['num_id'] ?? '')
                     . '|' . (string) ($automaticNumber['suffix'] ?? '')) === $dominantDecimalListFamily;
             $isQuestionStart = $isTableRow
-                ? ($active === null
+                ? (!$answerSection
+                    && $active === null
                     && preg_match($questionPattern, $primaryText, $tableQuestionMatch) === 1
                     && trim((string) ($tableQuestionMatch[3] ?? '')) !== '')
                 : ($isExplicitQuestionStart || $isAutomaticQuestionStart);

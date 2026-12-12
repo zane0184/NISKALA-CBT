@@ -688,9 +688,15 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
                 $paragraph('C. Mendukung kehidupan'),
                 $paragraph('D. Mengotori lingkungan'),
                 $paragraph('2. ' . $pgk . 'Pilihlah dua jawaban yang benar.'),
-                $paragraph('☐ A. Menghemat air'),
-                $paragraph('☑ B. Menutup keran'),
-                $paragraph('☐ C. Membuang sampah ke sungai'),
+                ...($tagged
+                    ? [
+                        $paragraph('☐ A. Menghemat air'),
+                        $paragraph('☑ B. Menutup keran'),
+                        $paragraph('☐ C. Membuang sampah ke sungai'),
+                    ]
+                    : [
+                        $table([['☐ A. Menghemat air', '☑ B. Menutup keran', '☐ C. Membuang sampah ke sungai']]),
+                    ]),
                 $paragraph('3. ' . $bs . 'Tentukan Benar atau Salah untuk setiap pernyataan.'),
                 $table([
                     ['Pernyataan', 'Benar', 'Salah'],
