@@ -126,12 +126,6 @@ class QuestionDocxImport extends Component
     }
 
     /**
-     * Re-evaluate only repairable parser findings against the current preview
-     * values. Unsupported source structures remain fail-closed until re-import.
-     *
-     * @return list<string>
-     */
-    /**
      * Preserve parser-mapped source answers when creating Livewire preview state.
      *
      * @param array<string, mixed> $question
@@ -172,7 +166,7 @@ class QuestionDocxImport extends Component
         }
 
         $expectedSelections = $question['metadata']['expected_selections'] ?? null;
-        $canApply = $sourceStatus === 'DETECTED_NEEDS_TEACHER_CONFIRMATION'
+        $canApply = in_array($sourceStatus, ['DETECTED_NEEDS_TEACHER_CONFIRMATION', 'APPLIED_AUTOMATICALLY'], true)
             && $resolvedKeys !== []
             && count(array_diff($resolvedKeys, $availableKeys)) === 0
             && (in_array($type, ['MULTIPLE_CHOICE', 'TRUE_FALSE'], true)
@@ -181,7 +175,7 @@ class QuestionDocxImport extends Component
 
         if ($type === 'TRUE_FALSE_GROUP') {
             $statements = array_values($question['statements'] ?? []);
-            $canApply = $sourceStatus === 'DETECTED_NEEDS_TEACHER_CONFIRMATION'
+            $canApply = in_array($sourceStatus, ['DETECTED_NEEDS_TEACHER_CONFIRMATION', 'APPLIED_AUTOMATICALLY'], true)
                 && count($statements) === 3
                 && collect($statements)->every(fn (array $statement): bool => is_bool($statement['is_true'] ?? null));
 
@@ -205,7 +199,7 @@ class QuestionDocxImport extends Component
             );
         }
 
-        if ($sourceStatus === 'DETECTED_NEEDS_TEACHER_CONFIRMATION') {
+        if (in_array($sourceStatus, ['DETECTED_NEEDS_TEACHER_CONFIRMATION', 'APPLIED_AUTOMATICALLY'], true)) {
             $question['source_answer_key']['status'] = $canApply
                 ? 'APPLIED_AUTOMATICALLY'
                 : 'DETECTED_OPTION_NOT_FOUND';
@@ -215,6 +209,12 @@ class QuestionDocxImport extends Component
         return $question;
     }
 
+    /**
+     * Re-evaluate only repairable parser findings against the current preview
+     * values. Unsupported source structures remain fail-closed until re-import.
+     *
+     * @return list<string>
+     */
     private function reviewReasons(array $question): array
     {
         $options = array_values($question['options'] ?? []);
