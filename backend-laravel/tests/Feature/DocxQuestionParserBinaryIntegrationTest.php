@@ -811,7 +811,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $this->assertTrue($chartFragment['media_valid']);
         $this->assertSame('word/charts/chart1.xml', $chartFragment['target']);
 
-        $media = app(\\App\\Services\\Questions\\DocxQuestionMediaExtractor::class)
+        $media = app(\App\Services\Questions\DocxQuestionMediaExtractor::class)
             ->extractForQuestions($path, [$question]);
         $sequence = $question['source_locator']['sequence'];
         $chartPayload = collect($media[$sequence] ?? [])->firstWhere('relationship_id', 'rIdChart1');
@@ -824,7 +824,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $this->assertGreaterThan(0, $imageInfo[0]);
         $this->assertGreaterThan(0, $imageInfo[1]);
 
-        $assetId = (string) \\Illuminate\\Support\\Str::uuid();
+        $assetId = (string) \Illuminate\Support\Str::uuid();
         $paragraphFragment = collect($question['source_fragments'])->first(
             fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'WORD_PARAGRAPH_OOXML'
                 && str_contains((string) ($fragment['xml'] ?? ''), 'rIdChart1')
