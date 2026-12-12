@@ -107,6 +107,12 @@ class QuestionBank extends Component
     public ?string $copyTargetGradeLevel = null;
     public ?string $copyTargetAssignmentId = null;
 
+    public bool $showCopyModal = false;
+    public ?string $copyingQuestionId = null;
+    public ?string $copyingQuestionCode = null;
+    public ?string $copySourceGradeLevelId = null;
+    public ?string $copyTargetAcademicYearId = null;
+    public ?string $copyTargetSemesterId = null;
     public bool $showBulkCopyModal = false;
     public string $bulkCopyFilter = 'ALL';
 
@@ -1122,6 +1128,56 @@ class QuestionBank extends Component
         }
     }
 
+    public function copyQuestion($questionId): void
+    {
+        $question = Question::with([
+            'currentVersion.options', 'currentVersion.media',
+            'currentVersion.curriculumMappings', 'currentVersion.tenantOutcomeMappings',
+            'currentVersion.structureMappings',
+        ])->findOrFail($questionId);
+        Gate::authorize('update', $question);
+        $this->authorizeTeacherQuestionAccess((string) $question->subject_id);
+        $this->resetValidation();
+        $this->showCopyModal = true;
+        $this->copyingQuestionId = (string) $question->id;
+        $this->copyingQuestionCode = (string) $question->question_code;
+        $version = $question->currentVersion;
+        $mappedAssignmentId = $version?->curriculumMappings->first()?->teacher_subject_assignment_id
+            ?? $version?->tenantOutcomeMappings->first()?->teacher_subject_assignment_id
+            ?? data_get($version?->metadata, 'curriculum_mapping.teacher_subject_assignment_id');
+        $sourceRows = $this->copySourceRows();
+        $sourceAssignment = $mappedAssignmentId
+            ? ($sourceRows->first(fn (array $row): bool => (string) $row['assignment']->id === (string) $mappedAssignmentId)['assignment'] ?? null)
+            : null;
+        if (!$sourceAssignment) {
+            $candidates = $sourceRows->pluck('assignment')->filter(fn (TeacherSubjectAssignment $assignment): bool =>
+                (string) $assignment->subject_id === (string) $question->subject_id
+                && $assignment->rombel?->grade_level_id !== null
+                && (!$question->grade_level_id || (string) $assignment->rombel->grade_level_id === (string) $question->grade_level_id)
+            )->values();
+            $sourceAssignment = $candidates->count() === 1 ? $candidates->first() : null;
+        }
+        $gradeLevelId = $question->grade_level_id ?? $sourceAssignment?->rombel?->grade_level_id;
+        if (!$version || !$sourceAssignment || !$gradeLevelId
+            || ($question->grade_level_id && (string) $sourceAssignment->rombel?->grade_level_id !== (string) $question->grade_level_id)) {
+            $this->copySourceAssignmentId = null;
+            $this->addError('copySourceAssignmentId', 'Asal soal tidak dapat diverifikasi dari penugasan resmi Anda pada menu Kelas Saya.');
+            return;
+        }
+        $this->copySourceAcademicYearId = (string) $sourceAssignment->academic_year_id;
+        $this->copySourceSemester = (string) $sourceAssignment->semester_id;
+        $this->copySourceSubjectId = (string) $sourceAssignment->subject_id;
+        $this->copySourceGradeLevel = (string) $gradeLevelId;
+        $this->copySourceGradeLevelId = (string) $gradeLevelId;
+        $this->copySourceAssignmentId = (string) $sourceAssignment->id;
+        $this->copyTargetSubjectId = (string) $sourceAssignment->subject_id;
+        $this->copyTargetGradeLevel = (string) $gradeLevelId;
+        $period = $this->activeCopyPeriod();
+        $this->copyTargetAcademicYearId = $period['year']?->id ? (string) $period['year']->id : null;
+        $this->copyTargetSemesterId = $period['semester']?->id ? (string) $period['semester']->id : null;
+        $this->copyTargetAssignmentId = null;
+    }
+
     public function updatedCopySourceAcademicYearId(): void
     {
         $this->copySourceSemester = $this->copySourceSubjectId = $this->copySourceGradeLevel = $this->copySourceAssignmentId = null;
@@ -1151,12 +1207,30 @@ class QuestionBank extends Component
         $source = $this->copySourceRows()->first(fn (array $row): bool =>
             (string) $row['assignment']->id === (string) $this->copySourceAssignmentId
         )['assignment'] ?? null;
+        $this->copySourceGradeLevelId = $source?->rombel?->grade_level_id ? (string) $source->rombel->grade_level_id : null;
         $this->copyTargetSubjectId = $source?->subject_id ? (string) $source->subject_id : null;
-        $this->copyTargetGradeLevel = $source?->rombel?->grade_level_id ? (string) $source->rombel->grade_level_id : null;
+        $this->copyTargetGradeLevel = $this->copySourceGradeLevelId;
         $this->copyTargetAssignmentId = null;
+        $period = $this->activeCopyPeriod();
+        $this->copyTargetAcademicYearId = $period['year']?->id ? (string) $period['year']->id : null;
+        $this->copyTargetSemesterId = $period['semester']?->id ? (string) $period['semester']->id : null;
     }
 
     /** Mirrors the authenticated-teacher assignment scope in TeacherSubjectAssignmentManagement::render(). */
+    private function bulkCopyQuestionsQuery(string $assignmentId): \Illuminate\Database\Eloquent\Builder
+    {
+        return Question::query()
+            ->where('owner_type', 'SUBJECT')
+            ->whereHas('currentVersion', function ($query) use ($assignmentId): void {
+                $query->where(function ($mappingQuery) use ($assignmentId): void {
+                    $mappingQuery
+                        ->whereHas('curriculumMappings', fn ($mapping) => $mapping->where('teacher_subject_assignment_id', $assignmentId))
+                        ->orWhereHas('tenantOutcomeMappings', fn ($mapping) => $mapping->where('teacher_subject_assignment_id', $assignmentId))
+                        ->orWhere('metadata->curriculum_mapping->teacher_subject_assignment_id', $assignmentId);
+                });
+            });
+    }
+
     private function copyTeacherAssignments(): \Illuminate\Support\Collection
     {
         $profile = app(TeacherPortalAccess::class)->profile(auth()->user());
@@ -1503,6 +1577,220 @@ class QuestionBank extends Component
 
         $this->showBulkCopyModal = false;
         session()->flash('message', "Berhasil menyalin {$copiedCount} soal ke rombel tujuan sebagai DRAFT.");
+    }
+
+    public function confirmCopyQuestion(): void
+    {
+        $this->validate([
+            'copyingQuestionId' => ['required', 'uuid'],
+            'copySourceAcademicYearId' => ['required', 'uuid'],
+            'copySourceSemester' => ['required', 'uuid'],
+            'copySourceSubjectId' => ['required', 'uuid'],
+            'copySourceGradeLevel' => ['required', 'uuid'],
+            'copySourceAssignmentId' => ['required', 'uuid'],
+            'copyTargetSubjectId' => ['required', 'uuid'],
+            'copyTargetGradeLevel' => ['required', 'uuid'],
+            'copyTargetAssignmentId' => ['required', 'uuid'],
+        ]);
+
+        $user = auth()->user();
+        $profile = app(TeacherPortalAccess::class)->profile($user);
+        $newQuestion = DB::transaction(function () use ($user, $profile) {
+            $source = Question::query()->with([
+                'currentVersion.options', 'currentVersion.media',
+                'currentVersion.curriculumMappings', 'currentVersion.tenantOutcomeMappings',
+                'currentVersion.structureMappings',
+            ])->whereKey($this->copyingQuestionId)->lockForUpdate()->firstOrFail();
+            Gate::authorize('update', $source);
+            $this->authorizeTeacherQuestionAccess((string) $source->subject_id);
+            $sourceVersion = $source->currentVersion;
+            if (!$sourceVersion) {
+                throw ValidationException::withMessages(['copyTargetAssignmentId' => 'Soal sumber tidak memiliki versi aktif.']);
+            }
+
+            $period = $this->activeCopyPeriod();
+            $sourceAssignment = TeacherSubjectAssignment::withoutGlobalScopes()
+                ->where('teacher_profile_id', $profile->id)
+                ->whereHas('teacher', fn ($query) => $query->withoutGlobalScopes()->where('user_id', $profile->user_id))
+                ->whereKey($this->copySourceAssignmentId)
+                ->with([
+                    'subject' => fn ($query) => $query->withoutGlobalScopes(),
+                    'rombel' => fn ($query) => $query->withoutGlobalScopes()->with(['gradeLevel' => fn ($gradeQuery) => $gradeQuery->withoutGlobalScopes()]),
+                    'academicYear' => fn ($query) => $query->withoutGlobalScopes(),
+                    'semester' => fn ($query) => $query->withoutGlobalScopes(),
+                ])->lockForUpdate()->first();
+            $sourceGradeLevelId = $sourceAssignment?->rombel?->grade_level_id;
+            $sourceQuestionIsMapped = $sourceAssignment
+                && $this->bulkCopyQuestionsQuery((string) $sourceAssignment->id)->whereKey($source->id)->exists();
+
+            $target = $period['year'] && $period['semester']
+                ? TeacherSubjectAssignment::withoutGlobalScopes()
+                    ->where('teacher_profile_id', $profile->id)
+                    ->whereHas('teacher', fn ($query) => $query->withoutGlobalScopes()->where('user_id', $profile->user_id))
+                    ->whereKey($this->copyTargetAssignmentId)
+                    ->where('status', 'ACTIVE')
+                    ->where('subject_id', $source->subject_id)
+                    ->where('academic_year_id', $period['year']->id)
+                    ->where('semester_id', $period['semester']->id)
+                    ->where(fn ($query) => $query->whereNull('starts_at')->orWhereDate('starts_at', '<=', now()->toDateString()))
+                    ->where(fn ($query) => $query->whereNull('ends_at')->orWhereDate('ends_at', '>=', now()->toDateString()))
+                    ->with([
+                        'subject' => fn ($query) => $query->withoutGlobalScopes(),
+                        'rombel' => fn ($query) => $query->withoutGlobalScopes()->with(['gradeLevel' => fn ($gradeQuery) => $gradeQuery->withoutGlobalScopes()]),
+                        'academicYear' => fn ($query) => $query->withoutGlobalScopes(),
+                        'semester' => fn ($query) => $query->withoutGlobalScopes(),
+                    ])->lockForUpdate()->first()
+                : null;
+
+            if (!$sourceAssignment || !$sourceQuestionIsMapped || !$sourceGradeLevelId
+                || !$sourceAssignment->subject || !$sourceAssignment->rombel?->gradeLevel
+                || !$sourceAssignment->academicYear || !$sourceAssignment->semester
+                || (string) $sourceAssignment->rombel->academic_year_id !== (string) $sourceAssignment->academic_year_id
+                || (string) $sourceAssignment->semester->academic_year_id !== (string) $sourceAssignment->academic_year_id
+                || ($source->grade_level_id && (string) $source->grade_level_id !== (string) $sourceGradeLevelId)
+                || (string) $sourceAssignment->subject_id !== (string) $source->subject_id
+                || (string) $sourceAssignment->academic_year_id !== (string) $this->copySourceAcademicYearId
+                || (string) $sourceAssignment->semester_id !== (string) $this->copySourceSemester
+                || (string) $sourceAssignment->subject_id !== (string) $this->copySourceSubjectId
+                || (string) $sourceGradeLevelId !== (string) $this->copySourceGradeLevel
+                || !$target || !$target->subject || !$target->rombel?->gradeLevel
+                || !$target->rombel?->grade_level_id
+                || (string) $target->rombel_id === (string) $sourceAssignment?->rombel_id
+                || (string) $target->subject_id !== (string) $this->copyTargetSubjectId
+                || (string) $target->rombel->grade_level_id !== (string) $this->copyTargetGradeLevel
+                || (string) $target->rombel->grade_level_id !== (string) $sourceGradeLevelId
+                || (string) $target->academic_year_id !== (string) ($period['year']?->id ?? '')
+                || (string) $target->semester_id !== (string) ($period['semester']?->id ?? '')
+                || (string) $target->semester?->academic_year_id !== (string) $target->academic_year_id) {
+                throw ValidationException::withMessages([
+                    'copyTargetAssignmentId' => 'Penyalinan ditolak. Tujuan wajib merupakan penugasan aktif milik Anda dengan mata pelajaran dan tingkat kelas yang persis sama dengan soal sumber.',
+                ]);
+            }
+            if ((string) $target->id === (string) $sourceAssignment->id) {
+                throw ValidationException::withMessages(['copyTargetAssignmentId' => 'Pilih rombel paralel yang berbeda dari rombel asal.']);
+            }
+
+            $metadata = (array) ($sourceVersion->metadata ?? []);
+            $metadata['curriculum_mapping'] = array_merge(
+                (array) ($metadata['curriculum_mapping'] ?? []),
+                [
+                    'teacher_subject_assignment_id' => $target->id,
+                    'academic_year_id' => $target->academic_year_id,
+                    'semester_id' => $target->semester_id,
+                ]
+            );
+            $metadata['copy_context'] = [
+                'teacher_subject_assignment_id' => $target->id,
+                'academic_year_id' => $target->academic_year_id,
+                'semester_id' => $target->semester_id,
+            ];
+            foreach (['docx_import', 'source_file_sha256', 'source_batch_sha256', 'import_batch_id', 'import_batch_sha256', 'batch_sha256'] as $key) {
+                unset($metadata[$key]);
+            }
+            if (isset($metadata['rich_content']) && is_array($metadata['rich_content'])) {
+                unset($metadata['rich_content']['source_file_sha256'], $metadata['rich_content']['batch_sha256']);
+            }
+
+            $tenantId = (string) ($user->tenant_id ?? $source->tenant_id);
+            $code = 'SALIN-' . Str::upper(Str::random(12));
+            while (Question::query()->where('question_code', $code)->exists()) {
+                $code = 'SALIN-' . Str::upper(Str::random(12));
+            }
+
+            $question = Question::create([
+                'owner_type' => 'SUBJECT', 'owner_user_id' => null,
+                'question_code' => $code, 'status' => 'DRAFT',
+                'visibility' => $source->visibility, 'curriculum_id' => $source->curriculum_id,
+                'subject_id' => $source->subject_id, 'phase_id' => $source->phase_id ?? $target->rombel->gradeLevel->phase_id,
+                'grade_level_id' => $sourceGradeLevelId,
+                'created_by' => $user->id, 'updated_by' => $user->id,
+            ]);
+            $version = QuestionVersion::create([
+                'question_id' => $question->id, 'major_version' => 1, 'minor_version' => 0,
+                'question_type' => $sourceVersion->question_type, 'stem' => $sourceVersion->stem,
+                'explanation' => $sourceVersion->explanation, 'difficulty' => $sourceVersion->difficulty,
+                'cognitive_level' => $sourceVersion->cognitive_level, 'estimated_time' => $sourceVersion->estimated_time,
+                'default_points' => $sourceVersion->default_points, 'element_id' => $sourceVersion->element_id,
+                'learning_outcome_id' => $sourceVersion->learning_outcome_id,
+                'learning_objective_id' => $sourceVersion->learning_objective_id,
+                'metadata' => $metadata, 'status' => 'DRAFT', 'is_current' => true, 'created_by' => $user->id,
+            ]);
+
+            foreach ($sourceVersion->options as $option) {
+                QuestionOption::create([
+                    'question_version_id' => $version->id, 'option_key' => $option->option_key,
+                    'matching_key' => $option->matching_key, 'content' => $option->content,
+                    'is_correct' => $option->is_correct, 'sequence' => $option->sequence,
+                    'metadata' => $option->metadata, 'score_weight' => $option->score_weight,
+                ]);
+            }
+            $media = [];
+            foreach ($sourceVersion->media as $asset) {
+                $media[$asset->id] = [
+                    'id' => (string) Str::uuid(), 'tenant_id' => $tenantId,
+                    'role' => $asset->pivot->role, 'sequence' => $asset->pivot->sequence,
+                ];
+            }
+            if ($media !== []) {
+                $version->media()->attach($media);
+            }
+
+            foreach ($sourceVersion->curriculumMappings as $mapping) {
+                $attributes = $mapping->getAttributes();
+                unset($attributes['id'], $attributes['question_version_id'], $attributes['created_at'], $attributes['updated_at']);
+                $attributes['tenant_id'] = $tenantId;
+                $attributes['teacher_subject_assignment_id'] = $target->id;
+                $attributes['tenant_curriculum_registration_id'] = $target->tenant_curriculum_registration_id;
+                $attributes['multi_curriculum_version_id'] = $target->multi_curriculum_version_id;
+                $attributes['curriculum_owner_id'] = $target->curriculum_owner_id;
+                $attributes['academic_year_id'] = $target->academic_year_id;
+                $attributes['semester_id'] = $target->semester_id;
+                $attributes['material_id'] = null;
+                $attributes['material_topic_id'] = null;
+                $attributes['created_by'] = $user->id;
+                QuestionVersionCurriculumMapping::create($attributes + ['question_version_id' => $version->id]);
+            }
+            foreach ($sourceVersion->tenantOutcomeMappings as $mapping) {
+                $attributes = $mapping->getAttributes();
+                unset($attributes['id'], $attributes['question_version_id'], $attributes['created_at'], $attributes['updated_at']);
+                $attributes['tenant_id'] = $tenantId;
+                $attributes['teacher_subject_assignment_id'] = $target->id;
+                $attributes['tenant_curriculum_registration_id'] = $target->tenant_curriculum_registration_id;
+                $attributes['multi_curriculum_version_id'] = $target->multi_curriculum_version_id;
+                $attributes['curriculum_owner_id'] = $target->curriculum_owner_id;
+                $attributes['academic_year_id'] = $target->academic_year_id;
+                $attributes['semester_id'] = $target->semester_id;
+                $attributes['material_id'] = null;
+                $attributes['material_topic_id'] = null;
+                $attributes['created_by'] = $user->id;
+                QuestionVersionTenantOutcomeMapping::create($attributes + ['question_version_id' => $version->id]);
+            }
+            foreach ($sourceVersion->structureMappings as $mapping) {
+                $attributes = $mapping->getAttributes();
+                unset($attributes['id'], $attributes['question_version_id'], $attributes['created_at'], $attributes['updated_at']);
+                $attributes['tenant_id'] = $tenantId;
+                $attributes['teacher_subject_assignment_id'] = $target->id;
+                $attributes['tenant_curriculum_registration_id'] = $target->tenant_curriculum_registration_id;
+                $attributes['multi_curriculum_version_id'] = $target->multi_curriculum_version_id;
+                $attributes['curriculum_owner_id'] = $target->curriculum_owner_id;
+                $attributes['academic_year_id'] = $target->academic_year_id;
+                $attributes['semester_id'] = $target->semester_id;
+                $attributes['created_by'] = $user->id;
+                QuestionVersionStructureMapping::create($attributes + ['question_version_id' => $version->id]);
+            }
+
+            app(AuditService::class)->log(
+                'COPY_QUESTION_PARALLEL_ROMBEL', Question::class, (string) $question->id,
+                ['source_question_id' => $source->id, 'source_assignment_id' => $sourceAssignment->id],
+                ['target_assignment_id' => $target->id, 'question_code' => $question->question_code, 'status' => 'DRAFT']
+            );
+            return $question;
+        });
+
+        $this->showCopyModal = false;
+        $this->copyingQuestionId = null;
+        $this->copyTargetAssignmentId = null;
+        session()->flash('message', 'Soal berhasil disalin sebagai Draf dengan kode ' . $newQuestion->question_code . '.');
     }
 
     public function confirmDeleteQuestion($questionId)

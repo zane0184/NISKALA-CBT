@@ -716,7 +716,7 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $publishMethod = substr(
             $component,
             strpos($component, 'public function publishQuestion('),
-            strpos($component, 'public function openEditModal(') - strpos($component, 'public function publishQuestion(')
+            strpos($component, 'public function copyQuestion(') - strpos($component, 'public function publishQuestion(')
         );
 
         $this->assertStringContainsString('catch (HttpExceptionInterface $exception)', $publishMethod);
