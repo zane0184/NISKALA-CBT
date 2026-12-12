@@ -103,10 +103,16 @@ class DocxQuestionParserWordNumberingTest extends TestCase
             $body[] = $this->numberedQuestion($number, 'PG', 'Pertanyaan bacaan nomor ' . $number . '?', 'PG');
         }
         for ($number = 13; $number <= 25; $number++) {
-            $body[] = $this->numberedQuestion($number, 'PG', 'Pertanyaan pilihan ganda nomor ' . $number . '?', 'PG');
+            $stem = 'Pertanyaan pilihan ganda nomor ' . $number . '?';
             if (in_array($number, [18, 19, 21, 23, 24], true)) {
+                $body[] = $this->numberedParagraph('(PG) ' . $stem);
                 $body[] = $this->quoteTable('Kutipan tabel soal ' . $number . ' berisi informasi yang menjadi konteks pertanyaan.');
                 $body[] = $this->paragraph('Berdasarkan kutipan tersebut, jawaban yang tepat adalah ...');
+                foreach (['A', 'B', 'C', 'D'] as $option) {
+                    $body[] = $this->paragraph($option . '. Opsi ' . $option . ' untuk soal ' . $number . '.');
+                }
+            } else {
+                $body[] = $this->numberedQuestion($number, 'PG', $stem, 'PG');
             }
         }
 
