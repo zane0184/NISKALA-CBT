@@ -171,6 +171,33 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $sameRombelCurrentAssignment = $makeAssignment('IV-A', $grade4, $math, $targetYear, $targetSemester);
         $parallelAssignmentC = $makeAssignment('IV-C', $grade4, $math, $targetYear, $targetSemester);
         $otherSubjectAssignment = $makeAssignment('IV-D', $grade4, $science, $targetYear, $targetSemester);
+        $foreignUser = User::factory()->create(['is_active' => true]);
+        $foreignProfile = TeacherProfile::create([
+            'user_id' => $foreignUser->id,
+            'employment_status' => 'HONORER',
+            'nik' => '3174010101900092',
+            'employee_identifier' => '3174010101900092',
+            'full_name' => 'Guru Lain',
+        ]);
+        $foreignRombel = Rombel::factory()->create([
+            'academic_year_id' => $targetYear->id,
+            'grade_level_id' => $grade4->id,
+            'name' => 'IV-Z',
+        ]);
+        $foreignAssignment = TeacherSubjectAssignment::create([
+            'teacher_profile_id' => $foreignProfile->id,
+            'subject_id' => $math->id,
+            'rombel_id' => $foreignRombel->id,
+            'academic_year_id' => $targetYear->id,
+            'semester_id' => $targetSemester->id,
+            'status' => 'ACTIVE',
+            'starts_at' => now()->subDay()->toDateString(),
+            'ends_at' => now()->addMonth()->toDateString(),
+            'created_by' => $foreignUser->id,
+            'tenant_curriculum_registration_id' => $registration->id,
+            'multi_curriculum_version_id' => $multiVersion->id,
+            'curriculum_owner_id' => $tenant->id,
+        ]);
 
         $source = Question::create([
             'owner_type' => 'SUBJECT',
@@ -245,6 +272,7 @@ class TeacherQuestionBankOrderingTest extends TestCase
             ->assertSet('copyTargetGradeLevel', $grade4->id)
             ->assertSet('copyTargetAcademicYearId', $targetYear->id)
             ->assertSet('copyTargetSemesterId', $targetSemester->id)
+            ->assertDontSee('IV-Z')
             ->assertSee('Mata Pelajaran Tujuan')
             ->assertSee('Tingkatan Kelas Tujuan')
             ->assertSee('Periode Aktif:')
@@ -350,7 +378,7 @@ class TeacherQuestionBankOrderingTest extends TestCase
                 ->assertHasErrors(['bulkCopyTargetAssignmentIds']);
         }
 
-        foreach ([$grade5Assignment, $grade3Assignment, $otherSubjectAssignment] as $invalidAssignment) {
+        foreach ([$grade5Assignment, $grade3Assignment, $otherSubjectAssignment, $foreignAssignment] as $invalidAssignment) {
             Livewire::test(QuestionBank::class)
                 ->call('copyQuestion', $source->id)
                 ->set('copyTargetSubjectId', $math->id)
