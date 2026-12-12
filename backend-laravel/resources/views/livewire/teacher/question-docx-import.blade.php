@@ -90,6 +90,79 @@
             @else
                 <p class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">Pilih penugasan aktif Guru terlebih dahulu. Import tetap wajib terikat pada penugasan mapel dan rombel.</p>
             @endif
+
+            <section aria-label="Live Preview Tampilan Siswa" class="mt-4 space-y-3 border-t border-slate-200 pt-4" data-student-live-preview>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 class="text-sm font-extrabold text-slate-900">Live Preview Tampilan Siswa</h3>
+                    <span class="rounded-full bg-indigo-100 px-2.5 py-1 text-[10px] font-bold text-indigo-800">Simulasi Siswa</span>
+                </div>
+                @if(count($questions) > 0)
+                    @php($activeStudentQuestion = $questions[$previewActiveIndex] ?? $questions[0])
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex gap-1 rounded-lg bg-slate-100 p-1">
+                            <button type="button" wire:click="setStudentPreviewDevice('mobile')" class="rounded-md px-3 py-1.5 text-xs font-bold {{ $previewDevice === 'mobile' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600' }}">Mobile (HP)</button>
+                            <button type="button" wire:click="setStudentPreviewDevice('desktop')" class="rounded-md px-3 py-1.5 text-xs font-bold {{ $previewDevice === 'desktop' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600' }}">Desktop (PC)</button>
+                        </div>
+                        <select aria-label="Pilih nomor soal untuk preview" wire:change="showQuestionInStudentPreview($event.target.value)" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700">
+                            @foreach($questions as $questionIndex => $previewQuestion)
+                                <option value="{{ $questionIndex }}" @selected($previewActiveIndex === $questionIndex)>Soal {{ $loop->iteration }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                        <button type="button" wire:click="showQuestionInStudentPreview({{ max(0, $previewActiveIndex - 1) }})" @disabled($previewActiveIndex <= 0) class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 disabled:opacity-40">‹ Sebelumnya</button>
+                        <span class="text-xs font-bold text-slate-500">Soal {{ $previewActiveIndex + 1 }} / {{ count($questions) }}</span>
+                        <button type="button" wire:click="showQuestionInStudentPreview({{ min(count($questions) - 1, $previewActiveIndex + 1) }})" @disabled($previewActiveIndex >= count($questions) - 1) class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 disabled:opacity-40">Berikutnya ›</button>
+                    </div>
+                    <div class="{{ $previewDevice === 'mobile' ? 'mx-auto max-w-[320px] overflow-hidden rounded-[24px] border-4 border-slate-800 bg-slate-50 shadow-md' : 'w-full overflow-hidden rounded-xl border border-slate-300 bg-white shadow-sm' }}">
+                        <div class="flex items-center justify-between gap-2 bg-indigo-700 px-3 py-3 text-white">
+                            <div class="min-w-0">
+                                <p class="truncate text-xs font-extrabold">{{ $selectedAssignment?->subject?->name ?? 'Mata Pelajaran' }} · {{ $selectedAssignment?->rombel?->name ?? 'Rombel' }}</p>
+                                <p class="mt-0.5 text-[10px] text-indigo-100">Ujian CBT · Soal {{ $previewActiveIndex + 1 }}</p>
+                            </div>
+                            <span class="shrink-0 rounded-full bg-white/15 px-2 py-1 text-[9px] font-bold">Simulasi Siswa</span>
+                        </div>
+                        <div class="space-y-3 p-3">
+                            @if(filled(data_get($activeStudentQuestion, 'stimulus.content')))
+                                <div class="rounded-lg border border-sky-200 bg-sky-50 p-3">
+                                    <p class="mb-1 text-[10px] font-extrabold uppercase tracking-wide text-sky-800">Stimulus Bacaan</p>
+                                    <div class="whitespace-pre-line text-xs leading-5 text-slate-700">{{ data_get($activeStudentQuestion, 'stimulus.content') }}</div>
+                                </div>
+                            @endif
+                            <div class="text-xs font-semibold leading-5 text-slate-900">{{ $activeStudentQuestion['stem'] ?? 'Teks soal belum diisi.' }}</div>
+                            @if(in_array($activeStudentQuestion['question_type'] ?? '', ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE'], true))
+                                <div class="space-y-2">
+                                    @foreach($activeStudentQuestion['options'] ?? [] as $option)
+                                        <label class="flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-slate-700">
+                                            @if(($activeStudentQuestion['question_type'] ?? '') === 'MULTIPLE_RESPONSE')
+                                                <input type="checkbox" disabled class="mt-0.5">
+                                            @else
+                                                <input type="radio" disabled name="student-preview-answer-{{ $previewActiveIndex }}" class="mt-0.5">
+                                            @endif
+                                            <span><strong>{{ $option['option_key'] ?? '' }}.</strong> {{ $option['content'] ?? '' }}</span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                            @elseif(($activeStudentQuestion['question_type'] ?? '') === 'TRUE_FALSE_GROUP')
+                                <table class="w-full border-collapse text-[11px]">
+                                    <thead><tr class="bg-slate-100"><th class="border border-slate-200 p-2 text-left">Pernyataan</th><th class="border border-slate-200 p-2">Benar</th><th class="border border-slate-200 p-2">Salah</th></tr></thead>
+                                    <tbody>
+                                        @foreach($activeStudentQuestion['statements'] ?? [] as $statement)
+                                            <tr><td class="border border-slate-200 p-2">{{ $statement['text'] ?? '' }}</td><td class="border border-slate-200 p-2 text-center"><input type="radio" disabled></td><td class="border border-slate-200 p-2 text-center"><input type="radio" disabled></td></tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            @elseif(in_array($activeStudentQuestion['question_type'] ?? '', ['SHORT_ANSWER', 'ESSAY'], true))
+                                <div class="rounded-lg border border-slate-300 bg-white p-3 text-xs text-slate-400">{{ ($activeStudentQuestion['question_type'] ?? '') === 'ESSAY' ? 'Tuliskan jawaban uraian Anda…' : 'Ketik jawaban Anda…' }}</div>
+                            @else
+                                <p class="text-xs text-slate-500">Pratinjau interaksi untuk tipe soal ini belum tersedia.</p>
+                            @endif
+                        </div>
+                    </div>
+                @else
+                    <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-xs leading-5 text-slate-500">Preview tampilan soal siswa (Mobile &amp; Desktop) akan muncul di sini setelah dokumen diproses.</div>
+                @endif
+            </section>
         </aside>
     </div>
 
@@ -140,6 +213,7 @@
                 @if(!$requiresSectionSplit || (($question['source_section'] ?? null) === $selectedSection))
                 @php($reviewReasons = $question['review_reasons'] ?? $question['errors'] ?? [])
                 @php($needsReview = ($question['review_status'] ?? (!empty($reviewReasons) ? 'needs_review' : 'valid')) === 'needs_review')
+                <button type="button" wire:click="showQuestionInStudentPreview({{ $index }})" class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800">Pratinjau di Kanan</button>
                 <article id="docx-preview-item-{{ $index }}" data-review-status="{{ $needsReview ? 'needs_review' : 'valid' }}" wire:key="docx-question-{{ $index }}" class="space-y-4 rounded-3xl border-2 p-5 shadow-sm md:p-6 {{ $needsReview ? 'border-rose-500 bg-rose-50/40 shadow-sm' : 'border-emerald-200 bg-white' }}">
                     <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-4 {{ $needsReview ? 'border-rose-200 bg-rose-50 -mx-5 -mt-5 px-5 pt-5 rounded-t-3xl' : 'border-emerald-100' }}">
                         <div class="flex items-center gap-3">
