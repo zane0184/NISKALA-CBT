@@ -1986,12 +1986,7 @@ class QuestionBank extends Component
         ];
 
         $bulkCopySourceAssignments = $this->showBulkCopyModal ? $this->bulkCopySourceRows() : collect();
-        $bulkCopyTargetAssignments = $this->bulkCopyAssignmentRows()->filter(
-            fn (array $row): bool => (string) $row['assignment']->id !== (string) $this->bulkCopySourceAssignmentId
-                && $row['assignment']->status === 'ACTIVE'
-                && (!$row['assignment']->starts_at || $row['assignment']->starts_at->toDateString() <= now()->toDateString())
-                && (!$row['assignment']->ends_at || $row['assignment']->ends_at->toDateString() >= now()->toDateString())
-        )->values();
+        $bulkCopyTargetAssignments = $this->showBulkCopyModal ? $this->bulkCopyTargetRows() : collect();
         $bulkCopyCount = $this->showBulkCopyModal ? $this->bulkCopyPreviewCount() : 0;
 
         $editingVersionMedia = collect();
