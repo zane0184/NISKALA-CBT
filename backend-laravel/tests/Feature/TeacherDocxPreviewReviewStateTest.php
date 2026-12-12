@@ -32,6 +32,45 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame([], $method->invoke($component, $question));
     }
 
+    public function test_preview_summary_and_item_badges_follow_live_question_edits(): void
+    {
+        \Illuminate\Support\Facades\Cache::shouldReceive('put')->twice();
+
+        $component = new QuestionDocxImport();
+        $question = [
+            'source_number' => 1,
+            'question_type' => 'MULTIPLE_CHOICE',
+            'publish_on_import' => true,
+            'stem' => '',
+            'options' => [
+                ['option_key' => 'A', 'content' => 'Pilihan A', 'is_correct' => false],
+                ['option_key' => 'B', 'content' => 'Pilihan B', 'is_correct' => false],
+            ],
+            'errors' => [
+                'Teks soal belum ditemukan.',
+                'Kunci jawaban pilihan belum lengkap atau tidak sesuai jenis soal.',
+            ],
+        ];
+
+        $questions = new \ReflectionProperty($component, 'questions');
+        $questions->setValue($component, [$question]);
+        $persist = new \ReflectionMethod($component, 'persistQuestionCache');
+
+        $persist->invoke($component);
+        $this->assertSame(0, $component->summary['valid']);
+        $this->assertSame(1, $component->summary['invalid']);
+        $this->assertSame('Perlu Cek', $component->questionSummaries[0]['status']);
+
+        $question['stem'] = 'Berapakah hasil dua ditambah dua?';
+        $question['options'][1]['is_correct'] = true;
+        $questions->setValue($component, [$question]);
+        $persist->invoke($component);
+
+        $this->assertSame(1, $component->summary['valid']);
+        $this->assertSame(0, $component->summary['invalid']);
+        $this->assertSame('Valid Awal', $component->questionSummaries[0]['status']);
+    }
+
     public function test_preview_view_exposes_contrasting_status_markers_and_sequential_review_navigation(): void
     {
         $view = file_get_contents(resource_path('views/livewire/teacher/question-docx-import.blade.php'));
