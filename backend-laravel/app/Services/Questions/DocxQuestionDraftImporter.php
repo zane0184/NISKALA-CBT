@@ -108,6 +108,21 @@ class DocxQuestionDraftImporter
             }
 
             $ready = $this->normalizeSourceSequences($ready);
+            foreach ($ready as &$draftRow) {
+                if (!in_array($draftRow['question_type'] ?? '', ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE'], true)) {
+                    continue;
+                }
+                $draftOptions = array_values($draftRow['options'] ?? []);
+                foreach ($draftOptions as $optionIndex => &$option) {
+                    $content = (string) ($option['content'] ?? '');
+                    $content = preg_replace('/^[A-E]\\s*[.)=:]\\s*/iu', '', $content) ?? $content;
+                    $option['option_key'] = chr(65 + $optionIndex);
+                    $option['content'] = trim(preg_replace('/[\\s\\p{Z}]+/u', ' ', $content) ?? $content);
+                }
+                unset($option);
+                $draftRow['options'] = $draftOptions;
+            }
+            unset($draftRow);
             $validRows = [];
             $invalidRows = [];
             foreach ($ready as $index => $row) {
