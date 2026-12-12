@@ -1183,7 +1183,7 @@ class DocxQuestionParser
                 && !((count($active['options'] ?? []) >= 2)
                     || ($this->isTrueFalseGroupHint($active['hint'] ?? null)
                         && count($active['statements'] ?? []) >= 3))
-                && !$isTableRow && !$isExplicitQuestionStart && !$isAutomaticQuestionStart
+                && !$isTableRow && !$isExplicitQuestionStart && !is_array($automaticNumber)
                 && preg_match('/^\\s*[\\(\\[]\\s*(?:PGK|PG|B\\s*\\/\\s*S|BS|ISIAN|URAIAN|MENJODOHKAN)\\b[^\\)\\]]*[\\)\\]]/iu', $primaryText) === 1) {
                 $midQuestionTypeTag = $this->extractQuestionTypeHint($primaryText);
                 $isTaggedQuestionStart = false;
