@@ -2004,7 +2004,8 @@ class DocxQuestionParser
                 // Type inference is informational when the option structure is
                 // complete; do not force a manual source review solely because
                 // the DOCX omits a [PG] marker.
-                $warningsForQuestion[] = 'Jenis soal PG dikenali otomatis dari struktur pilihan jawaban. Guru tetap dapat mengubah jenis soal.';
+                $detectedTypeLabel = $type === 'MULTIPLE_RESPONSE' ? 'PGK' : 'PG';
+                $warningsForQuestion[] = 'Jenis soal ' . $detectedTypeLabel . ' dikenali otomatis dari struktur pilihan jawaban. Guru tetap dapat mengubah jenis soal.';
             }
             if ($stem === '') {
                 $errors[] = 'Teks soal belum ditemukan.';
