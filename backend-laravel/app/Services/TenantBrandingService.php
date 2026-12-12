@@ -166,6 +166,11 @@ class TenantBrandingService
             imagealphablending($source, false);
             imagesavealpha($source, true);
             $this->removeWhiteEdgeBackground($source);
+            $trimmed = $this->trimTransparentBounds($source, 2);
+            if ($trimmed !== $source) {
+                imagedestroy($source);
+                $source = $trimmed;
+            }
 
             $sourceWidth = imagesx($source);
             $sourceHeight = imagesy($source);
@@ -481,6 +486,59 @@ class TenantBrandingService
             $enqueueIfBackground($x, $y - 1);
             $enqueueIfBackground($x, $y + 1);
         }
+    }
+
+    /**
+     * Crop fully transparent margins around the visible logo, retaining a small
+     * transparent safety margin so antialiased edges are never clipped.
+     */
+    private function trimTransparentBounds(\\GdImage $image, int $margin = 2): \\GdImage
+    {
+        $width = imagesx($image);
+        $height = imagesy($image);
+        $minX = $width;
+        $minY = $height;
+        $maxX = -1;
+        $maxY = -1;
+
+        for ($y = 0; $y < $height; $y++) {
+            for ($x = 0; $x < $width; $x++) {
+                $alpha = (imagecolorat($image, $x, $y) >> 24) & 0x7F;
+                if ($alpha < 127) {
+                    $minX = min($minX, $x);
+                    $minY = min($minY, $y);
+                    $maxX = max($maxX, $x);
+                    $maxY = max($maxY, $y);
+                }
+            }
+        }
+
+        if ($maxX < $minX || $maxY < $minY) {
+            return $image;
+        }
+
+        $left = max(0, $minX - max(0, $margin));
+        $top = max(0, $minY - max(0, $margin));
+        $right = min($width - 1, $maxX + max(0, $margin));
+        $bottom = min($height - 1, $maxY + max(0, $margin));
+        if ($left === 0 && $top === 0 && $right === $width - 1 && $bottom === $height - 1) {
+            return $image;
+        }
+
+        $cropped = imagecrop($image, [
+            'x' => $left,
+            'y' => $top,
+            'width' => $right - $left + 1,
+            'height' => $bottom - $top + 1,
+        ]);
+        if (!$cropped instanceof \\GdImage) {
+            throw new RuntimeException('Logo gagal dipangkas otomatis.');
+        }
+
+        imagealphablending($cropped, false);
+        imagesavealpha($cropped, true);
+
+        return $cropped;
     }
 
     /**
