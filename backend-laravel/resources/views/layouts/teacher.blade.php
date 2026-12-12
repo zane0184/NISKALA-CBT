@@ -181,6 +181,7 @@
                 <div class="flex items-center justify-between gap-3 px-4 py-3 md:px-8">
                     <div class="flex min-w-0 items-center gap-3">
                         <button type="button" id="teacher-sidebar-toggle" class="teacher-sidebar-toggle inline-flex" aria-controls="teacher-sidebar" aria-expanded="true" aria-label="Toggle sidebar">☰</button>
+                        @if($teacherLogoUrl)<img src="{{ $teacherLogoUrl }}" alt="Logo {{ $schoolProfile->school_name }}" class="h-7 w-7 shrink-0 bg-transparent object-contain">@endif
                         <div class="min-w-0">
                         <p class="text-xs font-semibold uppercase tracking-wider portal-muted">{{ app(\App\Services\TenantBrandingService::class)->currentSchoolProfile()?->shortName ?: (app(\App\Services\TenantBrandingService::class)->currentSchoolProfile()?->name ?: 'NISKALA-CBT') }}</p>
                         <p class="text-sm font-bold">Ruang Kerja Guru</p>
