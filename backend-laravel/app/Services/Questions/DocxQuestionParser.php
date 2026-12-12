@@ -2200,6 +2200,9 @@ class DocxQuestionParser
             if (preg_match('/^([A-E])\s*[.)=:]\s*(.+)$/iu', $value, $optionMatch) === 1) {
                 $key = strtoupper($optionMatch[1]);
                 $content = trim($optionMatch[2]);
+                // A trailing cell separator can survive when Word list text is
+                // flattened from table cells; it is layout, not option content.
+                $content = preg_replace('/\\s+\\|\\s*$/u', '', $content) ?? $content;
             } elseif ($hasCheckbox && $this->isMultipleResponseHint($hint)) {
                 $key = chr(65 + count($options));
                 $content = $value;
