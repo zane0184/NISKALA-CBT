@@ -1300,6 +1300,7 @@ class QuestionBank extends Component
             (string) $assignment->id !== (string) $source->id
             && (string) $assignment->subject_id === (string) $source->subject_id
             && (string) $assignment->rombel?->grade_level_id === (string) $source->rombel->grade_level_id
+            && (string) $assignment->rombel_id !== (string) $source->rombel_id
             && (string) $assignment->academic_year_id === (string) $period['year']->id
             && (string) $assignment->semester_id === (string) $period['semester']->id
             && $assignment->status === 'ACTIVE' && $assignment->academicYear?->is_active && $assignment->semester?->is_active
@@ -1367,6 +1368,7 @@ class QuestionBank extends Component
                     ->where(fn ($query) => $query->whereNull('starts_at')->orWhereDate('starts_at', '<=', now()->toDateString()))
                     ->where(fn ($query) => $query->whereNull('ends_at')->orWhereDate('ends_at', '>=', now()->toDateString()))
                     ->with([
+                        'subject' => fn ($query) => $query->withoutGlobalScopes(),
                         'rombel' => fn ($query) => $query->withoutGlobalScopes()->with(['gradeLevel' => fn ($gradeQuery) => $gradeQuery->withoutGlobalScopes()]),
                         'academicYear' => fn ($query) => $query->withoutGlobalScopes(),
                         'semester' => fn ($query) => $query->withoutGlobalScopes(),
@@ -1374,12 +1376,19 @@ class QuestionBank extends Component
                 : null;
 
             if (!$sourceAssignment || !$sourceQuestionIsMapped || !$sourceGradeLevelId
+                || !$sourceAssignment->subject || !$sourceAssignment->rombel?->gradeLevel
+                || !$sourceAssignment->academicYear || !$sourceAssignment->semester
+                || (string) $sourceAssignment->rombel->academic_year_id !== (string) $sourceAssignment->academic_year_id
+                || (string) $sourceAssignment->semester->academic_year_id !== (string) $sourceAssignment->academic_year_id
+                || ($source->grade_level_id && (string) $source->grade_level_id !== (string) $sourceGradeLevelId)
                 || (string) $sourceAssignment->subject_id !== (string) $source->subject_id
                 || (string) $sourceAssignment->academic_year_id !== (string) $this->copySourceAcademicYearId
                 || (string) $sourceAssignment->semester_id !== (string) $this->copySourceSemester
                 || (string) $sourceAssignment->subject_id !== (string) $this->copySourceSubjectId
                 || (string) $sourceGradeLevelId !== (string) $this->copySourceGradeLevel
-                || !$target || !$target->rombel?->grade_level_id
+                || !$target || !$target->subject || !$target->rombel?->gradeLevel
+                || !$target->rombel?->grade_level_id
+                || (string) $target->rombel_id === (string) $sourceAssignment?->rombel_id
                 || (string) $target->subject_id !== (string) $this->copyTargetSubjectId
                 || (string) $target->rombel->grade_level_id !== (string) $this->copyTargetGradeLevel
                 || (string) $target->rombel->grade_level_id !== (string) $sourceGradeLevelId
