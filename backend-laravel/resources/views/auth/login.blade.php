@@ -26,7 +26,7 @@
         <!-- Branding Header -->
         <div class="text-center space-y-2">
             @if($loginLogoUrl)
-                <img src="{{ $loginLogoUrl }}" alt="Logo {{ $loginTenant?->name ?: 'Madrasah' }}" class="mx-auto h-20 w-20 bg-transparent object-contain sm:h-24 sm:w-24">
+                <div style="width: 84px; height: 84px; margin: 0 auto;"><img src="{{ $loginLogoUrl }}" alt="Logo {{ $loginTenant?->name ?: 'Madrasah' }}" class="mx-auto h-20 w-20 bg-transparent object-contain sm:h-24 sm:w-24" style="width: 84px; height: 84px; max-width: 84px; max-height: 84px; object-fit: contain; background: transparent;"></div>
             @else
                 <div class="w-16 h-16 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-bold text-3xl mx-auto shadow-lg shadow-emerald-600/30">C</div>
             @endif
