@@ -62,8 +62,29 @@ def test_authenticated_question_bank_livewire_actions():
         expect(edit_modal.locator('input[type="number"]').first).to_have_value("2.86")
 
         editor_surface = edit_modal.locator('[data-editor-content]')
-        edit_modal.get_by_role("button", name="RTL Arab").click()
-        expect(editor_surface.locator('[data-editor-rtl-wrapper]')).to_have_attribute("dir", "rtl")
+        rtl_button = edit_modal.get_by_role("button", name="RTL Arab")
+        rtl_button.click()
+        rtl_wrapper = editor_surface.locator('[data-editor-rtl-wrapper]')
+        expect(rtl_wrapper).to_have_attribute("dir", "rtl")
+        expect(rtl_button).to_have_attribute("aria-pressed", "true")
+        rtl_button.click()
+        expect(rtl_wrapper).to_have_attribute("dir", "ltr")
+        expect(rtl_wrapper).to_have_css("text-align", "left")
+        expect(rtl_button).to_have_attribute("aria-pressed", "false")
+        expect(edit_modal.locator('[data-editor-command="justifyLeft"]')).to_have_attribute("aria-pressed", "true")
+        option_a = edit_modal.locator('[data-math-input-target="optionA"]').first
+        option_a.fill("nilai ")
+        edit_modal.locator('[data-math-open="optionA"]').first.click()
+        math_dialog = edit_modal.get_by_role("dialog", name="Editor & Palet Rumus Matematika")
+        expect(math_dialog).to_be_visible()
+        math_dialog.locator("[data-math-input]").fill(r"\frac{1}{2}")
+        math_dialog.get_by_role("button", name="Sisipkan ke Soal / Jawaban").click()
+        expect(option_a).to_have_value("nilai 1⁄2")
+        livewire_option_value = edit_modal.evaluate("""modal => {
+            const component = modal.closest('[wire\\\\:id]');
+            return Livewire.find(component.getAttribute('wire:id')).get('optionA');
+        }""")
+        assert livewire_option_value == "nilai 1⁄2"
         edit_modal.get_by_role("button", name=re.compile(r"Tabel 2×2")).click()
         expect(editor_surface.locator("table tr")).to_have_count(2)
         expect(editor_surface.locator("table tr").first.locator("td")).to_have_count(2)
