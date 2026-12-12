@@ -658,6 +658,108 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         return app(DocxInlineContentRenderer::class)->render($paragraphs);
     }
 
+
+    public function test_tagged_and_untagged_docx_styles_infer_types_stimulus_and_answer_keys(): void
+    {
+        $paragraph = static fn (string $value): string => '<w:p><w:r><w:t xml:space="preserve">'
+            . htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</w:t></w:r></w:p>';
+        $table = static function (array $rows) use ($paragraph): string {
+            $xml = '<w:tbl>';
+            foreach ($rows as $row) {
+                $xml .= '<w:tr>';
+                foreach ($row as $cell) {
+                    $xml .= '<w:tc>' . $paragraph((string) $cell) . '</w:tc>';
+                }
+                $xml .= '</w:tr>';
+            }
+            return $xml . '</w:tbl>';
+        };
+
+        foreach ([true, false] as $tagged) {
+            $pg = $tagged ? '[PG] ' : '';
+            $pgk = $tagged ? '[PGK - Pilih 2 Jawaban Benar] ' : '';
+            $bs = $tagged ? '[B/S - 3 Pernyataan] ' : '';
+            $path = $this->createRawDocx([
+                ...($tagged
+                    ? [$paragraph('Bacalah teks berikut untuk menjawab soal nomor 1 – 3!')]
+                    : [$table([['Bacalah teks berikut untuk menjawab soal nomor 1 – 3!']])]),
+                $paragraph('Air bersih penting bagi kehidupan dan kesehatan manusia.'),
+                $paragraph('1. ' . $pg . 'Apa manfaat air bersih?'),
+                $paragraph('A. Menjaga kesehatan'),
+                $paragraph('B. Membuat haus'),
+                $paragraph('C. Mendukung kehidupan'),
+                $paragraph('D. Mengotori lingkungan'),
+                $paragraph('2. ' . $pgk . 'Pilihlah dua jawaban yang benar.'),
+                ...($tagged
+                    ? [
+                        $paragraph('☐ A. Menghemat air'),
+                        $paragraph('☑ B. Menutup keran'),
+                        $paragraph('☐ C. Membuang sampah ke sungai'),
+                    ]
+                    : [
+                        $table([
+                            ['☐ A. Menghemat air'],
+                            ['☑ B. Menutup keran'],
+                            ['☐ C. Membuang sampah ke sungai'],
+                        ]),
+                    ]),
+                $paragraph('3. ' . $bs . 'Tentukan Benar atau Salah untuk setiap pernyataan.'),
+                $table([
+                    ['Pernyataan', 'Benar', 'Salah'],
+                    ['Air bersih dibutuhkan manusia.', '', ''],
+                    ['Sampah harus dibuang ke sungai.', '', ''],
+                    ['Air perlu dijaga kebersihannya.', '', ''],
+                ]),
+                $paragraph('C. Kunci Jawaban Bahasa Indonesia'),
+                $table([['1', 'A', '2', 'Pernyataan 1 & 3', '3', 'B – S – B']]),
+            ]);
+            $parsed = app(DocxQuestionParser::class)->parse($path);
+            $this->assertSame(3, $parsed['total']);
+            $questions = $parsed['questions'];
+            $this->assertSame(['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE_GROUP'], array_column($questions, 'question_type'));
+            $this->assertSame('Apa manfaat air bersih?', $questions[0]['stem']);
+            $this->assertStringContainsString('Air bersih penting', (string) ($questions[0]['stimulus']['content'] ?? ''));
+            $this->assertSame($questions[0]['stimulus']['id'], $questions[1]['stimulus']['id']);
+            $this->assertSame($questions[0]['stimulus']['id'], $questions[2]['stimulus']['id']);
+            $this->assertSame([true, false, true], array_column($questions[2]['statements'], 'is_true'));
+            $this->assertSame(
+                ['A', 'C'],
+                array_column(array_filter($questions[1]['options'], fn (array $option): bool => $option['is_correct']), 'option_key'),
+                'PGK source key mapping: ' . json_encode([
+                    'source' => $questions[1]['source_answer_key'] ?? null,
+                    'options' => array_column($questions[1]['options'], 'option_key'),
+                    'expected_selections' => $questions[1]['expected_selections'] ?? null,
+                ])
+            );
+            foreach ($questions as $question) {
+                $this->assertSame('READY', $question['status']);
+                $this->assertSame([], $question['errors']);
+                $this->assertStringNotContainsString('Kunci Jawaban', $question['stem']);
+            }
+        }
+
+
+        $keyOnlyPath = $this->createRawDocx([
+            $paragraph('1. Pernyataan berikut berkaitan dengan lingkungan.'),
+            $paragraph('A. Sampah harus dibuang pada tempatnya.'),
+            $paragraph('B. Sungai boleh dijadikan tempat sampah.'),
+            $paragraph('C. Lingkungan bersih perlu dijaga.'),
+            $paragraph('2. Pilih jawaban yang benar.'),
+            $paragraph('A. Pilihan pertama'),
+            $paragraph('B. Pilihan kedua'),
+            $paragraph('C. Pilihan ketiga'),
+            $paragraph('D. Pilihan keempat'),
+            $paragraph('Kunci Jawaban'),
+            $table([['1', 'B - B - S', '2', 'A, C']]),
+        ]);
+        $keyOnlyParsed = app(DocxQuestionParser::class)->parse($keyOnlyPath);
+        $this->assertSame(['TRUE_FALSE_GROUP', 'MULTIPLE_RESPONSE'], array_column($keyOnlyParsed['questions'], 'question_type'));
+        $this->assertSame([true, true, false], array_column($keyOnlyParsed['questions'][0]['statements'], 'is_true'));
+        $this->assertSame(['A', 'C'], array_column(array_filter($keyOnlyParsed['questions'][1]['options'], fn (array $option): bool => $option['is_correct']), 'option_key'));
+        $this->assertSame(['READY', 'READY'], array_column($keyOnlyParsed['questions'], 'status'));
+
+    }
+
     private function createRawDocx(array $paragraphXml, array $media = [], array $imageRelationships = [], ?string $numberingXml = null): string
     {
         $path = tempnam(sys_get_temp_dir(), 'cbt-docx-');

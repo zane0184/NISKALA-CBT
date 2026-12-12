@@ -1083,7 +1083,7 @@ class DocxQuestionParser
             $isOptionParagraph = !$isTableRow && $active !== null
                 && (preg_match('/^([A-E])\\s*[.)=:]\\s*(.*)$/iu', $primaryText, $optionLabelMatch) === 1
                     || (($this->isMultipleResponseHint($active['hint'] ?? null) || empty($active['hint']))
-                        && preg_match('/^[☐□☑✓]\s*(?:[A-E]\s*[.)=:]\s*)?.+$/u', $primaryText) === 1));
+                        && preg_match('/^(?:[☐□☑✓]|\[\s*\])\s*(?:[A-E]\s*[.)=:]\s*)?.+$/u', $primaryText) === 1));
             $blockSourceFragments = array_values($block['source_fragments'] ?? []);
             $blockImageFragments = array_values(array_filter(
                 $blockSourceFragments,
@@ -1176,7 +1176,8 @@ class DocxQuestionParser
                 && ((string) ($automaticNumber['abstract_num_id'] ?? $automaticNumber['num_id'] ?? '')
                     . '|' . (string) ($automaticNumber['suffix'] ?? '')) === $dominantDecimalListFamily;
             $isQuestionStart = $isTableRow
-                ? ($active === null
+                ? (!$answerSection
+                    && $active === null
                     && preg_match($questionPattern, $primaryText, $tableQuestionMatch) === 1
                     && trim((string) ($tableQuestionMatch[3] ?? '')) !== '')
                 : ($isExplicitQuestionStart || $isAutomaticQuestionStart);
@@ -1205,6 +1206,55 @@ class DocxQuestionParser
                 && preg_match('/^(?:BACA(?:LAH)?|CERMATI|SIMAK|PERHATIKAN)\b|^TEKS\s+BERIKUT\s+(?:UNTUK|DIGUNAKAN)\b/iu', $primaryText) === 1;
             $isAnswerKeyLine = preg_match('/^(?:KUNCI(?:\s+JAWABAN)?|JAWABAN)\s*[:=]/iu', $primaryText) === 1;
             $isAnswerSectionHeading = !$isAnswerKeyLine && preg_match('/^(?:[A-Z0-9][.)]\s*)?(?:KUNCI\s+JAWABAN\s+DAN\s+PEDOMAN\s+PENSKORAN|PEDOMAN\s+PENSKORAN|KUNCI(?:\s+JAWABAN)?|DAFTAR\s+JAWABAN|JAWABAN\s+SOAL|ANSWER\s+KEY)\b.*$/iu', $primaryText) === 1;
+
+            if ($isAnswerSectionHeading) {
+                if ($active !== null) {
+                    $rawQuestions[] = $active;
+                    $active = null;
+                }
+                $answerSection = true;
+                $stimulus = null;
+                continue;
+            }
+
+            if ($answerSection) {
+                // Capture only explicitly numbered answer-key rows. Never infer
+                // an answer from option formatting, color, bold text, or order.
+                if (preg_match('/^(?:SOAL|NOMOR)\s+\d{1,3}\s*[.):]/iu', $primaryText) === 1) {
+                    $answerSection = false;
+                } else {
+                    $answerLine = $primaryText;
+                    $answerPairs = [];
+                    if ($isTableRow && count($cells) >= 2) {
+                        // Support answer-key tables with several number/key
+                        // pairs in one row (e.g. 1 | A | 2 | C | 3 | B).
+                        for ($pairIndex = 0; $pairIndex + 1 < count($cells); $pairIndex += 2) {
+                            $numberCell = trim((string) $cells[$pairIndex]);
+                            $valueCell = trim((string) $cells[$pairIndex + 1]);
+                            if (preg_match('/^(?:SOAL\\s*)?(\\d{1,3})\\s*[.):=|\\-]?$/iu', $numberCell, $numberMatch) === 1
+                                && $valueCell !== '') {
+                                $answerPairs[] = [(int) $numberMatch[1], $valueCell];
+                            }
+                        }
+                    }
+                    if ($answerPairs === []
+                        && preg_match('/^(?:SOAL\\s*)?(\\d{1,3})\\s*[.):=|\\-]\\s*(.+)$/iu', $answerLine, $answerMatch) === 1) {
+                        $answerPairs[] = [(int) $answerMatch[1], trim($answerMatch[2])];
+                    }
+                    foreach ($answerPairs as [$answerNumber, $answerValue]) {
+                        if ($answerNumber < 1 || $answerValue === '') {
+                            continue;
+                        }
+                        if (isset($answerKeys[$answerNumber]) && $answerKeys[$answerNumber] !== $answerValue) {
+                            $answerKeyWarnings[$answerNumber] = 'Terdapat lebih dari satu kunci jawaban berbeda untuk nomor ini; kunci tidak dipilih otomatis.';
+                            unset($answerKeys[$answerNumber]);
+                        } elseif (!isset($answerKeyWarnings[$answerNumber])) {
+                            $answerKeys[$answerNumber] = $answerValue;
+                        }
+                    }
+                    continue;
+                }
+            }
 
             // A paragraph or table after the final option/statement starts the
             // next reading stimulus; it must not be appended to the prior stem.
@@ -1245,6 +1295,32 @@ class DocxQuestionParser
                     'quote_boxes' => [],
                     'has_table_content' => false,
                 ];
+            }
+
+            if ($isTableRow && $this->extractStimulusQuestionRange($primaryText) !== null
+                && count(array_filter($cells, fn ($cell) => trim((string) $cell) !== '')) === 1
+                && preg_match('/(?:untuk\\s+menjawab|soal\\s+nomor)/iu', $primaryText) === 1
+                && !$answerSection) {
+                if ($active !== null) {
+                    $rawQuestions[] = $active;
+                    $active = null;
+                }
+                $stimulus = [
+                    'id' => 'STIMULUS-' . ($locator['sequence'] ?? (count($rawQuestions) + 1)),
+                    'content' => $primaryText,
+                    'source' => $locator,
+                    'scope' => 'SHARED',
+                    'first_question_pending' => true,
+                    'unsupported_blocks' => $blockUnsupported,
+                    'unsupported_features' => $blockUnsupportedFeatures,
+                    'source_fragments' => $blockSourceFragments,
+                    'source_warnings' => $blockWarnings,
+                    'table_rows' => [$cells],
+                    'question_numbers' => $this->extractStimulusQuestionRange($primaryText),
+                    'quote_boxes' => [],
+                    'has_table_content' => true,
+                ];
+                continue;
             }
 
             if ($isTableRow) {
@@ -1382,7 +1458,7 @@ class DocxQuestionParser
                 ];
                 continue;
             }
-            if (preg_match('/^[☐□☑✓]\s*(.+)$/u', $text, $checkboxMatch)
+            if (preg_match('/^(?:[☐□☑✓]|\[\s*\])\s*(.+)$/u', $text, $checkboxMatch)
                 && $active !== null
                 && ($this->isMultipleResponseHint($active['hint'] ?? null) || empty($active['hint']))) {
                 if (empty($active['hint'])) {
@@ -1441,44 +1517,7 @@ class DocxQuestionParser
                 continue;
             }
 
-            if ($answerSection) {
-                // Capture only explicitly numbered answer-key rows. Never infer
-                // an answer from option formatting, color, bold text, or order.
-                if (preg_match('/^(?:SOAL|NOMOR)\s+\d{1,3}\s*[.):]/iu', $primaryText) === 1) {
-                    $answerSection = false;
-                } else {
-                    $answerLine = $primaryText;
-                    $answerPairs = [];
-                    if ($isTableRow && count($cells) >= 2) {
-                        // Support answer-key tables with several number/key
-                        // pairs in one row (e.g. 1 | A | 2 | C | 3 | B).
-                        for ($pairIndex = 0; $pairIndex + 1 < count($cells); $pairIndex += 2) {
-                            $numberCell = trim((string) $cells[$pairIndex]);
-                            $valueCell = trim((string) $cells[$pairIndex + 1]);
-                            if (preg_match('/^(?:SOAL\\s*)?(\\d{1,3})\\s*[.):=|\\-]?$/iu', $numberCell, $numberMatch) === 1
-                                && $valueCell !== '') {
-                                $answerPairs[] = [(int) $numberMatch[1], $valueCell];
-                            }
-                        }
-                    }
-                    if ($answerPairs === []
-                        && preg_match('/^(?:SOAL\\s*)?(\\d{1,3})\\s*[.):=|\\-]\\s*(.+)$/iu', $answerLine, $answerMatch) === 1) {
-                        $answerPairs[] = [(int) $answerMatch[1], trim($answerMatch[2])];
-                    }
-                    foreach ($answerPairs as [$answerNumber, $answerValue]) {
-                        if ($answerNumber < 1 || $answerValue === '') {
-                            continue;
-                        }
-                        if (isset($answerKeys[$answerNumber]) && $answerKeys[$answerNumber] !== $answerValue) {
-                            $answerKeyWarnings[$answerNumber] = 'Terdapat lebih dari satu kunci jawaban berbeda untuk nomor ini; kunci tidak dipilih otomatis.';
-                            unset($answerKeys[$answerNumber]);
-                        } elseif (!isset($answerKeyWarnings[$answerNumber])) {
-                            $answerKeys[$answerNumber] = $answerValue;
-                        }
-                    }
-                    continue;
-                }
-            }
+
 
             // A numbered question may legitimately begin with "Perhatikan ...".
             // Do not consume that paragraph as a standalone/shared stimulus before
@@ -1534,6 +1573,9 @@ class DocxQuestionParser
                 $marker = $this->extractQuestionTypeHint($header);
                 $hint = $marker['hint'];
                 $header = $marker['header'];
+                if (empty($hint) && preg_match('/TENTUKAN\\s+BENAR\\s+ATAU\\s+SALAH|BENAR\\s+ATAU\\s+SALAH\\s+UNTUK\\s+SETIAP/iu', $header) === 1) {
+                    $hint = 'B/S';
+                }
                 $expectedSelections = $this->extractExpectedSelections($hint);
                 $inline = $this->extractInlineOptions($header);
                 $initialOptions = [];
@@ -1572,7 +1614,13 @@ class DocxQuestionParser
                 }
                 if ($isTableRow) {
                     $active['table_rows'][] = $cells;
-                    $tableOptions = $this->extractTableOptions(array_slice($cells, 1), $hint);
+                    if (preg_match('/(?:[☐□☑✓]|\\[\\s*\\])/u', implode(' ', $cells)) === 1 && empty($hint)) {
+                        $hint = 'PGK';
+                        $active['hint'] = 'PGK';
+                        $active['inferred_type'] = true;
+                    }
+                    $optionCells = $tableHeaderContainsQuestion ? array_slice($cells, 1) : $cells;
+                    $tableOptions = $this->extractTableOptions($optionCells, $hint);
                     if ($tableOptions !== []) {
                         foreach ($tableOptions as $tableOption) {
                             $optionKey = strtoupper((string) ($tableOption['option_key'] ?? ''));
@@ -1589,11 +1637,10 @@ class DocxQuestionParser
                             }
                             $active['options'][] = $tableOption;
                         }
-                    } elseif (!$tableHeaderContainsQuestion
-                        && count(array_filter(array_slice($cells, 1), fn ($cell) => trim((string) $cell) !== '')) > 0) {
+                    } elseif (count(array_filter($optionCells, fn ($cell) => trim((string) $cell) !== '')) > 0) {
                         $active['table_unclassified'] = true;
                         if (empty($block['has_nested_table'])) {
-                            $active['stem_parts'][] = implode(' | ', array_slice($cells, 1));
+                            $active['stem_parts'][] = implode(' | ', $optionCells);
                         }
                     }
                 }
@@ -1721,6 +1768,10 @@ class DocxQuestionParser
                         continue;
                     }
                 }
+                if (preg_match('/(?:[☐□☑✓]|\\[\\s*\\])/u', implode(' ', $cells)) === 1 && empty($active['hint'])) {
+                    $active['hint'] = 'PGK';
+                    $active['inferred_type'] = true;
+                }
                 $tableOptions = $this->extractTableOptions($cells, $active['hint']);
                 // Image-only choices are sometimes represented by a cell
                 // containing just "A." plus an embedded drawing. Add them
@@ -1802,6 +1853,48 @@ class DocxQuestionParser
         $questions = [];
         foreach ($rawQuestions as $raw) {
             $number = $raw['number'];
+            $sourceKeyForInference = trim((string) ($answerKeys[(int) $number] ?? ''));
+            $inferenceText = mb_strtoupper(implode(' ', $raw['stem_parts'] ?? []));
+            if (!isset($raw['expected_selections'])) {
+                $raw['expected_selections'] = $this->extractExpectedSelections($inferenceText);
+            }
+            if (empty($raw['hint']) && preg_match('/TENTUKAN\\s+BENAR\\s+ATAU\\s+SALAH|BENAR\\s+ATAU\\s+SALAH\\s+UNTUK\\s+SETIAP/iu', $inferenceText) === 1) {
+                $raw['hint'] = 'B/S';
+                $raw['inferred_type'] = true;
+            }
+            if (empty($raw['hint']) && preg_match('/PILIH(?:LAH)?\\s+(?:DUA|2)\\s+JAWABAN|PILIH\\s+LEBIH\\s+DARI\\s+SATU|JAWABAN\\s+BENAR\\s+LEBIH\\s+DARI\\s+SATU/iu', $inferenceText) === 1) {
+                $raw['hint'] = 'PGK';
+                $raw['inferred_type'] = true;
+            }
+            $keyForInference = preg_replace('/\\bPERNYATAAN\\s*/iu', '', $sourceKeyForInference) ?? $sourceKeyForInference;
+            $keyTokensForInference = preg_split('/(?:\\s*[-–—,;&+]\\s*|\\s+DAN\\s+)/iu', $keyForInference, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            $booleanKeyTokens = array_map(fn (string $token): ?bool => $this->booleanToken(trim($token, ".:()[]{} ")), $keyTokensForInference);
+            if (empty($raw['hint']) && count($keyTokensForInference) >= 2 && !in_array(null, $booleanKeyTokens, true)) {
+                $raw['hint'] = 'B/S';
+                $raw['inferred_type'] = true;
+            } elseif (empty($raw['hint']) && count($keyTokensForInference) > 1 && count($raw['options'] ?? []) >= 2) {
+                $raw['hint'] = 'PGK';
+                $raw['inferred_type'] = true;
+            }
+            if ($this->isTrueFalseGroupHint($raw['hint'] ?? null)
+                && count($raw['statements'] ?? []) === 0
+                && count($raw['options'] ?? []) >= 3) {
+                $inferredStatements = [];
+                foreach (array_values($raw['options']) as $statementIndex => $option) {
+                    $statementText = trim((string) ($option['content'] ?? ''));
+                    if ($statementText !== '') {
+                        $inferredStatements[] = [
+                            'id' => 's' . chr(97 + $statementIndex),
+                            'text' => $statementText,
+                            'is_true' => null,
+                        ];
+                    }
+                }
+                if (count($inferredStatements) >= 3) {
+                    $raw['statements'] = $inferredStatements;
+                    $raw['options'] = [];
+                }
+            }
             if (trim((string) ($raw['hint'] ?? '')) === ''
                 && count($raw['options'] ?? []) >= 2
                 && count($raw['options'] ?? []) <= 4) {
@@ -2130,7 +2223,7 @@ class DocxQuestionParser
 
     private function extractExpectedSelections(?string $hint): ?int
     {
-        if ($hint === null || preg_match('/\\bPILIH\\s+(DUA|2)\\b/iu', $hint, $match) !== 1) {
+        if ($hint === null || preg_match('/\\bPILIH(?:LAH)?\\s+(DUA|2)\\b/iu', $hint, $match) !== 1) {
             return null;
         }
         return in_array(strtoupper($match[1]), ['DUA', '2'], true) ? 2 : null;
@@ -2146,7 +2239,7 @@ class DocxQuestionParser
         if ($numbers === [] || min($numbers) < 1 || max($numbers) > self::MAX_QUESTIONS) {
             return null;
         }
-        if (preg_match('/(\\d{1,3})\\s*(?:-|–|s\\.?d\\.?)\\s*(\\d{1,3})/iu', $match[1], $range) === 1) {
+        if (preg_match('/(\\d{1,3})\\s*(?:-|–|—|s\\.?d\\.?|sampai(?:\\s+dengan)?)\\s*(\\d{1,3})/iu', $match[1], $range) === 1) {
             $start = (int) $range[1];
             $end = (int) $range[2];
             if ($end < $start || ($end - $start) > 49) {
@@ -2170,10 +2263,14 @@ class DocxQuestionParser
 
     private function isTrueFalseHeaderRow(array $cells): bool
     {
+        $first = mb_strtolower(trim((string) ($cells[0] ?? '')));
+        $second = mb_strtolower(trim((string) ($cells[1] ?? '')));
+        $third = mb_strtolower(trim((string) ($cells[2] ?? '')));
+
         return count($cells) >= 3
-            && str_contains(mb_strtolower((string) ($cells[0] ?? '')), 'pernyataan')
-            && str_contains(mb_strtolower((string) ($cells[1] ?? '')), 'benar')
-            && str_contains(mb_strtolower((string) ($cells[2] ?? '')), 'salah');
+            && str_contains($first, 'pernyataan')
+            && in_array($second, ['benar', 'b'], true)
+            && in_array($third, ['salah', 's'], true);
     }
 
     private function isTrueFalseGroupHint(?string $hint): bool
@@ -2196,7 +2293,7 @@ class DocxQuestionParser
             if ($value === '') {
                 continue;
             }
-            $hasCheckbox = preg_match('/^[☐□☑✓]\s*(.+)$/u', $value, $checkboxMatch) === 1;
+            $hasCheckbox = preg_match('/^(?:[☐□☑✓]|\\[\\s*\\])\\s*(.+)$/u', $value, $checkboxMatch) === 1;
             if ($hasCheckbox) {
                 $value = trim($checkboxMatch[1]);
             }
@@ -2206,7 +2303,7 @@ class DocxQuestionParser
                 // A trailing cell separator can survive when Word list text is
                 // flattened from table cells; it is layout, not option content.
                 $content = preg_replace('/\\s*\\|\\s*$/u', '', $content) ?? $content;
-            } elseif ($hasCheckbox && $this->isMultipleResponseHint($hint)) {
+            } elseif ($hasCheckbox) {
                 $key = chr(65 + count($options));
                 $content = $value;
             } else {
@@ -2336,7 +2433,10 @@ class DocxQuestionParser
             ];
         }
 
-        $tokens = preg_split('/[\s,;|]+/u', strtoupper(trim($answer)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $normalizedAnswer = str_ireplace('PERNYATAAN', '', strtoupper(trim($answer)));
+        $normalizedAnswer = str_ireplace('DAN', ',', $normalizedAnswer);
+        $normalizedAnswer = str_replace(['&', '–', '—', '-'], ',', $normalizedAnswer);
+        $tokens = preg_split('/[,;|\\s]+/u', $normalizedAnswer, -1, PREG_SPLIT_NO_EMPTY) ?: [];
         if ($tokens === [] || count($tokens) !== count(array_unique($tokens))) {
             return [
                 'options' => $options,
@@ -2423,7 +2523,8 @@ class DocxQuestionParser
 
         // Keep unknown tokens so booleanToken() can reject the whole key
         // instead of silently dropping an unrecognized statement answer.
-        $tokens = preg_split('/[\s,;|]+/u', $answer, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $normalizedAnswer = preg_replace('/\\bPERNYATAAN\\s*/iu', '', strtoupper(trim($answer))) ?? strtoupper(trim($answer));
+        $tokens = preg_split('/(?:\\s*[,;|&+–—-]\\s*|\\s+DAN\\s+|\\s+)/u', $normalizedAnswer, -1, PREG_SPLIT_NO_EMPTY) ?: [];
         return array_values(array_filter(array_map(
             fn (string $token): string => trim($token, ".:()[]{}"),
             $tokens
