@@ -178,6 +178,46 @@ class TenantBrandingDualWriteTest extends TestCase
         $this->assertStringNotContainsString('background: #fff', $reportHeader);
     }
 
+    public function test_all_portal_layouts_render_versioned_png_favicon_links(): void
+    {
+        $layouts = [
+            'login' => resource_path('views/auth/login.blade.php'),
+            'admin' => resource_path('views/layouts/app.blade.php'),
+            'teacher' => resource_path('views/layouts/teacher.blade.php'),
+            'student' => resource_path('views/layouts/student.blade.php'),
+        ];
+        $faviconUrl = route('favicon', ['v' => 'test-version'], false);
+
+        $this->assertSame('/favicon.ico?v=test-version', $faviconUrl);
+        $this->get($faviconUrl)->assertOk()->assertHeader('Content-Type', 'image/png');
+
+        foreach ($layouts as $name => $path) {
+            $layout = file_get_contents($path);
+            $this->assertIsString($layout, "Unable to read {$name} layout.");
+            $this->assertStringContainsString('<link rel="icon" type="image/png"', $layout, "{$name} layout must render a PNG icon link.");
+            $this->assertStringContainsString('<link rel="shortcut icon" type="image/png"', $layout, "{$name} layout must render a PNG shortcut icon link.");
+            $this->assertStringContainsString('FaviconUrl }}', $layout, "{$name} layout must bind the generated favicon URL.");
+            $this->assertStringContainsString("route('favicon', ['v' =>", $layout, "{$name} layout must use the versioned dynamic favicon endpoint.");
+        }
+    }
+
+    public function test_public_favicon_endpoint_always_returns_a_valid_png(): void
+    {
+        $response = $this->get('/favicon.ico');
+
+        $response->assertOk();
+        $this->assertSame('image/png', $response->headers->get('Content-Type'));
+        $this->assertNotEmpty($response->getContent());
+        $this->assertSame(hex2bin('89504e470d0a1a0a'), substr($response->getContent(), 0, 8));
+        $image = getimagesizefromstring($response->getContent());
+        $this->assertNotFalse($image);
+        $this->assertSame(IMAGETYPE_PNG, $image[2]);
+        $fallbackImage = imagecreatefromstring($response->getContent());
+        $this->assertNotFalse($fallbackImage);
+        $this->assertSame(127, (imagecolorat($fallbackImage, 0, 0) >> 24) & 0x7F, 'Fallback favicon must preserve full alpha transparency.');
+        imagedestroy($fallbackImage);
+    }
+
     private function prepareAdmin(): Tenant
     {
         $tenant = Tenant::create([

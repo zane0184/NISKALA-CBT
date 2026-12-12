@@ -28,6 +28,38 @@ use App\Livewire\Student\StudentGradeRecapPage;
 use App\Livewire\Kamad\KamadDashboard;
 
 Route::get('/', [AuthWebController::class, 'showLoginForm'])->name('home');
+
+Route::get('/favicon.ico', function () {
+    $branding = app(\App\Services\TenantBrandingService::class);
+    $school = $branding->currentSchoolProfile();
+    $relativePath = $school?->faviconPath ?: $school?->logoPath;
+    $absolutePath = $branding->localPath($relativePath);
+
+    if ($absolutePath && is_readable($absolutePath)) {
+        $image = @getimagesize($absolutePath);
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($absolutePath);
+
+        if ($image !== false && ($image[2] ?? null) === IMAGETYPE_PNG && $mime === 'image/png') {
+            $etag = hash_file('sha256', $absolutePath) ?: (string) filemtime($absolutePath);
+
+            return response()->file($absolutePath, [
+                'Content-Type' => 'image/png',
+                'Cache-Control' => 'public, max-age=3600, must-revalidate',
+                'ETag' => '"' . $etag . '"',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+    }
+
+    $fallback = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg==', true);
+
+    return response($fallback ?: '', 200, [
+        'Content-Type' => 'image/png',
+        'Cache-Control' => 'public, max-age=300, must-revalidate',
+        'ETag' => '"favicon-fallback-v1"',
+        'X-Content-Type-Options' => 'nosniff',
+    ]);
+})->name('favicon');
 Route::view('/system-status', 'welcome')->name('system-status');
 
 Route::get('/login', [AuthWebController::class, 'showLoginForm'])->name('login');

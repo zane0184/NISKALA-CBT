@@ -5,16 +5,13 @@
         $loginBrandingService = app(\App\Services\TenantBrandingService::class);
         $loginTenant = $loginBrandingService->currentSchoolProfile();
         $loginLogoUrl = $loginBrandingService->publicUrl($loginTenant?->logoPath);
-        $loginFavicon = $loginBrandingService->faviconAttributes($loginTenant?->faviconPath ?: $loginTenant?->logoPath);
+        $loginFaviconUrl = route('favicon', ['v' => $loginTenant?->updated_at?->timestamp ?? 'fallback-v1'], false);
     @endphp
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ $loginTenant?->shortName ?: ($loginTenant?->name ?: 'Login CBT Madrasah') }}</title>
-    @if($loginFavicon)
-        <link rel="icon" type="{{ $loginFavicon['mime'] }}" href="{{ $loginFavicon['url'] }}">
-    @else
-        <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
-    @endif
+    <link rel="icon" type="image/png" href="{{ $loginFaviconUrl }}">
+    <link rel="shortcut icon" type="image/png" href="{{ $loginFaviconUrl }}">
     <link rel="stylesheet" href="{{ asset('css/student-portal.css') }}">
     <style>
         body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }

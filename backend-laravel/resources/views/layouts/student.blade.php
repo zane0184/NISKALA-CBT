@@ -11,9 +11,10 @@
     @php($schoolProfile = (object) ['school_name' => data_get($schoolProfileForTitle, 'name') ?: 'NISKALA-CBT', 'name' => data_get($schoolProfileForTitle, 'name'), 'shortName' => data_get($schoolProfileForTitle, 'shortName'), 'logoPath' => data_get($schoolProfileForTitle, 'logoPath'), 'faviconPath' => data_get($schoolProfileForTitle, 'faviconPath')])
     @php($studentBrandingService = app(\App\Services\TenantBrandingService::class))
     @php($studentLogoUrl = $studentBrandingService->publicUrl($schoolProfile->logoPath))
-    @php($studentFavicon = $studentBrandingService->faviconAttributes($schoolProfile->faviconPath ?: $schoolProfile->logoPath))
+    @php($studentFaviconUrl = route('favicon', ['v' => $schoolProfileForTitle?->updated_at?->timestamp ?? 'fallback-v1'], false))
     <title>{{ $title ?? $pageTitle ?? 'Dashboard' }} — {{ $schoolProfile->school_name ?? 'NISKALA-CBT' }}</title>
-    @if($studentFavicon)<link rel="icon" type="{{ $studentFavicon['mime'] }}" href="{{ $studentFavicon['url'] }}">@endif
+    <link rel="icon" type="image/png" href="{{ $studentFaviconUrl }}">
+    <link rel="shortcut icon" type="image/png" href="{{ $studentFaviconUrl }}">
     <link rel="stylesheet" href="{{ asset('css/student-portal.css') . '?v=20261211-avatar-size-lock' }}">
     @livewireStyles
     <style>

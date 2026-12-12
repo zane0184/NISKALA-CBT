@@ -7,15 +7,12 @@
         $tenantBrandingService = app(\App\Services\TenantBrandingService::class);
         $tenantBranding = $tenantBrandingService->currentSchoolProfile();
         $tenantLogoUrl = $tenantBrandingService->publicUrl($tenantBranding?->logoPath);
-        $tenantFavicon = $tenantBrandingService->faviconAttributes($tenantBranding?->faviconPath ?: $tenantBranding?->logoPath);
+        $tenantFaviconUrl = route('favicon', ['v' => $tenantBranding?->updated_at?->timestamp ?? 'fallback-v1'], false);
         $schoolProfile = (object) ['school_name' => $tenantBranding?->name ?: 'NISKALA-CBT'];
     @endphp
     <title>{{ $title ?? $pageTitle ?? 'Dashboard' }} — {{ $schoolProfile->school_name ?? 'NISKALA-CBT' }}</title>
-    @if($tenantFavicon)
-        <link rel="icon" type="{{ $tenantFavicon['mime'] }}" href="{{ $tenantFavicon['url'] }}">
-    @else
-        <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
-    @endif
+    <link rel="icon" type="image/png" href="{{ $tenantFaviconUrl }}">
+    <link rel="shortcut icon" type="image/png" href="{{ $tenantFaviconUrl }}">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {

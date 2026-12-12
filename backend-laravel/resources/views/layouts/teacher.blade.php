@@ -10,9 +10,10 @@
     @php($schoolProfile = (object) ['school_name' => data_get($schoolProfileForTitle, 'name') ?: 'NISKALA-CBT', 'logoPath' => data_get($schoolProfileForTitle, 'logoPath'), 'faviconPath' => data_get($schoolProfileForTitle, 'faviconPath')])
     @php($teacherBrandingService = app(\App\Services\TenantBrandingService::class))
     @php($teacherLogoUrl = $teacherBrandingService->publicUrl($schoolProfile->logoPath))
-    @php($teacherFavicon = $teacherBrandingService->faviconAttributes($schoolProfile->faviconPath ?: $schoolProfile->logoPath))
+    @php($teacherFaviconUrl = route('favicon', ['v' => $schoolProfileForTitle?->updated_at?->timestamp ?? 'fallback-v1'], false))
     <title>{{ $title ?? $pageTitle ?? 'Dashboard' }} — {{ $schoolProfile->school_name ?? 'NISKALA-CBT' }}</title>
-    @if($teacherFavicon)<link rel="icon" type="{{ $teacherFavicon['mime'] }}" href="{{ $teacherFavicon['url'] }}">@endif
+    <link rel="icon" type="image/png" href="{{ $teacherFaviconUrl }}">
+    <link rel="shortcut icon" type="image/png" href="{{ $teacherFaviconUrl }}">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
