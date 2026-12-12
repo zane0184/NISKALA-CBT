@@ -6,6 +6,7 @@ use App\Contexts\TenantContext;
 use App\Livewire\Admin\ExamManagement;
 use App\Livewire\Admin\QuestionBank;
 use App\Livewire\Teacher\QuestionDocxImport;
+use App\Livewire\Teacher\QuestionDocxImportRepair;
 use App\Models\AcademicYear;
 use App\Models\AssessmentTaxonomyOption;
 use App\Models\AuditLog;
@@ -236,6 +237,58 @@ class DocxRepairConcurrencyAndExamSnapshotIntegrationTest extends TestCase
         );
         $shortSnapshot = $snapshots->first(fn ($snapshot): bool => data_get($snapshot->metadata, 'question_type') === 'SHORT_ANSWER');
         $this->assertSame(['Jakarta'], data_get($shortSnapshot->metadata, 'accepted_answers'));
+    }
+
+    public function test_docx_repair_accepts_two_decimal_points_and_saves_question_as_draft(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+
+        $sourceHash = str_repeat('c', 64);
+        $imported = app(DocxQuestionDraftImporter::class)->import(
+            [$this->sourceRow()],
+            $sourceHash,
+            (string) $fixture['assignment']->id,
+            [],
+            [],
+            null,
+            null,
+            null,
+            []
+        );
+
+        $this->assertSame(1, $imported['needs_repair']);
+        $item = DB::table('question_docx_import_items')
+            ->where('tenant_id', $fixture['tenant']->id)
+            ->where('batch_id', DB::table('question_docx_import_batches')
+                ->where('tenant_id', $fixture['tenant']->id)
+                ->where('file_sha256', $sourceHash)
+                ->value('id'))
+            ->sole();
+
+        $changes = $this->repairChanges();
+        $changes['default_points'] = 2.86;
+
+        Livewire::test(QuestionDocxImportRepair::class)
+            ->call('editItem', (string) $item->id)
+            ->assertSee('step="0.01"', false)
+            ->assertSet('editingItemId', (string) $item->id)
+            ->set('form', $changes)
+            ->call('saveRepair')
+            ->assertHasNoErrors()
+            ->assertSet('editingItemId', null);
+
+        $repairedItem = DB::table('question_docx_import_items')->where('id', $item->id)->sole();
+        $this->assertSame('DRAFT_BY_CHOICE', $repairedItem->state);
+        $this->assertNotNull($repairedItem->question_id);
+
+        $version = QuestionVersion::query()
+            ->where('question_id', (string) $repairedItem->question_id)
+            ->where('is_current', true)
+            ->sole();
+
+        $this->assertSame('DRAFT', $version->status);
+        $this->assertEquals(2.86, (float) $version->default_points);
     }
 
     public function test_repaired_docx_question_is_published_and_automatically_included_in_exam_snapshot(): void
