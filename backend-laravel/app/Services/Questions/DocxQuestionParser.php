@@ -1006,7 +1006,6 @@ class DocxQuestionParser
         }
         $blocks = $expandedBlocks;
 
-    {
         $rawQuestions = [];
         $answerSection = false;
         $answerKeys = [];
@@ -1124,6 +1123,7 @@ class DocxQuestionParser
             // Recognize the current AKM/TKA type tags before their optional question number.
             $taggedQuestionMatch = [];
             $isTaggedQuestionStart = !$isTableRow
+                && preg_match('/^\s*(?:\((?:PGK|PG|B\s*\/\s*S|BENAR\s*\/\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\s+SINGKAT)?|SHORT\s+ANSWER)\b[^)]*\)|\[(?:PGK|PG|B\s*\/\s*S|BENAR\s*\/\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\s+SINGKAT)?|SHORT\s+ANSWER)\b[^]]*\])\s*\S/iu', $primaryText, $taggedQuestionMatch) === 1;
             // A leading inline image with a stem is a valid first question even
             // when the teacher omitted its literal question number.
             if (!$isTableRow && $active === null && $rawQuestions === [] && $stimulus === null
@@ -1131,7 +1131,7 @@ class DocxQuestionParser
                 && !$isExplicitQuestionStart && !$isTaggedQuestionStart) {
                 $isTaggedQuestionStart = true;
             }
-                && preg_match('/^\s*(?:\((?:PGK|PG|B\s*\/\s*S|BENAR\s*\/\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\s+SINGKAT)?|SHORT\s+ANSWER)\b[^)]*\)|\[(?:PGK|PG|B\s*\/\s*S|BENAR\s*\/\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\s+SINGKAT)?|SHORT\s+ANSWER)\b[^]]*\])\s*\S/iu', $primaryText, $taggedQuestionMatch) === 1;
+
             if (!$isExplicitQuestionStart && $isTaggedQuestionStart) {
                 $questionMatch = ['', '', (string) ($lastDetectedQuestionNumber + 1), $primaryText];
                 $isExplicitQuestionStart = true;
