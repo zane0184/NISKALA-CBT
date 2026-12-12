@@ -45,6 +45,8 @@ class QuestionDocxImport extends Component
     #[Locked]
     public array $previewMedia = [];
     public bool $hasPreview = false;
+    public int $previewActiveIndex = 0;
+    public string $previewDevice = 'mobile';
 
     public function mount(): void
     {
@@ -1037,6 +1039,21 @@ class QuestionDocxImport extends Component
     {
         $this->authorizeAccess();
         return app(DocxQuestionTemplate::class)->download();
+    }
+
+
+    public function showQuestionInStudentPreview(int $index): void
+    {
+        $this->authorizeAccess();
+        abort_unless(array_key_exists($index, $this->questions), 404, 'Soal preview tidak ditemukan.');
+        $this->previewActiveIndex = $index;
+    }
+
+    public function setStudentPreviewDevice(string $device): void
+    {
+        $this->authorizeAccess();
+        abort_unless(in_array($device, ['mobile', 'desktop'], true), 422);
+        $this->previewDevice = $device;
     }
 
     public function render()

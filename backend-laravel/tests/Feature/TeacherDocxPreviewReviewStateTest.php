@@ -380,6 +380,28 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         return compact('tenant', 'user', 'role', 'permission', 'profile', 'curriculum', 'phase', 'grade', 'year', 'semester', 'subject', 'rombel', 'assignment');
     }
 
+
+    public function test_student_live_preview_is_inside_step_two_and_supports_mobile_desktop_and_question_types(): void
+    {
+        $view = file_get_contents(resource_path('views/livewire/teacher/question-docx-import.blade.php'));
+        $component = file_get_contents(app_path('Livewire/Teacher/QuestionDocxImport.php'));
+        $stepTwo = strpos($view, 'Ruang lingkup CBT');
+        $preview = strpos($view, 'Live Preview Tampilan Siswa');
+        $stepThree = strpos($view, 'Langkah 3');
+
+        $this->assertNotFalse($stepTwo);
+        $this->assertNotFalse($preview);
+        $this->assertNotFalse($stepThree);
+        $this->assertGreaterThan($stepTwo, $preview);
+        $this->assertLessThan($stepThree, $preview);
+        foreach (['Mobile (HP)', 'Desktop (PC)', 'Soal {{ $loop->iteration }}', '‹ Sebelumnya', 'Berikutnya ›', 'Pratinjau di Kanan', 'Stimulus Bacaan', 'MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE_GROUP', 'Pernyataan', 'SHORT_ANSWER', 'ESSAY'] as $expected) {
+            $this->assertStringContainsString($expected, $view);
+        }
+        $this->assertStringContainsString('showQuestionInStudentPreview', $component);
+        $this->assertStringContainsString('setStudentPreviewDevice', $component);
+        $this->assertStringContainsString("data_get(\$activeStudentQuestion, 'stimulus.content')", $view);
+    }
+
     public function test_preview_view_exposes_contrasting_status_markers_and_sequential_review_navigation(): void
     {
         $view = file_get_contents(resource_path('views/livewire/teacher/question-docx-import.blade.php'));
