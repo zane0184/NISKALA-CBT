@@ -1654,6 +1654,15 @@ class QuestionBank extends Component
                 ]);
             }
 
+            if ($sourceQuestions->contains(fn (Question $question): bool =>
+                (string) $question->subject_id !== (string) $sourceAssignment->subject_id
+                || (string) $question->grade_level_id !== (string) $sourceAssignment->rombel->grade_level_id
+            )) {
+                throw ValidationException::withMessages([
+                    'bulkCopySourceAssignmentId' => 'Paket sumber berisi soal dengan mata pelajaran atau tingkatan kelas yang tidak konsisten dengan penugasannya. Penyalinan dihentikan.',
+                ]);
+            }
+
             $tenantId = (string) ($user->tenant_id ?? '');
             foreach ($targetAssignments as $targetAssignment) {
                 foreach ($sourceQuestions as $source) {
