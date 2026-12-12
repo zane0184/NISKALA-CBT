@@ -524,7 +524,7 @@ final class DocxQuestionMediaExtractor
                         $barWidth = max(5, (int) floor($groupWidth * 0.72 / $seriesCount));
                         $x1 = (int) ($left + $categoryIndex * $groupWidth + $groupWidth * 0.14 + $seriesIndex * $barWidth);
                         $y = (int) round($bottom - (($value - $minValue) / $range) * ($bottom - $top));
-                        imagefilledrectangle($image, $x1, min($bottom, $y), $x1 + $barWidth - 2, max($top, $y), $palette[$seriesIndex % count($palette)]);
+                        imagefilledrectangle($image, $x1, min($bottom, $y), $x1 + $barWidth - 2, $bottom, $palette[$seriesIndex % count($palette)]);
                     }
                     imagestring($image, 2, (int) ($left + $categoryIndex * $groupWidth), $bottom + 12, substr($label, 0, 12), $muted);
                 }
