@@ -97,16 +97,72 @@ class QuestionDocxImport extends Component
         Cache::put($this->batchCacheKey(), $this->questions, now()->addMinutes(60));
         $this->batchCacheWarning = null;
         $this->questionSummaries = [];
-        foreach ($this->questions as $index => $question) {
+        $validCount = 0;
+        $reviewCount = 0;
+        foreach ($this->questions as $index => &$question) {
+            $reasons = $this->reviewReasons($question);
+            $question['review_reasons'] = $reasons;
+            $question['review_status'] = $reasons === [] ? 'valid' : 'needs_review';
+            $question['status'] = $question['review_status'] === 'valid' ? 'READY' : 'NEEDS_REVIEW';
+            $validCount += $question['review_status'] === 'valid' ? 1 : 0;
+            $reviewCount += $question['review_status'] === 'needs_review' ? 1 : 0;
             $this->questionSummaries[] = [
                 'index' => (int) $index,
                 'source_number' => (int) ($question['source_number'] ?? ($index + 1)),
                 'question_type' => (string) ($question['question_type'] ?? ''),
                 'publish_on_import' => (bool) ($question['publish_on_import'] ?? false),
-                'status' => !empty($question['errors']) ? 'Perlu ditinjau' : 'Siap diperiksa',
+                'status' => $question['review_status'] === 'needs_review' ? 'Perlu Cek' : 'Valid Awal',
+                'review_reasons' => $reasons,
                 'title' => mb_substr(trim(strip_tags((string) ($question['stem'] ?? ''))), 0, 90),
             ];
         }
+        unset($question);
+
+        $this->summary = array_merge($this->summary, [
+            'total' => count($this->questions),
+            'valid' => $validCount,
+            'invalid' => $reviewCount,
+        ]);
+    }
+
+    /**
+     * Re-evaluate only repairable parser findings against the current preview
+     * values. Unsupported source structures remain fail-closed until re-import.
+     *
+     * @return list<string>
+     */
+    private function reviewReasons(array $question): array
+    {
+        $options = array_values($question['options'] ?? []);
+        $stemIsEmpty = trim(strip_tags((string) ($question['stem'] ?? ''))) === '';
+        $type = (string) ($question['question_type'] ?? '');
+
+        $reasons = array_filter($question['errors'] ?? [], function ($reason) use ($question, $options, $stemIsEmpty, $type): bool {
+            $reason = (string) $reason;
+            if (str_contains($reason, 'Teks soal belum ditemukan')) {
+                return $stemIsEmpty;
+            }
+            if (str_contains($reason, 'pilihan jawaban belum lengkap')
+                || str_contains($reason, 'Pilihan ganda harus memiliki')) {
+                return count($options) < 2 || count($options) > 5;
+            }
+            if (str_contains($reason, 'Soal menjodohkan memerlukan')) {
+                return count($question['matching_pairs'] ?? []) < 2;
+            }
+            if (str_contains($reason, 'Kunci jawaban') || str_contains($reason, 'kunci jawaban')) {
+                $hasSelectedAnswer = collect($options)->contains(fn (array $option): bool =>
+                    in_array($option['is_correct'] ?? false, [true, 1, '1'], true)
+                );
+                return !$hasSelectedAnswer && empty($question['answer_key_confirmed']);
+            }
+
+            return true;
+        });
+
+        return array_values(array_unique(array_filter(
+            array_map(static fn ($reason): string => trim((string) $reason), $reasons),
+            static fn (string $reason): bool => $reason !== ''
+        )));
     }
 
     public function updateQuestionField(int $questionIndex, string $field, mixed $value): void
