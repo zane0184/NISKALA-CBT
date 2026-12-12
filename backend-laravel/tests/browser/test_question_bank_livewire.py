@@ -102,7 +102,37 @@ def test_authenticated_question_bank_livewire_actions():
         expect(
             page.get_by_text(re.compile(r"Soal berhasil disalin sebagai Draf dengan kode SALIN-"))
         ).to_be_visible()
-        expect(page.get_by_text(re.compile(r"SALIN-[A-Z0-9]+"))).to_be_visible()
+        expect(page.get_by_text(re.compile(r"SALIN-[A-Z0-9]+")).first).to_be_visible()
+
+        copied_card = page.locator('[wire\\:key^="question-card-"]').filter(
+            has=page.get_by_text(re.compile(r"SALIN-[A-Z0-9]+"))
+        )
+        expect(copied_card).to_have_count(1)
+
+        with page.expect_response(
+            lambda response: "/livewire/update" in response.url
+            and response.request.method == "POST"
+        ) as publish_response:
+            copied_card.get_by_role("button", name="Publikasikan").click()
+        assert publish_response.value.status == 200
+        expect(copied_card).to_contain_text("PUBLISHED")
+
+        with page.expect_response(
+            lambda response: "/livewire/update" in response.url
+            and response.request.method == "POST"
+        ) as archive_open_response:
+            copied_card.get_by_role("button", name=re.compile(r"Arsipkan")).click()
+        assert archive_open_response.value.status == 200
+        archive_modal = page.locator('[wire\\:key^="question-archive-modal"]')
+        expect(archive_modal.get_by_role("heading", name="Konfirmasi Hapus Soal")).to_be_visible()
+
+        with page.expect_response(
+            lambda response: "/livewire/update" in response.url
+            and response.request.method == "POST"
+        ) as archive_confirm_response:
+            archive_modal.get_by_role("button", name="Ya, Hapus Soal").click()
+        assert archive_confirm_response.value.status == 200
+        expect(copied_card).to_have_count(0)
 
         assert livewire_responses and all(
             status == 200 for status in livewire_responses
