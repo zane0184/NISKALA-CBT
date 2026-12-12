@@ -1825,6 +1825,9 @@ class DocxQuestionParser
                 foreach ($mappedOptions as $optionIndex => &$option) {
                     $content = (string) ($option['content'] ?? '');
                     $content = preg_replace('/^[A-E]\\s*[.)=:]\\s*/iu', '', $content) ?? $content;
+                    // Flattened Word table rows can leave the cell delimiter on
+                    // an automatically numbered option paragraph.
+                    $content = preg_replace('/[\\s\\p{Z}]*\\|[\\s\\p{Z}]*$/u', '', $content) ?? $content;
                     $option['option_key'] = chr(65 + $optionIndex);
                     $option['content'] = trim(preg_replace('/[\\s\\p{Z}]+/u', ' ', $content) ?? $content);
                 }
