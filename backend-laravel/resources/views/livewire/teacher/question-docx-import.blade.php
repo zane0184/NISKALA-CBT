@@ -114,8 +114,8 @@
                 </div>
             </header>
             <div class="flex min-h-0 flex-1 items-center justify-center overflow-auto py-3" data-student-preview-stage>
-                <div class="{{ $previewDevice === 'mobile' ? 'relative flex max-w-full flex-col overflow-hidden rounded-[32px] border-[6px] border-slate-800 bg-slate-50 shadow-2xl' : 'flex h-[85vh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-slate-100 shadow-2xl' }}" style="{{ $previewDevice === 'mobile' ? 'width: 340px; min-width: 320px; max-width: 92vw; height: min(740px, 84vh); max-height: 84vh;' : '' }}" data-preview-device="{{ $previewDevice }}">
-                    <div class="student-topbar flex min-h-[60px] shrink-0 items-center justify-between gap-3 bg-slate-900 px-4 py-3 text-white">
+                <div class="{{ $previewDevice === 'mobile' ? 'relative flex max-w-full flex-col overflow-hidden rounded-[32px] border-[6px] border-slate-800 bg-slate-50 shadow-2xl' : 'flex h-[85vh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-slate-100 shadow-2xl' }}" style="{{ $previewDevice === 'mobile' ? 'width: 340px; min-width: 320px; max-width: 92vw; height: min(760px, 88vh); max-height: 88vh;' : '' }}" data-preview-device="{{ $previewDevice }}">
+                    <div class="student-topbar flex min-h-[48px] shrink-0 items-center justify-between gap-2 bg-slate-900 px-3 py-2 text-white">
                         <div class="min-w-0">
                             <p class="text-[9px] font-bold uppercase tracking-[0.18em] text-slate-300">CBT Madrasah</p>
                             <p class="truncate text-sm font-extrabold">{{ $selectedAssignment?->subject?->name ?? 'Ujian CBT' }} · {{ $selectedAssignment?->rombel?->name ?? 'Simulasi Siswa' }}</p>
@@ -124,14 +124,14 @@
                     </div>
 
                     <div x-data="{ fontScale: 1 }" :style="'--exam-font-scale:' + fontScale" class="flex min-h-0 flex-1 flex-col">
-                        <div class="sticky top-0 z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white p-3 shadow-sm sm:px-4">
+                        <div class="sticky top-0 z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white p-2 shadow-sm sm:px-3">
                             <div>
                                 <p class="text-[10px] text-slate-500">Sisa waktu</p>
-                                <p class="text-2xl font-black tabular-nums text-slate-900">45:00</p>
+                                <p class="text-xl font-black tabular-nums text-slate-900">45:00</p>
                             </div>
                             <div class="flex min-w-0 flex-wrap items-center justify-end gap-2">
                                 <div class="flex items-center gap-1" id="exam-font-controls" role="group" aria-label="Ukuran huruf soal">
-                                    <button type="button" x-on:click="fontScale = 0.9" x-bind:aria-pressed="fontScale === 0.9" class="min-h-9 min-w-9 rounded-lg border border-slate-300 bg-white px-2 text-xs font-extrabold text-slate-800">A-</button>
+                                    <button type="button" x-on:click="fontScale = 0.9" x-bind:aria-pressed="fontScale === 0.9" class="min-h-8 min-w-8 rounded-lg border border-slate-300 bg-white px-2 text-xs font-extrabold text-slate-800">A-</button>
                                     <button type="button" x-on:click="fontScale = 1" x-bind:aria-pressed="fontScale === 1" class="min-h-9 min-w-9 rounded-lg border border-slate-300 bg-white px-2 text-xs font-extrabold text-slate-800">A</button>
                                     <button type="button" x-on:click="fontScale = 1.15" x-bind:aria-pressed="fontScale === 1.15" class="min-h-9 min-w-9 rounded-lg border border-slate-300 bg-white px-2 text-xs font-extrabold text-slate-800">A+</button>
                                 </div>
@@ -235,7 +235,7 @@
                             </div>
                         @else
                             <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-                                <div class="min-h-0 flex-1 overflow-y-auto p-3 pb-36">
+                                <div class="min-h-0 flex-1 overflow-y-auto p-3 pb-28">
                                     <article class="question-card space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" style="font-size:calc(1rem * var(--exam-font-scale, 1))">
                                         <div class="mb-4 flex items-center justify-between gap-2"><span class="text-sm font-semibold text-blue-700">Soal {{ $previewActiveIndex + 1 }} dari {{ count($questions) }}</span><span class="text-xs text-slate-500">{{ $activeStudentQuestion['default_points'] ?? 1 }} poin</span></div>
                                         @if(!empty($activeStudentQuestion['preview_stem_media']))
@@ -288,13 +288,13 @@
                                         </div>
                                     </article>
                                 </div>
-                                <div class="absolute inset-x-0 bottom-16 z-20 grid grid-cols-2 gap-2 border-t border-slate-200 bg-white p-3 shadow-lg">
-                                    <button type="button" wire:click="showQuestionInStudentPreview({{ max(0, $previewActiveIndex - 1) }})" @disabled($previewActiveIndex <= 0) class="min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-3 text-xs font-bold text-slate-700 disabled:opacity-40">Sebelumnya</button>
-                                    <button type="button" wire:click="showQuestionInStudentPreview({{ min(count($questions) - 1, $previewActiveIndex + 1) }})" @disabled($previewActiveIndex >= count($questions) - 1) class="min-h-12 rounded-xl bg-blue-700 px-3 py-3 text-xs font-bold text-white disabled:opacity-40">Berikutnya</button>
+                                <div class="absolute inset-x-0 bottom-14 z-20 grid grid-cols-2 gap-2 border-t border-slate-200 bg-white p-2 shadow-lg">
+                                    <button type="button" wire:click="showQuestionInStudentPreview({{ max(0, $previewActiveIndex - 1) }})" @disabled($previewActiveIndex <= 0) class="min-h-10 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 disabled:opacity-40">Sebelumnya</button>
+                                    <button type="button" wire:click="showQuestionInStudentPreview({{ min(count($questions) - 1, $previewActiveIndex + 1) }})" @disabled($previewActiveIndex >= count($questions) - 1) class="min-h-10 rounded-xl bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-40">Berikutnya</button>
                                 </div>
-                                <details class="absolute inset-x-3 bottom-2 top-2 z-30 flex flex-col justify-end" aria-label="Navigasi Nomor Soal">
-                                    <summary class="mt-auto flex min-h-12 cursor-pointer list-none items-center justify-center rounded-full border border-slate-700 bg-slate-900 px-4 py-3 text-xs font-bold text-white shadow-lg">Nomor soal &amp; navigasi</summary>
-                                    <div class="absolute bottom-full mb-2 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl" style="max-height: 56%; overflow-y: auto;">
+                                <details class="relative z-30 shrink-0 px-3 pb-2" aria-label="Navigasi Nomor Soal" data-mobile-question-navigation>
+                                    <summary class="flex min-h-10 cursor-pointer list-none items-center justify-center rounded-full border border-slate-700 bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-lg" data-mobile-question-navigation-trigger>Nomor soal &amp; navigasi</summary>
+                                    <div class="absolute bottom-full left-3 right-3 z-40 mb-2 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl" style="max-height: 56%; overflow-y: auto;" data-mobile-question-navigation-panel>
                                         <div class="mb-3 flex items-center justify-between gap-2"><h3 class="font-bold text-slate-900">Daftar Nomor Soal</h3><button type="button" x-on:click="$el.closest('details').open = false" aria-label="Tutup daftar nomor soal" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-lg font-bold text-slate-500 hover:bg-slate-100">×</button></div>
                                         <button type="button" wire:click="toggleStudentPreviewFlag" aria-pressed="{{ in_array($previewActiveIndex, $studentPreviewFlaggedQuestions, true) ? 'true' : 'false' }}" class="mb-3 w-full rounded-xl border border-amber-400 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900">Ragu-Ragu</button>
                                         <div class="grid grid-cols-5 gap-2">
