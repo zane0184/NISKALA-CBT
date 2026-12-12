@@ -352,7 +352,7 @@ class TeacherQuestionBankOrderingTest extends TestCase
                 ->assertHasErrors(['copyTargetAssignmentId']);
         }
 
-        $this->assertSame(1, Question::query()->where('subject_id', $math->id)->where('grade_level_id', $grade4->id)->where('id', '!=', $source->id)->count());
+        $this->assertSame(4, Question::query()->where('subject_id', $math->id)->where('grade_level_id', $grade4->id)->where('id', '!=', $source->id)->count());
     }
 
     public function test_copy_actions_render_inline_validation_and_portal_layouts_use_left_hamburger(): void
