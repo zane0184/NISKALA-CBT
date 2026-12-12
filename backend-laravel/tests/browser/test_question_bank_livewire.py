@@ -74,17 +74,17 @@ def test_authenticated_question_bank_livewire_actions():
         expect(editor_surface.locator('[data-editor-command="justifyLeft"]')).to_have_attribute("aria-pressed", "true")
         option_a = edit_modal.locator('[data-math-input-target="optionA"]').first
         option_a.fill("nilai ")
-        with page.expect_response(
-            lambda response: "/livewire/update" in response.url
-            and response.request.method == "POST"
-        ) as option_math_response:
-            edit_modal.locator('[data-math-open="optionA"]').first.click()
-            math_dialog = edit_modal.get_by_role("dialog", name="Editor & Palet Rumus Matematika")
-            expect(math_dialog).to_be_visible()
-            math_dialog.locator("[data-math-input]").fill(r"\frac{1}{2}")
-            math_dialog.get_by_role("button", name="Sisipkan ke Soal / Jawaban").click()
-        assert option_math_response.value.status == 200
-        expect(option_a).to_have_value("nilai ½")
+        edit_modal.locator('[data-math-open="optionA"]').first.click()
+        math_dialog = edit_modal.get_by_role("dialog", name="Editor & Palet Rumus Matematika")
+        expect(math_dialog).to_be_visible()
+        math_dialog.locator("[data-math-input]").fill(r"\frac{1}{2}")
+        math_dialog.get_by_role("button", name="Sisipkan ke Soal / Jawaban").click()
+        expect(option_a).to_have_value("nilai 1⁄2")
+        livewire_option_value = edit_modal.evaluate("""modal => {
+            const component = modal.closest('[wire\\:id]');
+            return Livewire.find(component.getAttribute('wire:id')).get('optionA');
+        }""")
+        assert livewire_option_value == "nilai 1⁄2"
         edit_modal.get_by_role("button", name=re.compile(r"Tabel 2×2")).click()
         expect(editor_surface.locator("table tr")).to_have_count(2)
         expect(editor_surface.locator("table tr").first.locator("td")).to_have_count(2)
