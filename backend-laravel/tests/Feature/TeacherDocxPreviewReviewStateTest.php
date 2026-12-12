@@ -406,10 +406,13 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'file_sha256' => str_repeat('a', 64), 'excluded_content' => [],
         ]);
         $this->app->instance(DocxQuestionParser::class, $parser);
-        $mediaExtractor = \Mockery::mock(\App\Services\Questions\DocxQuestionMediaExtractor::class);
-        $mediaExtractor->shouldReceive('extractForQuestions')->once()->andReturn([]);
-        $this->app->instance(\App\Services\Questions\DocxQuestionMediaExtractor::class, $mediaExtractor);
-        $file = UploadedFile::fake()->createWithContent('preview.docx', 'DOCX preview fixture');
+        $docxPath = tempnam(sys_get_temp_dir(), 'niskala-docx-preview-');
+        $archive = new \\ZipArchive();
+        $this->assertSame(true, $archive->open($docxPath, \\ZipArchive::CREATE | \\ZipArchive::OVERWRITE));
+        $archive->addFromString('word/document.xml', '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>');
+        $archive->addFromString('word/_rels/document.xml.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>');
+        $archive->close();
+        $file = new UploadedFile($docxPath, 'preview.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', UPLOAD_ERR_OK, true);
         $component = Livewire::test(QuestionDocxImport::class)
             ->set('file', $file)->set('selectedAssignmentId', (string) $fixture['assignment']->id)
             ->call('preview')->assertHasNoErrors()
@@ -426,6 +429,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                 ->assertSee('font-size:' . $fontSize, false);
         }
         $component->call('closeStudentPreviewModal')->assertSet('showStudentPreviewModal', false);
+        @unlink($docxPath);
     }
 
     public function test_preview_view_exposes_contrasting_status_markers_and_sequential_review_navigation(): void
