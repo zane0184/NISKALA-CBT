@@ -236,12 +236,20 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $this->actingAs($user);
         $component = Livewire::test(QuestionBank::class)
             ->call('copyQuestion', $source->id)
+            ->assertSet('copySourceAcademicYearId', $sourceYear->id)
+            ->assertSet('copySourceSemester', $sourceSemester->id)
+            ->assertSet('copySourceSubjectId', $math->id)
+            ->assertSet('copySourceGradeLevel', $grade4->id)
+            ->assertSet('copySourceAssignmentId', $sourceAssignment->id)
+            ->assertSet('copyTargetSubjectId', $math->id)
+            ->assertSet('copyTargetGradeLevel', $grade4->id)
             ->assertSet('copyTargetAcademicYearId', $targetYear->id)
             ->assertSet('copyTargetSemesterId', $targetSemester->id)
-            ->assertSee('Tahun Ajaran Tujuan')
-            ->assertSee('Semester Tujuan')
-            ->set('copyTargetAcademicYearId', $targetYear->id)
-            ->set('copyTargetSemesterId', $targetSemester->id)
+            ->assertSee('Mata Pelajaran Tujuan')
+            ->assertSee('Tingkatan Kelas Tujuan')
+            ->assertSee('Periode Aktif:')
+            ->assertDontSee('Tahun Ajaran Tujuan')
+            ->assertDontSee('Semester Tujuan')
             ->set('copyTargetAssignmentId', $parallelAssignment->id)
             ->call('confirmCopyQuestion')
             ->assertHasNoErrors()
@@ -256,7 +264,7 @@ class TeacherQuestionBankOrderingTest extends TestCase
             ->call('confirmCopyQuestion')
             ->assertHasErrors(['copyTargetAssignmentId'])
             ->assertSet('showCopyModal', true)
-            ->assertSee('Pilih rombel paralel');
+            ->assertSee('Pilih rombel tujuan');
 
         Livewire::test(QuestionBank::class)
             ->set('assignmentFilter', '') // Semua Penugasan
@@ -345,8 +353,8 @@ class TeacherQuestionBankOrderingTest extends TestCase
         foreach ([$grade5Assignment, $grade3Assignment, $otherSubjectAssignment] as $invalidAssignment) {
             Livewire::test(QuestionBank::class)
                 ->call('copyQuestion', $source->id)
-                ->set('copyTargetAcademicYearId', $targetYear->id)
-                ->set('copyTargetSemesterId', $targetSemester->id)
+                ->set('copyTargetSubjectId', $math->id)
+                ->set('copyTargetGradeLevel', $grade4->id)
                 ->set('copyTargetAssignmentId', $invalidAssignment->id)
                 ->call('confirmCopyQuestion')
                 ->assertHasErrors(['copyTargetAssignmentId']);
@@ -369,6 +377,14 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $this->assertStringNotContainsString('abort_unless($sourceRows->isNotEmpty(), 422', $component);
         $this->assertStringContainsString('$this->addError(', $component);
         $this->assertStringContainsString("@error('copyTargetAssignmentId')", $questionView);
+        $copyModal = substr($questionView, strpos($questionView, '    <!-- Copy Question Modal -->'), strpos($questionView, '    <!-- Delete Confirmation Modal -->') - strpos($questionView, '    <!-- Copy Question Modal -->'));
+        foreach (['copySourceAcademicYearId', 'copySourceSemester', 'copySourceSubjectId', 'copySourceGradeLevel', 'copySourceAssignmentId', 'copyTargetSubjectId', 'copyTargetGradeLevel', 'copyTargetAssignmentId'] as $field) {
+            $this->assertStringContainsString($field, $copyModal);
+        }
+        $this->assertSame(8, substr_count($copyModal, '<select'));
+        $this->assertStringNotContainsString('Tahun Ajaran Tujuan', $copyModal);
+        $this->assertStringNotContainsString('Semester Tujuan', $copyModal);
+        $this->assertStringContainsString('Periode Aktif:', $copyModal);
         $this->assertStringContainsString("@error('bulkCopySourceAssignmentId')", $questionView);
         $this->assertStringContainsString("@error('bulkCopyTargetAssignmentIds')", $questionView);
         $this->assertStringContainsString("'required', 'uuid'", $component);
