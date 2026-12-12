@@ -110,7 +110,10 @@
                 <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <div class="rounded-xl bg-slate-50 px-4 py-3"><div class="text-[11px] font-semibold uppercase text-slate-500">Total</div><div class="text-2xl font-extrabold text-slate-900">{{ $summary['total'] ?? 0 }}</div></div>
                     <div class="rounded-xl bg-emerald-50 px-4 py-3"><div class="text-[11px] font-semibold uppercase text-emerald-700">Valid awal</div><div class="text-2xl font-extrabold text-emerald-800">{{ $summary['valid'] ?? 0 }}</div></div>
-                    <div class="rounded-xl bg-rose-50 px-4 py-3"><div class="text-[11px] font-semibold uppercase text-rose-700">Perlu cek</div><div class="text-2xl font-extrabold text-rose-800">{{ $summary['invalid'] ?? 0 }}</div></div>
+                    <button type="button" data-docx-review-next @disabled(($summary['invalid'] ?? 0) < 1) class="rounded-xl bg-rose-50 px-4 py-3 text-left transition hover:bg-rose-100 focus:outline-none focus:ring-2 focus:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-60" aria-label="Lompat ke soal Perlu Cek berikutnya">
+                        <div class="text-[11px] font-semibold uppercase text-rose-700">Perlu cek · klik untuk lompat</div>
+                        <div class="text-2xl font-extrabold text-rose-800">{{ $summary['invalid'] ?? 0 }}</div>
+                    </button>
                     <div class="rounded-xl bg-slate-100 px-4 py-3"><div class="text-[11px] font-semibold uppercase text-slate-600">Dikecualikan</div><div class="text-2xl font-extrabold text-slate-800">{{ $summary['excluded'] ?? 0 }}</div></div>
                 </div>
             </div>
@@ -135,11 +138,19 @@
 
             @foreach($questions as $index => $question)
                 @if(!$requiresSectionSplit || (($question['source_section'] ?? null) === $selectedSection))
-                <article wire:key="docx-question-{{ $index }}" class="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">
-                    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                @php($reviewReasons = $question['review_reasons'] ?? $question['errors'] ?? [])
+                @php($needsReview = ($question['review_status'] ?? (!empty($reviewReasons) ? 'needs_review' : 'valid')) === 'needs_review')
+                <article id="docx-preview-item-{{ $index }}" data-review-status="{{ $needsReview ? 'needs_review' : 'valid' }}" wire:key="docx-question-{{ $index }}" class="space-y-4 rounded-3xl border-2 p-5 shadow-sm md:p-6 {{ $needsReview ? 'border-rose-500 bg-rose-50/40 shadow-sm' : 'border-emerald-200 bg-white' }}">
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-4 {{ $needsReview ? 'border-rose-200 bg-rose-50 -mx-5 -mt-5 px-5 pt-5 rounded-t-3xl' : 'border-emerald-100' }}">
                         <div class="flex items-center gap-3">
-                            <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-sm font-extrabold text-indigo-700">{{ $index + 1 }}</span>
+                            <span class="flex h-9 w-9 items-center justify-center rounded-xl text-sm font-extrabold {{ $needsReview ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white' }}">{{ $index + 1 }}</span>
                             <div>
+                                <div class="mb-1 flex flex-wrap items-center gap-2">
+                                    <span class="rounded-full px-2.5 py-1 text-[11px] font-extrabold {{ $needsReview ? 'bg-rose-600 text-white' : 'bg-emerald-100 text-emerald-800' }}">{{ $needsReview ? 'Perlu Cek' : 'Valid Awal' }}</span>
+                                    @if($needsReview && count($reviewReasons) > 0)
+                                        <span class="text-xs font-semibold text-rose-800">{{ implode(' ', $reviewReasons) }}</span>
+                                    @endif
+                                </div>
                                 <h3 class="font-bold text-slate-900">Nomor sumber {{ $question['source_number'] }}</h3>
                                 @if(!empty($question['source_section']))
                                     <p class="mt-0.5 text-[11px] text-slate-500">Bagian sumber: {{ $question['source_section'] }}</p>
@@ -452,6 +463,20 @@
     if (window.__niskalaDocxSessionKeepAlive) return;
     window.__niskalaDocxSessionKeepAlive = true;
     let refreshing = false;
+    let nextReviewIndex = 0;
+
+    document.addEventListener('click', (event) => {
+        const trigger = event.target.closest('[data-docx-review-next]');
+        if (!trigger || trigger.disabled) return;
+
+        const cards = Array.from(document.querySelectorAll('[data-review-status="needs_review"]'));
+        if (cards.length === 0) return;
+        const target = cards[nextReviewIndex % cards.length];
+        nextReviewIndex = (nextReviewIndex + 1) % cards.length;
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        target.setAttribute('tabindex', '-1');
+        target.focus({ preventScroll: true });
+    });
 
     const refreshCsrf = async () => {
         const root = document.querySelector('[data-docx-import-root][wire\\:id]');
