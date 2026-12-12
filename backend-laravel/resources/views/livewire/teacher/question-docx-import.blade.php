@@ -114,7 +114,7 @@
                 </div>
             </header>
             <div class="flex min-h-0 flex-1 items-center justify-center overflow-auto py-3" data-student-preview-stage>
-                <div class="{{ $previewDevice === 'mobile' ? 'relative flex w-[390px] max-w-full h-[82vh] flex-col overflow-hidden rounded-[32px] border-[6px] border-slate-800 bg-slate-50 shadow-2xl' : 'flex h-[85vh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-slate-100 shadow-2xl' }}" data-preview-device="{{ $previewDevice }}">
+                <div class="{{ $previewDevice === 'mobile' ? 'relative flex max-w-full flex-col overflow-hidden rounded-[32px] border-[6px] border-slate-800 bg-slate-50 shadow-2xl' : 'flex h-[85vh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-slate-100 shadow-2xl' }}" style="{{ $previewDevice === 'mobile' ? 'width: 340px; min-width: 320px; max-width: 92vw; height: min(740px, 84vh); max-height: 84vh;' : '' }}" data-preview-device="{{ $previewDevice }}">
                     <div class="student-topbar flex min-h-[60px] shrink-0 items-center justify-between gap-3 bg-slate-900 px-4 py-3 text-white">
                         <div class="min-w-0">
                             <p class="text-[9px] font-bold uppercase tracking-[0.18em] text-slate-300">CBT Madrasah</p>
@@ -292,10 +292,10 @@
                                     <button type="button" wire:click="showQuestionInStudentPreview({{ max(0, $previewActiveIndex - 1) }})" @disabled($previewActiveIndex <= 0) class="min-h-12 rounded-xl border border-slate-300 bg-white px-3 py-3 text-xs font-bold text-slate-700 disabled:opacity-40">Sebelumnya</button>
                                     <button type="button" wire:click="showQuestionInStudentPreview({{ min(count($questions) - 1, $previewActiveIndex + 1) }})" @disabled($previewActiveIndex >= count($questions) - 1) class="min-h-12 rounded-xl bg-blue-700 px-3 py-3 text-xs font-bold text-white disabled:opacity-40">Berikutnya</button>
                                 </div>
-                                <details class="absolute inset-x-3 bottom-2 z-30" aria-label="Navigasi Nomor Soal">
-                                    <summary class="flex min-h-12 cursor-pointer list-none items-center justify-center rounded-full border border-slate-700 bg-slate-900 px-4 py-3 text-xs font-bold text-white shadow-lg">Nomor soal &amp; navigasi</summary>
-                                    <div class="absolute bottom-full mb-2 max-h-[62vh] w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl">
-                                        <div class="mb-3 flex items-center justify-between gap-2"><h3 class="font-bold text-slate-900">Navigasi Soal</h3><span class="text-xs text-slate-500">{{ count($questions) }} soal</span></div>
+                                <details class="absolute inset-x-3 bottom-2 top-2 z-30 flex flex-col justify-end" aria-label="Navigasi Nomor Soal">
+                                    <summary class="mt-auto flex min-h-12 cursor-pointer list-none items-center justify-center rounded-full border border-slate-700 bg-slate-900 px-4 py-3 text-xs font-bold text-white shadow-lg">Nomor soal &amp; navigasi</summary>
+                                    <div class="absolute bottom-full mb-2 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl" style="max-height: 56%; overflow-y: auto;">
+                                        <div class="mb-3 flex items-center justify-between gap-2"><h3 class="font-bold text-slate-900">Daftar Nomor Soal</h3><button type="button" x-on:click="$el.closest('details').open = false" aria-label="Tutup daftar nomor soal" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-lg font-bold text-slate-500 hover:bg-slate-100">×</button></div>
                                         <button type="button" wire:click="toggleStudentPreviewFlag" aria-pressed="{{ in_array($previewActiveIndex, $studentPreviewFlaggedQuestions, true) ? 'true' : 'false' }}" class="mb-3 w-full rounded-xl border border-amber-400 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900">Ragu-Ragu</button>
                                         <div class="grid grid-cols-5 gap-2">
                                             @foreach($questions as $questionIndex => $navigationQuestion)
