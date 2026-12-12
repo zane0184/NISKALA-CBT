@@ -399,7 +399,9 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertStringContainsString('Tutup Preview', $view);
         $this->assertStringContainsString("width: 340px; min-width: 320px; max-width: 92vw; height: min(760px, 88vh); max-height: 88vh;", $view);
         $this->assertStringContainsString('style="{{ $previewDevice === \'mobile\' ?', $view);
-        $this->assertStringContainsString('style="max-height: 56%; overflow-y: auto;"', $view);
+        $this->assertStringContainsString('style="max-height: min(55vh, 360px); overflow-y: auto;"', $view);
+        $this->assertStringNotContainsString('style="max-height: 56%; overflow-y: auto;"', $view);
+        $this->assertStringContainsString('absolute bottom-full left-3 right-3 z-40 mb-2', $view);
         $this->assertStringContainsString('details class="relative z-30 shrink-0 px-3 pb-2" aria-label="Navigasi Nomor Soal" data-mobile-question-navigation', $view);
         $this->assertStringContainsString('data-mobile-question-navigation-trigger', $view);
         $this->assertStringContainsString('data-mobile-question-navigation-panel', $view);
