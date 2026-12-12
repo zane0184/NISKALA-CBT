@@ -23,6 +23,7 @@ use App\Services\Questions\DocxQuestionParser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class TeacherDocxPreviewReviewStateTest extends TestCase
