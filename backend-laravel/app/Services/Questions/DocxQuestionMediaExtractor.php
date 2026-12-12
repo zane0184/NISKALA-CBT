@@ -350,7 +350,7 @@ final class DocxQuestionMediaExtractor
                 ]);
             }
 
-            if (!str_starts_with($target, 'word/media/')) {
+            if (!str_starts_with($target, 'word/media/') && !str_starts_with($target, 'word/charts/')) {
                 $target = $this->resolveMediaTarget($target) ?? '';
             }
             $isChart = str_starts_with($target, 'word/charts/');
