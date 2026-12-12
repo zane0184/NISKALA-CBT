@@ -1457,7 +1457,7 @@ class QuestionBank extends Component
             });
     }
 
-    private function bulkCopyAssignmentRows(): \\Illuminate\\Support\\Collection
+    private function bulkCopyAssignmentRows(): \Illuminate\Support\Collection
     {
         $profile = app(TeacherPortalAccess::class)->profile(auth()->user());
 
@@ -1474,7 +1474,7 @@ class QuestionBank extends Component
             ->get();
     }
 
-    private function bulkCopySourceRows(): \\Illuminate\\Support\\Collection
+    private function bulkCopySourceRows(): \Illuminate\Support\Collection
     {
         return $this->bulkCopyAssignmentRows()
             ->map(function (TeacherSubjectAssignment $assignment): array {
@@ -1486,7 +1486,7 @@ class QuestionBank extends Component
             ->values();
     }
 
-    private function bulkCopyTargetRows(): \\Illuminate\\Support\\Collection
+    private function bulkCopyTargetRows(): \Illuminate\Support\Collection
     {
         if (!$this->bulkCopySourceAssignmentId) {
             return collect();
