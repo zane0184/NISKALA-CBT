@@ -155,6 +155,43 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame('Valid Awal', $component->questionSummaries[0]['status']);
     }
 
+    public function test_grouped_true_false_preview_normalizes_all_supported_key_formats_to_select_values(): void
+    {
+        $component = new QuestionDocxImport();
+        $apply = new \\ReflectionMethod($component, 'applyParsedAnswerKey');
+
+        foreach ([
+            [true, true, false],
+            ['1', '1', '0'],
+            ['BENAR', 'B', 'SALAH'],
+            ['B', 'BENAR', 'S'],
+        ] as $values) {
+            $question = [
+                'question_type' => 'TRUE_FALSE_GROUP',
+                'source_answer_key' => [
+                    'text' => 'B – B – S',
+                    'status' => 'APPLIED_AUTOMATICALLY',
+                ],
+                'statements' => array_map(
+                    static fn ($value, $index): array => [
+                        'id' => 's' . ($index + 1),
+                        'text' => 'Pernyataan ' . ($index + 1),
+                        'is_true' => $value,
+                    ],
+                    $values,
+                    array_keys($values)
+                ),
+                'options' => [],
+                'errors' => [],
+            ];
+
+            $mapped = $apply->invoke($component, $question);
+
+            $this->assertSame(['1', '1', '0'], array_column($mapped['statements'], 'is_true'));
+            $this->assertTrue($mapped['answer_key_confirmed']);
+        }
+    }
+
     public function test_preview_view_exposes_contrasting_status_markers_and_sequential_review_navigation(): void
     {
         $view = file_get_contents(resource_path('views/livewire/teacher/question-docx-import.blade.php'));
@@ -170,6 +207,9 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertStringContainsString("=== 'MULTIPLE_RESPONSE' ? 'selected' : ''", $view);
         $this->assertStringContainsString("=== '1' ? 'selected' : ''", $view);
         $this->assertStringContainsString("=== '0' ? 'selected' : ''", $view);
+        $this->assertStringContainsString('wire:key="docx-statement-{{ $index }}-{{ $statementIndex }}"', $view);
+        $this->assertStringContainsString("@selected((string) (\$statement['is_true'] ?? '') === '1')", $view);
+        $this->assertStringContainsString("@selected((string) (\$statement['is_true'] ?? '') === '0')", $view);
         $this->assertStringContainsString('scrollIntoView({ behavior: \'smooth\', block: \'center\' })', $view);
         $this->assertStringContainsString("'invalid' => \$reviewCount", $component);
         $this->assertStringContainsString("'valid' => \$validCount", $component);
