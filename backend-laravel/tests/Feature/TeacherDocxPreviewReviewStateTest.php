@@ -394,12 +394,37 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertNotFalse($stepThree);
         $this->assertGreaterThan($stepTwo, $preview);
         $this->assertLessThan($stepThree, $preview);
-        foreach (['Mobile (HP)', 'Desktop (PC)', 'Soal {{ $loop->iteration }}', '‹ Sebelumnya', 'Berikutnya ›', 'Pratinjau di Kanan', 'Stimulus Bacaan', 'MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE_GROUP', 'Pernyataan', 'SHORT_ANSWER', 'ESSAY'] as $expected) {
+        foreach ([
+            'Mobile (HP)', 'Desktop (PC)', 'max-w-[340px] mx-auto rounded-[28px]',
+            'w-full rounded-xl border-2 border-slate-300', 'grid grid-cols-12',
+            'col-span-8', 'col-span-4', 'Navigasi Nomor Soal',
+            'wire:click="showQuestionInStudentPreview({{ $questionIndex }})"',
+            '‹ Sebelumnya', 'Ragu-ragu', 'Berikutnya ›', 'Stimulus Bacaan',
+            'preview_stem_media', '<img src="{{ $media[\'url\'] }}"',
+            'MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE_GROUP',
+            'Pernyataan', 'SHORT_ANSWER', 'ESSAY',
+        ] as $expected) {
             $this->assertStringContainsString($expected, $view);
         }
         $this->assertStringContainsString('showQuestionInStudentPreview', $component);
         $this->assertStringContainsString('setStudentPreviewDevice', $component);
+        $this->assertStringContainsString('previewActiveIndex = $this->questions === []', $component);
         $this->assertStringContainsString("data_get(\$activeStudentQuestion, 'stimulus.content')", $view);
+
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+        $livewireComponent = new QuestionDocxImport();
+        (new \ReflectionProperty($livewireComponent, 'questions'))->setValue($livewireComponent, [
+            ['stem' => 'Soal pertama'],
+            ['stem' => 'Soal kedua'],
+            ['stem' => 'Soal ketiga'],
+        ]);
+        $livewireComponent->showQuestionInStudentPreview(2);
+        $this->assertSame(2, $livewireComponent->previewActiveIndex);
+        $livewireComponent->setStudentPreviewDevice('desktop');
+        $this->assertSame('desktop', $livewireComponent->previewDevice);
+        $livewireComponent->showQuestionInStudentPreview(0);
+        $this->assertSame(0, $livewireComponent->previewActiveIndex);
     }
 
     public function test_preview_view_exposes_contrasting_status_markers_and_sequential_review_navigation(): void
