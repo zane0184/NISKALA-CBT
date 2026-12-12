@@ -160,10 +160,15 @@ class TenantBrandingDualWriteTest extends TestCase
         $teacher = file_get_contents(resource_path('views/layouts/teacher.blade.php'));
         $reportHeader = file_get_contents(resource_path('views/reports/pdf/header.blade.php'));
 
-        $this->assertSame(2, preg_match_all('/<img[^>]*tenantLogoUrl[^>]*style="[^"]*width: 38px; height: 38px;[^"]*object-fit: contain; background: transparent;[^"]*"[^>]*>/s', $appLayout), 'Admin, Kepala Madrasah, and Pengawas sidebar/topbar logos must have explicit dimensions.');
-        $this->assertSame(2, preg_match_all('/<img[^>]*teacherLogoUrl[^>]*style="[^"]*width: 38px; height: 38px;[^"]*object-fit: contain; background: transparent;[^"]*"[^>]*>/s', $teacher), 'Guru sidebar and topbar logos must have explicit dimensions.');
-        $this->assertSame(1, preg_match_all('/<img[^>]*studentLogoUrl[^>]*style="[^"]*width: 38px; height: 38px;[^"]*object-fit: contain; background: transparent;[^"]*"[^>]*>/s', $student), 'Siswa logo must have explicit dimensions.');
-        $this->assertSame(1, preg_match_all('/<img[^>]*loginLogoUrl[^>]*style="[^"]*width: 84px; height: 84px;[^"]*object-fit: contain; background: transparent;[^"]*"[^>]*>/s', $login), 'Login logo must have explicit dimensions.');
+        $logoImageStyle = 'style="width: 38px; height: 38px; max-width: 38px; max-height: 38px; object-fit: contain; background: transparent;"';
+        $this->assertSame(2, substr_count($appLayout, '{{ $tenantLogoUrl }}'), 'Admin, Kepala Madrasah, and Pengawas sidebar/topbar must render both logo images.');
+        $this->assertSame(2, substr_count($appLayout, $logoImageStyle), 'Admin, Kepala Madrasah, and Pengawas logos must have explicit inline dimensions and transparent backgrounds.');
+        $this->assertSame(2, substr_count($teacher, '{{ $teacherLogoUrl }}'), 'Guru sidebar and topbar must render both logo images.');
+        $this->assertSame(2, substr_count($teacher, $logoImageStyle), 'Guru logos must have explicit inline dimensions and transparent backgrounds.');
+        $this->assertSame(1, substr_count($student, '{{ $studentLogoUrl }}'), 'Siswa layout must render its logo image.');
+        $this->assertSame(1, substr_count($student, $logoImageStyle), 'Siswa logo must have explicit inline dimensions and transparent background.');
+        $this->assertSame(1, substr_count($login, '{{ $loginLogoUrl }}'), 'Login must render its logo image.');
+        $this->assertSame(1, substr_count($login, 'style="width: 84px; height: 84px; max-width: 84px; max-height: 84px; object-fit: contain; background: transparent;"'), 'Login logo must have explicit inline dimensions and transparent background.');
         $this->assertStringContainsString('style="width: 84px; height: 84px; margin: 0 auto;"', $login);
         $wrapperStyle = 'style="width: 38px; height: 38px; background: transparent !important; border: none !important; box-shadow: none !important; padding: 0 !important;"';
         $this->assertSame(2, substr_count($appLayout, $wrapperStyle), 'Admin, Kepala Madrasah, and Pengawas logo wrappers must suppress legacy backgrounds, borders, shadows, and padding.');
