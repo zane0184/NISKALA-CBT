@@ -825,9 +825,14 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $this->assertGreaterThan(0, $imageInfo[1]);
 
         $assetId = (string) \\Illuminate\\Support\\Str::uuid();
+        $paragraphFragment = collect($question['source_fragments'])->first(
+            fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'WORD_PARAGRAPH_OOXML'
+                && str_contains((string) ($fragment['xml'] ?? ''), 'rIdChart1')
+        );
+        $this->assertNotNull($paragraphFragment);
         $rendered = app(DocxInlineContentRenderer::class)->render([[
             'type' => 'DOCX_PARAGRAPH',
-            'source_xml' => $chartFragment['xml'],
+            'source_xml' => $paragraphFragment['xml'],
             'inline_media' => [['relationship_id' => 'rIdChart1', 'media_asset_id' => $assetId]],
         ]]);
         $chartRun = collect($rendered[0]['runs'] ?? [])->firstWhere('type', 'image');
