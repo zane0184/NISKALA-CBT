@@ -298,8 +298,11 @@ class TeacherQuestionBankOrderingTest extends TestCase
             ->assertSee('Matematika · Kelas 4 · IV-B')
             ->assertSee('Matematika · Kelas 4 · IV-A')
             ->assertSee('Matematika · Kelas 4 · IV-C')
-            ->assertDontSee('IPAS · Kelas 4 · IV-D')
-            ->assertDontSee('Kelas 5 · V-A')
+            ->assertViewHas('bulkCopyTargetAssignments', function ($rows) use ($sameRombelCurrentAssignment, $parallelAssignment, $parallelAssignmentC): bool {
+                $expected = collect([$sameRombelCurrentAssignment->id, $parallelAssignment->id, $parallelAssignmentC->id])->map(fn ($id): string => (string) $id);
+                $actual = collect($rows)->pluck('assignment.id')->map(fn ($id): string => (string) $id);
+                return $actual->count() === 3 && $actual->diff($expected)->isEmpty();
+            })
             ->set('bulkCopyTargetAssignmentIds', [$sameRombelCurrentAssignment->id, $parallelAssignment->id, $parallelAssignmentC->id])
             ->set('bulkCopyFilter', 'PUBLISHED')
             ->call('confirmBulkCopy')
@@ -367,7 +370,7 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $this->assertStringContainsString('$this->addError(', $component);
         $this->assertStringContainsString("@error('copyTargetAssignmentId')", $questionView);
         $this->assertStringContainsString("@error('bulkCopySourceAssignmentId')", $questionView);
-        $this->assertStringContainsString("@error('bulkCopyTargetAssignmentId')", $questionView);
+        $this->assertStringContainsString("@error('bulkCopyTargetAssignmentIds')", $questionView);
         $this->assertStringContainsString("'required', 'uuid'", $component);
 
         foreach ([$teacherLayout, $studentLayout] as $layout) {
