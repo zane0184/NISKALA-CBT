@@ -120,11 +120,11 @@ class TenantBrandingDualWriteTest extends TestCase
     public function test_uploaded_logo_removes_edge_white_background_and_keeps_png_alpha(): void
     {
         $tenant = $this->prepareAdmin();
-        $source = imagecreatetruecolor(5, 5);
+        $source = imagecreatetruecolor(9, 9);
         $white = imagecolorallocate($source, 255, 255, 255);
         $red = imagecolorallocate($source, 180, 20, 30);
         imagefill($source, 0, 0, $white);
-        imagesetpixel($source, 2, 2, $red);
+        imagefilledrectangle($source, 3, 3, 5, 5, $red);
         $temporary = tempnam(sys_get_temp_dir(), 'school-logo-');
         imagepng($source, $temporary);
         imagedestroy($source);
@@ -142,9 +142,11 @@ class TenantBrandingDualWriteTest extends TestCase
         $this->assertFileExists($absolute);
         $this->assertSame(IMAGETYPE_PNG, getimagesize($absolute)[2]);
         $stored = imagecreatefrompng($absolute);
+        $this->assertSame(7, imagesx($stored), 'Transparent horizontal margins must be trimmed with a two-pixel safety margin.');
+        $this->assertSame(7, imagesy($stored), 'Transparent vertical margins must be trimmed with a two-pixel safety margin.');
         $corner = imagecolorat($stored, 0, 0);
-        $center = imagecolorat($stored, 2, 2);
-        $this->assertSame(127, ($corner >> 24) & 0x7F, 'Corner background must be fully transparent.');
+        $center = imagecolorat($stored, 3, 3);
+        $this->assertSame(127, ($corner >> 24) & 0x7F, 'Trimmed corner must retain fully transparent alpha.');
         $this->assertSame(0, ($center >> 24) & 0x7F, 'Opaque emblem pixels must remain opaque.');
         imagedestroy($stored);
         File::delete($absolute);
@@ -158,9 +160,15 @@ class TenantBrandingDualWriteTest extends TestCase
         $teacher = file_get_contents(resource_path('views/layouts/teacher.blade.php'));
         $reportHeader = file_get_contents(resource_path('views/reports/pdf/header.blade.php'));
 
-        $this->assertStringNotContainsString('bg-white p-1 object-contain', $appLayout);
-        $this->assertStringNotContainsString('bg-white object-contain p-1', $login);
-        $this->assertStringContainsString('bg-transparent object-contain', $login);
+        $this->assertSame(2, preg_match_all('/<img[^>]*tenantLogoUrl[^>]*>/s', $appLayout, $appLogoMatches), 'Sidebar and topbar must both render the school logo.');
+        foreach ($appLogoMatches[0] as $appLogoMarkup) {
+            $this->assertStringNotContainsString('bg-white', $appLogoMarkup);
+        }
+        $this->assertStringNotContainsString('bg-white', preg_match('/<img[^>]*loginLogoUrl[^>]*>/s', $login, $loginLogoMatch) ? $loginLogoMatch[0] : '');
+        $this->assertStringNotContainsString('bg-white', preg_match('/<img[^>]*studentLogoUrl[^>]*>/s', $student, $studentLogoMatch) ? $studentLogoMatch[0] : '');
+        $this->assertStringNotContainsString('bg-white', preg_match('/<img[^>]*teacherLogoUrl[^>]*>/s', $teacher, $teacherLogoMatch) ? $teacherLogoMatch[0] : '');
+        $this->assertStringContainsString('h-10 w-10 shrink-0 bg-transparent object-contain', $appLayout);
+        $this->assertStringContainsString('sm:h-24 sm:w-24', $login);
         $this->assertStringContainsString('bg-transparent object-contain', $student);
         $this->assertStringContainsString('bg-transparent object-contain', $teacher);
         $this->assertStringContainsString('.kop-logo img', $reportHeader);

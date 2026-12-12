@@ -242,7 +242,7 @@
             <div class="flex min-w-0 items-center gap-3">
                 <button id="app-sidebar-toggle" type="button" class="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-cardBorder text-navy-900 transition hover:bg-contentBg md:inline-flex" aria-label="Perkecil atau perlebar sidebar" aria-expanded="true" aria-controls="app-portal-sidebar"><span aria-hidden="true">☰</span></button>
                 @if($tenantLogoUrl)
-                    <img src="{{ $tenantLogoUrl }}" alt="Logo {{ $tenantBranding?->name ?: 'Madrasah' }}" class="h-9 w-9 shrink-0 bg-transparent object-contain">
+                    <img src="{{ $tenantLogoUrl }}" alt="Logo {{ $tenantBranding?->name ?: 'Madrasah' }}" class="h-10 w-10 shrink-0 bg-transparent object-contain">
                 @endif
                 <div class="min-w-0">
                     <p class="max-w-[48vw] truncate text-sm font-bold text-navy-900 md:max-w-md" title="{{ $tenantBranding?->name ?: 'CBT Madrasah' }}">{{ $tenantBranding?->shortName ?: ($tenantBranding?->name ?: 'CBT Madrasah') }}</p>
