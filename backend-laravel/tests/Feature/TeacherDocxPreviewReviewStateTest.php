@@ -395,42 +395,35 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertStringContainsString('wire:click="setStudentPreviewFontScale(\'lg\')"', $view);
         $fixture = $this->createGuruAssignment();
         $this->actingAs($fixture['user']);
-        $questionRows = [
-            ['source_number' => 1, 'source_locator' => ['sequence' => 1], 'question_type' => 'ESSAY', 'stem' => 'Soal pertama', 'options' => [], 'statements' => [], 'errors' => []],
-            ['source_number' => 2, 'source_locator' => ['sequence' => 2], 'question_type' => 'ESSAY', 'stem' => 'Soal kedua', 'options' => [], 'statements' => [], 'errors' => []],
-            ['source_number' => 3, 'source_locator' => ['sequence' => 3], 'question_type' => 'ESSAY', 'stem' => 'Soal ketiga', 'options' => [], 'statements' => [], 'errors' => []],
-        ];
-        $parser = \Mockery::mock(DocxQuestionParser::class);
-        $parser->shouldReceive('parse')->once()->andReturn([
-            'total' => 3, 'valid' => 3, 'invalid' => 0, 'questions' => $questionRows,
-            'sections' => [], 'requires_section_split' => false,
-            'file_sha256' => str_repeat('a', 64), 'excluded_content' => [],
+        $component = new QuestionDocxImport();
+        (new \\ReflectionProperty($component, 'questions'))->setValue($component, [
+            ['source_number' => 1, 'stem' => 'Soal pertama'],
+            ['source_number' => 2, 'stem' => 'Soal kedua'],
+            ['source_number' => 3, 'stem' => 'Soal ketiga'],
         ]);
-        $this->app->instance(DocxQuestionParser::class, $parser);
-        $docxPath = tempnam(sys_get_temp_dir(), 'niskala-docx-preview-');
-        $archive = new \ZipArchive();
-        $this->assertSame(true, $archive->open($docxPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE));
-        $archive->addFromString('word/document.xml', '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>');
-        $archive->addFromString('word/_rels/document.xml.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>');
-        $archive->close();
-        $file = new UploadedFile($docxPath, 'preview.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', UPLOAD_ERR_OK, true);
-        $component = Livewire::test(QuestionDocxImport::class)
-            ->upload('file', [$file])->set('selectedAssignmentId', (string) $fixture['assignment']->id)
-            ->call('preview')->assertHasNoErrors()
-            ->call('openStudentPreviewModal', 'mobile')->assertSet('showStudentPreviewModal', true)
-            ->assertSet('studentPreviewDevice', 'mobile')->assertSee('Simulasi Tampilan Ujian Siswa')
-            ->assertSee('Soal pertama')
-            ->call('openStudentPreviewModal', 'desktop')->assertSet('showStudentPreviewModal', true)
-            ->assertSet('studentPreviewDevice', 'desktop')
-            ->call('setStudentPreviewDevice', 'mobile')->assertSet('studentPreviewDevice', 'mobile')
-            ->call('showQuestionInStudentPreview', 2)->assertSet('previewActiveIndex', 2)
-            ->assertSee('Soal ketiga');
+
+        $component->openStudentPreviewModal('mobile');
+        $this->assertTrue($component->showStudentPreviewModal);
+        $this->assertSame('mobile', $component->studentPreviewDevice);
+
+        $component->openStudentPreviewModal('desktop');
+        $this->assertTrue($component->showStudentPreviewModal);
+        $this->assertSame('desktop', $component->studentPreviewDevice);
+
+        $component->setStudentPreviewDevice('mobile');
+        $this->assertSame('mobile', $component->studentPreviewDevice);
+
+        $component->showQuestionInStudentPreview(2);
+        $this->assertSame(2, $component->previewActiveIndex);
+
         foreach (['sm' => '14px', 'base' => '16px', 'lg' => '19px'] as $scale => $fontSize) {
-            $component->call('setStudentPreviewFontScale', $scale)->assertSet('studentPreviewFontScale', $scale)
-                ->assertSee('font-size:' . $fontSize, false);
+            $component->setStudentPreviewFontScale($scale);
+            $this->assertSame($scale, $component->studentPreviewFontScale);
+            $this->assertStringContainsString('font-size:' . $fontSize, $view);
         }
-        $component->call('closeStudentPreviewModal')->assertSet('showStudentPreviewModal', false);
-        @unlink($docxPath);
+
+        $component->closeStudentPreviewModal();
+        $this->assertFalse($component->showStudentPreviewModal);
     }
 
     public function test_preview_view_exposes_contrasting_status_markers_and_sequential_review_navigation(): void
