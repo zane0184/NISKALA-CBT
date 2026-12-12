@@ -116,6 +116,57 @@ class TenantBrandingDualWriteTest extends TestCase
         $this->assertSoftDeleted('school_profiles', ['id' => $profile->id]);
     }
 
+
+    public function test_uploaded_logo_removes_edge_white_background_and_keeps_png_alpha(): void
+    {
+        $tenant = $this->prepareAdmin();
+        $source = imagecreatetruecolor(5, 5);
+        $white = imagecolorallocate($source, 255, 255, 255);
+        $red = imagecolorallocate($source, 180, 20, 30);
+        imagefill($source, 0, 0, $white);
+        imagesetpixel($source, 2, 2, $red);
+        $temporary = tempnam(sys_get_temp_dir(), 'school-logo-');
+        imagepng($source, $temporary);
+        imagedestroy($source);
+        $contents = file_get_contents($temporary);
+        @unlink($temporary);
+        $this->assertNotFalse($contents);
+
+        Livewire::test(TenantBrandingAssetsManagement::class)
+            ->set('appLogoUpload', UploadedFile::fake()->createWithContent('logo.png', $contents))
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $path = (string) Tenant::query()->whereKey($tenant->id)->value('logo_path');
+        $absolute = storage_path('app/public/' . $path);
+        $this->assertFileExists($absolute);
+        $this->assertSame(IMAGETYPE_PNG, getimagesize($absolute)[2]);
+        $stored = imagecreatefrompng($absolute);
+        $corner = imagecolorat($stored, 0, 0);
+        $center = imagecolorat($stored, 2, 2);
+        $this->assertSame(127, ($corner >> 24) & 0x7F, 'Corner background must be fully transparent.');
+        $this->assertSame(0, ($center >> 24) & 0x7F, 'Opaque emblem pixels must remain opaque.');
+        imagedestroy($stored);
+        File::delete($absolute);
+    }
+
+    public function test_logo_views_do_not_wrap_branding_images_in_white_boxes(): void
+    {
+        $appLayout = file_get_contents(resource_path('views/layouts/app.blade.php'));
+        $login = file_get_contents(resource_path('views/auth/login.blade.php'));
+        $student = file_get_contents(resource_path('views/layouts/student.blade.php'));
+        $teacher = file_get_contents(resource_path('views/layouts/teacher.blade.php'));
+        $reportHeader = file_get_contents(resource_path('views/reports/pdf/header.blade.php'));
+
+        $this->assertStringNotContainsString('bg-white p-1 object-contain', $appLayout);
+        $this->assertStringNotContainsString('bg-white object-contain p-1', $login);
+        $this->assertStringContainsString('bg-transparent object-contain', $login);
+        $this->assertStringContainsString('bg-transparent object-contain', $student);
+        $this->assertStringContainsString('bg-transparent object-contain', $teacher);
+        $this->assertStringContainsString('.kop-logo img', $reportHeader);
+        $this->assertStringNotContainsString('background: #fff', $reportHeader);
+    }
+
     private function prepareAdmin(): Tenant
     {
         $tenant = Tenant::create([

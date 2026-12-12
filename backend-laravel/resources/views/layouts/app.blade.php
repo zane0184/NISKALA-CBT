@@ -7,7 +7,7 @@
         $tenantBrandingService = app(\App\Services\TenantBrandingService::class);
         $tenantBranding = $tenantBrandingService->currentSchoolProfile();
         $tenantLogoUrl = $tenantBrandingService->publicUrl($tenantBranding?->logoPath);
-        $tenantFavicon = $tenantBrandingService->faviconAttributes($tenantBranding?->faviconPath);
+        $tenantFavicon = $tenantBrandingService->faviconAttributes($tenantBranding?->faviconPath ?: $tenantBranding?->logoPath);
         $schoolProfile = (object) ['school_name' => $tenantBranding?->name ?: 'NISKALA-CBT'];
     @endphp
     <title>{{ $title ?? $pageTitle ?? 'Dashboard' }} — {{ $schoolProfile->school_name ?? 'NISKALA-CBT' }}</title>
@@ -90,7 +90,7 @@
         <div>
             <div class="sidebar-brand flex items-center gap-3 border-b border-navy-800 px-6 py-5">
                 @if($tenantLogoUrl)
-                    <img src="{{ $tenantLogoUrl }}" alt="Logo {{ $tenantBranding?->name ?: 'Madrasah' }}" class="h-10 w-10 rounded-xl bg-white p-1 object-contain">
+                    <img src="{{ $tenantLogoUrl }}" alt="Logo {{ $tenantBranding?->name ?: 'Madrasah' }}" class="h-10 w-10 shrink-0 bg-transparent object-contain">
                 @else
                     <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-xl font-bold text-white">C</div>
                 @endif
@@ -242,7 +242,7 @@
             <div class="flex min-w-0 items-center gap-3">
                 <button id="app-sidebar-toggle" type="button" class="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-cardBorder text-navy-900 transition hover:bg-contentBg md:inline-flex" aria-label="Perkecil atau perlebar sidebar" aria-expanded="true" aria-controls="app-portal-sidebar"><span aria-hidden="true">☰</span></button>
                 @if($tenantLogoUrl)
-                    <img src="{{ $tenantLogoUrl }}" alt="Logo {{ $tenantBranding?->name ?: 'Madrasah' }}" class="h-9 w-9 rounded-lg border border-cardBorder bg-white p-1 object-contain">
+                    <img src="{{ $tenantLogoUrl }}" alt="Logo {{ $tenantBranding?->name ?: 'Madrasah' }}" class="h-9 w-9 shrink-0 bg-transparent object-contain">
                 @endif
                 <div class="min-w-0">
                     <p class="max-w-[48vw] truncate text-sm font-bold text-navy-900 md:max-w-md" title="{{ $tenantBranding?->name ?: 'CBT Madrasah' }}">{{ $tenantBranding?->shortName ?: ($tenantBranding?->name ?: 'CBT Madrasah') }}</p>
