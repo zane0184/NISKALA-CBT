@@ -521,6 +521,7 @@ class DocxQuestionParser
             $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
             $xpath->registerNamespace('m', 'http://schemas.openxmlformats.org/officeDocument/2006/math');
             $xpath->registerNamespace('a', 'http://schemas.openxmlformats.org/drawingml/2006/main');
+            $xpath->registerNamespace('c', 'http://schemas.openxmlformats.org/drawingml/2006/chart');
             $xpath->registerNamespace('r', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships');
             $xpath->registerNamespace('v', 'urn:schemas-microsoft-com:vml');
             $body = $xpath->query('/w:document/w:body')->item(0);
