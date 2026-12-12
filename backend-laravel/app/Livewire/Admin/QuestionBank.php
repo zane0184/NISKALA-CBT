@@ -101,8 +101,14 @@ class QuestionBank extends Component
     public bool $showCopyModal = false;
     public ?string $copyingQuestionId = null;
     public ?string $copyingQuestionCode = null;
+    public ?string $copySourceAcademicYearId = null;
+    public ?string $copySourceSemester = null;
+    public ?string $copySourceSubjectId = null;
+    public ?string $copySourceGradeLevel = null;
     public ?string $copySourceAssignmentId = null;
     public ?string $copySourceGradeLevelId = null;
+    public ?string $copyTargetSubjectId = null;
+    public ?string $copyTargetGradeLevel = null;
     public ?string $copyTargetAssignmentId = null;
     public ?string $copyTargetAcademicYearId = null;
     public ?string $copyTargetSemesterId = null;
@@ -1133,146 +1139,191 @@ class QuestionBank extends Component
         ])->findOrFail($questionId);
         Gate::authorize('update', $question);
         $this->authorizeTeacherQuestionAccess((string) $question->subject_id);
-
         $this->resetValidation();
-        $profile = app(TeacherPortalAccess::class)->profile(auth()->user());
-        $version = $question->currentVersion;
+        $this->showCopyModal = true;
         $this->copyingQuestionId = (string) $question->id;
         $this->copyingQuestionCode = (string) $question->question_code;
-
+        $version = $question->currentVersion;
         $mappedAssignmentId = $version?->curriculumMappings->first()?->teacher_subject_assignment_id
             ?? $version?->tenantOutcomeMappings->first()?->teacher_subject_assignment_id
             ?? data_get($version?->metadata, 'curriculum_mapping.teacher_subject_assignment_id');
-        $assignmentWithGrade = fn ($query) => $query->withoutGlobalScopes()->with([
-            'gradeLevel' => fn ($gradeQuery) => $gradeQuery->withoutGlobalScopes(),
-        ]);
+        $sourceRows = $this->copySourceRows();
         $sourceAssignment = $mappedAssignmentId
-            ? TeacherSubjectAssignment::withoutGlobalScopes()
-                ->with(['rombel' => $assignmentWithGrade])
-                ->where('teacher_profile_id', $profile->id)
-                ->where('subject_id', $question->subject_id)
-                ->whereKey($mappedAssignmentId)->first()
+            ? ($sourceRows->first(fn (array $row): bool => (string) $row['assignment']->id === (string) $mappedAssignmentId)['assignment'] ?? null)
             : null;
-
-        // Legacy/manual questions may not have a curriculum mapping. Resolve the
-        // source only when the teacher has exactly one assignment matching the
-        // question's subject and (when present) grade; never guess ambiguously.
         if (!$sourceAssignment) {
-            $candidates = TeacherSubjectAssignment::withoutGlobalScopes()
-                ->with(['rombel' => $assignmentWithGrade])
-                ->where('teacher_profile_id', $profile->id)
-                ->where('subject_id', $question->subject_id)
-                ->get()
-                ->filter(fn (TeacherSubjectAssignment $assignment): bool =>
-                    $assignment->rombel?->grade_level_id !== null
-                    && (!$question->grade_level_id
-                        || (string) $assignment->rombel->grade_level_id === (string) $question->grade_level_id)
-                )->values();
+            $candidates = $sourceRows->pluck('assignment')->filter(fn (TeacherSubjectAssignment $assignment): bool =>
+                (string) $assignment->subject_id === (string) $question->subject_id
+                && $assignment->rombel?->grade_level_id !== null
+                && (!$question->grade_level_id || (string) $assignment->rombel->grade_level_id === (string) $question->grade_level_id)
+            )->values();
             $sourceAssignment = $candidates->count() === 1 ? $candidates->first() : null;
         }
-
         $gradeLevelId = $question->grade_level_id ?? $sourceAssignment?->rombel?->grade_level_id;
         if (!$version || !$sourceAssignment || !$gradeLevelId
             || ($question->grade_level_id && (string) $sourceAssignment->rombel?->grade_level_id !== (string) $question->grade_level_id)) {
             $this->copySourceAssignmentId = null;
-            $this->copySourceGradeLevelId = null;
-            $this->showCopyModal = true;
-            $this->addError(
-                'copyTargetAssignmentId',
-                'Asal penugasan atau tingkat kelas soal tidak dapat diverifikasi secara unik. Periksa penugasan Guru dan pemetaan soal sebelum menyalin.'
-            );
+            $this->addError('copySourceAssignmentId', 'Asal soal tidak dapat diverifikasi dari penugasan resmi Anda pada menu Kelas Saya.');
             return;
         }
-
-        $this->copySourceAssignmentId = (string) $sourceAssignment->id;
+        $this->copySourceAcademicYearId = (string) $sourceAssignment->academic_year_id;
+        $this->copySourceSemester = (string) $sourceAssignment->semester_id;
+        $this->copySourceSubjectId = (string) $sourceAssignment->subject_id;
+        $this->copySourceGradeLevel = (string) $gradeLevelId;
         $this->copySourceGradeLevelId = (string) $gradeLevelId;
-        $this->copyingQuestionCode = (string) $question->question_code;
         $this->copySourceAssignmentId = (string) $sourceAssignment->id;
-        $this->copySourceGradeLevelId = (string) $gradeLevelId;
+        $this->copyTargetSubjectId = (string) $sourceAssignment->subject_id;
+        $this->copyTargetGradeLevel = (string) $gradeLevelId;
+        $period = $this->activeCopyPeriod();
+        $this->copyTargetAcademicYearId = $period['year']?->id ? (string) $period['year']->id : null;
+        $this->copyTargetSemesterId = $period['semester']?->id ? (string) $period['semester']->id : null;
         $this->copyTargetAssignmentId = null;
-        $this->copyTargetAcademicYearId = null;
-        $this->copyTargetSemesterId = null;
-        $this->resetValidation();
-        $this->showCopyModal = true;
-
-        $eligible = $this->copyTargetAssignmentsForSource();
-        $preferredYear = $eligible->first(fn (TeacherSubjectAssignment $assignment): bool =>
-            (bool) $assignment->academicYear?->is_active
-        )?->academic_year_id ?? $eligible->first()?->academic_year_id;
-        $this->copyTargetAcademicYearId = $preferredYear ? (string) $preferredYear : null;
-        $this->updatedCopyTargetAcademicYearId($this->copyTargetAcademicYearId ?? '');
     }
 
-    public function updatedCopyTargetAcademicYearId($value): void
+    public function updatedCopySourceAcademicYearId(): void
     {
-        $this->copyTargetSemesterId = $this->copyTargetSemestersForYear((string) $value)
-            ->first(fn (Semester $semester): bool => (bool) $semester->is_active)?->id
-            ?? $this->copyTargetSemestersForYear((string) $value)->first()?->id;
+        $this->copySourceSemester = $this->copySourceSubjectId = $this->copySourceGradeLevel = $this->copySourceAssignmentId = null;
+        $this->syncCopyTargetSelection();
+    }
+
+    public function updatedCopySourceSemester(): void
+    {
+        $this->copySourceSubjectId = $this->copySourceGradeLevel = $this->copySourceAssignmentId = null;
+        $this->syncCopyTargetSelection();
+    }
+
+    public function updatedCopySourceSubjectId(): void
+    {
+        $this->copySourceGradeLevel = $this->copySourceAssignmentId = null;
+        $this->syncCopyTargetSelection();
+    }
+
+    public function updatedCopySourceGradeLevel(): void
+    {
+        $this->copySourceAssignmentId = null;
+        $this->syncCopyTargetSelection();
+    }
+
+    public function updatedCopySourceAssignmentId(): void
+    {
+        $this->syncCopyTargetSelection();
+    }
+
+    private function syncCopyTargetSelection(): void
+    {
+        $source = $this->copySourceRows()->first(fn (array $row): bool =>
+            (string) $row['assignment']->id === (string) $this->copySourceAssignmentId
+        )['assignment'] ?? null;
+        $this->copySourceGradeLevelId = $source?->rombel?->grade_level_id ? (string) $source->rombel->grade_level_id : null;
+        $this->copyTargetSubjectId = $source?->subject_id ? (string) $source->subject_id : null;
+        $this->copyTargetGradeLevel = $this->copySourceGradeLevelId;
         $this->copyTargetAssignmentId = null;
+        $period = $this->activeCopyPeriod();
+        $this->copyTargetAcademicYearId = $period['year']?->id ? (string) $period['year']->id : null;
+        $this->copyTargetSemesterId = $period['semester']?->id ? (string) $period['semester']->id : null;
+    }
+
+    /** Mirrors the authenticated-teacher assignment scope in TeacherSubjectAssignmentManagement::render(). */
+    private function copyTeacherAssignments(): \Illuminate\Support\Collection
+    {
+        $profile = app(TeacherPortalAccess::class)->profile(auth()->user());
+        return TeacherSubjectAssignment::withoutGlobalScopes()
+            ->where('teacher_profile_id', $profile->id)
+            ->whereHas('teacher', fn ($query) => $query->withoutGlobalScopes()->where('user_id', $profile->user_id))
+            ->with([
+                'subject' => fn ($query) => $query->withoutGlobalScopes(),
+                'rombel' => fn ($query) => $query->withoutGlobalScopes()->with(['gradeLevel' => fn ($gradeQuery) => $gradeQuery->withoutGlobalScopes()]),
+                'academicYear' => fn ($query) => $query->withoutGlobalScopes(),
+                'semester' => fn ($query) => $query->withoutGlobalScopes(),
+            ])
+            ->orderByDesc('starts_at')->orderByDesc('created_at')->get()
+            ->filter(fn (TeacherSubjectAssignment $assignment): bool =>
+                $assignment->subject && $assignment->rombel && $assignment->rombel->gradeLevel
+                && $assignment->academicYear && $assignment->semester
+                && (string) $assignment->rombel->academic_year_id === (string) $assignment->academic_year_id
+                && (string) $assignment->semester->academic_year_id === (string) $assignment->academic_year_id
+            )->values();
+    }
+
+    private function copySourceRows(): \Illuminate\Support\Collection
+    {
+        return $this->copyTeacherAssignments()->map(fn (TeacherSubjectAssignment $assignment): array => [
+            'assignment' => $assignment,
+            'questions_count' => $this->bulkCopyQuestionsQuery((string) $assignment->id)->count(),
+        ])->filter(fn (array $row): bool => $row['questions_count'] > 0)->values();
+    }
+
+    private function activeCopyPeriod(): array
+    {
+        $years = AcademicYear::withoutGlobalScopes()->where('is_active', true)->get();
+        $semesters = Semester::withoutGlobalScopes()->where('is_active', true)->get();
+        $year = $years->count() === 1 ? $years->first() : null;
+        $semester = $semesters->count() === 1 ? $semesters->first() : null;
+        if (!$year || !$semester || (string) $semester->academic_year_id !== (string) $year->id) {
+            return ['year' => null, 'semester' => null];
+        }
+        return ['year' => $year, 'semester' => $semester];
+    }
+
+    private function copySourceOptions(): array
+    {
+        $rows = $this->copySourceRows();
+        $yearId = (string) ($this->copySourceAcademicYearId ?? '');
+        $semesterId = (string) ($this->copySourceSemester ?? '');
+        $subjectId = (string) ($this->copySourceSubjectId ?? '');
+        $gradeId = (string) ($this->copySourceGradeLevel ?? '');
+        $years = $rows->pluck('assignment.academicYear')->unique('id')->sortByDesc('name')->values();
+        $semesters = $rows->filter(fn (array $row): bool => $yearId !== '' && (string) $row['assignment']->academic_year_id === $yearId)->pluck('assignment.semester')->unique('id')->sortBy('term')->values();
+        $subjects = $rows->filter(fn (array $row): bool => $yearId !== '' && $semesterId !== ''
+            && (string) $row['assignment']->academic_year_id === $yearId && (string) $row['assignment']->semester_id === $semesterId)
+            ->pluck('assignment.subject')->unique('id')->sortBy('name')->values();
+        $grades = $rows->filter(fn (array $row): bool => $yearId !== '' && $semesterId !== '' && $subjectId !== ''
+            && (string) $row['assignment']->academic_year_id === $yearId && (string) $row['assignment']->semester_id === $semesterId
+            && (string) $row['assignment']->subject_id === $subjectId)
+            ->pluck('assignment.rombel.gradeLevel')->unique('id')->sortBy('level')->values();
+        $assignments = $rows->filter(fn (array $row): bool => $yearId !== '' && $semesterId !== '' && $subjectId !== '' && $gradeId !== ''
+            && (string) $row['assignment']->academic_year_id === $yearId && (string) $row['assignment']->semester_id === $semesterId
+            && (string) $row['assignment']->subject_id === $subjectId && (string) $row['assignment']->rombel?->grade_level_id === $gradeId)->values();
+        return compact('years', 'semesters', 'subjects', 'grades', 'assignments');
     }
 
     private function copyTargetAssignmentsForSource(): \Illuminate\Support\Collection
     {
-        if (!$this->copySourceAssignmentId || !$this->copySourceGradeLevelId || !$this->copyingQuestionId) {
+        $source = $this->copyTeacherAssignments()->first(fn (TeacherSubjectAssignment $assignment): bool =>
+            (string) $assignment->id === (string) $this->copySourceAssignmentId
+        );
+        $period = $this->activeCopyPeriod();
+        if (!$source || !$source->rombel?->grade_level_id || !$period['year'] || !$period['semester']) {
             return collect();
         }
-
-        $question = Question::query()->whereKey($this->copyingQuestionId)->first();
-        if (!$question) {
-            return collect();
-        }
-
-        $profile = app(TeacherPortalAccess::class)->profile(auth()->user());
-
-        return TeacherSubjectAssignment::withoutGlobalScopes()
-            ->where('teacher_profile_id', $profile->id)
-            ->where('subject_id', $question->subject_id)
-            ->where('status', 'ACTIVE')
-            ->where(fn ($query) => $query->whereNull('starts_at')->orWhereDate('starts_at', '<=', now()->toDateString()))
-            ->where(fn ($query) => $query->whereNull('ends_at')->orWhereDate('ends_at', '>=', now()->toDateString()))
-            ->with([
-                'subject' => fn ($query) => $query->withoutGlobalScopes(),
-                'rombel' => fn ($query) => $query->withoutGlobalScopes()->with([
-                    'gradeLevel' => fn ($gradeQuery) => $gradeQuery->withoutGlobalScopes(),
-                ]),
-                'academicYear' => fn ($query) => $query->withoutGlobalScopes(),
-                'semester' => fn ($query) => $query->withoutGlobalScopes(),
-            ])
-            ->get()
-            ->filter(fn (TeacherSubjectAssignment $assignment): bool =>
-                (string) $assignment->id !== (string) $this->copySourceAssignmentId
-                && (string) $assignment->rombel?->grade_level_id === (string) $this->copySourceGradeLevelId
-                && $assignment->academicYear
-                && $assignment->semester
-                && (string) $assignment->semester->academic_year_id === (string) $assignment->academic_year_id
-            )
-            ->values();
-    }
-
-    private function copyTargetSemestersForYear(string $academicYearId): \Illuminate\Support\Collection
-    {
-        if ($academicYearId === '') {
-            return collect();
-        }
-
-        $availableIds = $this->copyTargetAssignmentsForSource()
-            ->filter(fn (TeacherSubjectAssignment $assignment): bool => (string) $assignment->academic_year_id === $academicYearId)
-            ->pluck('semester_id')->unique()->values();
-
-        return Semester::withoutGlobalScopes()
-            ->where('academic_year_id', $academicYearId)
-            ->whereIn('id', $availableIds)
-            ->orderBy('term')
-            ->get();
+        return $this->copyTeacherAssignments()->filter(fn (TeacherSubjectAssignment $assignment): bool =>
+            (string) $assignment->id !== (string) $source->id
+            && (string) $assignment->subject_id === (string) $source->subject_id
+            && (string) $assignment->rombel?->grade_level_id === (string) $source->rombel->grade_level_id
+            && (string) $assignment->rombel_id !== (string) $source->rombel_id
+            && (string) $assignment->academic_year_id === (string) $period['year']->id
+            && (string) $assignment->semester_id === (string) $period['semester']->id
+            && $assignment->status === 'ACTIVE' && $assignment->academicYear?->is_active && $assignment->semester?->is_active
+            && (!$assignment->starts_at || $assignment->starts_at->toDateString() <= now()->toDateString())
+            && (!$assignment->ends_at || $assignment->ends_at->toDateString() >= now()->toDateString())
+        )->map(fn (TeacherSubjectAssignment $assignment): array => [
+            'assignment' => $assignment,
+            'questions_count' => $this->bulkCopyQuestionsQuery((string) $assignment->id)->count(),
+        ])->values();
     }
 
     public function confirmCopyQuestion(): void
     {
         $this->validate([
             'copyingQuestionId' => ['required', 'uuid'],
+            'copySourceAcademicYearId' => ['required', 'uuid'],
+            'copySourceSemester' => ['required', 'uuid'],
+            'copySourceSubjectId' => ['required', 'uuid'],
+            'copySourceGradeLevel' => ['required', 'uuid'],
+            'copySourceAssignmentId' => ['required', 'uuid'],
+            'copyTargetSubjectId' => ['required', 'uuid'],
+            'copyTargetGradeLevel' => ['required', 'uuid'],
             'copyTargetAssignmentId' => ['required', 'uuid'],
-            'copyTargetAcademicYearId' => ['required', 'uuid'],
-            'copyTargetSemesterId' => ['required', 'uuid'],
         ]);
 
         $user = auth()->user();
@@ -1290,27 +1341,59 @@ class QuestionBank extends Component
                 throw ValidationException::withMessages(['copyTargetAssignmentId' => 'Soal sumber tidak memiliki versi aktif.']);
             }
 
-            $sourceAssignment = TeacherSubjectAssignment::withoutGlobalScopes()->with(['rombel' => fn ($query) => $query->withoutGlobalScopes()->with(['gradeLevel' => fn ($gradeQuery) => $gradeQuery->withoutGlobalScopes()])])
+            $period = $this->activeCopyPeriod();
+            $sourceAssignment = TeacherSubjectAssignment::withoutGlobalScopes()
                 ->where('teacher_profile_id', $profile->id)
+                ->whereHas('teacher', fn ($query) => $query->withoutGlobalScopes()->where('user_id', $profile->user_id))
                 ->whereKey($this->copySourceAssignmentId)
-                ->where('subject_id', $source->subject_id)->first();
-            $sourceGradeLevelId = $source->grade_level_id ?? $sourceAssignment?->rombel?->grade_level_id;
+                ->with([
+                    'subject' => fn ($query) => $query->withoutGlobalScopes(),
+                    'rombel' => fn ($query) => $query->withoutGlobalScopes()->with(['gradeLevel' => fn ($gradeQuery) => $gradeQuery->withoutGlobalScopes()]),
+                    'academicYear' => fn ($query) => $query->withoutGlobalScopes(),
+                    'semester' => fn ($query) => $query->withoutGlobalScopes(),
+                ])->lockForUpdate()->first();
+            $sourceGradeLevelId = $sourceAssignment?->rombel?->grade_level_id;
+            $sourceQuestionIsMapped = $sourceAssignment
+                && $this->bulkCopyQuestionsQuery((string) $sourceAssignment->id)->whereKey($source->id)->exists();
 
-            $target = TeacherSubjectAssignment::withoutGlobalScopes()->with(['rombel' => fn ($query) => $query->withoutGlobalScopes()->with(['gradeLevel' => fn ($gradeQuery) => $gradeQuery->withoutGlobalScopes()])])
-                ->where('teacher_profile_id', $profile->id)
-                ->whereKey($this->copyTargetAssignmentId)
-                ->where('status', 'ACTIVE')
-                ->where('subject_id', $source->subject_id)
-                ->where('academic_year_id', $this->copyTargetAcademicYearId)
-                ->where('semester_id', $this->copyTargetSemesterId)
-                ->where(fn ($query) => $query->whereNull('starts_at')->orWhereDate('starts_at', '<=', now()->toDateString()))
-                ->where(fn ($query) => $query->whereNull('ends_at')->orWhereDate('ends_at', '>=', now()->toDateString()))
-                ->lockForUpdate()->first();
+            $target = $period['year'] && $period['semester']
+                ? TeacherSubjectAssignment::withoutGlobalScopes()
+                    ->where('teacher_profile_id', $profile->id)
+                    ->whereHas('teacher', fn ($query) => $query->withoutGlobalScopes()->where('user_id', $profile->user_id))
+                    ->whereKey($this->copyTargetAssignmentId)
+                    ->where('status', 'ACTIVE')
+                    ->where('subject_id', $source->subject_id)
+                    ->where('academic_year_id', $period['year']->id)
+                    ->where('semester_id', $period['semester']->id)
+                    ->where(fn ($query) => $query->whereNull('starts_at')->orWhereDate('starts_at', '<=', now()->toDateString()))
+                    ->where(fn ($query) => $query->whereNull('ends_at')->orWhereDate('ends_at', '>=', now()->toDateString()))
+                    ->with([
+                        'subject' => fn ($query) => $query->withoutGlobalScopes(),
+                        'rombel' => fn ($query) => $query->withoutGlobalScopes()->with(['gradeLevel' => fn ($gradeQuery) => $gradeQuery->withoutGlobalScopes()]),
+                        'academicYear' => fn ($query) => $query->withoutGlobalScopes(),
+                        'semester' => fn ($query) => $query->withoutGlobalScopes(),
+                    ])->lockForUpdate()->first()
+                : null;
 
-            if (!$sourceAssignment || !$sourceGradeLevelId || !$target || !$target->rombel?->grade_level_id
+            if (!$sourceAssignment || !$sourceQuestionIsMapped || !$sourceGradeLevelId
+                || !$sourceAssignment->subject || !$sourceAssignment->rombel?->gradeLevel
+                || !$sourceAssignment->academicYear || !$sourceAssignment->semester
+                || (string) $sourceAssignment->rombel->academic_year_id !== (string) $sourceAssignment->academic_year_id
+                || (string) $sourceAssignment->semester->academic_year_id !== (string) $sourceAssignment->academic_year_id
+                || ($source->grade_level_id && (string) $source->grade_level_id !== (string) $sourceGradeLevelId)
+                || (string) $sourceAssignment->subject_id !== (string) $source->subject_id
+                || (string) $sourceAssignment->academic_year_id !== (string) $this->copySourceAcademicYearId
+                || (string) $sourceAssignment->semester_id !== (string) $this->copySourceSemester
+                || (string) $sourceAssignment->subject_id !== (string) $this->copySourceSubjectId
+                || (string) $sourceGradeLevelId !== (string) $this->copySourceGradeLevel
+                || !$target || !$target->subject || !$target->rombel?->gradeLevel
+                || !$target->rombel?->grade_level_id
+                || (string) $target->rombel_id === (string) $sourceAssignment?->rombel_id
+                || (string) $target->subject_id !== (string) $this->copyTargetSubjectId
+                || (string) $target->rombel->grade_level_id !== (string) $this->copyTargetGradeLevel
                 || (string) $target->rombel->grade_level_id !== (string) $sourceGradeLevelId
-                || (string) $target->academic_year_id !== (string) $this->copyTargetAcademicYearId
-                || (string) $target->semester_id !== (string) $this->copyTargetSemesterId
+                || (string) $target->academic_year_id !== (string) ($period['year']?->id ?? '')
+                || (string) $target->semester_id !== (string) ($period['semester']?->id ?? '')
                 || (string) $target->semester?->academic_year_id !== (string) $target->academic_year_id) {
                 throw ValidationException::withMessages([
                     'copyTargetAssignmentId' => 'Penyalinan ditolak. Tujuan wajib merupakan penugasan aktif milik Anda dengan mata pelajaran dan tingkat kelas yang persis sama dengan soal sumber.',
@@ -1863,19 +1946,13 @@ class QuestionBank extends Component
         $selectedAssignmentRow = collect($assignmentRows)->first(
             fn (array $row) => (string) $row['assignment']->id === (string) $this->selectedAssignmentId
         );
-        $copyCandidateAssignments = $this->showCopyModal
-            ? $this->copyTargetAssignmentsForSource()
-            : collect();
-        $copyTargetAcademicYears = $copyCandidateAssignments
-            ->pluck('academicYear')->filter()->unique('id')->sortByDesc(fn (AcademicYear $year) => (bool) $year->is_active)->values();
-        $copyTargetSemesters = $copyTargetAcademicYears->firstWhere('id', $this->copyTargetAcademicYearId)
-            ? $this->copyTargetSemestersForYear((string) $this->copyTargetAcademicYearId)
-            : collect();
-        $copyTargetAssignments = $copyCandidateAssignments
-            ->filter(fn (TeacherSubjectAssignment $assignment): bool =>
-                (string) $assignment->academic_year_id === (string) $this->copyTargetAcademicYearId
-                && (string) $assignment->semester_id === (string) $this->copyTargetSemesterId
-            )->values();
+        $copySourceOptions = $this->showCopyModal ? $this->copySourceOptions() : [
+            'years' => collect(), 'semesters' => collect(), 'subjects' => collect(),
+            'grades' => collect(), 'assignments' => collect(),
+        ];
+        $copyTargetRows = $this->showCopyModal ? $this->copyTargetAssignmentsForSource() : collect();
+        $copyTargetAssignments = $copyTargetRows->pluck('assignment');
+        $copyActivePeriod = $this->activeCopyPeriod();
 
         $selectedAssignment = $selectedAssignmentRow['assignment'] ?? null;
         $curriculumContext = $selectedAssignmentRow['curriculum_context'] ?? [];
@@ -2013,8 +2090,9 @@ class QuestionBank extends Component
             'questions' => $questions,
             'assignmentRows' => $assignmentRows,
             'copyTargetAssignments' => $copyTargetAssignments,
-            'copyTargetAcademicYears' => $copyTargetAcademicYears,
-            'copyTargetSemesters' => $copyTargetSemesters,
+            'copyTargetRows' => $copyTargetRows,
+            'copySourceOptions' => $copySourceOptions,
+            'copyActivePeriod' => $copyActivePeriod,
             'selectedAssignment' => $selectedAssignment,
             'curriculumContext' => $curriculumContext,
             'cpOptions' => $cpOptions,
