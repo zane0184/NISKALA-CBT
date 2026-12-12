@@ -381,50 +381,49 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
     }
 
 
-    public function test_student_live_preview_is_inside_step_two_and_supports_mobile_desktop_and_question_types(): void
+    public function test_student_live_preview_opens_full_viewport_mobile_and_desktop_modal(): void
     {
         $view = file_get_contents(resource_path('views/livewire/teacher/question-docx-import.blade.php'));
         $component = file_get_contents(app_path('Livewire/Teacher/QuestionDocxImport.php'));
-        $stepTwo = strpos($view, 'Ruang lingkup CBT');
-        $preview = strpos($view, 'Live Preview Tampilan Siswa');
-        $stepThree = strpos($view, 'Langkah 3');
-
-        $this->assertNotFalse($stepTwo);
-        $this->assertNotFalse($preview);
-        $this->assertNotFalse($stepThree);
-        $this->assertGreaterThan($stepTwo, $preview);
-        $this->assertLessThan($stepThree, $preview);
+        $this->assertStringContainsString('Preview Tampilan Mobile', $view);
+        $this->assertStringContainsString('Preview Tampilan Desktop', $view);
+        $this->assertStringContainsString('data-student-preview-actions', $view);
+        $this->assertStringNotContainsString('aria-label="Live Preview Tampilan Siswa"', $view);
+        $this->assertStringContainsString('data-student-preview-modal', $view);
+        $this->assertStringContainsString('fixed inset-0 z-50', $view);
+        $this->assertStringContainsString('Tampilan Mobile (HP)', $view);
+        $this->assertStringContainsString('Tampilan Desktop (PC)', $view);
+        $this->assertStringContainsString('Tutup Preview', $view);
+        $this->assertStringContainsString('w-[390px] max-w-full h-[82vh]', $view);
+        $this->assertStringContainsString('w-full max-w-7xl h-[85vh]', $view);
         foreach ([
-            'Mobile (HP)', 'Desktop (PC)', 'max-w-[340px] mx-auto rounded-[28px]',
-            'w-full rounded-xl border-2 border-slate-300', 'grid grid-cols-12',
-            'col-span-8', 'col-span-4', 'Navigasi Nomor Soal',
+            'grid grid-cols-12', 'col-span-8', 'col-span-4', 'Navigasi Nomor Soal',
             'wire:click="showQuestionInStudentPreview({{ $questionIndex }})"',
             '‹ Sebelumnya', 'Ragu-ragu', 'Berikutnya ›', 'Stimulus Bacaan',
-            'preview_stem_media', '<img src="{{ $media[\'url\'] }}"',
-            'MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE_GROUP',
+            'preview_stem_media', 'MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE_GROUP',
             'Pernyataan', 'SHORT_ANSWER', 'ESSAY',
         ] as $expected) {
             $this->assertStringContainsString($expected, $view);
         }
-        $this->assertStringContainsString('showQuestionInStudentPreview', $component);
-        $this->assertStringContainsString('setStudentPreviewDevice', $component);
-        $this->assertStringContainsString('previewActiveIndex = $this->questions === []', $component);
-        $this->assertStringContainsString("data_get(\$activeStudentQuestion, 'stimulus.content')", $view);
+        $this->assertStringContainsString('openStudentPreview', $component);
+        $this->assertStringContainsString('closeStudentPreview', $component);
+        $this->assertStringContainsString('studentPreviewModalOpen', $component);
 
         $fixture = $this->createGuruAssignment();
         $this->actingAs($fixture['user']);
         $livewireComponent = new QuestionDocxImport();
-        (new \ReflectionProperty($livewireComponent, 'questions'))->setValue($livewireComponent, [
-            ['stem' => 'Soal pertama'],
-            ['stem' => 'Soal kedua'],
-            ['stem' => 'Soal ketiga'],
+        (new \\ReflectionProperty($livewireComponent, 'questions'))->setValue($livewireComponent, [
+            ['stem' => 'Soal pertama'], ['stem' => 'Soal kedua'], ['stem' => 'Soal ketiga'],
         ]);
-        $livewireComponent->showQuestionInStudentPreview(2);
-        $this->assertSame(2, $livewireComponent->previewActiveIndex);
+        $livewireComponent->openStudentPreview('mobile');
+        $this->assertTrue($livewireComponent->studentPreviewModalOpen);
+        $this->assertSame('mobile', $livewireComponent->previewDevice);
         $livewireComponent->setStudentPreviewDevice('desktop');
         $this->assertSame('desktop', $livewireComponent->previewDevice);
-        $livewireComponent->showQuestionInStudentPreview(0);
-        $this->assertSame(0, $livewireComponent->previewActiveIndex);
+        $livewireComponent->showQuestionInStudentPreview(2);
+        $this->assertSame(2, $livewireComponent->previewActiveIndex);
+        $livewireComponent->closeStudentPreview();
+        $this->assertFalse($livewireComponent->studentPreviewModalOpen);
     }
 
     public function test_preview_view_exposes_contrasting_status_markers_and_sequential_review_navigation(): void
