@@ -1308,6 +1308,7 @@ class QuestionBank extends Component
             && (string) $assignment->subject_id === (string) $source->subject_id
             && (string) $assignment->rombel?->grade_level_id === (string) $source->rombel->grade_level_id
             && (string) $assignment->rombel_id !== (string) $source->rombel_id
+            && mb_strtolower(trim((string) ($assignment->rombel?->code ?: $assignment->rombel?->name))) !== mb_strtolower(trim((string) ($source->rombel?->code ?: $source->rombel?->name)))
             && (string) $assignment->academic_year_id === (string) $period['year']->id
             && (string) $assignment->semester_id === (string) $period['semester']->id
             && $assignment->status === 'ACTIVE' && $assignment->academicYear?->is_active && $assignment->semester?->is_active
@@ -1426,6 +1427,7 @@ class QuestionBank extends Component
             if (!$period['year'] || !$period['semester'] || !$targetAssignment
                 || (string) $targetAssignment->id === (string) $sourceAssignment->id
                 || (string) $targetAssignment->rombel_id === (string) $sourceAssignment->rombel_id
+                || mb_strtolower(trim((string) ($targetAssignment->rombel?->code ?: $targetAssignment->rombel?->name))) === mb_strtolower(trim((string) ($sourceAssignment->rombel?->code ?: $sourceAssignment->rombel?->name)))
                 || (string) $targetAssignment->subject_id !== (string) $sourceAssignment->subject_id
                 || (string) $targetAssignment->subject_id !== (string) $this->copyTargetSubjectId
                 || (string) $targetAssignment->rombel?->grade_level_id !== (string) $sourceAssignment->rombel->grade_level_id
