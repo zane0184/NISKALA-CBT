@@ -129,7 +129,7 @@
             <div class="grid gap-4 md:grid-cols-2">
                 <label class="block space-y-1 text-sm">
                     <span class="font-semibold">Poin dasar</span>
-                    <input wire:model="form.default_points" type="number" min="0" max="1000" step="0.5" class="w-full rounded-xl border border-cardBorder p-3">
+                    <input wire:model="form.default_points" type="number" min="0" max="1000" step="0.01" class="w-full rounded-xl border border-cardBorder p-3">
                 </label>
                 <div class="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900">
                     Soal hasil perbaikan selalu disimpan sebagai DRAFT. Sistem tidak menerbitkan soal secara otomatis dari halaman perbaikan.
