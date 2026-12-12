@@ -7,6 +7,9 @@ use App\Models\DeviceLease;
 use App\Models\Exam;
 use App\Models\ExamAttempt;
 use App\Models\ExamParticipant;
+use App\Models\ExamQuestionSnapshot;
+use App\Models\Question;
+use App\Models\QuestionVersion;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
@@ -119,9 +122,11 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $this->assertStringContainsString('AttemptDeviceLeaseService::class)->recoverSameDeviceSession', $controller);
         $this->assertStringContainsString('where(\'device_fingerprint\', $deviceId)', $controller);
         $this->assertStringContainsString('Str::isUuid($deviceId)', $controller);
-        $this->assertStringContainsString("Route::get('/student/exams/{exam}/session-recovery'", $routes);
+        $this->assertStringContainsString("Route::post('/student/exams/{exam}/session-recovery'", $routes);
+        $this->assertStringContainsString('PreventRequestForgery::class', $routes);
+        $this->assertStringContainsString('ValidateCsrfToken::class', $routes);
         $this->assertStringNotContainsString("Route::get('/exams/{exam}/session-recovery'", $routes);
-        $this->assertStringContainsString('Auth::guard(\'web\')->login($student)', $controller);
+        $this->assertStringContainsString('Auth::loginUsingId($student->id)', $controller);
         $this->assertStringContainsString('$request->session()->regenerate()', $controller);
         $this->assertStringContainsString('$request->session()->put(\'cbt.student.device_binding_id\', $deviceId)', $controller);
         $this->assertStringContainsString("Route::get('/exam-offline-worker.js'", $routes);
@@ -155,6 +160,134 @@ class SemiOnlineSameDeviceRecoveryTest extends TestCase
         $this->assertStringContainsString('if (heartbeatAfterReconnect && state.attemptId', $view);
         $this->assertStringContainsString("deliveryMode !== 'SEMI_ONLINE' || !state.isReadyToSubmitPhase || state.readyPhaseSynced", $view);
         $this->assertStringContainsString('document.querySelector(\'meta[name="csrf-token"]\')?.setAttribute(\'content\', csrf)', $view);
+    }
+
+    public function test_post_recovery_without_session_cookie_or_csrf_restores_auth_for_matching_device_only(): void
+    {
+        // This integration test isolates recovery/auth and answer persistence;
+        // production license enforcement remains covered by its own middleware tests.
+        config(['license.testing_bypass' => true]);
+
+        $tenant = Tenant::factory()->create();
+        $context = new TenantContext();
+        $context->setTenantId($tenant->id);
+        $this->app->instance(TenantContext::class, $context);
+
+        $student = User::factory()->create(['tenant_id' => $tenant->id, 'is_active' => true]);
+        $studentRole = Role::create(['name' => 'SISWA', 'label' => 'Siswa']);
+        $student->roles()->attach($studentRole->id);
+
+        $exam = Exam::factory()->create([
+            'tenant_id' => $tenant->id,
+            'created_by' => $student->id,
+            'status' => 'PUBLISHED',
+            'end_at' => now()->addHour(),
+        ]);
+        $participant = ExamParticipant::factory()->create([
+            'tenant_id' => $tenant->id,
+            'exam_id' => $exam->id,
+            'user_id' => $student->id,
+            'status' => 'STARTED',
+        ]);
+        $deviceId = (string) Str::uuid();
+        $oldSessionHash = hash_hmac('sha256', 'web-session:expired-offline-session', (string) config('app.key'));
+        $attempt = ExamAttempt::factory()->create([
+            'tenant_id' => $tenant->id,
+            'exam_id' => $exam->id,
+            'participant_id' => $participant->id,
+            'status' => 'IN_PROGRESS',
+            'device_fingerprint' => $deviceId,
+            'expires_at' => now()->addHour(),
+        ]);
+        $attempt->forceFill([
+            'fence_generation' => 1,
+            'auth_session_hash' => $oldSessionHash,
+            'auth_session_type' => 'WEB_SESSION',
+            'auth_session_bound_at' => now()->subHours(3),
+        ])->save();
+        DeviceLease::create([
+            'tenant_id' => $tenant->id,
+            'exam_attempt_id' => $attempt->id,
+            'registered_device_id' => null,
+            'auth_session_hash' => $oldSessionHash,
+            'fence_generation' => 1,
+            'status' => 'EXPIRED',
+            'leased_at' => now()->subHours(3),
+            'expires_at' => now()->subHour(),
+        ]);
+
+        // No prior session cookie and no CSRF header/token are sent by this client.
+        $response = $this->postJson(route('student.exams.session-recovery', $exam), [
+            'attempt_id' => $attempt->id,
+        ], ['X-Device-Binding-ID' => $deviceId]);
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.attempt_id', (string) $attempt->id)
+            ->assertJsonStructure(['data' => ['csrf_token', 'lease_token', 'device_lease_id', 'fencing_token', 'fence_generation']]);
+        $this->assertAuthenticatedAs($student);
+        $this->assertSame(2, (int) $attempt->fresh()->fence_generation);
+
+        $sourceQuestion = Question::create([
+            'owner_type' => 'USER',
+            'owner_user_id' => $student->id,
+            'question_code' => 'RECOVERY-' . Str::upper(Str::random(12)),
+            'status' => 'DRAFT',
+            'visibility' => 'PRIVATE',
+            'created_by' => $student->id,
+            'updated_by' => $student->id,
+        ]);
+        $sourceVersion = QuestionVersion::create([
+            'question_id' => $sourceQuestion->id,
+            'major_version' => 1,
+            'minor_version' => 0,
+            'question_type' => 'MC',
+            'stem' => 'Pertanyaan pemulihan sesi',
+            'difficulty' => 'MEDIUM',
+            'cognitive_level' => 'C1',
+            'estimated_time' => 60,
+            'default_points' => 1,
+            'status' => 'DRAFT',
+            'is_current' => true,
+            'created_by' => $student->id,
+        ]);
+        $snapshot = ExamQuestionSnapshot::create([
+            'exam_id' => $exam->id,
+            'source_question_id' => $sourceQuestion->id,
+            'source_question_version_id' => $sourceVersion->id,
+            'sequence' => 1,
+            'points' => 1,
+            'snapshot_stem' => 'Pertanyaan pemulihan sesi',
+            'snapshot_options' => [['id' => 'A', 'text' => 'Pilihan A']],
+            'metadata' => ['question_type' => 'MC'],
+        ]);
+        $attempt->forceFill(['question_order' => [(string) $snapshot->id]])->save();
+        $sessionCookie = $response->getCookie(config('session.cookie'), false);
+        $this->assertNotNull($sessionCookie, 'Recovery without a prior cookie must issue a fresh session cookie.');
+        $headers = [
+            'X-Device-Binding-ID' => $deviceId,
+            'X-CSRF-TOKEN' => $response->json('data.csrf_token'),
+            'X-CBT-Fence-Generation' => (string) $response->json('data.fence_generation'),
+            'X-CBT-Lease-Token' => $response->json('data.lease_token'),
+            'X-CBT-OFFLINE-RECOVERY' => '1',
+        ];
+        $answer = $this->withCookie(config('session.cookie'), $sessionCookie->getValue())
+            ->putJson("/api/v1/exams/{$exam->id}/attempts/{$attempt->id}/answers/{$snapshot->id}", [
+                'client_request_id' => (string) Str::uuid(),
+                'base_revision' => 0,
+                'answer_payload' => ['selected_option_id' => 'A'],
+                'answer_state' => 'ANSWERED',
+            ], $headers);
+        $answer->assertOk()->assertJsonPath('success', true);
+
+        $submitted = $this->withCookie(config('session.cookie'), $sessionCookie->getValue())
+            ->postJson("/api/v1/exams/{$exam->id}/attempts/{$attempt->id}/submit", [], $headers);
+        $submitted->assertSuccessful()->assertJsonPath('success', true)->assertJsonPath('data.status', 'SUBMITTED');
+
+        $denied = $this->postJson(route('student.exams.session-recovery', $exam), [
+            'attempt_id' => $attempt->id,
+        ], ['X-Device-Binding-ID' => (string) Str::uuid()]);
+        $denied->assertForbidden();
     }
 
     public function test_stale_fence_rebases_for_same_device_after_session_rotation_and_denies_other_device(): void
