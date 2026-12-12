@@ -569,6 +569,20 @@ class DocxQuestionParser
                             foreach ($xpath->query('.//w:p', $cell) as $paragraph) {
                                 $cellParagraphIndex++;
                                 $cellText = $this->paragraphText($paragraph, $xpath);
+                                $cellAutomaticNumber = $this->paragraphAutomaticNumber(
+                                    $paragraph,
+                                    $xpath,
+                                    $numberingDefinitions,
+                                    $numberingCounters
+                                );
+                                if (trim($cellText) !== '' && is_array($cellAutomaticNumber)
+                                    && in_array(($cellAutomaticNumber['format'] ?? null), ['lowerLetter', 'upperLetter'], true)) {
+                                    $cellLabel = (string) ($cellAutomaticNumber['label'] ?? '');
+                                    $cellSuffix = (string) ($cellAutomaticNumber['suffix'] ?? '.');
+                                    if ($cellLabel !== '') {
+                                        $cellText = $cellLabel . $cellSuffix . ' ' . $cellText;
+                                    }
+                                }
                                 if (trim($cellText) !== '') {
                                     $paragraphTexts[] = $cellText;
                                 }
@@ -1200,9 +1214,20 @@ class DocxQuestionParser
                         && count($active['statements'] ?? []) >= 3));
             $isTableOptionRow = $isTableRow && $active !== null
                 && $this->extractTableOptions($cells, $active['hint'] ?? null) !== [];
-            if (!$isQuestionStart && $activeQuestionComplete && !$isOptionParagraph && !$isTableOptionRow
+            $automaticOptionCandidate = $block['automatic_number'] ?? null;
+            $isAutomaticOptionParagraph = $active !== null
+                && is_array($automaticOptionCandidate)
+                && in_array(($automaticOptionCandidate['format'] ?? null), ['lowerLetter', 'upperLetter'], true)
+                && in_array((int) ($automaticOptionCandidate['number'] ?? 0), [1, 2, 3, 4, 5], true)
+                && $primaryText !== '';
+            $isOptionLikeParagraph = $isOptionParagraph || $isAutomaticOptionParagraph
+                || preg_match('/^[A-E]\\s*[.)=:]\\s*/iu', $primaryText) === 1;
+            $isLongUnpromptedStimulus = mb_strlen($primaryText) >= 120
+                && !$isOptionLikeParagraph
+                && !$isTableRow;
+            if (!$isQuestionStart && $activeQuestionComplete && !$isOptionLikeParagraph && !$isTableOptionRow
                 && !$isReadingPrompt && !$isExplicitStimulusStart && !$isAnswerKeyLine
-                && !$isAnswerSectionHeading && !$answerSection) {
+                && !$isAnswerSectionHeading && !$answerSection && $isLongUnpromptedStimulus) {
                 $rawQuestions[] = $active;
                 $active = null;
                 $stimulus = [
@@ -1788,6 +1813,15 @@ class DocxQuestionParser
             $errors = [];
             $mappedOptions = array_values($raw['options'] ?? []);
             if (in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE'], true)) {
+                // Word tables are traversed row-by-row, while teachers commonly
+                // place A/C on the first row and B/D on the second. Restore the
+                // logical option order before assigning normalized option keys.
+                usort($mappedOptions, static fn (array $left, array $right): int =>
+                    strcmp(
+                        strtoupper((string) ($left['option_key'] ?? '')),
+                        strtoupper((string) ($right['option_key'] ?? ''))
+                    )
+                );
                 foreach ($mappedOptions as $optionIndex => &$option) {
                     $content = (string) ($option['content'] ?? '');
                     $content = preg_replace('/^[A-E]\\s*[.)=:]\\s*/iu', '', $content) ?? $content;
