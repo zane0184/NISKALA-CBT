@@ -178,6 +178,19 @@ class TenantBrandingDualWriteTest extends TestCase
         $this->assertStringNotContainsString('background: #fff', $reportHeader);
     }
 
+    public function test_public_favicon_endpoint_always_returns_a_valid_png(): void
+    {
+        $response = $this->get('/favicon.ico');
+
+        $response->assertOk();
+        $this->assertSame('image/png', $response->headers->get('Content-Type'));
+        $this->assertNotEmpty($response->getContent());
+        $this->assertStringStartsWith("\\x89PNG\\r\\n\\x1a\\n", $response->getContent());
+        $image = getimagesizefromstring($response->getContent());
+        $this->assertNotFalse($image);
+        $this->assertSame(IMAGETYPE_PNG, $image[2]);
+    }
+
     private function prepareAdmin(): Tenant
     {
         $tenant = Tenant::create([
