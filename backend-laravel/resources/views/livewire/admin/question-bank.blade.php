@@ -711,38 +711,60 @@
     @endif
 
     @if($showBulkCopyModal)
-        <div wire:key="question-bulk-copy-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="bulk-copy-title">
-            <div class="w-full max-w-2xl space-y-5 rounded-2xl border border-cardBorder bg-white p-6 shadow-2xl">
+        <div wire:key="question-bulk-copy-modal" class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-3 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="bulk-copy-title">
+            <div class="my-auto w-full max-w-3xl space-y-5 rounded-2xl border border-cardBorder bg-white p-5 shadow-2xl sm:p-6">
                 <div>
                     <h3 id="bulk-copy-title" class="text-lg font-bold text-navy-900">Salin Mapel Soal</h3>
-                    <p class="mt-1 text-sm text-textSecondary">Salin satu paket soal dari penugasan sumber ke penugasan aktif lain milik Anda. Seluruh salinan disimpan sebagai DRAFT.</p>
-                    @error('bulkCopySourceAssignmentId') <p role="alert" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{{ $message }}</p> @enderror
-                    @error('bulkCopyTargetAssignmentId') <p role="alert" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{{ $message }}</p> @enderror
+                    <p class="mt-1 text-sm text-textSecondary">Pilih sumber dari riwayat atau periode berjalan, lalu salin ke satu atau beberapa rombel pada mapel dan tingkatan kelas yang sama. Semua salinan berstatus DRAFT.</p>
+                    @error('bulkCopySourceAssignmentId') <p role="alert" class="mt-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{{ $message }}</p> @enderror
+                    @error('bulkCopyTargetAssignmentIds') <p role="alert" class="mt-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{{ $message }}</p> @enderror
+                    @error('bulkCopyTargetAssignmentIds.*') <p role="alert" class="mt-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">{{ $message }}</p> @enderror
                 </div>
-                <div class="grid gap-4 sm:grid-cols-2">
-                    <label class="block space-y-1">
-                        <span class="text-xs font-bold text-navy-900">Penugasan / Kelas Sumber</span>
-                        <select wire:model.live="bulkCopySourceAssignmentId" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-sm">
-                            <option value="">Pilih penugasan sumber</option>
-                            @foreach($bulkCopySourceAssignments as $row)
-                                @php($assignment = $row['assignment'])
-                                <option value="{{ $assignment->id }}">{{ $assignment->subject?->name ?? 'Mapel' }} · {{ $assignment->rombel?->gradeLevel?->name ?? 'Kelas' }} · {{ $assignment->rombel?->name ?? 'Rombel' }}</option>
-                            @endforeach
-                        </select>
-                        @error('bulkCopySourceAssignmentId') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
-                    </label>
-                    <label class="block space-y-1">
-                        <span class="text-xs font-bold text-navy-900">Penugasan / Kelas Tujuan</span>
-                        <select wire:model="bulkCopyTargetAssignmentId" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-sm">
-                            <option value="">Pilih penugasan tujuan</option>
+
+                <label class="block space-y-1">
+                    <span class="text-xs font-bold text-navy-900">Penugasan / Kelas Sumber</span>
+                    <select wire:model.live="bulkCopySourceAssignmentId" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-sm">
+                        <option value="">Pilih penugasan sumber</option>
+                        @foreach($bulkCopySourceAssignments as $row)
+                            @php($assignment = $row['assignment'])
+                            <option value="{{ $assignment->id }}">{{ $assignment->subject?->name ?? 'Mapel' }} · {{ $assignment->rombel?->gradeLevel?->name ?? 'Kelas' }} · {{ $assignment->rombel?->name ?? 'Rombel' }} · {{ $assignment->academicYear?->name ?? 'Tahun ajaran' }} ({{ $assignment->semester?->term ?? 'Semester' }}) — {{ $row['questions_count'] }} soal</option>
+                        @endforeach
+                    </select>
+                    <p class="text-[11px] text-textSecondary">Sumber hanya menampilkan penugasan milik Anda yang sudah memiliki minimal satu soal, termasuk arsip tahun ajaran dan semester sebelumnya.</p>
+                </label>
+
+                <div class="space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h4 class="text-xs font-bold text-navy-900">Penugasan Tujuan</h4>
+                            <p class="text-[11px] text-textSecondary">Daftar otomatis dibatasi ke mapel, tingkatan, tahun ajaran, dan semester aktif yang sama.</p>
+                        </div>
+                        @if($bulkCopyTargetAssignments->isNotEmpty())
+                            <button type="button" wire:click="selectEmptyBulkCopyTargets" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100">Pilih Semua Rombel Kosong</button>
+                        @endif
+                    </div>
+
+                    @if($bulkCopyTargetAssignments->isNotEmpty())
+                        <div class="max-h-64 space-y-2 overflow-y-auto rounded-xl border border-cardBorder p-3">
                             @foreach($bulkCopyTargetAssignments as $row)
                                 @php($assignment = $row['assignment'])
-                                <option value="{{ $assignment->id }}">{{ $assignment->subject?->name ?? 'Mapel' }} · {{ $assignment->rombel?->gradeLevel?->name ?? 'Kelas' }} · {{ $assignment->rombel?->name ?? 'Rombel' }}</option>
+                                <label wire:key="bulk-copy-target-{{ $assignment->id }}" class="flex cursor-pointer items-center gap-3 rounded-lg border border-cardBorder px-3 py-2.5 hover:bg-slate-50">
+                                    <input type="checkbox" wire:model="bulkCopyTargetAssignmentIds" value="{{ $assignment->id }}" class="h-4 w-4 rounded border-slate-300 text-violet-600 focus:ring-violet-500">
+                                    <span class="min-w-0 flex-1">
+                                        <span class="block text-xs font-semibold text-navy-900">{{ $assignment->rombel?->gradeLevel?->name }} · {{ $assignment->rombel?->name }}</span>
+                                        <span class="block text-[11px] text-textSecondary">{{ $assignment->subject?->name }} · {{ $assignment->academicYear?->name }} ({{ $assignment->semester?->term }})</span>
+                                    </span>
+                                    <span class="shrink-0 rounded-full px-2 py-1 text-[10px] font-bold {{ $row['questions_count'] === 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700' }}">{{ $row['questions_count'] }} soal saat ini</span>
+                                </label>
                             @endforeach
-                        </select>
-                        @error('bulkCopyTargetAssignmentId') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
-                    </label>
+                        </div>
+                    @else
+                        <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
+                            Tidak ada rombel tujuan yang cocok. Anda perlu memiliki penugasan aktif pada tahun ajaran dan semester berjalan dengan mapel serta tingkatan kelas yang sama, selain rombel sumber.
+                        </div>
+                    @endif
                 </div>
+
                 <label class="block space-y-1">
                     <span class="text-xs font-bold text-navy-900">Filter Soal yang Disalin</span>
                     <select wire:model.live="bulkCopyFilter" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-sm">
@@ -751,12 +773,12 @@
                     </select>
                 </label>
                 <div class="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-950">
-                    Jumlah soal yang akan disalin: <strong class="text-lg">{{ $bulkCopyCount }}</strong>
-                    <p class="mt-1 text-xs text-indigo-800">Isi soal, opsi, kunci, bobot, media, dan metadata stimulus dipertahankan. Soal tujuan berstatus DRAFT agar dapat ditinjau sebelum digunakan.</p>
+                    Jumlah soal sumber: <strong class="text-lg">{{ $bulkCopyCount }}</strong>
+                    <p class="mt-1 text-xs text-indigo-800">Isi soal, opsi, kunci, bobot, media, dan metadata stimulus dipertahankan. Salinan pada setiap rombel tujuan disimpan sebagai DRAFT.</p>
                 </div>
                 <div class="flex justify-end gap-2 border-t border-cardBorder pt-3">
                     <button type="button" wire:click="$set('showBulkCopyModal', false)" class="rounded-lg bg-gray-100 px-4 py-2 text-xs font-bold text-textSecondary">Batal</button>
-                    <button type="button" wire:click="confirmBulkCopy" wire:loading.attr="disabled" class="rounded-lg bg-violet-600 px-4 py-2 text-xs font-bold text-white hover:bg-violet-700 disabled:opacity-50">Salin Paket Soal</button>
+                    <button type="button" wire:click="confirmBulkCopy" wire:loading.attr="disabled" @disabled($bulkCopyTargetAssignments->isEmpty()) class="rounded-lg bg-violet-600 px-4 py-2 text-xs font-bold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50">Salin Paket Soal</button>
                 </div>
             </div>
         </div>
