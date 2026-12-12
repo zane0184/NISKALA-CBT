@@ -152,7 +152,7 @@ class TenantBrandingDualWriteTest extends TestCase
         File::delete($absolute);
     }
 
-    public function test_logo_views_do_not_wrap_branding_images_in_white_boxes(): void
+    public function test_logo_views_enforce_explicit_inline_dimensions_without_white_backgrounds(): void
     {
         $appLayout = file_get_contents(resource_path('views/layouts/app.blade.php'));
         $login = file_get_contents(resource_path('views/auth/login.blade.php'));
@@ -160,17 +160,14 @@ class TenantBrandingDualWriteTest extends TestCase
         $teacher = file_get_contents(resource_path('views/layouts/teacher.blade.php'));
         $reportHeader = file_get_contents(resource_path('views/reports/pdf/header.blade.php'));
 
-        $this->assertSame(2, preg_match_all('/<img[^>]*tenantLogoUrl[^>]*>/s', $appLayout, $appLogoMatches), 'Sidebar and topbar must both render the school logo.');
-        foreach ($appLogoMatches[0] as $appLogoMarkup) {
-            $this->assertStringNotContainsString('bg-white', $appLogoMarkup);
-        }
-        $this->assertStringNotContainsString('bg-white', preg_match('/<img[^>]*loginLogoUrl[^>]*>/s', $login, $loginLogoMatch) ? $loginLogoMatch[0] : '');
-        $this->assertStringNotContainsString('bg-white', preg_match('/<img[^>]*studentLogoUrl[^>]*>/s', $student, $studentLogoMatch) ? $studentLogoMatch[0] : '');
-        $this->assertStringNotContainsString('bg-white', preg_match('/<img[^>]*teacherLogoUrl[^>]*>/s', $teacher, $teacherLogoMatch) ? $teacherLogoMatch[0] : '');
-        $this->assertStringContainsString('h-10 w-10 shrink-0 bg-transparent object-contain', $appLayout);
-        $this->assertStringContainsString('sm:h-24 sm:w-24', $login);
-        $this->assertStringContainsString('bg-transparent object-contain', $student);
-        $this->assertStringContainsString('bg-transparent object-contain', $teacher);
+        $this->assertSame(2, preg_match_all('/<img[^>]*tenantLogoUrl[^>]*style="[^"]*width: 38px; height: 38px;[^"]*object-fit: contain; background: transparent;[^"]*"[^>]*>/s', $appLayout), 'Admin, Kepala Madrasah, and Pengawas sidebar/topbar logos must have explicit dimensions.');
+        $this->assertSame(2, preg_match_all('/<img[^>]*teacherLogoUrl[^>]*style="[^"]*width: 38px; height: 38px;[^"]*object-fit: contain; background: transparent;[^"]*"[^>]*>/s', $teacher), 'Guru sidebar and topbar logos must have explicit dimensions.');
+        $this->assertSame(1, preg_match_all('/<img[^>]*studentLogoUrl[^>]*style="[^"]*width: 38px; height: 38px;[^"]*object-fit: contain; background: transparent;[^"]*"[^>]*>/s', $student), 'Siswa logo must have explicit dimensions.');
+        $this->assertSame(1, preg_match_all('/<img[^>]*loginLogoUrl[^>]*style="[^"]*width: 84px; height: 84px;[^"]*object-fit: contain; background: transparent;[^"]*"[^>]*>/s', $login), 'Login logo must have explicit dimensions.');
+        $this->assertStringContainsString('style="width: 84px; height: 84px; margin: 0 auto;"', $login);
+        $this->assertSame(2, substr_count($appLayout, 'style="width: 38px; height: 38px;"'));
+        $this->assertSame(2, substr_count($teacher, 'style="width: 38px; height: 38px;"'));
+        $this->assertSame(1, substr_count($student, 'style="width: 38px; height: 38px;"'));
         $this->assertStringContainsString('.kop-logo img', $reportHeader);
         $this->assertStringNotContainsString('background: #fff', $reportHeader);
     }
