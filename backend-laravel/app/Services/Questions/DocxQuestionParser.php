@@ -603,7 +603,7 @@ class DocxQuestionParser
                             $cells[] = trim(implode("\n", $paragraphTexts));
                             $cellSourceFragments[] = $cellFragments;
                         }
-                        $rowText = implode(' | ', $cells);
+                        $rowText = implode(' | ', array_values(array_filter($cells, fn ($cell) => trim((string) $cell) !== '')));
                         $rowXml = $row->ownerDocument?->saveXML($row) ?: '';
                         if ($rowXml !== '') {
                             $rowFragment = [
@@ -1137,7 +1137,7 @@ class DocxQuestionParser
             // Recognize the current AKM/TKA type tags before their optional question number.
             $taggedQuestionMatch = [];
             $isTaggedQuestionStart = !$isTableRow
-                && preg_match('/^\s*(?:\((?:PGK|PG|B\s*\/\s*S|BENAR\s*\/\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\s+SINGKAT)?|SHORT\s+ANSWER)\b[^)]*\)|\[(?:PGK|PG|B\s*\/\s*S|BENAR\s*\/\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\s+SINGKAT)?|SHORT\s+ANSWER)\b[^]]*\])\s*\S/iu', $primaryText, $taggedQuestionMatch) === 1;
+                && preg_match('/^\s*(?:\((?:PGK|PG|B\s*\/\s*S|BS|BENAR\s*\/\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\s+SINGKAT)?|SHORT\s+ANSWER)\b[^)]*\)|\[(?:PGK|PG|B\s*\/\s*S|BS|BENAR\s*\/\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\s+SINGKAT)?|SHORT\s+ANSWER)\b[^]]*\])\s*\S/iu', $primaryText, $taggedQuestionMatch) === 1;
             // A leading inline image with a stem is a valid first question even
             // when the teacher omitted its literal question number.
             if (!$isTableRow && $active === null && $rawQuestions === [] && $stimulus === null
@@ -1167,7 +1167,7 @@ class DocxQuestionParser
 
             $automaticNumber = $block['automatic_number'] ?? null;
             $isAutomaticQuestionStart = !$isTableRow
-                && !$isExplicitQuestionStart
+                && (!$isExplicitQuestionStart || $isTaggedQuestionStart)
                 && is_array($automaticNumber)
                 && ($automaticNumber['format'] ?? null) === 'decimal'
                 && (int) ($automaticNumber['level'] ?? -1) === 0
@@ -1254,6 +1254,37 @@ class DocxQuestionParser
                     }
                     continue;
                 }
+            }
+
+            // An explicit "untuk menjawab soal/pertanyaan nomor ..." cue
+            // starts a shared reading stimulus even when the cue itself is short.
+            // In particular, do not let it leak into the preceding completed stem.
+            $numberedStimulusRange = !$isQuestionStart && !$answerSection
+                ? $this->extractStimulusQuestionRange($primaryText)
+                : null;
+            $isNumberedStimulusCue = is_array($numberedStimulusRange)
+                && preg_match('/\\buntuk\\s+menjawab\\s+(?:soal|pertanyaan)\\s+nomor\\b/iu', $primaryText) === 1;
+            if ($isNumberedStimulusCue) {
+                if ($active !== null) {
+                    $rawQuestions[] = $active;
+                    $active = null;
+                }
+                $stimulus = [
+                    'id' => 'STIMULUS-' . ($locator['sequence'] ?? (count($rawQuestions) + 1)),
+                    'content' => $primaryText,
+                    'source' => $locator,
+                    'scope' => 'SHARED',
+                    'first_question_pending' => true,
+                    'unsupported_blocks' => $blockUnsupported,
+                    'unsupported_features' => $blockUnsupportedFeatures,
+                    'source_fragments' => $blockSourceFragments,
+                    'source_warnings' => $blockWarnings,
+                    'table_rows' => [],
+                    'question_numbers' => $numberedStimulusRange,
+                    'quote_boxes' => [],
+                    'has_table_content' => false,
+                ];
+                continue;
             }
 
             // A paragraph or table after the final option/statement starts the
@@ -2214,7 +2245,7 @@ class DocxQuestionParser
     private function extractQuestionTypeHint(string $header): array
     {
         $hint = null;
-        if (preg_match('/\\[([A-Z0-9_ \/.:-]{2,80})\\]|\\(((?:PGK|PG|B\\s*\\/\\s*S|BENAR\\s*\\/\\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\\s+SINGKAT)?|SHORT\\s+ANSWER)\\b[^)]*)\\)/iu', $header, $match) === 1) {
+        if (preg_match('/\\[([A-Z0-9_ \/.:-]{2,80})\\]|\\(((?:PGK|PG|B\\s*\\/\\s*S|BS|BENAR\\s*\\/\\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\\s+SINGKAT)?|SHORT\\s+ANSWER)\\b[^)]*)\\)/iu', $header, $match) === 1) {
             $marker = $match[1] !== '' ? $match[1] : ($match[2] ?? '');
             $hint = strtoupper(preg_replace('/\\s+/', ' ', trim($marker)));
             $header = trim(str_replace($match[0], '', $header));
@@ -2253,13 +2284,21 @@ class DocxQuestionParser
 
     private function isQuoteBoxRow(array $block, array $cells, string $text): bool
     {
-        return count($cells) === 1
+        // Teachers often format a quote box as a two-column Word table while
+        // leaving the second cell empty. Treat one non-empty cell per row as
+        // inline stem content, regardless of the number of quote paragraphs.
+        $nonEmptyCells = array_values(array_filter(
+            $cells,
+            fn ($cell): bool => trim((string) $cell) !== ''
+        ));
+
+        return count($nonEmptyCells) === 1
+            && count($cells) !== 3
             && (int) ($block['locator']['table_row_count'] ?? 0) >= 1
-            && (int) ($block['locator']['table_row_count'] ?? 0) <= 2
             && trim($text) !== ''
             && mb_strlen(trim($text)) <= 1500
             && !$this->isTrueFalseHeaderRow($cells)
-            && $this->extractTableOptions($cells, null) === [];
+            && $this->extractTableOptions($nonEmptyCells, null) === [];
     }
 
     private function isTrueFalseHeaderRow(array $cells): bool

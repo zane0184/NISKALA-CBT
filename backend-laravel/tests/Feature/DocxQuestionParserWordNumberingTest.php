@@ -1,0 +1,193 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Services\Questions\DocxQuestionParser;
+use Tests\TestCase;
+use ZipArchive;
+
+class DocxQuestionParserWordNumberingTest extends TestCase
+{
+    private array $temporaryFiles = [];
+
+    protected function tearDown(): void
+    {
+        foreach ($this->temporaryFiles as $path) {
+            if (is_file($path)) {
+                @unlink($path);
+            }
+        }
+
+        parent::tearDown();
+    }
+
+    public function test_realistic_word_numbering_tags_stimuli_and_inline_quote_tables_keep_all_25_questions_separate(): void
+    {
+        $path = $this->makeExamDocument();
+        $result = app(DocxQuestionParser::class)->parse($path);
+        $questions = $result['questions'];
+
+        $this->assertSame(25, $result['total']);
+        $this->assertCount(25, $questions);
+        $this->assertSame(range(1, 25), array_column($questions, 'source_number'));
+        $this->assertSame(
+            array_fill(0, 25, 'WORD_AUTOMATIC_NUMBERING'),
+            array_column($questions, 'source_number_source')
+        );
+
+        foreach ([1, 2, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25] as $number) {
+            $this->assertSame('MULTIPLE_CHOICE', $questions[$number - 1]['question_type'], 'Question ' . $number);
+            $this->assertSame(['A', 'B', 'C', 'D'], array_column($questions[$number - 1]['options'], 'option_key'));
+        }
+
+        foreach ([3, 4] as $number) {
+            $this->assertSame('MULTIPLE_RESPONSE', $questions[$number - 1]['question_type']);
+            $this->assertSame(['A', 'B', 'C', 'D'], array_column($questions[$number - 1]['options'], 'option_key'));
+        }
+
+        foreach ([9, 10] as $number) {
+            $this->assertSame('TRUE_FALSE_GROUP', $questions[$number - 1]['question_type']);
+            $this->assertCount(3, $questions[$number - 1]['statements']);
+        }
+
+        foreach ($questions as $question) {
+            $this->assertStringNotContainsString('(PG)', $question['stem']);
+            $this->assertStringNotContainsString('(PGK.', $question['stem']);
+            $this->assertStringNotContainsString('(B/S-', $question['stem']);
+        }
+
+        $this->assertStringContainsString('Mengenal Hutan Mangrove', (string) data_get($questions[0], 'stimulus.content'));
+        $this->assertStringNotContainsString('Mengenal Hutan Mangrove', (string) data_get($questions[1], 'stimulus.content'));
+
+        foreach ([3, 4] as $number) {
+            $this->assertStringContainsString('Stimulus rentang 3 dan 4', (string) data_get($questions[$number - 1], 'stimulus.content'));
+        }
+        foreach ([6, 7, 8] as $number) {
+            $this->assertStringContainsString('Stimulus rentang 6 sampai 8', (string) data_get($questions[$number - 1], 'stimulus.content'));
+        }
+        foreach ([9, 10] as $number) {
+            $this->assertStringContainsString('Stimulus rentang 9 dan 10', (string) data_get($questions[$number - 1], 'stimulus.content'));
+        }
+        foreach ([11, 12] as $number) {
+            $this->assertStringContainsString('Stimulus rentang 11 dan 12', (string) data_get($questions[$number - 1], 'stimulus.content'));
+        }
+
+        $this->assertStringContainsString('Teknologi Pertanian Hidroponik', (string) data_get($questions[4], 'stimulus.content'));
+        foreach ([18, 19, 21, 23, 24] as $number) {
+            $this->assertStringContainsString('Kutipan tabel soal ' . $number, $questions[$number - 1]['stem']);
+            $this->assertSame(['A', 'B', 'C', 'D'], array_column($questions[$number - 1]['options'], 'option_key'));
+        }
+    }
+
+    private function makeExamDocument(): string
+    {
+        $body = [];
+        $body[] = $this->paragraph('Mengenal Hutan Mangrove merupakan bacaan tentang ekosistem pesisir.');
+        $body[] = $this->numberedQuestion(1, 'PG', 'Apa manfaat hutan mangrove?', 'PG');
+        $body[] = $this->numberedQuestion(2, 'PG', 'Di mana mangrove tumbuh?', 'PG');
+        $body[] = $this->paragraph('Bacaan untuk menjawab soal nomor 3 dan 4! Stimulus rentang 3 dan 4.');
+        $body[] = $this->numberedQuestion(3, 'PGK. Pilih Dua Jawaban Benar', 'Pilih dua ciri mangrove.', 'PGK');
+        $body[] = $this->numberedQuestion(4, 'PGK. Pilih Dua Jawaban Benar', 'Pilih dua manfaat mangrove.', 'PGK');
+        $body[] = $this->paragraph('Bacalah teks berikut!');
+        $body[] = $this->paragraph('Teknologi Pertanian Hidroponik adalah cara menanam tanpa tanah.');
+        $body[] = $this->numberedQuestion(5, 'PG', 'Apa yang digunakan dalam hidroponik?', 'PG');
+        $body[] = $this->paragraph('Bacaan untuk menjawab soal nomor 6-8! Stimulus rentang 6 sampai 8.');
+        foreach ([6, 7, 8] as $number) {
+            $body[] = $this->numberedQuestion($number, 'PG', 'Pertanyaan bacaan nomor ' . $number . '?', 'PG');
+        }
+        $body[] = $this->paragraph('Bacaan untuk menjawab pertanyaan nomor 9 dan 10! Stimulus rentang 9 dan 10.');
+        foreach ([9, 10] as $number) {
+            $body[] = $this->numberedQuestion($number, 'B/S- 3 Pernyataan', 'Tentukan benar atau salah.', 'BS');
+            $body[] = $this->paragraph('a. Pernyataan pertama nomor ' . $number . '.');
+            $body[] = $this->paragraph('b. Pernyataan kedua nomor ' . $number . '.');
+            $body[] = $this->paragraph('c. Pernyataan ketiga nomor ' . $number . '.');
+        }
+        $body[] = $this->paragraph('Bacaan untuk menjawab soal nomor 11 dan 12! Stimulus rentang 11 dan 12.');
+        foreach ([11, 12] as $number) {
+            $body[] = $this->numberedQuestion($number, 'PG', 'Pertanyaan bacaan nomor ' . $number . '?', 'PG');
+        }
+        for ($number = 13; $number <= 25; $number++) {
+            $stem = 'Pertanyaan pilihan ganda nomor ' . $number . '?';
+            if (in_array($number, [18, 19, 21, 23, 24], true)) {
+                $body[] = $this->numberedParagraph('(PG) ' . $stem);
+                $body[] = $this->quoteTable('Kutipan tabel soal ' . $number . ' berisi informasi yang menjadi konteks pertanyaan.');
+                $body[] = $this->paragraph('Berdasarkan kutipan tersebut, jawaban yang tepat adalah ...');
+                foreach (['A', 'B', 'C', 'D'] as $option) {
+                    $body[] = $this->paragraph($option . '. Opsi ' . $option . ' untuk soal ' . $number . '.');
+                }
+            } else {
+                $body[] = $this->numberedQuestion($number, 'PG', $stem, 'PG');
+            }
+        }
+
+        $documentXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+            . implode('', $body)
+            . '<w:sectPr/></w:body></w:document>';
+        $numberingXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            . '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/>'
+            . '<w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum>'
+            . '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>';
+        $contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            . '<Default Extension="xml" ContentType="application/xml"/>'
+            . '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+            . '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>'
+            . '</Types>';
+        $rootRelationships = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+            . '</Relationships>';
+
+        $path = tempnam(sys_get_temp_dir(), 'docx-question-parser-');
+        if ($path === false) {
+            $this->fail('Could not create DOCX test fixture.');
+        }
+        $this->temporaryFiles[] = $path;
+
+        $zip = new ZipArchive();
+        $this->assertTrue($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true);
+        $zip->addFromString('[Content_Types].xml', $contentTypes);
+        $zip->addFromString('_rels/.rels', $rootRelationships);
+        $zip->addFromString('word/document.xml', $documentXml);
+        $zip->addFromString('word/numbering.xml', $numberingXml);
+        $zip->close();
+
+        return $path;
+    }
+
+    private function numberedQuestion(int $number, string $tag, string $stem, string $kind): string
+    {
+        $xml = $this->numberedParagraph('(' . $tag . ') ' . $stem);
+        if ($kind === 'BS') {
+            return $xml;
+        }
+        foreach (['A', 'B', 'C', 'D'] as $option) {
+            $xml .= $this->paragraph($option . '. Opsi ' . $option . ' untuk soal ' . $number . '.');
+        }
+        return $xml;
+    }
+
+    private function numberedParagraph(string $text): string
+    {
+        return '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>'
+            . '<w:r><w:t xml:space="preserve">' . $this->escapeXml($text) . '</w:t></w:r></w:p>';
+    }
+
+    private function paragraph(string $text): string
+    {
+        return '<w:p><w:r><w:t xml:space="preserve">' . $this->escapeXml($text) . '</w:t></w:r></w:p>';
+    }
+
+    private function quoteTable(string $text): string
+    {
+        return '<w:tbl><w:tr><w:tc>' . $this->paragraph($text) . '</w:tc><w:tc><w:p/></w:tc></w:tr></w:tbl>';
+    }
+
+    private function escapeXml(string $text): string
+    {
+        return htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+    }
+}
