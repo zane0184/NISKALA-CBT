@@ -261,47 +261,35 @@ class TeacherQuestionBankOrderingTest extends TestCase
         ]);
 
         $this->actingAs($user);
-        $component = Livewire::test(QuestionBank::class)
-            ->call('copyQuestion', $source->id)
-            ->assertSet('copySourceAcademicYearId', $sourceYear->id)
-            ->assertSet('copySourceSemester', $sourceSemester->id)
-            ->assertSet('copySourceSubjectId', $math->id)
-            ->assertSet('copySourceGradeLevel', $grade4->id)
-            ->assertSet('copySourceAssignmentId', $sourceAssignment->id)
-            ->assertSet('copyTargetSubjectId', $math->id)
-            ->assertSet('copyTargetGradeLevel', $grade4->id)
-            ->assertSet('copyTargetAcademicYearId', $targetYear->id)
-            ->assertSet('copyTargetSemesterId', $targetSemester->id)
-            ->assertDontSee('IV-Z')
-            ->assertSee('Mata Pelajaran Tujuan')
-            ->assertSee('Tingkatan Kelas Tujuan')
+        $bulkComponent = Livewire::test(QuestionBank::class)
+            ->assertSee('Salin Mapel Soal')
+            ->call('openBulkCopyModal')
+            ->assertSet('showBulkCopyModal', true)
+            ->assertSee('1. Tahun Ajaran')
+            ->assertSee('2. Semester')
+            ->assertSee('3. Mata Pelajaran')
+            ->assertSee('4. Tingkatan Kelas')
+            ->assertSee('5. Rombel Sumber')
+            ->assertSee('1. Mata Pelajaran Tujuan')
+            ->assertSee('2. Tingkatan Kelas Tujuan')
+            ->assertSee('3. Rombel Tujuan')
             ->assertSee('Periode Aktif:')
             ->assertDontSee('Tahun Ajaran Tujuan')
             ->assertDontSee('Semester Tujuan')
+            ->assertSee('IV-A — 1 soal')
+            ->assertSee('IV-B (0 soal)')
+            ->assertSee('IV-C (0 soal)')
+            ->assertDontSee('IV-A (0 soal)')
+            ->set('copySourceAcademicYearId', $sourceYear->id)
+            ->set('copySourceSemester', $sourceSemester->id)
+            ->set('copySourceSubjectId', $math->id)
+            ->set('copySourceGradeLevel', $grade4->id)
+            ->set('copySourceAssignmentId', $sourceAssignment->id)
             ->set('copyTargetAssignmentId', $parallelAssignment->id)
-            ->call('confirmCopyQuestion')
-            ->assertHasNoErrors()
-            ->assertSet('showCopyModal', false);
-
-        // Empty target selections must remain ordinary Livewire validation
-        // inside the open modal, not an unhandled HTTP 422 response.
-        Livewire::test(QuestionBank::class)
-            ->set('assignmentFilter', '') // Semua Penugasan
-            ->call('copyQuestion', $source->id)
-            ->set('copyTargetAssignmentId', null)
-            ->call('confirmCopyQuestion')
-            ->assertHasErrors(['copyTargetAssignmentId'])
-            ->assertSet('showCopyModal', true)
-            ->assertSee('Pilih rombel tujuan');
-
-        Livewire::test(QuestionBank::class)
-            ->set('assignmentFilter', '') // Semua Penugasan
-            ->call('openBulkCopyModal')
-            ->set('bulkCopyTargetAssignmentIds', [])
+            ->set('bulkCopyFilter', 'ALL')
             ->call('confirmBulkCopy')
-            ->assertHasErrors(['bulkCopyTargetAssignmentIds'])
-            ->assertSet('showBulkCopyModal', true)
-            ->assertSee('Penugasan Tujuan');
+            ->assertHasNoErrors()
+            ->assertSet('showBulkCopyModal', false);
 
         $copied = Question::query()->where('question_code', 'like', 'SALIN-%')
             ->where('id', '!=', $source->id)->latest()->firstOrFail();
@@ -316,79 +304,43 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $this->assertSame(1.75, (float) $copiedVersion->options->firstWhere('option_key', 'A')->score_weight);
         $this->assertSame('STEM', $copiedVersion->media->first()->pivot->role);
         $this->assertSame(2, (int) $copiedVersion->media->first()->pivot->sequence);
-        $this->assertSame($parallelAssignment->id, $copiedVersion->curriculumMappings->first()->teacher_subject_assignment_id);
-        $this->assertSame($targetYear->id, $copiedVersion->curriculumMappings->first()->academic_year_id);
-        $this->assertSame($targetSemester->id, $copiedVersion->curriculumMappings->first()->semester_id);
+        $this->assertSame($parallelAssignment->id, data_get($copiedVersion->metadata, 'curriculum_mapping.teacher_subject_assignment_id'));
+        $this->assertSame($targetYear->id, data_get($copiedVersion->metadata, 'curriculum_mapping.academic_year_id'));
+        $this->assertSame($targetSemester->id, data_get($copiedVersion->metadata, 'curriculum_mapping.semester_id'));
         $this->assertSame($targetYear->id, data_get($copiedVersion->metadata, 'copy_context.academic_year_id'));
         $this->assertSame($targetSemester->id, data_get($copiedVersion->metadata, 'copy_context.semester_id'));
+        $this->assertSame('stimulus-bersama-01', data_get($copiedVersion->metadata, 'stimulus.id'));
 
-        $source->update(['status' => 'PUBLISHED']);
-        $bulkComponent = Livewire::test(QuestionBank::class)
-            ->assertSee('Salin Mapel Soal')
-            ->call('openBulkCopyModal')
-            ->assertSet('showBulkCopyModal', true)
-            ->assertSee('Penugasan / Kelas Sumber')
-            ->assertSee('Penugasan Tujuan')
-            ->assertSee('2025/2026 (GANJIL)')
-            ->set('bulkCopySourceAssignmentId', $sourceAssignment->id)
-            ->assertSee('Matematika · Kelas 4 · IV-B')
-            ->assertSee('Matematika · Kelas 4 · IV-A')
-            ->assertSee('Matematika · Kelas 4 · IV-C')
-            ->assertViewHas('bulkCopyTargetAssignments', function ($rows) use ($sameRombelCurrentAssignment, $parallelAssignment, $parallelAssignmentC): bool {
-                $expected = collect([$sameRombelCurrentAssignment->id, $parallelAssignment->id, $parallelAssignmentC->id])->map(fn ($id): string => (string) $id);
-                $actual = collect($rows)->pluck('assignment.id')->map(fn ($id): string => (string) $id);
-                return $actual->count() === 3 && $actual->diff($expected)->isEmpty();
-            })
-            ->set('bulkCopyTargetAssignmentIds', [$sameRombelCurrentAssignment->id, $parallelAssignment->id, $parallelAssignmentC->id])
-            ->set('bulkCopyFilter', 'PUBLISHED')
-            ->call('confirmBulkCopy')
-            ->assertHasNoErrors()
-            ->assertSet('showBulkCopyModal', false);
-
-        $bulkCopies = Question::query()
-            ->where('subject_id', $math->id)
-            ->where('question_code', 'like', 'SALIN-%')
-            ->where('id', '!=', $source->id)
-            ->whereHas('currentVersion', fn ($query) => $query->where('metadata->copy_context->source_question_id', $source->id))
-            ->get();
-        $this->assertCount(3, $bulkCopies);
-        foreach ($bulkCopies as $bulkCopied) {
-            $bulkCopiedVersion = $bulkCopied->currentVersion()->with(['options', 'media'])->firstOrFail();
-            $targetId = (string) data_get($bulkCopiedVersion->metadata, 'copy_context.teacher_subject_assignment_id');
-            $this->assertContains($targetId, [(string) $sameRombelCurrentAssignment->id, (string) $parallelAssignment->id, (string) $parallelAssignmentC->id]);
-            $this->assertSame($math->id, $bulkCopied->subject_id);
-            $this->assertSame($grade4->id, $bulkCopied->grade_level_id);
-            $this->assertSame('DRAFT', $bulkCopied->status);
-            $this->assertSame('DRAFT', $bulkCopiedVersion->status);
-            $this->assertSame('Berapakah 2 + 2?', $bulkCopiedVersion->stem);
-            $this->assertSame(4.0, (float) $bulkCopiedVersion->default_points);
-            $this->assertSame(['A', 'B'], $bulkCopiedVersion->options->pluck('option_key')->all());
-            $this->assertTrue((bool) $bulkCopiedVersion->options->firstWhere('option_key', 'A')->is_correct);
-            $this->assertSame(1.75, (float) $bulkCopiedVersion->options->firstWhere('option_key', 'A')->score_weight);
-            $this->assertSame('STEM', $bulkCopiedVersion->media->first()->pivot->role);
-            $this->assertSame('stimulus-bersama-01', data_get($bulkCopiedVersion->metadata, 'stimulus.id'));
-        }
-
-        // A cross-subject, cross-grade, or historical target is rejected again by the backend.
-        foreach ([$grade5Assignment, $grade3Assignment, $otherSubjectAssignment, $sourceAssignment] as $invalidAssignment) {
+        // Backend must reject wrong subject, wrong grade, and assignments owned by another teacher.
+        foreach ([$grade5Assignment, $grade3Assignment, $otherSubjectAssignment, $foreignAssignment, $sourceAssignment] as $invalidAssignment) {
             Livewire::test(QuestionBank::class)
-                ->set('bulkCopySourceAssignmentId', $sourceAssignment->id)
-                ->set('bulkCopyTargetAssignmentIds', [$invalidAssignment->id])
-                ->call('confirmBulkCopy')
-                ->assertHasErrors(['bulkCopyTargetAssignmentIds']);
-        }
-
-        foreach ([$grade5Assignment, $grade3Assignment, $otherSubjectAssignment, $foreignAssignment] as $invalidAssignment) {
-            Livewire::test(QuestionBank::class)
-                ->call('copyQuestion', $source->id)
+                ->call('openBulkCopyModal')
+                ->set('copySourceAcademicYearId', $sourceYear->id)
+                ->set('copySourceSemester', $sourceSemester->id)
+                ->set('copySourceSubjectId', $math->id)
+                ->set('copySourceGradeLevel', $grade4->id)
+                ->set('copySourceAssignmentId', $sourceAssignment->id)
                 ->set('copyTargetSubjectId', $math->id)
                 ->set('copyTargetGradeLevel', $grade4->id)
                 ->set('copyTargetAssignmentId', $invalidAssignment->id)
-                ->call('confirmCopyQuestion')
+                ->call('confirmBulkCopy')
                 ->assertHasErrors(['copyTargetAssignmentId']);
         }
 
-        $this->assertSame(4, Question::query()->where('subject_id', $math->id)->where('grade_level_id', $grade4->id)->where('id', '!=', $source->id)->count());
+        Livewire::test(QuestionBank::class)
+            ->call('openBulkCopyModal')
+            ->set('copySourceAcademicYearId', $targetYear->id)
+            ->set('copySourceSemester', $targetSemester->id)
+            ->set('copySourceSubjectId', $math->id)
+            ->set('copySourceGradeLevel', $grade4->id)
+            ->set('copySourceAssignmentId', $foreignAssignment->id)
+            ->set('copyTargetSubjectId', $math->id)
+            ->set('copyTargetGradeLevel', $grade4->id)
+            ->set('copyTargetAssignmentId', $parallelAssignment->id)
+            ->call('confirmBulkCopy')
+            ->assertHasErrors(['copySourceAssignmentId']);
+
+        $this->assertSame(1, Question::query()->where('subject_id', $math->id)->where('grade_level_id', $grade4->id)->where('id', '!=', $source->id)->count());
     }
 
     public function test_copy_actions_render_inline_validation_and_portal_layouts_use_left_hamburger(): void
@@ -404,17 +356,22 @@ class TeacherQuestionBankOrderingTest extends TestCase
 
         $this->assertStringNotContainsString('abort_unless($sourceRows->isNotEmpty(), 422', $component);
         $this->assertStringContainsString('$this->addError(', $component);
+        $renderableQuestionView = preg_replace('/\\{\\{--.*?--\\}\\}/s', '', $questionView);
+        $this->assertIsString($renderableQuestionView);
+        $this->assertStringNotContainsString('wire:click="copyQuestion(', $renderableQuestionView);
+        $this->assertStringNotContainsString('Salin Soal', $renderableQuestionView);
+        $this->assertStringNotContainsString('question-copy-modal', $renderableQuestionView);
         $this->assertStringContainsString("@error('copyTargetAssignmentId')", $questionView);
-        $copyModal = substr($questionView, strpos($questionView, '    <!-- Copy Question Modal -->'), strpos($questionView, '    <!-- Delete Confirmation Modal -->') - strpos($questionView, '    <!-- Copy Question Modal -->'));
+        $bulkModal = substr($questionView, strpos($questionView, '    <!-- Bulk Copy Modal -->'), strpos($questionView, '    <!-- Delete Confirmation Modal -->') - strpos($questionView, '    <!-- Bulk Copy Modal -->'));
         foreach (['copySourceAcademicYearId', 'copySourceSemester', 'copySourceSubjectId', 'copySourceGradeLevel', 'copySourceAssignmentId', 'copyTargetSubjectId', 'copyTargetGradeLevel', 'copyTargetAssignmentId'] as $field) {
-            $this->assertStringContainsString($field, $copyModal);
+            $this->assertStringContainsString($field, $bulkModal);
         }
-        $this->assertSame(8, substr_count($copyModal, '<select'));
-        $this->assertStringNotContainsString('Tahun Ajaran Tujuan', $copyModal);
-        $this->assertStringNotContainsString('Semester Tujuan', $copyModal);
-        $this->assertStringContainsString('Periode Aktif:', $copyModal);
-        $this->assertStringContainsString("@error('bulkCopySourceAssignmentId')", $questionView);
-        $this->assertStringContainsString("@error('bulkCopyTargetAssignmentIds')", $questionView);
+        $this->assertSame(9, substr_count($bulkModal, '<select'));
+        $this->assertStringNotContainsString('Tahun Ajaran Tujuan', $bulkModal);
+        $this->assertStringNotContainsString('Semester Tujuan', $bulkModal);
+        $this->assertStringContainsString('Periode Aktif:', $bulkModal);
+        $this->assertStringContainsString('Filter Soal yang Disalin', $bulkModal);
+        $this->assertStringContainsString('Jumlah soal sumber:', $bulkModal);
         $this->assertStringContainsString("'required', 'uuid'", $component);
 
         foreach ([$teacherLayout, $studentLayout] as $layout) {
@@ -766,7 +723,6 @@ class TeacherQuestionBankOrderingTest extends TestCase
 
         foreach ([
             'publishQuestion',
-            'copyQuestion',
             'openEditModal',
             'confirmDeleteQuestion',
         ] as $action) {
