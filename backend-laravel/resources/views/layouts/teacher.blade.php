@@ -132,7 +132,7 @@
         <aside id="teacher-sidebar" data-collapsed="false" class="teacher-sidebar portal-nav hidden shrink-0 flex-col md:fixed md:inset-y-0 md:flex">
             <div class="border-b border-white/10 px-6 py-5">
                 <div class="flex items-center gap-3 teacher-brand">
-                    @if($teacherLogoUrl)<img src="{{ $teacherLogoUrl }}" alt="Logo {{ $schoolProfile->school_name }}" class="h-10 w-10 shrink-0 bg-transparent object-contain">@else<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500 text-lg font-black text-white">C</div>@endif
+                    @if($teacherLogoUrl)<span style="width: 38px; height: 38px; background: transparent !important; border: none !important; box-shadow: none !important; padding: 0 !important;"><img src="{{ $teacherLogoUrl }}" alt="Logo {{ $schoolProfile->school_name }}" class="h-10 w-10 shrink-0 bg-transparent object-contain" style="width: 38px; height: 38px; max-width: 38px; max-height: 38px; object-fit: contain; background: transparent;"></span>@else<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500 text-lg font-black text-white">C</div>@endif
                     <div class="teacher-brand-copy min-w-0">
                         <p class="truncate text-sm font-extrabold tracking-wide">{{ app(\App\Services\TenantBrandingService::class)->currentSchoolProfile()?->shortName ?: (app(\App\Services\TenantBrandingService::class)->currentSchoolProfile()?->name ?: 'NISKALA-CBT') }}</p>
                         <p class="mt-1 text-xs text-emerald-100/70">Portal Guru</p>
@@ -181,7 +181,7 @@
                 <div class="flex items-center justify-between gap-3 px-4 py-3 md:px-8">
                     <div class="flex min-w-0 items-center gap-3">
                         <button type="button" id="teacher-sidebar-toggle" class="teacher-sidebar-toggle inline-flex" aria-controls="teacher-sidebar" aria-expanded="true" aria-label="Toggle sidebar">☰</button>
-                        @if($teacherLogoUrl)<img src="{{ $teacherLogoUrl }}" alt="Logo {{ $schoolProfile->school_name }}" class="h-10 w-10 shrink-0 bg-transparent object-contain">@endif
+                        @if($teacherLogoUrl)<span style="width: 38px; height: 38px; background: transparent !important; border: none !important; box-shadow: none !important; padding: 0 !important;"><img src="{{ $teacherLogoUrl }}" alt="Logo {{ $schoolProfile->school_name }}" class="h-10 w-10 shrink-0 bg-transparent object-contain" style="width: 38px; height: 38px; max-width: 38px; max-height: 38px; object-fit: contain; background: transparent;"></span>@endif
                         <div class="min-w-0">
                         <p class="text-xs font-semibold uppercase tracking-wider portal-muted">{{ app(\App\Services\TenantBrandingService::class)->currentSchoolProfile()?->shortName ?: (app(\App\Services\TenantBrandingService::class)->currentSchoolProfile()?->name ?: 'NISKALA-CBT') }}</p>
                         <p class="text-sm font-bold">Ruang Kerja Guru</p>

@@ -152,7 +152,7 @@ class TenantBrandingDualWriteTest extends TestCase
         File::delete($absolute);
     }
 
-    public function test_logo_views_do_not_wrap_branding_images_in_white_boxes(): void
+    public function test_logo_views_enforce_explicit_inline_dimensions_without_white_backgrounds(): void
     {
         $appLayout = file_get_contents(resource_path('views/layouts/app.blade.php'));
         $login = file_get_contents(resource_path('views/auth/login.blade.php'));
@@ -160,17 +160,20 @@ class TenantBrandingDualWriteTest extends TestCase
         $teacher = file_get_contents(resource_path('views/layouts/teacher.blade.php'));
         $reportHeader = file_get_contents(resource_path('views/reports/pdf/header.blade.php'));
 
-        $this->assertSame(2, preg_match_all('/<img[^>]*tenantLogoUrl[^>]*>/s', $appLayout, $appLogoMatches), 'Sidebar and topbar must both render the school logo.');
-        foreach ($appLogoMatches[0] as $appLogoMarkup) {
-            $this->assertStringNotContainsString('bg-white', $appLogoMarkup);
-        }
-        $this->assertStringNotContainsString('bg-white', preg_match('/<img[^>]*loginLogoUrl[^>]*>/s', $login, $loginLogoMatch) ? $loginLogoMatch[0] : '');
-        $this->assertStringNotContainsString('bg-white', preg_match('/<img[^>]*studentLogoUrl[^>]*>/s', $student, $studentLogoMatch) ? $studentLogoMatch[0] : '');
-        $this->assertStringNotContainsString('bg-white', preg_match('/<img[^>]*teacherLogoUrl[^>]*>/s', $teacher, $teacherLogoMatch) ? $teacherLogoMatch[0] : '');
-        $this->assertStringContainsString('h-10 w-10 shrink-0 bg-transparent object-contain', $appLayout);
-        $this->assertStringContainsString('sm:h-24 sm:w-24', $login);
-        $this->assertStringContainsString('bg-transparent object-contain', $student);
-        $this->assertStringContainsString('bg-transparent object-contain', $teacher);
+        $logoImageStyle = 'style="width: 38px; height: 38px; max-width: 38px; max-height: 38px; object-fit: contain; background: transparent;"';
+        $this->assertSame(2, substr_count($appLayout, '{{ $tenantLogoUrl }}'), 'Admin, Kepala Madrasah, and Pengawas sidebar/topbar must render both logo images.');
+        $this->assertSame(2, substr_count($appLayout, $logoImageStyle), 'Admin, Kepala Madrasah, and Pengawas logos must have explicit inline dimensions and transparent backgrounds.');
+        $this->assertSame(2, substr_count($teacher, '{{ $teacherLogoUrl }}'), 'Guru sidebar and topbar must render both logo images.');
+        $this->assertSame(2, substr_count($teacher, $logoImageStyle), 'Guru logos must have explicit inline dimensions and transparent backgrounds.');
+        $this->assertSame(1, substr_count($student, '{{ $studentLogoUrl }}'), 'Siswa layout must render its logo image.');
+        $this->assertSame(1, substr_count($student, $logoImageStyle), 'Siswa logo must have explicit inline dimensions and transparent background.');
+        $this->assertSame(1, substr_count($login, '{{ $loginLogoUrl }}'), 'Login must render its logo image.');
+        $this->assertSame(1, substr_count($login, 'style="width: 84px; height: 84px; max-width: 84px; max-height: 84px; object-fit: contain; background: transparent;"'), 'Login logo must have explicit inline dimensions and transparent background.');
+        $this->assertStringContainsString('style="width: 84px; height: 84px; margin: 0 auto;"', $login);
+        $wrapperStyle = 'style="width: 38px; height: 38px; background: transparent !important; border: none !important; box-shadow: none !important; padding: 0 !important;"';
+        $this->assertSame(2, substr_count($appLayout, $wrapperStyle), 'Admin, Kepala Madrasah, and Pengawas logo wrappers must suppress legacy backgrounds, borders, shadows, and padding.');
+        $this->assertSame(2, substr_count($teacher, $wrapperStyle), 'Guru logo wrappers must suppress legacy backgrounds, borders, shadows, and padding.');
+        $this->assertSame(1, substr_count($student, $wrapperStyle), 'Siswa logo wrapper must suppress legacy backgrounds, borders, shadows, and padding.');
         $this->assertStringContainsString('.kop-logo img', $reportHeader);
         $this->assertStringNotContainsString('background: #fff', $reportHeader);
     }

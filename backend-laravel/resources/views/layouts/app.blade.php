@@ -90,7 +90,7 @@
         <div>
             <div class="sidebar-brand flex items-center gap-3 border-b border-navy-800 px-6 py-5">
                 @if($tenantLogoUrl)
-                    <img src="{{ $tenantLogoUrl }}" alt="Logo {{ $tenantBranding?->name ?: 'Madrasah' }}" class="h-10 w-10 shrink-0 bg-transparent object-contain">
+                    <span style="width: 38px; height: 38px; background: transparent !important; border: none !important; box-shadow: none !important; padding: 0 !important;"><img src="{{ $tenantLogoUrl }}" alt="Logo {{ $tenantBranding?->name ?: 'Madrasah' }}" class="h-10 w-10 shrink-0 bg-transparent object-contain" style="width: 38px; height: 38px; max-width: 38px; max-height: 38px; object-fit: contain; background: transparent;"></span>
                 @else
                     <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-xl font-bold text-white">C</div>
                 @endif
@@ -242,7 +242,7 @@
             <div class="flex min-w-0 items-center gap-3">
                 <button id="app-sidebar-toggle" type="button" class="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-cardBorder text-navy-900 transition hover:bg-contentBg md:inline-flex" aria-label="Perkecil atau perlebar sidebar" aria-expanded="true" aria-controls="app-portal-sidebar"><span aria-hidden="true">☰</span></button>
                 @if($tenantLogoUrl)
-                    <img src="{{ $tenantLogoUrl }}" alt="Logo {{ $tenantBranding?->name ?: 'Madrasah' }}" class="h-10 w-10 shrink-0 bg-transparent object-contain">
+                    <span style="width: 38px; height: 38px; background: transparent !important; border: none !important; box-shadow: none !important; padding: 0 !important;"><img src="{{ $tenantLogoUrl }}" alt="Logo {{ $tenantBranding?->name ?: 'Madrasah' }}" class="h-10 w-10 shrink-0 bg-transparent object-contain" style="width: 38px; height: 38px; max-width: 38px; max-height: 38px; object-fit: contain; background: transparent;"></span>
                 @endif
                 <div class="min-w-0">
                     <p class="max-w-[48vw] truncate text-sm font-bold text-navy-900 md:max-w-md" title="{{ $tenantBranding?->name ?: 'CBT Madrasah' }}">{{ $tenantBranding?->shortName ?: ($tenantBranding?->name ?: 'CBT Madrasah') }}</p>
