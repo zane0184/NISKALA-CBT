@@ -30,6 +30,10 @@ class DocxQuestionParserWordNumberingTest extends TestCase
         $this->assertSame(25, $result['total']);
         $this->assertCount(25, $questions);
         $this->assertSame(range(1, 25), array_column($questions, 'source_number'));
+        $this->assertSame(
+            array_fill(0, 25, 'WORD_AUTOMATIC_NUMBERING'),
+            array_column($questions, 'source_number_source')
+        );
 
         foreach ([1, 2, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25] as $number) {
             $this->assertSame('MULTIPLE_CHOICE', $questions[$number - 1]['question_type'], 'Question ' . $number);
