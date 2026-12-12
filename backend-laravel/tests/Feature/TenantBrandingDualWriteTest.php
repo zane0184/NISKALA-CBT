@@ -160,7 +160,10 @@ class TenantBrandingDualWriteTest extends TestCase
         $teacher = file_get_contents(resource_path('views/layouts/teacher.blade.php'));
         $reportHeader = file_get_contents(resource_path('views/reports/pdf/header.blade.php'));
 
-        $this->assertStringNotContainsString('bg-white', preg_match('/<img[^>]*tenantLogoUrl[^>]*>/s', $appLayout, $appLogoMatch) ? $appLogoMatch[0] : '');
+        $this->assertSame(2, preg_match_all('/<img[^>]*tenantLogoUrl[^>]*>/s', $appLayout, $appLogoMatches), 'Sidebar and topbar must both render the school logo.');
+        foreach ($appLogoMatches[0] as $appLogoMarkup) {
+            $this->assertStringNotContainsString('bg-white', $appLogoMarkup);
+        }
         $this->assertStringNotContainsString('bg-white', preg_match('/<img[^>]*loginLogoUrl[^>]*>/s', $login, $loginLogoMatch) ? $loginLogoMatch[0] : '');
         $this->assertStringNotContainsString('bg-white', preg_match('/<img[^>]*studentLogoUrl[^>]*>/s', $student, $studentLogoMatch) ? $studentLogoMatch[0] : '');
         $this->assertStringNotContainsString('bg-white', preg_match('/<img[^>]*teacherLogoUrl[^>]*>/s', $teacher, $teacherLogoMatch) ? $teacherLogoMatch[0] : '');

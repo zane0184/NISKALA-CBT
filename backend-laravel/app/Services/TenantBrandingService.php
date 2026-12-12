@@ -492,7 +492,7 @@ class TenantBrandingService
      * Crop fully transparent margins around the visible logo, retaining a small
      * transparent safety margin so antialiased edges are never clipped.
      */
-    private function trimTransparentBounds(\\GdImage $image, int $margin = 2): \\GdImage
+    private function trimTransparentBounds(\GdImage $image, int $margin = 2): \GdImage
     {
         $width = imagesx($image);
         $height = imagesy($image);
@@ -531,7 +531,7 @@ class TenantBrandingService
             'width' => $right - $left + 1,
             'height' => $bottom - $top + 1,
         ]);
-        if (!$cropped instanceof \\GdImage) {
+        if (!$cropped instanceof \GdImage) {
             throw new RuntimeException('Logo gagal dipangkas otomatis.');
         }
 
