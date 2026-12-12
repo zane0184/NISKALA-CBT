@@ -1200,9 +1200,9 @@ class DocxQuestionParser
                 preg_match($questionPattern, $primaryText, $questionMatch);
             }
 
-            $isExplicitStimulusStart = preg_match('/^STIMULUS(?:\s*\[[A-Z0-9_-]+\])?\s*:/iu', $primaryText) === 1;
+            $isExplicitStimulusStart = preg_match('/^STIMULUS(?:\s*\[[A-Z0-9_-]+\])?\s*:?/iu', $primaryText) === 1;
             $isReadingPrompt = !$isQuestionStart
-                && preg_match('/^(?:BACA(?:LAH)?|CERMATI|SIMAK|PERHATIKAN)\b/iu', $primaryText) === 1;
+                && preg_match('/^(?:BACA(?:LAH)?|CERMATI|SIMAK|PERHATIKAN)\b|^TEKS\s+BERIKUT\s+(?:UNTUK|DIGUNAKAN)\b/iu', $primaryText) === 1;
             $isAnswerKeyLine = preg_match('/^(?:KUNCI(?:\s+JAWABAN)?|JAWABAN)\s*[:=]/iu', $primaryText) === 1;
             $isAnswerSectionHeading = !$isAnswerKeyLine && preg_match('/^(?:[A-Z0-9][.)]\s*)?(?:KUNCI\s+JAWABAN\s+DAN\s+PEDOMAN\s+PENSKORAN|PEDOMAN\s+PENSKORAN|KUNCI(?:\s+JAWABAN)?|DAFTAR\s+JAWABAN|JAWABAN\s+SOAL|ANSWER\s+KEY)\b.*$/iu', $primaryText) === 1;
 
@@ -1484,7 +1484,7 @@ class DocxQuestionParser
             // Do not consume that paragraph as a standalone/shared stimulus before
             // the automatic Word question-numbering branch can create the question.
             if (!$isQuestionStart
-                && preg_match('/^(?:BACA(?:LAH)?|CERMATI|SIMAK|PERHATIKAN)\b/iu', $primaryText) === 1) {
+                && preg_match('/^(?:BACA(?:LAH)?|CERMATI|SIMAK|PERHATIKAN)\b|^TEKS\s+BERIKUT\s+(?:UNTUK|DIGUNAKAN)\b/iu', $primaryText) === 1) {
                 if ($active !== null) {
                     $rawQuestions[] = $active;
                     $active = null;
