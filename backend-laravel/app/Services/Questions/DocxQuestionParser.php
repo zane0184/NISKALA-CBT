@@ -2293,6 +2293,7 @@ class DocxQuestionParser
         ));
 
         return count($nonEmptyCells) === 1
+            && count($cells) !== 3
             && (int) ($block['locator']['table_row_count'] ?? 0) >= 1
             && trim($text) !== ''
             && mb_strlen(trim($text)) <= 1500
