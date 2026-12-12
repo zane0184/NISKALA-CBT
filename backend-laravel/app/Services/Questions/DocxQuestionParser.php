@@ -2032,10 +2032,6 @@ class DocxQuestionParser
                 if (count($raw['statements']) !== 3) {
                     $errors[] = 'Benar/Salah kelompok wajib memiliki tepat tiga pernyataan.';
                 }
-                foreach ($raw['statements'] as &$statement) {
-                    $statement['is_true'] = null;
-                }
-                unset($statement);
             } elseif ($type === 'TRUE_FALSE') {
                 // Answer keys are intentionally not extracted by the parser.
             } elseif ($type === 'MATCHING') {
