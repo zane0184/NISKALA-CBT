@@ -272,10 +272,11 @@ class DocxRepairConcurrencyAndExamSnapshotIntegrationTest extends TestCase
         Livewire::test(QuestionDocxImportRepair::class)
             ->call('editItem', (string) $item->id)
             ->assertSee('step="0.01"', false)
+            ->assertSet('editingItemId', (string) $item->id)
             ->set('form', $changes)
             ->call('saveRepair')
             ->assertHasNoErrors()
-            ->assertSee('Simpan sebagai DRAFT');
+            ->assertSet('editingItemId', null);
 
         $repairedItem = DB::table('question_docx_import_items')->where('id', $item->id)->sole();
         $this->assertSame('DRAFT_BY_CHOICE', $repairedItem->state);
