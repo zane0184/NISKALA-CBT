@@ -76,7 +76,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
     public function test_preview_applies_multiple_response_source_key_and_preserves_pgk_type(): void
     {
         $component = new QuestionDocxImport();
-        $apply = new \\ReflectionMethod($component, 'applyParsedAnswerKey');
+        $apply = new \ReflectionMethod($component, 'applyParsedAnswerKey');
         $question = [
             'question_type' => 'MULTIPLE_RESPONSE',
             'stem' => 'Pilih dua jawaban yang benar.',
@@ -104,10 +104,10 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
 
     public function test_preview_binds_grouped_true_false_keys_and_marks_item_valid(): void
     {
-        \\Illuminate\\Support\\Facades\\Cache::shouldReceive('put')->once();
+        \Illuminate\\Support\\Facades\\Cache::shouldReceive('put')->once();
 
         $component = new QuestionDocxImport();
-        $apply = new \\ReflectionMethod($component, 'applyParsedAnswerKey');
+        $apply = new \ReflectionMethod($component, 'applyParsedAnswerKey');
         $question = [
             'source_number' => 4,
             'question_type' => 'TRUE_FALSE_GROUP',
@@ -130,9 +130,9 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame('APPLIED_AUTOMATICALLY', $question['source_answer_key']['status']);
         $this->assertTrue($question['answer_key_confirmed']);
 
-        $questions = new \\ReflectionProperty($component, 'questions');
+        $questions = new \ReflectionProperty($component, 'questions');
         $questions->setValue($component, [$question]);
-        (new \\ReflectionMethod($component, 'persistQuestionCache'))->invoke($component);
+        (new \ReflectionMethod($component, 'persistQuestionCache'))->invoke($component);
 
         $this->assertSame('Valid Awal', $component->questionSummaries[0]['status']);
     }
