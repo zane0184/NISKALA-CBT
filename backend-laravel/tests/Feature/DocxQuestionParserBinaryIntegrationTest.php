@@ -723,6 +723,27 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
                 $this->assertStringNotContainsString('Kunci Jawaban', $question['stem']);
             }
         }
+
+
+        $keyOnlyPath = $this->createRawDocx([
+            $paragraph('1. Pernyataan berikut berkaitan dengan lingkungan.'),
+            $paragraph('A. Sampah harus dibuang pada tempatnya.'),
+            $paragraph('B. Sungai boleh dijadikan tempat sampah.'),
+            $paragraph('C. Lingkungan bersih perlu dijaga.'),
+            $paragraph('2. Pilih jawaban yang benar.'),
+            $paragraph('A. Pilihan pertama'),
+            $paragraph('B. Pilihan kedua'),
+            $paragraph('C. Pilihan ketiga'),
+            $paragraph('D. Pilihan keempat'),
+            $paragraph('Kunci Jawaban'),
+            $table([['1', 'B - B - S', '2', 'A, C']]),
+        ]);
+        $keyOnlyParsed = app(DocxQuestionParser::class)->parse($keyOnlyPath);
+        $this->assertSame(['TRUE_FALSE_GROUP', 'MULTIPLE_RESPONSE'], array_column($keyOnlyParsed['questions'], 'question_type'));
+        $this->assertSame([true, true, false], array_column($keyOnlyParsed['questions'][0]['statements'], 'is_true'));
+        $this->assertSame(['A', 'C'], array_column(array_filter($keyOnlyParsed['questions'][1]['options'], fn (array $option): bool => $option['is_correct']), 'option_key'));
+        $this->assertSame(['READY', 'READY'], array_column($keyOnlyParsed['questions'], 'status'));
+
     }
 
     private function createRawDocx(array $paragraphXml, array $media = [], array $imageRelationships = [], ?string $numberingXml = null): string

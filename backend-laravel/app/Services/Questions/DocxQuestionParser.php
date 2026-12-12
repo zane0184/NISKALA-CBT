@@ -1571,6 +1571,9 @@ class DocxQuestionParser
                 $marker = $this->extractQuestionTypeHint($header);
                 $hint = $marker['hint'];
                 $header = $marker['header'];
+                if (empty($hint) && preg_match('/TENTUKAN\\s+BENAR\\s+ATAU\\s+SALAH|BENAR\\s+ATAU\\s+SALAH\\s+UNTUK\\s+SETIAP/iu', $header) === 1) {
+                    $hint = 'B/S';
+                }
                 $expectedSelections = $this->extractExpectedSelections($hint);
                 $inline = $this->extractInlineOptions($header);
                 $initialOptions = [];
@@ -1870,6 +1873,25 @@ class DocxQuestionParser
             } elseif (empty($raw['hint']) && count($keyTokensForInference) > 1 && count($raw['options'] ?? []) >= 2) {
                 $raw['hint'] = 'PGK';
                 $raw['inferred_type'] = true;
+            }
+            if ($this->isTrueFalseGroupHint($raw['hint'] ?? null)
+                && count($raw['statements'] ?? []) === 0
+                && count($raw['options'] ?? []) >= 3) {
+                $inferredStatements = [];
+                foreach (array_values($raw['options']) as $statementIndex => $option) {
+                    $statementText = trim((string) ($option['content'] ?? ''));
+                    if ($statementText !== '') {
+                        $inferredStatements[] = [
+                            'id' => 's' . chr(97 + $statementIndex),
+                            'text' => $statementText,
+                            'is_true' => null,
+                        ];
+                    }
+                }
+                if (count($inferredStatements) >= 3) {
+                    $raw['statements'] = $inferredStatements;
+                    $raw['options'] = [];
+                }
             }
             if (trim((string) ($raw['hint'] ?? '')) === ''
                 && count($raw['options'] ?? []) >= 2
