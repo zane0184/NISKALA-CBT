@@ -1217,6 +1217,45 @@ class DocxQuestionParser
                 continue;
             }
 
+            if ($answerSection) {
+                // Capture only explicitly numbered answer-key rows. Never infer
+                // an answer from option formatting, color, bold text, or order.
+                if (preg_match('/^(?:SOAL|NOMOR)\s+\d{1,3}\s*[.):]/iu', $primaryText) === 1) {
+                    $answerSection = false;
+                } else {
+                    $answerLine = $primaryText;
+                    $answerPairs = [];
+                    if ($isTableRow && count($cells) >= 2) {
+                        // Support answer-key tables with several number/key
+                        // pairs in one row (e.g. 1 | A | 2 | C | 3 | B).
+                        for ($pairIndex = 0; $pairIndex + 1 < count($cells); $pairIndex += 2) {
+                            $numberCell = trim((string) $cells[$pairIndex]);
+                            $valueCell = trim((string) $cells[$pairIndex + 1]);
+                            if (preg_match('/^(?:SOAL\\s*)?(\\d{1,3})\\s*[.):=|\\-]?$/iu', $numberCell, $numberMatch) === 1
+                                && $valueCell !== '') {
+                                $answerPairs[] = [(int) $numberMatch[1], $valueCell];
+                            }
+                        }
+                    }
+                    if ($answerPairs === []
+                        && preg_match('/^(?:SOAL\\s*)?(\\d{1,3})\\s*[.):=|\\-]\\s*(.+)$/iu', $answerLine, $answerMatch) === 1) {
+                        $answerPairs[] = [(int) $answerMatch[1], trim($answerMatch[2])];
+                    }
+                    foreach ($answerPairs as [$answerNumber, $answerValue]) {
+                        if ($answerNumber < 1 || $answerValue === '') {
+                            continue;
+                        }
+                        if (isset($answerKeys[$answerNumber]) && $answerKeys[$answerNumber] !== $answerValue) {
+                            $answerKeyWarnings[$answerNumber] = 'Terdapat lebih dari satu kunci jawaban berbeda untuk nomor ini; kunci tidak dipilih otomatis.';
+                            unset($answerKeys[$answerNumber]);
+                        } elseif (!isset($answerKeyWarnings[$answerNumber])) {
+                            $answerKeys[$answerNumber] = $answerValue;
+                        }
+                    }
+                    continue;
+                }
+            }
+
             // A paragraph or table after the final option/statement starts the
             // next reading stimulus; it must not be appended to the prior stem.
             $activeQuestionComplete = $active !== null
@@ -1478,44 +1517,7 @@ class DocxQuestionParser
                 continue;
             }
 
-            if ($answerSection) {
-                // Capture only explicitly numbered answer-key rows. Never infer
-                // an answer from option formatting, color, bold text, or order.
-                if (preg_match('/^(?:SOAL|NOMOR)\s+\d{1,3}\s*[.):]/iu', $primaryText) === 1) {
-                    $answerSection = false;
-                } else {
-                    $answerLine = $primaryText;
-                    $answerPairs = [];
-                    if ($isTableRow && count($cells) >= 2) {
-                        // Support answer-key tables with several number/key
-                        // pairs in one row (e.g. 1 | A | 2 | C | 3 | B).
-                        for ($pairIndex = 0; $pairIndex + 1 < count($cells); $pairIndex += 2) {
-                            $numberCell = trim((string) $cells[$pairIndex]);
-                            $valueCell = trim((string) $cells[$pairIndex + 1]);
-                            if (preg_match('/^(?:SOAL\\s*)?(\\d{1,3})\\s*[.):=|\\-]?$/iu', $numberCell, $numberMatch) === 1
-                                && $valueCell !== '') {
-                                $answerPairs[] = [(int) $numberMatch[1], $valueCell];
-                            }
-                        }
-                    }
-                    if ($answerPairs === []
-                        && preg_match('/^(?:SOAL\\s*)?(\\d{1,3})\\s*[.):=|\\-]\\s*(.+)$/iu', $answerLine, $answerMatch) === 1) {
-                        $answerPairs[] = [(int) $answerMatch[1], trim($answerMatch[2])];
-                    }
-                    foreach ($answerPairs as [$answerNumber, $answerValue]) {
-                        if ($answerNumber < 1 || $answerValue === '') {
-                            continue;
-                        }
-                        if (isset($answerKeys[$answerNumber]) && $answerKeys[$answerNumber] !== $answerValue) {
-                            $answerKeyWarnings[$answerNumber] = 'Terdapat lebih dari satu kunci jawaban berbeda untuk nomor ini; kunci tidak dipilih otomatis.';
-                            unset($answerKeys[$answerNumber]);
-                        } elseif (!isset($answerKeyWarnings[$answerNumber])) {
-                            $answerKeys[$answerNumber] = $answerValue;
-                        }
-                    }
-                    continue;
-                }
-            }
+
 
             // A numbered question may legitimately begin with "Perhatikan ...".
             // Do not consume that paragraph as a standalone/shared stimulus before
