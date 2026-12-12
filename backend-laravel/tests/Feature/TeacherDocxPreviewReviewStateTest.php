@@ -407,8 +407,8 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         ]);
         $this->app->instance(DocxQuestionParser::class, $parser);
         $docxPath = tempnam(sys_get_temp_dir(), 'niskala-docx-preview-');
-        $archive = new \\ZipArchive();
-        $this->assertSame(true, $archive->open($docxPath, \\ZipArchive::CREATE | \\ZipArchive::OVERWRITE));
+        $archive = new \ZipArchive();
+        $this->assertSame(true, $archive->open($docxPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE));
         $archive->addFromString('word/document.xml', '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>');
         $archive->addFromString('word/_rels/document.xml.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>');
         $archive->close();
