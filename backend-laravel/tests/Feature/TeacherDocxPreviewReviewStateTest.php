@@ -41,7 +41,6 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $question = [
             'source_number' => 1,
             'question_type' => 'MULTIPLE_CHOICE',
-            'question_type' => 'MULTIPLE_CHOICE',
             'publish_on_import' => true,
             'stem' => '',
             'options' => [
@@ -86,7 +85,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertStringContainsString('bg-emerald-600 text-white', $view);
         $this->assertStringContainsString('data-docx-review-next', $view);
         $this->assertStringContainsString('scrollIntoView({ behavior: \'smooth\', block: \'center\' })', $view);
-        $this->assertStringContainsString("'invalid' => $reviewCount", $component);
-        $this->assertStringContainsString("'valid' => $validCount", $component);
+        $this->assertStringContainsString("'invalid' => \$reviewCount", $component);
+        $this->assertStringContainsString("'valid' => \$validCount", $component);
     }
 }
