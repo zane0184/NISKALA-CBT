@@ -569,6 +569,20 @@ class DocxQuestionParser
                             foreach ($xpath->query('.//w:p', $cell) as $paragraph) {
                                 $cellParagraphIndex++;
                                 $cellText = $this->paragraphText($paragraph, $xpath);
+                                $cellAutomaticNumber = $this->paragraphAutomaticNumber(
+                                    $paragraph,
+                                    $xpath,
+                                    $numberingDefinitions,
+                                    $numberingCounters
+                                );
+                                if (trim($cellText) !== '' && is_array($cellAutomaticNumber)
+                                    && in_array(($cellAutomaticNumber['format'] ?? null), ['lowerLetter', 'upperLetter'], true)) {
+                                    $cellLabel = (string) ($cellAutomaticNumber['label'] ?? '');
+                                    $cellSuffix = (string) ($cellAutomaticNumber['suffix'] ?? '.');
+                                    if ($cellLabel !== '') {
+                                        $cellText = $cellLabel . $cellSuffix . ' ' . $cellText;
+                                    }
+                                }
                                 if (trim($cellText) !== '') {
                                     $paragraphTexts[] = $cellText;
                                 }
@@ -1186,9 +1200,9 @@ class DocxQuestionParser
                 preg_match($questionPattern, $primaryText, $questionMatch);
             }
 
-            $isExplicitStimulusStart = preg_match('/^STIMULUS(?:\s*\[[A-Z0-9_-]+\])?\s*:/iu', $primaryText) === 1;
+            $isExplicitStimulusStart = preg_match('/^STIMULUS(?:\s*\[[A-Z0-9_-]+\])?\s*:?/iu', $primaryText) === 1;
             $isReadingPrompt = !$isQuestionStart
-                && preg_match('/^(?:BACA(?:LAH)?|CERMATI|SIMAK|PERHATIKAN)\b/iu', $primaryText) === 1;
+                && preg_match('/^(?:BACA(?:LAH)?|CERMATI|SIMAK|PERHATIKAN)\b|^TEKS\s+BERIKUT\s+(?:UNTUK|DIGUNAKAN)\b/iu', $primaryText) === 1;
             $isAnswerKeyLine = preg_match('/^(?:KUNCI(?:\s+JAWABAN)?|JAWABAN)\s*[:=]/iu', $primaryText) === 1;
             $isAnswerSectionHeading = !$isAnswerKeyLine && preg_match('/^(?:[A-Z0-9][.)]\s*)?(?:KUNCI\s+JAWABAN\s+DAN\s+PEDOMAN\s+PENSKORAN|PEDOMAN\s+PENSKORAN|KUNCI(?:\s+JAWABAN)?|DAFTAR\s+JAWABAN|JAWABAN\s+SOAL|ANSWER\s+KEY)\b.*$/iu', $primaryText) === 1;
 
@@ -1200,9 +1214,20 @@ class DocxQuestionParser
                         && count($active['statements'] ?? []) >= 3));
             $isTableOptionRow = $isTableRow && $active !== null
                 && $this->extractTableOptions($cells, $active['hint'] ?? null) !== [];
-            if (!$isQuestionStart && $activeQuestionComplete && !$isOptionParagraph && !$isTableOptionRow
+            $automaticOptionCandidate = $block['automatic_number'] ?? null;
+            $isAutomaticOptionParagraph = $active !== null
+                && is_array($automaticOptionCandidate)
+                && in_array(($automaticOptionCandidate['format'] ?? null), ['lowerLetter', 'upperLetter'], true)
+                && in_array((int) ($automaticOptionCandidate['number'] ?? 0), [1, 2, 3, 4, 5], true)
+                && $primaryText !== '';
+            $isOptionLikeParagraph = $isOptionParagraph || $isAutomaticOptionParagraph
+                || preg_match('/^[A-E]\\s*[.)=:]\\s*/iu', $primaryText) === 1;
+            $isLongUnpromptedStimulus = mb_strlen($primaryText) >= 120
+                && !$isOptionLikeParagraph
+                && !$isTableRow;
+            if (!$isQuestionStart && $activeQuestionComplete && !$isOptionLikeParagraph && !$isTableOptionRow
                 && !$isReadingPrompt && !$isExplicitStimulusStart && !$isAnswerKeyLine
-                && !$isAnswerSectionHeading && !$answerSection) {
+                && !$isAnswerSectionHeading && !$answerSection && $isLongUnpromptedStimulus) {
                 $rawQuestions[] = $active;
                 $active = null;
                 $stimulus = [
@@ -1459,7 +1484,7 @@ class DocxQuestionParser
             // Do not consume that paragraph as a standalone/shared stimulus before
             // the automatic Word question-numbering branch can create the question.
             if (!$isQuestionStart
-                && preg_match('/^(?:BACA(?:LAH)?|CERMATI|SIMAK|PERHATIKAN)\b/iu', $primaryText) === 1) {
+                && preg_match('/^(?:BACA(?:LAH)?|CERMATI|SIMAK|PERHATIKAN)\b|^TEKS\s+BERIKUT\s+(?:UNTUK|DIGUNAKAN)\b/iu', $primaryText) === 1) {
                 if ($active !== null) {
                     $rawQuestions[] = $active;
                     $active = null;
@@ -1788,9 +1813,21 @@ class DocxQuestionParser
             $errors = [];
             $mappedOptions = array_values($raw['options'] ?? []);
             if (in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE'], true)) {
+                // Word tables are traversed row-by-row, while teachers commonly
+                // place A/C on the first row and B/D on the second. Restore the
+                // logical option order before assigning normalized option keys.
+                usort($mappedOptions, static fn (array $left, array $right): int =>
+                    strcmp(
+                        strtoupper((string) ($left['option_key'] ?? '')),
+                        strtoupper((string) ($right['option_key'] ?? ''))
+                    )
+                );
                 foreach ($mappedOptions as $optionIndex => &$option) {
                     $content = (string) ($option['content'] ?? '');
                     $content = preg_replace('/^[A-E]\\s*[.)=:]\\s*/iu', '', $content) ?? $content;
+                    // Flattened Word table rows can leave the cell delimiter on
+                    // an automatically numbered option paragraph.
+                    $content = preg_replace('/[\\s\\p{Z}]*\\|[\\s\\p{Z}]*$/u', '', $content) ?? $content;
                     $option['option_key'] = chr(65 + $optionIndex);
                     $option['content'] = trim(preg_replace('/[\\s\\p{Z}]+/u', ' ', $content) ?? $content);
                 }
@@ -2166,6 +2203,9 @@ class DocxQuestionParser
             if (preg_match('/^([A-E])\s*[.)=:]\s*(.+)$/iu', $value, $optionMatch) === 1) {
                 $key = strtoupper($optionMatch[1]);
                 $content = trim($optionMatch[2]);
+                // A trailing cell separator can survive when Word list text is
+                // flattened from table cells; it is layout, not option content.
+                $content = preg_replace('/\\s*\\|\\s*$/u', '', $content) ?? $content;
             } elseif ($hasCheckbox && $this->isMultipleResponseHint($hint)) {
                 $key = chr(65 + count($options));
                 $content = $value;

@@ -133,6 +133,65 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $this->assertSame(['Pilihan satu', 'rendah hati', 'Pilihan tiga', 'Pilihan empat'], array_column($second['options'], 'content'));
     }
 
+    public function test_real_docx_binary_extracts_two_column_table_options_and_does_not_promote_them_to_shared_stimulus(): void
+    {
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', true);
+        $numPr = static fn (): string =>
+            '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="8"/></w:numPr></w:pPr>';
+        $numbering = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            . '<w:abstractNum w:abstractNumId="8">'
+            . '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="%1."/></w:lvl>'
+            . '</w:abstractNum><w:num w:numId="8"><w:abstractNumId w:val="8"/></w:num></w:numbering>';
+        $imageLedQuestion = '<w:p><w:r><w:drawing><a:blip r:embed="rIdQuestionImage"/></w:drawing></w:r>'
+            . '<w:r><w:t xml:space="preserve">1. Perhatikan gambar berikut! Apa kegiatan pada gambar?</w:t></w:r></w:p>';
+        $optionsTable = '<w:tbl>'
+            . '<w:tr>'
+            . '<w:tc><w:p>' . $numPr() . '<w:r><w:t>tanaman senang karena dirawat setiap hari</w:t></w:r></w:p></w:tc>'
+            . '<w:tc><w:p><w:r><w:t>c. anak perempuan sedang menyiram tanaman</w:t></w:r></w:p></w:tc>'
+            . '</w:tr>'
+            . '<w:tr>'
+            . '<w:tc><w:p>' . $numPr() . '<w:r><w:t>tanaman tumbuh subur</w:t></w:r></w:p></w:tc>'
+            . '<w:tc><w:p><w:r><w:t>d. seorang anak berkebun bersama ibunya</w:t></w:r></w:p></w:tc>'
+            . '</w:tr>'
+            . '</w:tbl>';
+        $paragraph = static fn (string $text): string =>
+            '<w:p><w:r><w:t xml:space="preserve">' . htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</w:t></w:r></w:p>';
+        $path = $this->createRawDocx([
+            $imageLedQuestion,
+            $optionsTable,
+            $paragraph('2. Kata sifat yang tepat untuk menggambarkan tanaman itu adalah ...'),
+            $paragraph('a. subur'),
+            $paragraph('b. tinggi'),
+            $paragraph('c. hijau'),
+            $paragraph('d. layu'),
+        ], [
+            'word/media/question.png' => $png,
+        ], [
+            'rIdQuestionImage' => 'media/question.png',
+        ], $numbering);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+
+        $this->assertSame(2, $parsed['total']);
+        $first = $parsed['questions'][0];
+        $this->assertSame(4, count($first['options']));
+        $this->assertSame(['A', 'B', 'C', 'D'], array_column($first['options'], 'option_key'));
+        $this->assertSame([
+            'tanaman senang karena dirawat setiap hari',
+            'tanaman tumbuh subur',
+            'anak perempuan sedang menyiram tanaman',
+            'seorang anak berkebun bersama ibunya',
+        ], array_column($first['options'], 'content'));
+        $this->assertGreaterThan(0, $first['stem_media_count']);
+
+        $second = $parsed['questions'][1];
+        $this->assertSame(4, count($second['options']));
+        $this->assertSame(['A', 'B', 'C', 'D'], array_column($second['options'], 'option_key'));
+        $this->assertSame(['subur', 'tinggi', 'hijau', 'layu'], array_column($second['options'], 'content'));
+        $this->assertNull($second['stimulus'], 'Options from the previous question must never become a shared stimulus.');
+    }
+
     public function test_real_docx_binary_preserves_valid_missing_and_ambiguous_answer_key_states(): void
     {
         $path = $this->createDocx([
