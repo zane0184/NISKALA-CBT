@@ -1872,7 +1872,11 @@ class DocxQuestionParser
             if (empty($raw['hint']) && count($keyTokensForInference) >= 2 && !in_array(null, $booleanKeyTokens, true)) {
                 $raw['hint'] = 'B/S';
                 $raw['inferred_type'] = true;
-            } elseif (empty($raw['hint']) && count($keyTokensForInference) > 1 && count($raw['options'] ?? []) >= 2) {
+            } elseif (count($keyTokensForInference) > 1
+                && count($raw['options'] ?? []) >= 2
+                && in_array(mb_strtoupper(trim((string) ($raw['hint'] ?? ''))), ['', 'PG'], true)) {
+                // Multiple explicit option keys are authoritative evidence of PGK,
+                // even when the document's generic type marker says only PG.
                 $raw['hint'] = 'PGK';
                 $raw['inferred_type'] = true;
             }
