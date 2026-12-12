@@ -165,9 +165,10 @@ class TenantBrandingDualWriteTest extends TestCase
         $this->assertSame(1, preg_match_all('/<img[^>]*studentLogoUrl[^>]*style="[^"]*width: 38px; height: 38px;[^"]*object-fit: contain; background: transparent;[^"]*"[^>]*>/s', $student), 'Siswa logo must have explicit dimensions.');
         $this->assertSame(1, preg_match_all('/<img[^>]*loginLogoUrl[^>]*style="[^"]*width: 84px; height: 84px;[^"]*object-fit: contain; background: transparent;[^"]*"[^>]*>/s', $login), 'Login logo must have explicit dimensions.');
         $this->assertStringContainsString('style="width: 84px; height: 84px; margin: 0 auto;"', $login);
-        $this->assertSame(2, substr_count($appLayout, 'style="width: 38px; height: 38px;"'));
-        $this->assertSame(2, substr_count($teacher, 'style="width: 38px; height: 38px;"'));
-        $this->assertSame(1, substr_count($student, 'style="width: 38px; height: 38px;"'));
+        $wrapperStyle = 'style="width: 38px; height: 38px; background: transparent !important; border: none !important; box-shadow: none !important; padding: 0 !important;"';
+        $this->assertSame(2, substr_count($appLayout, $wrapperStyle), 'Admin, Kepala Madrasah, and Pengawas logo wrappers must suppress legacy backgrounds, borders, shadows, and padding.');
+        $this->assertSame(2, substr_count($teacher, $wrapperStyle), 'Guru logo wrappers must suppress legacy backgrounds, borders, shadows, and padding.');
+        $this->assertSame(1, substr_count($student, $wrapperStyle), 'Siswa logo wrapper must suppress legacy backgrounds, borders, shadows, and padding.');
         $this->assertStringContainsString('.kop-logo img', $reportHeader);
         $this->assertStringNotContainsString('background: #fff', $reportHeader);
     }
