@@ -16,6 +16,7 @@ final class DocxInlineContentRenderer
 {
     private const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
     private const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+    private const C = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
     private const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
     private const V = 'urn:schemas-microsoft-com:vml';
 
@@ -47,13 +48,14 @@ final class DocxInlineContentRenderer
         $previous = libxml_use_internal_errors(true);
         try {
             $document = new DOMDocument('1.0', 'UTF-8');
-            $wrapped = '<root xmlns:w="' . self::W . '" xmlns:a="' . self::A . '" xmlns:r="' . self::R . '" xmlns:v="' . self::V . '">' . $xml . '</root>';
+            $wrapped = '<root xmlns:w="' . self::W . '" xmlns:a="' . self::A . '" xmlns:c="' . self::C . '" xmlns:r="' . self::R . '" xmlns:v="' . self::V . '">' . $xml . '</root>';
             if (!$document->loadXML($wrapped, LIBXML_NONET | LIBXML_NOBLANKS | LIBXML_COMPACT)) {
                 throw new RuntimeException('Paragraf DOCX tidak dapat dibaca.');
             }
             $xpath = new DOMXPath($document);
             $xpath->registerNamespace('w', self::W);
             $xpath->registerNamespace('a', self::A);
+            $xpath->registerNamespace('c', self::C);
             $xpath->registerNamespace('r', self::R);
             $xpath->registerNamespace('v', self::V);
             $paragraph = $xpath->query('/root/w:p')->item(0);
@@ -117,7 +119,7 @@ final class DocxInlineContentRenderer
             }
             if (($child->namespaceURI === self::W && in_array($child->localName, ['drawing', 'pict'], true))) {
                 $relationshipId = null;
-                $attribute = $xpath->query('.//a:blip/@r:embed | .//a:blip/@r:link | .//v:imagedata/@r:id', $child)->item(0);
+                $attribute = $xpath->query('.//a:blip/@r:embed | .//a:blip/@r:link | .//v:imagedata/@r:id | .//c:chart/@r:id', $child)->item(0);
                 if ($attribute) $relationshipId = (string) $attribute->nodeValue;
                 $mediaId = $relationshipId !== null ? ($mediaMap[$relationshipId] ?? null) : null;
                 if ($mediaId !== null) $runs[] = ['type' => 'image', 'media_id' => $mediaId, 'alt' => 'Ilustrasi soal'];

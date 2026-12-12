@@ -760,7 +760,87 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
 
     }
 
-    private function createRawDocx(array $paragraphXml, array $media = [], array $imageRelationships = [], ?string $numberingXml = null): string
+
+    public function test_real_docx_binary_renders_native_word_bar_chart_as_png_and_binds_it_to_its_question(): void
+    {
+        if (!function_exists('imagecreatetruecolor') || !function_exists('imagepng')) {
+            $this->markTestSkipped('PHP GD is required to render native Word charts.');
+        }
+
+        $chartXml = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"'
+            . ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+            . '<c:chart><c:title><c:tx><c:rich><a:p><a:r><a:t>Rantai Makanan</a:t></a:r></a:p></c:rich></c:tx></c:title>'
+            . '<c:plotArea><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>'
+            . '<c:ser><c:tx><c:strRef><c:strCache><c:pt idx="0"><c:v>Jumlah</c:v></c:pt></c:strCache></c:strRef></c:tx>'
+            . '<c:cat><c:strRef><c:strCache>'
+            . '<c:pt idx="0"><c:v>1. Padi</c:v></c:pt><c:pt idx="1"><c:v>2. Belalang</c:v></c:pt>'
+            . '<c:pt idx="2"><c:v>3. Tikus</c:v></c:pt><c:pt idx="3"><c:v>4. Ular</c:v></c:pt>'
+            . '<c:pt idx="4"><c:v>5. Elang</c:v></c:pt>'
+            . '</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:numCache>'
+            . '<c:pt idx="0"><c:v>90</c:v></c:pt><c:pt idx="1"><c:v>65</c:v></c:pt>'
+            . '<c:pt idx="2"><c:v>45</c:v></c:pt><c:pt idx="3"><c:v>25</c:v></c:pt>'
+            . '<c:pt idx="4"><c:v>10</c:v></c:pt>'
+            . '</c:numCache></c:numRef></c:val></c:ser></c:barChart></c:plotArea></c:chart></c:chartSpace>';
+
+        $drawing = '<w:r><w:drawing><wp:inline><a:graphic>'
+            . '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">'
+            . '<c:chart r:id="rIdChart1"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+        $paragraph = '<w:p><w:r><w:t>1. Perhatikan diagram rantai makanan berikut!</w:t></w:r>'
+            . $drawing . '</w:p>';
+        $path = $this->createRawDocx([
+            $paragraph,
+            '<w:p><w:r><w:t>A. Padi</w:t></w:r></w:p>',
+            '<w:p><w:r><w:t>B. Elang</w:t></w:r></w:p>',
+        ], [
+            'word/charts/chart1.xml' => $chartXml,
+        ], [], null, [
+            'rIdChart1' => 'charts/chart1.xml',
+        ]);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+        $this->assertSame(1, $parsed['total']);
+        $question = $parsed['questions'][0];
+        $chartFragment = collect($question['source_fragments'])->first(
+            fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE'
+                && ($fragment['source_kind'] ?? null) === 'OOXML_CHART'
+        );
+        $this->assertNotNull($chartFragment);
+        $this->assertSame('rIdChart1', $chartFragment['relationship_id']);
+        $this->assertTrue($chartFragment['relationship_resolved']);
+        $this->assertTrue($chartFragment['media_valid']);
+        $this->assertSame('word/charts/chart1.xml', $chartFragment['target']);
+
+        $media = app(\App\Services\Questions\DocxQuestionMediaExtractor::class)
+            ->extractForQuestions($path, [$question]);
+        $sequence = $question['source_locator']['sequence'];
+        $chartPayload = collect($media[$sequence] ?? [])->firstWhere('relationship_id', 'rIdChart1');
+        $this->assertNotNull($chartPayload, 'The native chart must become a normal question media payload.');
+        $this->assertSame('image/png', $chartPayload['mime_type']);
+        $this->assertSame('png', $chartPayload['extension']);
+        $this->assertSame('89504e470d0a1a0a', bin2hex(substr($chartPayload['bytes'], 0, 8)));
+        $imageInfo = getimagesizefromstring($chartPayload['bytes']);
+        $this->assertIsArray($imageInfo);
+        $this->assertGreaterThan(0, $imageInfo[0]);
+        $this->assertGreaterThan(0, $imageInfo[1]);
+
+        $assetId = (string) \Illuminate\Support\Str::uuid();
+        $paragraphFragment = collect($question['source_fragments'])->first(
+            fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'WORD_PARAGRAPH_OOXML'
+                && str_contains((string) ($fragment['xml'] ?? ''), 'rIdChart1')
+        );
+        $this->assertNotNull($paragraphFragment);
+        $rendered = app(DocxInlineContentRenderer::class)->render([[
+            'type' => 'DOCX_PARAGRAPH',
+            'source_xml' => $paragraphFragment['xml'],
+            'inline_media' => [['relationship_id' => 'rIdChart1', 'media_asset_id' => $assetId]],
+        ]]);
+        $chartRun = collect($rendered[0]['runs'] ?? [])->firstWhere('type', 'image');
+        $this->assertNotNull($chartRun);
+        $this->assertSame($assetId, $chartRun['media_id']);
+    }
+
+    private function createRawDocx(array $paragraphXml, array $media = [], array $imageRelationships = [], ?string $numberingXml = null, array $chartRelationships = []): string
     {
         $path = tempnam(sys_get_temp_dir(), 'cbt-docx-');
         if ($path === false) $this->fail('Unable to allocate a temporary DOCX path.');
@@ -769,6 +849,8 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
             . ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
             . ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+            . ' xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"'
+            . ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"'
             . ' xmlns:v="urn:schemas-microsoft-com:vml"><w:body>'
             . implode('', $paragraphXml) . '<w:sectPr/></w:body></w:document>';
         $contentTypes = '<?xml version="1.0" encoding="UTF-8"?>'
@@ -787,12 +869,17 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $zip->addFromString('[Content_Types].xml', $contentTypes);
         $zip->addFromString('_rels/.rels', $relationships);
         $zip->addFromString('word/document.xml', $documentXml);
-        if ($imageRelationships !== []) {
+        if ($imageRelationships !== [] || $chartRelationships !== []) {
             $relationshipXml = '<?xml version="1.0" encoding="UTF-8"?>'
                 . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">';
             foreach ($imageRelationships as $id => $target) {
                 $relationshipXml .= '<Relationship Id="' . htmlspecialchars((string) $id, ENT_XML1)
                     . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"'
+                    . ' Target="' . htmlspecialchars((string) $target, ENT_XML1) . '"/>';
+            }
+            foreach ($chartRelationships as $id => $target) {
+                $relationshipXml .= '<Relationship Id="' . htmlspecialchars((string) $id, ENT_XML1)
+                    . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart"'
                     . ' Target="' . htmlspecialchars((string) $target, ENT_XML1) . '"/>';
             }
             $relationshipXml .= '</Relationships>';

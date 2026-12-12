@@ -97,18 +97,24 @@ final class DocxQuestionMediaExtractor
                         $target = str_replace('\\', '/', (string) ($fragment['target'] ?? ''));
                         $relationship = $relationships[$relationshipId] ?? null;
 
+                        $isChart = ($fragment['source_kind'] ?? null) === 'OOXML_CHART';
+                        $expectedRelationshipType = $isChart ? 'chart' : 'image';
+                        $validTarget = $isChart
+                            ? (str_starts_with($target, 'word/charts/') && strtolower(pathinfo($target, PATHINFO_EXTENSION)) === 'xml')
+                            : str_starts_with($target, 'word/media/');
                         if (empty($fragment['relationship_resolved'])
                             || empty($fragment['media_valid'])
                             || $relationshipId === ''
                             || !isset($documentImageReferences[$relationshipId])
                             || !is_array($relationship)
+                            || empty($relationship['is_' . $expectedRelationshipType])
                             || $target === ''
                             || $target !== $relationship['target']
-                            || !str_starts_with($target, 'word/media/')
+                            || !$validTarget
                             || str_contains($target, "\0")
                             || preg_match('#(^|/)\.\.?(/|$)#', $target) === 1) {
                             throw ValidationException::withMessages([
-                                'docx' => 'Relasi gambar DOCX tidak aman, rusak, atau tidak cocok dengan elemen gambar dokumen.',
+                                'docx' => 'Relasi gambar atau grafik DOCX tidak aman, rusak, atau tidak cocok dengan elemen dokumen.',
                             ]);
                         }
 
@@ -120,7 +126,18 @@ final class DocxQuestionMediaExtractor
 
                         if (!isset($uniquePayloads[$target])) {
                             $bytes = $zip->getFromName($target);
-                            if (!is_string($bytes) || $bytes === '' || strlen($bytes) > self::MAX_IMAGE_BYTES) {
+                            if ($isChart) {
+                                if (!is_string($bytes) || $bytes === '' || strlen($bytes) > 2 * 1024 * 1024) {
+                                    continue;
+                                }
+                                $renderedChart = $this->renderNativeChartPng($bytes);
+                                // GD is optional for legacy parsing: unsupported runtime
+                                // environments safely omit the chart without aborting import.
+                                if (!is_string($renderedChart) || $renderedChart === '') {
+                                    continue;
+                                }
+                                $bytes = $renderedChart;
+                            } elseif (!is_string($bytes) || $bytes === '' || strlen($bytes) > self::MAX_IMAGE_BYTES) {
                                 throw ValidationException::withMessages([
                                     'docx' => 'Gambar DOCX kosong atau melebihi batas 2 MB per gambar.',
                                 ]);
@@ -134,8 +151,10 @@ final class DocxQuestionMediaExtractor
                                 'image/webp' => 'webp',
                                 default => null,
                             };
-                            $targetExtension = strtolower(pathinfo($target, PATHINFO_EXTENSION));
-                            $extensionMatches = match ($mime) {
+                            $targetExtension = $isChart ? 'png' : strtolower(pathinfo($target, PATHINFO_EXTENSION));
+                            $extensionMatches = $isChart
+                                ? $mime === 'image/png'
+                                : match ($mime) {
                                 'image/jpeg' => in_array($targetExtension, ['jpg', 'jpeg'], true),
                                 'image/png' => $targetExtension === 'png',
                                 'image/gif' => $targetExtension === 'gif',
@@ -244,10 +263,12 @@ final class DocxQuestionMediaExtractor
                 if ($id === '' || $targetMode === 'external') {
                     continue;
                 }
-                if (!str_ends_with($type, '/image') || $target === null || !str_starts_with($target, 'word/media/')) {
+                $isImage = str_ends_with($type, '/image');
+                $isChart = str_ends_with($type, '/chart');
+                if ((!$isImage && !$isChart) || $target === null) {
                     continue;
                 }
-                $relationships[$id] = ['target' => $target];
+                $relationships[$id] = ['target' => $target, 'is_image' => $isImage, 'is_chart' => $isChart];
             }
 
             $document = new DOMDocument();
@@ -257,7 +278,7 @@ final class DocxQuestionMediaExtractor
 
             $xpath = new \DOMXPath($document);
             $references = [];
-            foreach ($xpath->query('//*[local-name()="blip"] | //*[local-name()="imagedata"]') as $imageNode) {
+            foreach ($xpath->query('//*[local-name()="blip"] | //*[local-name()="imagedata"] | //*[local-name()="chart"]') as $imageNode) {
                 if (!$imageNode instanceof DOMElement) {
                     continue;
                 }
@@ -329,12 +350,14 @@ final class DocxQuestionMediaExtractor
                 ]);
             }
 
-            if (!str_starts_with($target, 'word/media/')) {
+            if (!str_starts_with($target, 'word/media/') && !str_starts_with($target, 'word/charts/')) {
                 $target = $this->resolveMediaTarget($target) ?? '';
             }
-            if ($target === '' || preg_match('#^word/media/[^/]+$#i', $target) !== 1) {
+            $isChart = str_starts_with($target, 'word/charts/');
+            if ($target === '' || (!$isChart && preg_match('#^word/media/[^/]+$#i', $target) !== 1)
+                || ($isChart && preg_match('#^word/charts/[^/]+\\.xml$#i', $target) !== 1)) {
                 throw ValidationException::withMessages([
-                    'docx' => 'Target media dari parser berada di luar direktori media DOCX.',
+                    'docx' => 'Target media atau grafik dari parser berada di luar direktori DOCX yang diizinkan.',
                 ]);
             }
             if (isset($relationships[$id]) && $relationships[$id]['target'] !== $target) {
@@ -343,11 +366,185 @@ final class DocxQuestionMediaExtractor
                 ]);
             }
 
-            $relationships[$id] = ['target' => $target];
+            if (!$isChart && !str_starts_with($target, 'word/media/')) {
+                throw ValidationException::withMessages(['docx' => 'Target media dari parser berada di luar direktori media DOCX.']);
+            }
+            $relationships[$id] = ['target' => $target, 'is_image' => !$isChart, 'is_chart' => $isChart];
             $references[$id] = true;
         }
 
         return [$relationships, $references];
+    }
+
+
+    /**
+     * Render cached OOXML chart data into a safe PNG using PHP GD.
+     * Unsupported chart XML or a runtime without GD returns null (never throws).
+     */
+    private function renderNativeChartPng(string $xml): ?string
+    {
+        foreach (['imagecreatetruecolor', 'imagepng', 'imagefilledrectangle', 'imagefilledellipse', 'imagefilledarc', 'imageline', 'imagestring', 'imagecolorallocate'] as $function) {
+            if (!function_exists($function)) {
+                return null;
+            }
+        }
+        if ($xml === '' || strlen($xml) > 2 * 1024 * 1024 || preg_match('/<!DOCTYPE|<!ENTITY/i', $xml) === 1) {
+            return null;
+        }
+
+        $previous = libxml_use_internal_errors(true);
+        try {
+            $document = new DOMDocument();
+            if (!$document->loadXML($xml, LIBXML_NONET | LIBXML_NOBLANKS | LIBXML_COMPACT)) {
+                return null;
+            }
+            $xpath = new \DOMXPath($document);
+            $chartTypeNode = $xpath->query('//*[local-name()="barChart" or local-name()="lineChart" or local-name()="pieChart"]')->item(0);
+            if (!$chartTypeNode instanceof DOMElement) {
+                return null;
+            }
+            $type = $chartTypeNode->localName;
+            $barDirection = $type === 'barChart'
+                ? strtolower((string) ($xpath->query('./*[local-name()="barDir"]/@val', $chartTypeNode)->item(0)?->nodeValue ?? 'col'))
+                : 'col';
+            $title = trim((string) ($xpath->query('//*[local-name()="title"]//*[local-name()="t" or local-name()="v"]')->item(0)?->textContent ?? ''));
+            $series = [];
+            foreach ($xpath->query('./*[local-name()="ser"]', $chartTypeNode) as $seriesNode) {
+                $name = trim((string) ($xpath->query('.//*[local-name()="tx"]//*[local-name()="v" or local-name()="t"]', $seriesNode)->item(0)?->textContent ?? ''));
+                $categories = [];
+                foreach ($xpath->query('.//*[local-name()="cat"]//*[local-name()="pt"]', $seriesNode) as $point) {
+                    $index = (int) $point->getAttribute('idx');
+                    $categories[$index] = trim((string) ($xpath->query('./*[local-name()="v"]', $point)->item(0)?->textContent ?? ''));
+                }
+                $values = [];
+                foreach ($xpath->query('.//*[local-name()="val"]//*[local-name()="pt"]', $seriesNode) as $point) {
+                    $index = (int) $point->getAttribute('idx');
+                    $raw = trim((string) ($xpath->query('./*[local-name()="v"]', $point)->item(0)?->textContent ?? ''));
+                    if ($raw !== '' && is_numeric($raw)) {
+                        $values[$index] = (float) $raw;
+                    }
+                }
+                if ($values !== []) {
+                    ksort($values);
+                    ksort($categories);
+                    $series[] = ['name' => $name !== '' ? $name : 'Seri ' . (count($series) + 1), 'categories' => $categories, 'values' => $values];
+                }
+            }
+            if ($series === []) {
+                return null;
+            }
+
+            $labels = [];
+            foreach ($series as $item) {
+                foreach ($item['values'] as $index => $value) {
+                    $labels[$index] = $item['categories'][$index] ?? (string) ($index + 1);
+                }
+            }
+            ksort($labels);
+            $labels = array_values($labels);
+            $allValues = [];
+            foreach ($series as $item) $allValues = array_merge($allValues, array_values($item['values']));
+            if ($allValues === []) return null;
+
+            $width = 1000; $height = 560;
+            $image = imagecreatetruecolor($width, $height);
+            if (!$image) return null;
+            $white = imagecolorallocate($image, 255, 255, 255);
+            $black = imagecolorallocate($image, 35, 42, 52);
+            $muted = imagecolorallocate($image, 105, 113, 125);
+            $grid = imagecolorallocate($image, 225, 230, 236);
+            imagefilledrectangle($image, 0, 0, $width - 1, $height - 1, $white);
+            $palette = [
+                imagecolorallocate($image, 48, 112, 190),
+                imagecolorallocate($image, 235, 139, 52),
+                imagecolorallocate($image, 125, 132, 143),
+                imagecolorallocate($image, 238, 190, 55),
+                imagecolorallocate($image, 63, 151, 104),
+                imagecolorallocate($image, 142, 93, 176),
+            ];
+            if ($title !== '') imagestring($image, 5, 32, 18, substr($title, 0, 90), $black);
+            $left = 82; $right = 790; $top = 78; $bottom = 445;
+            $maxValue = max(1.0, max($allValues));
+            $minValue = min(0.0, min($allValues));
+            $range = max(1.0, $maxValue - $minValue);
+            for ($tick = 0; $tick <= 5; $tick++) {
+                $y = (int) round($bottom - ($tick / 5) * ($bottom - $top));
+                imageline($image, $left, $y, $right, $y, $grid);
+                imagestring($image, 2, 28, $y - 7, (string) round($minValue + ($tick / 5) * $range, 1), $muted);
+            }
+            imageline($image, $left, $top, $left, $bottom, $black);
+            imageline($image, $left, $bottom, $right, $bottom, $black);
+            $count = max(1, count($labels));
+            if ($type === 'pieChart') {
+                $values = array_values($series[0]['values']);
+                $sum = array_sum(array_map(fn ($v) => max(0, $v), $values));
+                if ($sum <= 0) { imagedestroy($image); return null; }
+                $cx = 410; $cy = 270; $diameter = 300; $start = 0;
+                foreach ($values as $i => $value) {
+                    $angle = (int) round(360 * max(0, $value) / $sum);
+                    if ($angle > 0) imagefilledarc($image, $cx, $cy, $diameter, $diameter, $start, min(360, $start + $angle), $palette[$i % count($palette)], IMG_ARC_PIE);
+                    $start += $angle;
+                    $label = $labels[$i] ?? (string) ($i + 1);
+                    imagestring($image, 2, 750, 115 + ($i * 25), substr($label, 0, 28), $black);
+                }
+            } elseif ($type === 'lineChart') {
+                foreach ($series as $seriesIndex => $item) {
+                    $previousPoint = null;
+                    foreach ($item['values'] as $index => $value) {
+                        $x = (int) round($left + (($index + 0.5) / $count) * ($right - $left));
+                        $y = (int) round($bottom - (($value - $minValue) / $range) * ($bottom - $top));
+                        if ($previousPoint !== null) imageline($image, $previousPoint[0], $previousPoint[1], $x, $y, $palette[$seriesIndex % count($palette)]);
+                        imagefilledellipse($image, $x - 4, $y - 4, 8, 8, $palette[$seriesIndex % count($palette)]);
+                        $previousPoint = [$x, $y];
+                    }
+                }
+                foreach ($labels as $index => $label) {
+                    $x = (int) ($left + ($index / $count) * ($right - $left));
+                    imagestring($image, 2, $x, $bottom + 12, substr($label, 0, 12), $muted);
+                }
+            } elseif ($type === 'barChart' && $barDirection === 'bar') {
+                $seriesCount = count($series);
+                $groupHeight = ($bottom - $top) / $count;
+                foreach ($labels as $categoryIndex => $label) {
+                    $barHeight = max(5, (int) floor($groupHeight * 0.72 / $seriesCount));
+                    imagestring($image, 2, 8, (int) ($top + $categoryIndex * $groupHeight + 3), substr($label, 0, 10), $muted);
+                    foreach ($series as $seriesIndex => $item) {
+                        $value = (float) ($item['values'][$categoryIndex] ?? 0);
+                        $y1 = (int) ($top + $categoryIndex * $groupHeight + $groupHeight * 0.14 + $seriesIndex * $barHeight);
+                        $x2 = (int) round($left + (($value - $minValue) / $range) * ($right - $left));
+                        imagefilledrectangle($image, $left, $y1, max($left, $x2), $y1 + $barHeight - 2, $palette[$seriesIndex % count($palette)]);
+                    }
+                }
+            } else {
+                $seriesCount = count($series);
+                foreach ($labels as $categoryIndex => $label) {
+                    $groupWidth = ($right - $left) / $count;
+                    foreach ($series as $seriesIndex => $item) {
+                        $value = (float) ($item['values'][$categoryIndex] ?? 0);
+                        $barWidth = max(5, (int) floor($groupWidth * 0.72 / $seriesCount));
+                        $x1 = (int) ($left + $categoryIndex * $groupWidth + $groupWidth * 0.14 + $seriesIndex * $barWidth);
+                        $y = (int) round($bottom - (($value - $minValue) / $range) * ($bottom - $top));
+                        imagefilledrectangle($image, $x1, min($bottom, $y), $x1 + $barWidth - 2, $bottom, $palette[$seriesIndex % count($palette)]);
+                    }
+                    imagestring($image, 2, (int) ($left + $categoryIndex * $groupWidth), $bottom + 12, substr($label, 0, 12), $muted);
+                }
+            }
+            foreach ($series as $index => $item) {
+                $legendY = 92 + ($index * 26);
+                imagefilledrectangle($image, 820, $legendY + 3, 834, $legendY + 17, $palette[$index % count($palette)]);
+                imagestring($image, 3, 842, $legendY + 2, substr($item['name'], 0, 22), $black);
+            }
+            ob_start();
+            $ok = imagepng($image, null, 6);
+            $png = ob_get_clean();
+            imagedestroy($image);
+            return $ok && is_string($png) && str_starts_with($png, "\x89PNG\r\n\x1a\n") ? $png : null;
+        } catch (\Throwable) {
+            return null;
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
     }
 
     private function resolveMediaTarget(string $target): ?string
@@ -375,6 +572,6 @@ final class DocxQuestionMediaExtractor
         }
 
         $resolved = implode('/', $segments);
-        return preg_match('#^word/media/[^/]+$#i', $resolved) === 1 ? $resolved : null;
+        return preg_match('#^word/(?:media/[^/]+|charts/[^/]+\\.xml)$#i', $resolved) === 1 ? $resolved : null;
     }
 }
