@@ -96,7 +96,7 @@
         <div class="student-topbar-inner">
             <button type="button" class="student-sidebar-toggle" id="student-sidebar-toggle" aria-controls="student-sidebar" aria-expanded="true" aria-label="Toggle sidebar">☰</button>
             <a class="student-brand" href="{{ route('student.exams.index') }}" aria-label="Beranda Portal Siswa">
-                @if($studentLogoUrl)<img class="student-brand-mark bg-transparent object-contain" src="{{ $studentLogoUrl }}" alt="Logo {{ $schoolProfile->name ?: 'Madrasah' }}">@else<span class="student-brand-mark">CM</span>@endif
+                @if($studentLogoUrl)<img class="student-brand-mark h-9 w-9 shrink-0 bg-transparent object-contain" src="{{ $studentLogoUrl }}" alt="Logo {{ $schoolProfile->name ?: 'Madrasah' }}">@else<span class="student-brand-mark">CM</span>@endif
                 <span class="student-brand-copy"><span class="student-brand-school">{{ ($schoolProfile ?? null)?->shortName ?: (($schoolProfile ?? null)?->name ?: 'CBT Madrasah') }}</span><strong>Portal Siswa</strong></span>
             </a>
             <a href="{{ route('student.profile') }}" data-user-avatar class="student-topbar-avatar w-9 h-9 min-w-[36px] min-h-[36px] max-w-[36px] max-h-[36px] shrink-0 overflow-hidden rounded-full" aria-label="Buka Profil Siswa">
