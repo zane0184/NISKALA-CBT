@@ -144,16 +144,33 @@ class QuestionDocxImport extends Component
             }
             if (str_contains($reason, 'pilihan jawaban belum lengkap')
                 || str_contains($reason, 'Pilihan ganda harus memiliki')) {
-                return count($options) < 2 || count($options) > 5;
+                return in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE'], true)
+                    && (count($options) < 2 || count($options) > 5);
             }
             if (str_contains($reason, 'Soal menjodohkan memerlukan')) {
-                return count($question['matching_pairs'] ?? []) < 2;
+                return $type === 'MATCHING' && count($question['matching_pairs'] ?? []) < 2;
             }
             if (str_contains($reason, 'Kunci jawaban') || str_contains($reason, 'kunci jawaban')) {
                 $hasSelectedAnswer = collect($options)->contains(fn (array $option): bool =>
                     in_array($option['is_correct'] ?? false, [true, 1, '1'], true)
                 );
-                return !$hasSelectedAnswer && empty($question['answer_key_confirmed']);
+                if (in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE'], true)) {
+                    return !$hasSelectedAnswer && empty($question['answer_key_confirmed']);
+                }
+                if ($type === 'SHORT_ANSWER') {
+                    return empty($question['accepted_answers']);
+                }
+                if ($type === 'ESSAY') {
+                    return trim((string) ($question['explanation'] ?? '')) === '';
+                }
+                if ($type === 'MATCHING') {
+                    return empty($question['answer_key_confirmed']);
+                }
+                if ($type === 'TRUE_FALSE_GROUP') {
+                    return !in_array($question['answer_key_confirmed'] ?? false, [true, 1, '1'], true);
+                }
+
+                return empty($question['answer_key_confirmed']);
             }
 
             return true;
