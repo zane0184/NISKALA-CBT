@@ -353,9 +353,11 @@ final class DocxQuestionMediaExtractor
             if (!str_starts_with($target, 'word/media/')) {
                 $target = $this->resolveMediaTarget($target) ?? '';
             }
-            if ($target === '' || preg_match('#^word/media/[^/]+$#i', $target) !== 1) {
+            $isChart = str_starts_with($target, 'word/charts/');
+            if ($target === '' || (!$isChart && preg_match('#^word/media/[^/]+$#i', $target) !== 1)
+                || ($isChart && preg_match('#^word/charts/[^/]+\\.xml$#i', $target) !== 1)) {
                 throw ValidationException::withMessages([
-                    'docx' => 'Target media dari parser berada di luar direktori media DOCX.',
+                    'docx' => 'Target media atau grafik dari parser berada di luar direktori DOCX yang diizinkan.',
                 ]);
             }
             if (isset($relationships[$id]) && $relationships[$id]['target'] !== $target) {
@@ -364,7 +366,6 @@ final class DocxQuestionMediaExtractor
                 ]);
             }
 
-            $isChart = str_starts_with($target, 'word/charts/');
             if (!$isChart && !str_starts_with($target, 'word/media/')) {
                 throw ValidationException::withMessages(['docx' => 'Target media dari parser berada di luar direktori media DOCX.']);
             }
