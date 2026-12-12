@@ -1850,6 +1850,9 @@ class DocxQuestionParser
             $number = $raw['number'];
             $sourceKeyForInference = trim((string) ($answerKeys[(int) $number] ?? ''));
             $inferenceText = mb_strtoupper(implode(' ', $raw['stem_parts'] ?? []));
+            if (!isset($raw['expected_selections'])) {
+                $raw['expected_selections'] = $this->extractExpectedSelections($inferenceText);
+            }
             if (empty($raw['hint']) && preg_match('/TENTUKAN\\s+BENAR\\s+ATAU\\s+SALAH|BENAR\\s+ATAU\\s+SALAH\\s+UNTUK\\s+SETIAP/iu', $inferenceText) === 1) {
                 $raw['hint'] = 'B/S';
                 $raw['inferred_type'] = true;
@@ -2196,7 +2199,7 @@ class DocxQuestionParser
 
     private function extractExpectedSelections(?string $hint): ?int
     {
-        if ($hint === null || preg_match('/\\bPILIH\\s+(DUA|2)\\b/iu', $hint, $match) !== 1) {
+        if ($hint === null || preg_match('/\\bPILIHLAH?\\s+(DUA|2)\\b/iu', $hint, $match) !== 1) {
             return null;
         }
         return in_array(strtoupper($match[1]), ['DUA', '2'], true) ? 2 : null;
