@@ -48,7 +48,7 @@ final class DocxInlineContentRenderer
         $previous = libxml_use_internal_errors(true);
         try {
             $document = new DOMDocument('1.0', 'UTF-8');
-            $wrapped = '<root xmlns:w="' . self::W . '" xmlns:a="' . self::A . '" xmlns:r="' . self::R . '" xmlns:v="' . self::V . '">' . $xml . '</root>';
+            $wrapped = '<root xmlns:w="' . self::W . '" xmlns:a="' . self::A . '" xmlns:c="' . self::C . '" xmlns:r="' . self::R . '" xmlns:v="' . self::V . '">' . $xml . '</root>';
             if (!$document->loadXML($wrapped, LIBXML_NONET | LIBXML_NOBLANKS | LIBXML_COMPACT)) {
                 throw new RuntimeException('Paragraf DOCX tidak dapat dibaca.');
             }
