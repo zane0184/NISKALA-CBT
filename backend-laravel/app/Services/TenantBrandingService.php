@@ -160,6 +160,13 @@ class TenantBrandingService
         $temporaryPath = $absolutePath . '.tmp-' . (string) Str::uuid();
 
         try {
+            if (!imageistruecolor($source)) {
+                imagepalettetotruecolor($source);
+            }
+            imagealphablending($source, false);
+            imagesavealpha($source, true);
+            $this->removeWhiteEdgeBackground($source);
+
             $sourceWidth = imagesx($source);
             $sourceHeight = imagesy($source);
 
@@ -430,6 +437,53 @@ class TenantBrandingService
     }
 
     /**
+     * Remove only opaque near-white pixels connected to an image corner.
+     * Interior white details remain untouched because the operation is edge-connected.
+     */
+    private function removeWhiteEdgeBackground(\GdImage $image): void
+    {
+        $width = imagesx($image);
+        $height = imagesy($image);
+        if ($width < 1 || $height < 1) {
+            return;
+        }
+
+        imagealphablending($image, false);
+        imagesavealpha($image, true);
+        $transparent = imagecolorallocatealpha($image, 255, 255, 255, 127);
+        $queue = new \SplQueue();
+        $enqueueIfBackground = function (int $x, int $y) use ($image, $width, $height, $transparent, $queue): void {
+            if ($x < 0 || $y < 0 || $x >= $width || $y >= $height) {
+                return;
+            }
+            $pixel = imagecolorat($image, $x, $y);
+            $alpha = ($pixel >> 24) & 0x7F;
+            $red = ($pixel >> 16) & 0xFF;
+            $green = ($pixel >> 8) & 0xFF;
+            $blue = $pixel & 0xFF;
+            if ($alpha >= 120 || $red < 245 || $green < 245 || $blue < 245) {
+                return;
+            }
+            imagesetpixel($image, $x, $y, $transparent);
+            $queue->enqueue($y * $width + $x);
+        };
+
+        foreach ([[0, 0], [$width - 1, 0], [0, $height - 1], [$width - 1, $height - 1]] as [$x, $y]) {
+            $enqueueIfBackground($x, $y);
+        }
+
+        while (!$queue->isEmpty()) {
+            $offset = $queue->dequeue();
+            $x = $offset % $width;
+            $y = intdiv($offset, $width);
+            $enqueueIfBackground($x - 1, $y);
+            $enqueueIfBackground($x + 1, $y);
+            $enqueueIfBackground($x, $y - 1);
+            $enqueueIfBackground($x, $y + 1);
+        }
+    }
+
+    /**
      * Return a favicon URL only when the stored bytes, detected MIME, and
      * extension agree on a supported PNG or WebP image.
      *
@@ -464,7 +518,7 @@ class TenantBrandingService
         }
 
         return [
-            'url' => asset('storage/' . ltrim((string) $relativePath, '/')),
+            'url' => asset('storage/' . ltrim((string) $relativePath, '/')) . '?v=' . rawurlencode((string) filemtime($absolutePath)),
             'mime' => $expected['mime'],
         ];
     }

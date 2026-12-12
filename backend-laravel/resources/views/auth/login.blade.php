@@ -5,7 +5,7 @@
         $loginBrandingService = app(\App\Services\TenantBrandingService::class);
         $loginTenant = $loginBrandingService->currentSchoolProfile();
         $loginLogoUrl = $loginBrandingService->publicUrl($loginTenant?->logoPath);
-        $loginFavicon = $loginBrandingService->faviconAttributes($loginTenant?->faviconPath);
+        $loginFavicon = $loginBrandingService->faviconAttributes($loginTenant?->faviconPath ?: $loginTenant?->logoPath);
     @endphp
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -26,7 +26,7 @@
         <!-- Branding Header -->
         <div class="text-center space-y-2">
             @if($loginLogoUrl)
-                <img src="{{ $loginLogoUrl }}" alt="Logo {{ $loginTenant?->name ?: 'Madrasah' }}" class="w-16 h-16 rounded-2xl bg-white object-contain p-1 mx-auto shadow-lg">
+                <img src="{{ $loginLogoUrl }}" alt="Logo {{ $loginTenant?->name ?: 'Madrasah' }}" class="mx-auto h-16 w-16 bg-transparent object-contain">
             @else
                 <div class="w-16 h-16 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-bold text-3xl mx-auto shadow-lg shadow-emerald-600/30">C</div>
             @endif
