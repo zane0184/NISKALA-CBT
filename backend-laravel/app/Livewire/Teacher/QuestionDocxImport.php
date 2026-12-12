@@ -175,17 +175,29 @@ class QuestionDocxImport extends Component
 
         if ($type === 'TRUE_FALSE_GROUP') {
             $statements = array_values($question['statements'] ?? []);
-            $canApply = in_array($sourceStatus, ['DETECTED_NEEDS_TEACHER_CONFIRMATION', 'APPLIED_AUTOMATICALLY'], true)
-                && count($statements) === 3
-                && collect($statements)->every(fn (array $statement): bool => is_bool($statement['is_true'] ?? null));
+            $normalizeStatementKey = static function (mixed $value): ?string {
+                if (is_bool($value)) {
+                    return $value ? '1' : '0';
+                }
 
-            // Blade select option values are strings "1" and "0".
-            $question['statements'] = array_map(static function (array $statement): array {
-                $statement['is_true'] = is_bool($statement['is_true'] ?? null)
-                    ? ($statement['is_true'] ? '1' : '0')
-                    : '';
+                return match (strtoupper(trim((string) $value))) {
+                    '1', 'B', 'BENAR', 'TRUE' => '1',
+                    '0', 'S', 'SALAH', 'FALSE' => '0',
+                    default => null,
+                };
+            };
+            $normalizedStatements = array_map(static function (array $statement) use ($normalizeStatementKey): array {
+                $statement['is_true'] = $normalizeStatementKey($statement['is_true'] ?? null) ?? '';
                 return $statement;
             }, $statements);
+            $canApply = in_array($sourceStatus, ['DETECTED_NEEDS_TEACHER_CONFIRMATION', 'APPLIED_AUTOMATICALLY'], true)
+                && count($normalizedStatements) === 3
+                && collect($normalizedStatements)->every(
+                    static fn (array $statement): bool => in_array($statement['is_true'] ?? '', ['1', '0'], true)
+                );
+
+            // Keep Livewire preview state identical to the Blade option values.
+            $question['statements'] = $normalizedStatements;
         }
 
         if (in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE'], true)) {
@@ -718,14 +730,7 @@ class QuestionDocxImport extends Component
                     ];
                 }
             }
-            if (($question['question_type'] ?? null) === 'TRUE_FALSE_GROUP') {
-                $question['statements'] = array_map(function (array $statement): array {
-                    $statement['is_true'] = is_bool($statement['is_true'] ?? null)
-                        ? ($statement['is_true'] ? '1' : '0')
-                        : '';
-                    return $statement;
-                }, $question['statements'] ?? []);
-            }
+            // applyParsedAnswerKey() already normalized grouped answers to option strings.
             return $question;
         }, $result['questions']);
         $defaultWeights = app(DocxQuestionPublicationRules::class)->distributeDefaultPoints(count($this->questions));
