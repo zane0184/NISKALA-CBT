@@ -92,7 +92,7 @@
             @endif
 
                         @if(count($questions) > 0)
-                <div class="grid gap-2 sm:grid-cols-2" data-student-preview-actions>
+                <div class="hidden lg:grid grid-cols-2 gap-2" data-student-preview-actions>
                     <button type="button" wire:click="openStudentPreview('mobile')" class="inline-flex items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm font-extrabold text-indigo-800 transition hover:bg-indigo-100">Preview Tampilan Mobile</button>
                     <button type="button" wire:click="openStudentPreview('desktop')" class="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-4 py-3 text-sm font-extrabold text-white transition hover:bg-indigo-700">Preview Tampilan Desktop</button>
                 </div>
@@ -104,7 +104,7 @@
 
     @if($studentPreviewModalOpen && count($questions) > 0)
         @php($activeStudentQuestion = $questions[$previewActiveIndex] ?? $questions[0])
-        <div class="fixed inset-0 z-50 flex flex-col bg-slate-950/90 p-2 sm:p-4" role="dialog" aria-modal="true" aria-label="Simulasi Tampilan Ujian Siswa" data-student-preview-modal x-on:keydown.escape.window="$wire.closeStudentPreview()">
+        <div class="hidden lg:flex fixed inset-0 z-50 flex-col bg-slate-950/90 p-2 sm:p-4" role="dialog" aria-modal="true" aria-label="Simulasi Tampilan Ujian Siswa" data-student-preview-modal x-on:keydown.escape.window="$wire.closeStudentPreview()">
             <header class="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-lg">
                 <div class="min-w-0"><h2 class="text-base font-extrabold text-slate-900">Simulasi Tampilan Ujian Siswa</h2><p class="text-xs text-slate-500">Soal {{ $previewActiveIndex + 1 }} dari {{ count($questions) }}</p></div>
                 <div class="flex flex-wrap items-center gap-2">
