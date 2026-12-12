@@ -168,6 +168,7 @@ class TeacherQuestionBankOrderingTest extends TestCase
         $parallelAssignment = $makeAssignment('IV-B', $grade4, $math, $targetYear, $targetSemester);
         $grade5Assignment = $makeAssignment('V-A', $grade5, $math, $targetYear, $targetSemester);
         $grade3Assignment = $makeAssignment('III-A', $grade3, $math, $targetYear, $targetSemester);
+        $sameRombelCurrentAssignment = $makeAssignment('IV-A', $grade4, $math, $targetYear, $targetSemester);
         $parallelAssignmentC = $makeAssignment('IV-C', $grade4, $math, $targetYear, $targetSemester);
         $otherSubjectAssignment = $makeAssignment('IV-D', $grade4, $science, $targetYear, $targetSemester);
 
@@ -295,10 +296,11 @@ class TeacherQuestionBankOrderingTest extends TestCase
             ->assertSee('2025/2026 (GANJIL)')
             ->set('bulkCopySourceAssignmentId', $sourceAssignment->id)
             ->assertSee('Matematika · Kelas 4 · IV-B')
+            ->assertSee('Matematika · Kelas 4 · IV-A')
             ->assertSee('Matematika · Kelas 4 · IV-C')
             ->assertDontSee('IPAS · Kelas 4 · IV-D')
             ->assertDontSee('Kelas 5 · V-A')
-            ->set('bulkCopyTargetAssignmentIds', [$parallelAssignment->id, $parallelAssignmentC->id])
+            ->set('bulkCopyTargetAssignmentIds', [$sameRombelCurrentAssignment->id, $parallelAssignment->id, $parallelAssignmentC->id])
             ->set('bulkCopyFilter', 'PUBLISHED')
             ->call('confirmBulkCopy')
             ->assertHasNoErrors()
@@ -310,11 +312,11 @@ class TeacherQuestionBankOrderingTest extends TestCase
             ->where('id', '!=', $source->id)
             ->whereHas('currentVersion', fn ($query) => $query->where('metadata->copy_context->source_question_id', $source->id))
             ->get();
-        $this->assertCount(2, $bulkCopies);
+        $this->assertCount(3, $bulkCopies);
         foreach ($bulkCopies as $bulkCopied) {
             $bulkCopiedVersion = $bulkCopied->currentVersion()->with(['options', 'media'])->firstOrFail();
             $targetId = (string) data_get($bulkCopiedVersion->metadata, 'copy_context.teacher_subject_assignment_id');
-            $this->assertContains($targetId, [(string) $parallelAssignment->id, (string) $parallelAssignmentC->id]);
+            $this->assertContains($targetId, [(string) $sameRombelCurrentAssignment->id, (string) $parallelAssignment->id, (string) $parallelAssignmentC->id]);
             $this->assertSame($math->id, $bulkCopied->subject_id);
             $this->assertSame($grade4->id, $bulkCopied->grade_level_id);
             $this->assertSame('DRAFT', $bulkCopied->status);
