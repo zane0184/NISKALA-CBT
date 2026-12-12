@@ -189,6 +189,10 @@ class TenantBrandingDualWriteTest extends TestCase
         $image = getimagesizefromstring($response->getContent());
         $this->assertNotFalse($image);
         $this->assertSame(IMAGETYPE_PNG, $image[2]);
+        $fallbackImage = imagecreatefromstring($response->getContent());
+        $this->assertNotFalse($fallbackImage);
+        $this->assertSame(127, (imagecolorat($fallbackImage, 0, 0) >> 24) & 0x7F, 'Fallback favicon must preserve full alpha transparency.');
+        imagedestroy($fallbackImage);
     }
 
     private function prepareAdmin(): Tenant
