@@ -27,13 +27,12 @@ use App\Services\LoginIdentityResolver;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
-use Throwable;
 
 $root = dirname(__DIR__, 2);
 require $root . '/vendor/autoload.php';
 $app = require $root . '/bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
-set_exception_handler(static function (Throwable $exception): void {
+set_exception_handler(static function (\Throwable $exception): void {
     fwrite(STDERR, (string) $exception . PHP_EOL);
     exit(1);
 });
