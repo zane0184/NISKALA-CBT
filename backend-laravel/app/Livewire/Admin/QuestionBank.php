@@ -109,7 +109,7 @@ class QuestionBank extends Component
 
     public bool $showBulkCopyModal = false;
     public ?string $bulkCopySourceAssignmentId = null;
-    public ?string $bulkCopyTargetAssignmentId = null;
+    public array $bulkCopyTargetAssignmentIds = [];
     public string $bulkCopyFilter = 'ALL';
 
     // Delete Confirmation State
@@ -1457,7 +1457,7 @@ class QuestionBank extends Component
             });
     }
 
-    private function bulkCopyAssignmentRows(): \Illuminate\Support\Collection
+    private function bulkCopyAssignmentRows(): \\Illuminate\\Support\\Collection
     {
         $profile = app(TeacherPortalAccess::class)->profile(auth()->user());
 
@@ -1471,15 +1471,54 @@ class QuestionBank extends Component
                 'academicYear' => fn ($query) => $query->withoutGlobalScopes(),
                 'semester' => fn ($query) => $query->withoutGlobalScopes(),
             ])
-            ->get()
-            ->map(fn (TeacherSubjectAssignment $assignment): array => ['assignment' => $assignment])
+            ->get();
+    }
+
+    private function bulkCopySourceRows(): \\Illuminate\\Support\\Collection
+    {
+        return $this->bulkCopyAssignmentRows()
+            ->map(function (TeacherSubjectAssignment $assignment): array {
+                $count = $this->bulkCopyQuestionsQuery((string) $assignment->id)->count();
+                return ['assignment' => $assignment, 'questions_count' => $count];
+            })
+            ->filter(fn (array $row): bool => $row['questions_count'] > 0)
+            ->sortByDesc(fn (array $row): string => (string) $row['assignment']->academicYear?->name)
             ->values();
     }
 
-    private function bulkCopySourceRows(): \Illuminate\Support\Collection
+    private function bulkCopyTargetRows(): \\Illuminate\\Support\\Collection
     {
+        if (!$this->bulkCopySourceAssignmentId) {
+            return collect();
+        }
+
+        $source = $this->bulkCopyAssignmentRows()->first(
+            fn (TeacherSubjectAssignment $assignment): bool =>
+                (string) $assignment->id === (string) $this->bulkCopySourceAssignmentId
+        );
+        $gradeLevelId = $source?->rombel?->grade_level_id;
+        if (!$source || !$gradeLevelId) {
+            return collect();
+        }
+
         return $this->bulkCopyAssignmentRows()
-            ->filter(fn (array $row): bool => $this->bulkCopyQuestionsQuery((string) $row['assignment']->id)->exists())
+            ->filter(function (TeacherSubjectAssignment $assignment) use ($source, $gradeLevelId): bool {
+                return (string) $assignment->id !== (string) $source->id
+                    && (string) $assignment->subject_id === (string) $source->subject_id
+                    && (string) $assignment->rombel?->grade_level_id === (string) $gradeLevelId
+                    && $assignment->status === 'ACTIVE'
+                    && $assignment->academicYear?->is_active
+                    && $assignment->semester?->is_active
+                    && (string) $assignment->semester?->academic_year_id === (string) $assignment->academic_year_id
+                    && (!$assignment->starts_at || $assignment->starts_at->toDateString() <= now()->toDateString())
+                    && (!$assignment->ends_at || $assignment->ends_at->toDateString() >= now()->toDateString());
+            })
+            ->map(function (TeacherSubjectAssignment $assignment): array {
+                return [
+                    'assignment' => $assignment,
+                    'questions_count' => $this->bulkCopyQuestionsQuery((string) $assignment->id)->count(),
+                ];
+            })
             ->values();
     }
 
@@ -1489,9 +1528,10 @@ class QuestionBank extends Component
         $this->resetValidation();
         $sourceRows = $this->bulkCopySourceRows();
         $this->showBulkCopyModal = true;
+        $this->bulkCopyTargetAssignmentIds = [];
+
         if ($sourceRows->isEmpty()) {
             $this->bulkCopySourceAssignmentId = null;
-            $this->bulkCopyTargetAssignmentId = null;
             $this->addError(
                 'bulkCopySourceAssignmentId',
                 'Belum ada penugasan milik Anda yang memiliki soal. Pilih penugasan dengan soal terlebih dahulu.'
@@ -1500,22 +1540,23 @@ class QuestionBank extends Component
         }
 
         $this->bulkCopySourceAssignmentId = (string) $sourceRows->first()['assignment']->id;
-        $targetRows = $this->bulkCopyAssignmentRows()->filter(fn (array $row): bool =>
-            (string) $row['assignment']->id !== $this->bulkCopySourceAssignmentId
-            && $row['assignment']->status === 'ACTIVE'
-            && (!$row['assignment']->starts_at || $row['assignment']->starts_at->toDateString() <= now()->toDateString())
-            && (!$row['assignment']->ends_at || $row['assignment']->ends_at->toDateString() >= now()->toDateString())
-        );
-        $this->bulkCopyTargetAssignmentId = $targetRows->first()['assignment']->id ?? null;
         $this->bulkCopyFilter = 'ALL';
-        $this->showBulkCopyModal = true;
     }
 
     public function updatedBulkCopySourceAssignmentId($value): void
     {
-        if ((string) $this->bulkCopyTargetAssignmentId === (string) $value) {
-            $this->bulkCopyTargetAssignmentId = null;
-        }
+        $this->bulkCopyTargetAssignmentIds = [];
+        $this->resetValidation('bulkCopyTargetAssignmentIds');
+    }
+
+    public function selectEmptyBulkCopyTargets(): void
+    {
+        $this->bulkCopyTargetAssignmentIds = $this->bulkCopyTargetRows()
+            ->filter(fn (array $row): bool => (int) $row['questions_count'] === 0)
+            ->pluck('assignment.id')
+            ->map(fn ($id): string => (string) $id)
+            ->values()
+            ->all();
     }
 
     private function bulkCopyPreviewCount(): int
@@ -1537,7 +1578,8 @@ class QuestionBank extends Component
     {
         $this->validate([
             'bulkCopySourceAssignmentId' => ['required', 'uuid'],
-            'bulkCopyTargetAssignmentId' => ['required', 'uuid', 'different:bulkCopySourceAssignmentId'],
+            'bulkCopyTargetAssignmentIds' => ['required', 'array', 'min:1'],
+            'bulkCopyTargetAssignmentIds.*' => ['required', 'uuid', 'distinct'],
             'bulkCopyFilter' => ['required', 'in:ALL,PUBLISHED'],
         ]);
 
@@ -1547,12 +1589,24 @@ class QuestionBank extends Component
             $sourceAssignment = TeacherSubjectAssignment::withoutGlobalScopes()
                 ->where('teacher_profile_id', $profile->id)
                 ->whereKey($this->bulkCopySourceAssignmentId)
-                ->with(['subject' => fn ($query) => $query->withoutGlobalScopes()])
+                ->with([
+                    'subject' => fn ($query) => $query->withoutGlobalScopes(),
+                    'rombel' => fn ($query) => $query->withoutGlobalScopes()->with([
+                        'gradeLevel' => fn ($gradeQuery) => $gradeQuery->withoutGlobalScopes(),
+                    ]),
+                ])
                 ->lockForUpdate()
                 ->first();
-            $targetAssignment = TeacherSubjectAssignment::withoutGlobalScopes()
+
+            if (!$sourceAssignment || !$sourceAssignment->subject || !$sourceAssignment->rombel?->grade_level_id) {
+                throw ValidationException::withMessages([
+                    'bulkCopySourceAssignmentId' => 'Penugasan sumber tidak valid atau tingkat kelasnya tidak dapat diverifikasi.',
+                ]);
+            }
+
+            $targetAssignments = TeacherSubjectAssignment::withoutGlobalScopes()
                 ->where('teacher_profile_id', $profile->id)
-                ->whereKey($this->bulkCopyTargetAssignmentId)
+                ->whereIn('id', $this->bulkCopyTargetAssignmentIds)
                 ->where('status', 'ACTIVE')
                 ->where(fn ($query) => $query->whereNull('starts_at')->orWhereDate('starts_at', '<=', now()->toDateString()))
                 ->where(fn ($query) => $query->whereNull('ends_at')->orWhereDate('ends_at', '>=', now()->toDateString()))
@@ -1565,21 +1619,25 @@ class QuestionBank extends Component
                     'semester' => fn ($query) => $query->withoutGlobalScopes(),
                 ])
                 ->lockForUpdate()
-                ->first();
+                ->get();
 
-            if (!$sourceAssignment || !$targetAssignment || (string) $sourceAssignment->id === (string) $targetAssignment->id
-                || !$targetAssignment->rombel?->gradeLevel || !$targetAssignment->academicYear || !$targetAssignment->semester
-                || (string) $targetAssignment->semester->academic_year_id !== (string) $targetAssignment->academic_year_id) {
+            if ($targetAssignments->count() !== count($this->bulkCopyTargetAssignmentIds)
+                || $targetAssignments->contains(fn (TeacherSubjectAssignment $target): bool =>
+                    (string) $target->id === (string) $sourceAssignment->id
+                    || (string) $target->subject_id !== (string) $sourceAssignment->subject_id
+                    || (string) $target->rombel?->grade_level_id !== (string) $sourceAssignment->rombel->grade_level_id
+                    || !$target->rombel?->gradeLevel
+                    || !$target->academicYear?->is_active
+                    || !$target->semester?->is_active
+                    || (string) $target->semester->academic_year_id !== (string) $target->academic_year_id
+                )) {
                 throw ValidationException::withMessages([
-                    'bulkCopyTargetAssignmentId' => 'Penyalinan ditolak. Sumber dan tujuan harus merupakan penugasan aktif milik Anda.',
+                    'bulkCopyTargetAssignmentIds' => 'Penyalinan ditolak. Semua tujuan harus merupakan penugasan aktif milik Anda pada tahun ajaran dan semester aktif, dengan mata pelajaran serta tingkatan kelas yang sama; rombel sumber tidak boleh dipilih.',
                 ]);
             }
 
             $sourceQuestionsQuery = $this->bulkCopyQuestionsQuery((string) $sourceAssignment->id)
-                ->with([
-                    'currentVersion.options',
-                    'currentVersion.media',
-                ])
+                ->with(['currentVersion.options', 'currentVersion.media'])
                 ->orderBy('questions.created_at')
                 ->orderBy('questions.id')
                 ->lockForUpdate();
@@ -1597,110 +1655,116 @@ class QuestionBank extends Component
             }
 
             $tenantId = (string) ($user->tenant_id ?? '');
-            foreach ($sourceQuestions as $source) {
-                $sourceVersion = $source->currentVersion;
-                if (!$sourceVersion) {
-                    continue;
-                }
+            foreach ($targetAssignments as $targetAssignment) {
+                foreach ($sourceQuestions as $source) {
+                    $sourceVersion = $source->currentVersion;
+                    if (!$sourceVersion) {
+                        continue;
+                    }
 
-                $metadata = (array) ($sourceVersion->metadata ?? []);
-                $metadata['curriculum_mapping'] = [
-                    'teacher_subject_assignment_id' => $targetAssignment->id,
-                    'academic_year_id' => $targetAssignment->academic_year_id,
-                    'semester_id' => $targetAssignment->semester_id,
-                ];
-                $metadata['copy_context'] = [
-                    'teacher_subject_assignment_id' => $targetAssignment->id,
-                    'academic_year_id' => $targetAssignment->academic_year_id,
-                    'semester_id' => $targetAssignment->semester_id,
-                    'source_question_id' => $source->id,
-                ];
-                foreach (['docx_import', 'source_file_sha256', 'source_batch_sha256', 'import_batch_id', 'import_batch_sha256', 'batch_sha256'] as $key) {
-                    unset($metadata[$key]);
-                }
-                if (isset($metadata['rich_content']) && is_array($metadata['rich_content'])) {
-                    unset($metadata['rich_content']['source_file_sha256'], $metadata['rich_content']['batch_sha256']);
-                }
-
-                $code = 'SALIN-' . Str::upper(Str::random(12));
-                while (Question::query()->where('question_code', $code)->exists()) {
-                    $code = 'SALIN-' . Str::upper(Str::random(12));
-                }
-
-                $question = Question::create([
-                    'owner_type' => 'SUBJECT',
-                    'owner_user_id' => null,
-                    'question_code' => $code,
-                    'status' => 'DRAFT',
-                    'visibility' => $source->visibility,
-                    'curriculum_id' => $source->curriculum_id,
-                    'subject_id' => $targetAssignment->subject_id,
-                    'phase_id' => $targetAssignment->rombel->gradeLevel->phase_id,
-                    'grade_level_id' => $targetAssignment->rombel->grade_level_id,
-                    'created_by' => $user->id,
-                    'updated_by' => $user->id,
-                ]);
-
-                $version = QuestionVersion::create([
-                    'question_id' => $question->id,
-                    'major_version' => 1,
-                    'minor_version' => 0,
-                    'question_type' => $sourceVersion->question_type,
-                    'stem' => $sourceVersion->stem,
-                    'explanation' => $sourceVersion->explanation,
-                    'difficulty' => $sourceVersion->difficulty,
-                    'cognitive_level' => $sourceVersion->cognitive_level,
-                    'estimated_time' => $sourceVersion->estimated_time,
-                    'default_points' => $sourceVersion->default_points,
-                    'element_id' => null,
-                    'learning_outcome_id' => null,
-                    'learning_objective_id' => null,
-                    'metadata' => $metadata,
-                    'status' => 'DRAFT',
-                    'is_current' => true,
-                    'created_by' => $user->id,
-                ]);
-
-                foreach ($sourceVersion->options as $option) {
-                    QuestionOption::create([
-                        'question_version_id' => $version->id,
-                        'option_key' => $option->option_key,
-                        'matching_key' => $option->matching_key,
-                        'content' => $option->content,
-                        'is_correct' => $option->is_correct,
-                        'sequence' => $option->sequence,
-                        'metadata' => $option->metadata,
-                        'score_weight' => $option->score_weight,
-                    ]);
-                }
-
-                $media = [];
-                foreach ($sourceVersion->media as $asset) {
-                    $media[$asset->id] = [
-                        'id' => (string) Str::uuid(),
-                        'tenant_id' => $tenantId,
-                        'role' => $asset->pivot->role,
-                        'sequence' => $asset->pivot->sequence,
+                    $metadata = (array) ($sourceVersion->metadata ?? []);
+                    $metadata['curriculum_mapping'] = array_merge(
+                        (array) ($metadata['curriculum_mapping'] ?? []),
+                        [
+                            'teacher_subject_assignment_id' => $targetAssignment->id,
+                            'academic_year_id' => $targetAssignment->academic_year_id,
+                            'semester_id' => $targetAssignment->semester_id,
+                        ]
+                    );
+                    $metadata['copy_context'] = [
+                        'teacher_subject_assignment_id' => $targetAssignment->id,
+                        'academic_year_id' => $targetAssignment->academic_year_id,
+                        'semester_id' => $targetAssignment->semester_id,
+                        'source_question_id' => $source->id,
                     ];
-                }
-                if ($media !== []) {
-                    $version->media()->attach($media);
-                }
+                    foreach (['docx_import', 'source_file_sha256', 'source_batch_sha256', 'import_batch_id', 'import_batch_sha256', 'batch_sha256'] as $key) {
+                        unset($metadata[$key]);
+                    }
+                    if (isset($metadata['rich_content']) && is_array($metadata['rich_content'])) {
+                        unset($metadata['rich_content']['source_file_sha256'], $metadata['rich_content']['batch_sha256']);
+                    }
 
-                app(AuditService::class)->log(
-                    'COPY_QUESTION_ASSIGNMENT_PACKAGE',
-                    Question::class,
-                    (string) $question->id,
-                    ['source_question_id' => $source->id, 'source_assignment_id' => $sourceAssignment->id],
-                    ['target_assignment_id' => $targetAssignment->id, 'question_code' => $code, 'status' => 'DRAFT']
-                );
+                    $code = 'SALIN-' . Str::upper(Str::random(12));
+                    while (Question::query()->where('question_code', $code)->exists()) {
+                        $code = 'SALIN-' . Str::upper(Str::random(12));
+                    }
+
+                    $question = Question::create([
+                        'owner_type' => 'SUBJECT',
+                        'owner_user_id' => null,
+                        'question_code' => $code,
+                        'status' => 'DRAFT',
+                        'visibility' => $source->visibility,
+                        'curriculum_id' => $source->curriculum_id,
+                        'subject_id' => $sourceAssignment->subject_id,
+                        'phase_id' => $targetAssignment->rombel->gradeLevel->phase_id,
+                        'grade_level_id' => $targetAssignment->rombel->grade_level_id,
+                        'created_by' => $user->id,
+                        'updated_by' => $user->id,
+                    ]);
+
+                    $version = QuestionVersion::create([
+                        'question_id' => $question->id,
+                        'major_version' => 1,
+                        'minor_version' => 0,
+                        'question_type' => $sourceVersion->question_type,
+                        'stem' => $sourceVersion->stem,
+                        'explanation' => $sourceVersion->explanation,
+                        'difficulty' => $sourceVersion->difficulty,
+                        'cognitive_level' => $sourceVersion->cognitive_level,
+                        'estimated_time' => $sourceVersion->estimated_time,
+                        'default_points' => $sourceVersion->default_points,
+                        'element_id' => null,
+                        'learning_outcome_id' => null,
+                        'learning_objective_id' => null,
+                        'metadata' => $metadata,
+                        'status' => 'DRAFT',
+                        'is_current' => true,
+                        'created_by' => $user->id,
+                    ]);
+
+                    foreach ($sourceVersion->options as $option) {
+                        QuestionOption::create([
+                            'question_version_id' => $version->id,
+                            'option_key' => $option->option_key,
+                            'matching_key' => $option->matching_key,
+                            'content' => $option->content,
+                            'is_correct' => $option->is_correct,
+                            'sequence' => $option->sequence,
+                            'metadata' => $option->metadata,
+                            'score_weight' => $option->score_weight,
+                        ]);
+                    }
+
+                    $media = [];
+                    foreach ($sourceVersion->media as $asset) {
+                        $media[$asset->id] = [
+                            'id' => (string) Str::uuid(),
+                            'tenant_id' => $tenantId,
+                            'role' => $asset->pivot->role,
+                            'sequence' => $asset->pivot->sequence,
+                        ];
+                    }
+                    if ($media !== []) {
+                        $version->media()->attach($media);
+                    }
+
+                    app(AuditService::class)->log(
+                        'COPY_QUESTION_ASSIGNMENT_PACKAGE',
+                        Question::class,
+                        (string) $question->id,
+                        ['source_question_id' => $source->id, 'source_assignment_id' => $sourceAssignment->id],
+                        ['target_assignment_id' => $targetAssignment->id, 'question_code' => $code, 'status' => 'DRAFT']
+                    );
+                }
             }
 
-            return $sourceQuestions->count();
+            return $sourceQuestions->count() * $targetAssignments->count();
         });
 
         $this->showBulkCopyModal = false;
-        session()->flash('message', "Berhasil menyalin {$copiedCount} soal ke penugasan tujuan sebagai DRAFT.");
+        $this->bulkCopyTargetAssignmentIds = [];
+        session()->flash('message', "Berhasil menyalin {$copiedCount} soal ke rombel tujuan sebagai DRAFT.");
     }
 
     public function confirmDeleteQuestion($questionId)
