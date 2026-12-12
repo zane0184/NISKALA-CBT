@@ -89,6 +89,50 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $this->assertSame($assetId, $imageRun['media_id']);
     }
 
+    public function test_real_docx_binary_handles_word_numbering_two_column_options_duplicate_labels_and_leading_image(): void
+    {
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', true);
+        $p = static fn (string $text, string $properties = '', string $extra = ''): string =>
+            '<w:p>' . $properties . '<w:r><w:t xml:space="preserve">' . htmlspecialchars($text, ENT_XML1) . '</w:t></w:r>' . $extra . '</w:p>';
+        $numPr = static fn (int $level): string =>
+            '<w:pPr><w:numPr><w:ilvl w:val="' . $level . '"/><w:numId w:val="7"/></w:numPr></w:pPr>';
+        $numbering = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            . '<w:abstractNum w:abstractNumId="3">'
+            . '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl>'
+            . '<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="%2."/></w:lvl>'
+            . '</w:abstractNum><w:num w:numId="7"><w:abstractNumId w:val="3"/></w:num></w:numbering>';
+        $image = '<w:r><w:drawing><a:blip r:embed="rIdQuestionImage"/></w:drawing></w:r>';
+        $path = $this->createRawDocx([
+            $p('Perhatikan gambar berikut! ', $numPr(0), $image),
+            $p('Pilihan pertama', $numPr(1)),
+            '<w:p>' . $numPr(1) . '<w:r><w:t>Pilihan kedua</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>c. Pilihan ketiga</w:t></w:r></w:p>',
+            $p('d. Pilihan keempat'),
+            $p('2. Pilih kata yang tepat.'),
+            $p('a. Pilihan satu'),
+            $p('b.rendah hati'),
+            $p('d. Pilihan tiga   d. Pilihan empat'),
+        ], [
+            'word/media/question.png' => $png,
+        ], [
+            'rIdQuestionImage' => 'media/question.png',
+        ], $numbering);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+        $this->assertSame(2, $parsed['total']);
+        $first = $parsed['questions'][0];
+        $this->assertSame('WORD_AUTOMATIC_NUMBERING', $first['source_number_source']);
+        $this->assertSame(4, count($first['options']));
+        $this->assertSame(['A', 'B', 'C', 'D'], array_column($first['options'], 'option_key'));
+        $this->assertSame(['Pilihan pertama', 'Pilihan kedua', 'Pilihan ketiga', 'Pilihan keempat'], array_column($first['options'], 'content'));
+        $this->assertGreaterThan(0, $first['stem_media_count']);
+
+        $second = $parsed['questions'][1];
+        $this->assertSame(4, count($second['options']));
+        $this->assertSame(['A', 'B', 'C', 'D'], array_column($second['options'], 'option_key'));
+        $this->assertSame(['Pilihan satu', 'rendah hati', 'Pilihan tiga', 'Pilihan empat'], array_column($second['options'], 'content'));
+    }
+
     public function test_real_docx_binary_preserves_valid_missing_and_ambiguous_answer_key_states(): void
     {
         $path = $this->createDocx([
@@ -555,7 +599,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         return app(DocxInlineContentRenderer::class)->render($paragraphs);
     }
 
-    private function createRawDocx(array $paragraphXml, array $media = [], array $imageRelationships = []): string
+    private function createRawDocx(array $paragraphXml, array $media = [], array $imageRelationships = [], ?string $numberingXml = null): string
     {
         $path = tempnam(sys_get_temp_dir(), 'cbt-docx-');
         if ($path === false) $this->fail('Unable to allocate a temporary DOCX path.');
@@ -595,6 +639,9 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         }
         foreach ($media as $name => $bytes) {
             $zip->addFromString((string) $name, (string) $bytes);
+        }
+        if ($numberingXml !== null) {
+            $zip->addFromString('word/numbering.xml', $numberingXml);
         }
         $zip->close();
         return $path;

@@ -974,11 +974,38 @@ class DocxQuestionParser
     private function normalizeText(string $text): string
     {
         $text = str_replace(["\u{00A0}", "\r"], [' ', "\n"], $text);
-        $text = preg_replace('/[ \t]+/u', ' ', $text) ?? $text;
+        // Preserve Word tab stops and multi-space column separators until option splitting.
+        $text = preg_replace('/(?<! ) {1,2}(?! )/u', ' ', $text) ?? $text;
         return trim($text);
     }
 
     private function buildQuestions(array $blocks, string $fileHash, array $sanitizationWarnings = []): array
+    {
+        // Split Word's side-by-side answer columns before stateful question parsing.
+        // The left segment retains automatic numbering; the right segment keeps
+        // its explicit option label and is parsed as an independent paragraph.
+        $expandedBlocks = [];
+        foreach ($blocks as $block) {
+            $blockText = (string) ($block['text'] ?? '');
+            $segments = preg_split('/(?:\\t+| {3,})(?=[A-Ea-e][.)=:]\\s*)/u', $blockText) ?: [$blockText];
+            if (count($segments) < 2 || ($block['locator']['kind'] ?? null) === 'table-row') {
+                $expandedBlocks[] = $block;
+                continue;
+            }
+            foreach ($segments as $segmentIndex => $segment) {
+                $segmentBlock = $block;
+                $segmentBlock['text'] = trim($segment);
+                if ($segmentIndex > 0) {
+                    $segmentBlock['automatic_number'] = null;
+                    $segmentBlock['source_fragments'] = [];
+                    $segmentBlock['has_media'] = false;
+                    $segmentBlock['has_math'] = false;
+                }
+                $expandedBlocks[] = $segmentBlock;
+            }
+        }
+        $blocks = $expandedBlocks;
+
     {
         $rawQuestions = [];
         $answerSection = false;
@@ -1097,6 +1124,13 @@ class DocxQuestionParser
             // Recognize the current AKM/TKA type tags before their optional question number.
             $taggedQuestionMatch = [];
             $isTaggedQuestionStart = !$isTableRow
+            // A leading inline image with a stem is a valid first question even
+            // when the teacher omitted its literal question number.
+            if (!$isTableRow && $active === null && $rawQuestions === [] && $stimulus === null
+                && !empty($block['has_media']) && trim($primaryText) !== ''
+                && !$isExplicitQuestionStart && !$isTaggedQuestionStart) {
+                $isTaggedQuestionStart = true;
+            }
                 && preg_match('/^\s*(?:\((?:PGK|PG|B\s*\/\s*S|BENAR\s*\/\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\s+SINGKAT)?|SHORT\s+ANSWER)\b[^)]*\)|\[(?:PGK|PG|B\s*\/\s*S|BENAR\s*\/\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\s+SINGKAT)?|SHORT\s+ANSWER)\b[^]]*\])\s*\S/iu', $primaryText, $taggedQuestionMatch) === 1;
             if (!$isExplicitQuestionStart && $isTaggedQuestionStart) {
                 $questionMatch = ['', '', (string) ($lastDetectedQuestionNumber + 1), $primaryText];
@@ -1549,15 +1583,12 @@ class DocxQuestionParser
                 && $primaryText !== ''
                 && !preg_match('/^[A-E]\s*[.)=:]\s*/iu', $primaryText)) {
                 $optionKey = chr(64 + (int) $automaticOption['number']);
-                $existingKeys = array_column($active['options'], 'option_key');
-                if (!in_array($optionKey, $existingKeys, true)) {
-                    $active['options'][] = [
-                        'option_key' => $optionKey,
-                        'content' => $primaryText,
-                    ];
-                    $active['pending_option_media_key'] = $optionKey;
-                    continue;
-                }
+                $active['options'][] = [
+                    'option_key' => $optionKey,
+                    'content' => preg_replace('/^[A-E]\\s*[.)=:]\\s*/iu', '', $primaryText) ?? $primaryText,
+                ];
+                $active['pending_option_media_key'] = $optionKey;
+                continue;
             }
 
             if ($active === null) {
@@ -1755,6 +1786,15 @@ class DocxQuestionParser
             $stem = trim(implode("\n", $raw['stem_parts']));
             $errors = [];
             $mappedOptions = array_values($raw['options'] ?? []);
+            if (in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE'], true)) {
+                foreach ($mappedOptions as $optionIndex => &$option) {
+                    $content = (string) ($option['content'] ?? '');
+                    $content = preg_replace('/^[A-E]\\s*[.)=:]\\s*/iu', '', $content) ?? $content;
+                    $option['option_key'] = chr(65 + $optionIndex);
+                    $option['content'] = trim(preg_replace('/[\\s\\p{Z}]+/u', ' ', $content) ?? $content);
+                }
+                unset($option);
+            }
             if ($type === 'TRUE_FALSE' && $mappedOptions === []) {
                 $mappedOptions = [
                     ['option_key' => 'A', 'content' => 'BENAR', 'is_correct' => false],
