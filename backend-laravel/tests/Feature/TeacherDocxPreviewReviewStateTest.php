@@ -93,6 +93,12 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'errors' => [],
         ];
 
+        $parser = new \App\Services\Questions\DocxQuestionParser();
+        $map = new \ReflectionMethod($parser, 'mapSourceAnswerKey');
+        $mapped = $map->invoke($parser, 'MULTIPLE_RESPONSE', 'Pernyataan 1 & 3', $question['options'], [], 2);
+        $this->assertTrue($mapped['valid']);
+        $question['options'] = $mapped['options'];
+
         $question = $apply->invoke($component, $question);
 
         $this->assertSame('MULTIPLE_RESPONSE', $question['question_type']);
@@ -100,11 +106,17 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame(['A', 'C'], collect($question['options'])
             ->filter(fn (array $option): bool => $option['is_correct'])
             ->pluck('option_key')->all());
+
+        \Illuminate\Support\Facades\Cache::shouldReceive('put')->once();
+        $questions = new \ReflectionProperty($component, 'questions');
+        $questions->setValue($component, [$question]);
+        (new \ReflectionMethod($component, 'persistQuestionCache'))->invoke($component);
+        $this->assertSame('Valid Awal', $component->questionSummaries[0]['status']);
     }
 
     public function test_preview_binds_grouped_true_false_keys_and_marks_item_valid(): void
     {
-        \Illuminate\\Support\\Facades\\Cache::shouldReceive('put')->once();
+        \Illuminate\Support\Facades\Cache::shouldReceive('put')->once();
 
         $component = new QuestionDocxImport();
         $apply = new \ReflectionMethod($component, 'applyParsedAnswerKey');
@@ -124,6 +136,12 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'options' => [],
             'errors' => [],
         ];
+
+        $parser = new \App\Services\Questions\DocxQuestionParser();
+        $map = new \ReflectionMethod($parser, 'mapSourceAnswerKey');
+        $mapped = $map->invoke($parser, 'TRUE_FALSE_GROUP', 'B – B – S', [], $question['statements'], null);
+        $this->assertTrue($mapped['valid']);
+        $question['statements'] = $mapped['statements'];
 
         $question = $apply->invoke($component, $question);
         $this->assertSame(['1', '1', '0'], array_column($question['statements'], 'is_true'));
