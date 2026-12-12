@@ -1223,7 +1223,7 @@ class QuestionBank extends Component
         $this->copyTargetSemesterId = $period['semester']?->id ? (string) $period['semester']->id : null;
     }
 
-    /** Mirrors TeacherPortalDataService::assignments(), used by the Guru "Kelas Saya" page. */
+    /** Mirrors the authenticated-teacher assignment scope in TeacherSubjectAssignmentManagement::render(). */
     private function copyTeacherAssignments(): \Illuminate\Support\Collection
     {
         $profile = app(TeacherPortalAccess::class)->profile(auth()->user());
