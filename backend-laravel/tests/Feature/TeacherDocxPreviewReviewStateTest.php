@@ -389,6 +389,8 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertStringContainsString('Preview Tampilan Mobile', $view);
         $this->assertStringContainsString('Preview Tampilan Desktop', $view);
         $this->assertStringContainsString('data-student-preview-actions', $view);
+        $this->assertStringContainsString('class="hidden lg:grid grid-cols-2 gap-2" data-student-preview-actions', $view);
+        $this->assertStringContainsString('class="hidden lg:flex fixed inset-0 z-50 flex-col', $view);
         $this->assertStringNotContainsString('aria-label="Live Preview Tampilan Siswa"', $view);
         $this->assertStringContainsString('data-student-preview-modal', $view);
         $this->assertStringContainsString('fixed inset-0 z-50', $view);
