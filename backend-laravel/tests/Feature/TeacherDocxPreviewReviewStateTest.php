@@ -412,7 +412,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $fixture = $this->createGuruAssignment();
         $this->actingAs($fixture['user']);
         $livewireComponent = new QuestionDocxImport();
-        (new \\ReflectionProperty($livewireComponent, 'questions'))->setValue($livewireComponent, [
+        (new \ReflectionProperty($livewireComponent, 'questions'))->setValue($livewireComponent, [
             ['stem' => 'Soal pertama'], ['stem' => 'Soal kedua'], ['stem' => 'Soal ketiga'],
         ]);
         $livewireComponent->openStudentPreview('mobile');
