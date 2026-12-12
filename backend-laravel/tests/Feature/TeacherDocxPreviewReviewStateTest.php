@@ -433,6 +433,14 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             $this->assertStringContainsString($expected, $studentView);
         }
         $this->assertStringContainsString('studentPreviewAnswers', $component);
+        $this->assertStringContainsString('x-on:click="fontScale = \'sm\'"', $view);
+        $this->assertStringContainsString('x-on:click="fontScale = \'base\'"', $view);
+        $this->assertStringContainsString('x-on:click="fontScale = \'lg\'"', $view);
+        $this->assertStringContainsString('x-bind:aria-pressed="fontScale === \'sm\'"', $view);
+        $this->assertStringContainsString('x-bind:aria-pressed="fontScale === \'base\'"', $view);
+        $this->assertStringContainsString('x-bind:aria-pressed="fontScale === \'lg\'"', $view);
+        $this->assertStringContainsString("sm: '14px', base: '16px', lg: '19px'", $view);
+        $this->assertStringContainsString('style="font-size:var(--exam-font-size, 16px)"', $view);
         $this->assertStringContainsString('studentPreviewFlaggedQuestions', $component);
         $this->assertStringContainsString('toggleStudentPreviewFlag', $component);
 
