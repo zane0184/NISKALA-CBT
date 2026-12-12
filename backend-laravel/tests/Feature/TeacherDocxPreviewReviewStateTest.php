@@ -264,7 +264,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             ];
             $previewRow['publish_on_import'] = $publishOnImport;
 
-            $parser = \\Mockery::mock(DocxQuestionParser::class);
+            $parser = \Mockery::mock(DocxQuestionParser::class);
             $parser->shouldReceive('parse')
                 ->once()
                 ->with($filePath)
@@ -281,9 +281,9 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             $component->questionSummaries = [['publish_on_import' => $publishOnImport]];
             $component->hasPreview = true;
 
-            (new \\ReflectionProperty($component, 'questions'))->setValue($component, [$previewRow]);
-            (new \\ReflectionProperty($component, 'previewHash'))->setValue($component, $fileHash);
-            (new \\ReflectionProperty($component, 'previewAssignmentId'))->setValue(
+            (new \ReflectionProperty($component, 'questions'))->setValue($component, [$previewRow]);
+            (new \ReflectionProperty($component, 'previewHash'))->setValue($component, $fileHash);
+            (new \ReflectionProperty($component, 'previewAssignmentId'))->setValue(
                 $component,
                 (string) $fixture['assignment']->id
             );
