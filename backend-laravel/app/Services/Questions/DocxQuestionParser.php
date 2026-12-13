@@ -1019,6 +1019,31 @@ class DocxQuestionParser
         return trim($text);
     }
 
+    private function normalizeOptionTextForComparison(string $text): string
+    {
+        $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = preg_replace('/^\\s*[A-E]\\s*[.)=:]\\s*/iu', '', $text) ?? $text;
+        $text = preg_replace('/[\\s\\p{Z}]+/u', ' ', trim($text)) ?? trim($text);
+
+        return trim(mb_strtolower($text), " \\t\\n\\r\\0\\x0B.,;:");
+    }
+
+    private function sourceFragmentMatchesOptionText(array $fragment, array $normalizedOptions): bool
+    {
+        if (($fragment['kind'] ?? null) !== 'WORD_PARAGRAPH_OOXML' || empty($fragment['xml'])) {
+            return false;
+        }
+
+        $paragraphs = $this->extractRichParagraphs([$fragment]);
+        $text = implode('', array_map(
+            fn (array $paragraph): string => implode('', array_column($paragraph['runs'] ?? [], 'text')),
+            $paragraphs
+        ));
+
+        return $text !== ''
+            && in_array($this->normalizeOptionTextForComparison($text), $normalizedOptions, true);
+    }
+
     private function buildQuestions(array $blocks, string $fileHash, array $sanitizationWarnings = []): array
     {
         // Split Word's side-by-side answer columns before stateful question parsing.
@@ -2020,9 +2045,26 @@ class DocxQuestionParser
                 $raw['inferred_type'] = true;
             }
             $type = $this->resolveType($raw);
-            $stem = trim(implode("\n", $raw['stem_parts']));
-            $errors = [];
             $mappedOptions = array_values($raw['options'] ?? []);
+            $normalizedOptionTexts = array_values(array_unique(array_filter(array_map(
+                fn (array $option): string => $this->normalizeOptionTextForComparison((string) ($option['content'] ?? '')),
+                $mappedOptions
+            ))));
+            $stemParts = array_values($raw['stem_parts'] ?? []);
+            while ($stemParts !== []) {
+                $lastStemPart = (string) end($stemParts);
+                if ($lastStemPart === ''
+                    || !in_array($this->normalizeOptionTextForComparison($lastStemPart), $normalizedOptionTexts, true)) {
+                    break;
+                }
+                array_pop($stemParts);
+            }
+            $stem = trim(implode("\n", $stemParts));
+            $stemSourceFragments = array_values(array_filter(
+                $raw['source_fragments'] ?? [],
+                fn (array $fragment): bool => !$this->sourceFragmentMatchesOptionText($fragment, $normalizedOptionTexts)
+            ));
+            $errors = [];
             if (in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE'], true)) {
                 // Word tables are traversed row-by-row, while teachers commonly
                 // place A/C on the first row and B/D on the second. Restore the
@@ -2176,20 +2218,20 @@ class DocxQuestionParser
                 'source_section' => $raw['source_section'] ?? null,
                 'table_rows' => array_values($raw['table_rows'] ?? []),
                 'source_fragments' => array_values(array_merge(
-                    $raw['source_fragments'] ?? [],
+                    $stemSourceFragments,
                     $raw['stimulus']['source_fragments'] ?? []
                 )),
                 'rich_paragraphs' => $this->extractRichParagraphs(array_merge(
-                    $raw['source_fragments'] ?? [],
+                    $stemSourceFragments,
                     $raw['stimulus']['source_fragments'] ?? []
                 )),
                 'mathml_fragments' => $this->buildMathMlFragments(array_merge(
-                    $raw['source_fragments'] ?? [],
+                    $stemSourceFragments,
                     $raw['stimulus']['source_fragments'] ?? []
                 )),
                 'stem_media_count' => count(array_unique(array_filter(array_map(
                     fn (array $fragment): string => (string) ($fragment['target'] ?? ''),
-                    array_merge($raw['source_fragments'] ?? [], $raw['stimulus']['source_fragments'] ?? [])
+                    array_merge($stemSourceFragments, $raw['stimulus']['source_fragments'] ?? [])
                 )))),
                 'option_media_count' => count(array_unique(array_filter(array_map(
                     fn (array $fragment): string => (string) ($fragment['target'] ?? ''),
@@ -2204,7 +2246,7 @@ class DocxQuestionParser
                     )
                 )))),
                 'math_count' => count(array_filter(
-                    array_merge($raw['source_fragments'] ?? [], $raw['stimulus']['source_fragments'] ?? []),
+                    array_merge($stemSourceFragments, $raw['stimulus']['source_fragments'] ?? []),
                     fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'WORD_MATH_OMML'
                 )),
                 'rich_content' => [

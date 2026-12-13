@@ -4,7 +4,8 @@
             display: flex !important;
             flex-direction: column !important;
             align-items: flex-start !important;
-            gap: .5rem !important;
+            gap: .375rem !important;
+            min-height: 0 !important;
             width: 100% !important;
         }
         .question-bank-stem-content > * {
@@ -12,26 +13,32 @@
             text-align: start !important;
         }
         .question-bank-stem-content p,
-        .question-bank-stem-content div,
-        .question-bank-stem-content span {
-            display: block !important;
+        .question-bank-stem-content div {
             float: none !important;
             text-align: left !important;
             width: 100% !important;
             max-width: 100%;
-            margin-top: .25rem !important;
-            margin-bottom: .25rem !important;
-            line-height: 1.5 !important;
+            margin: 0 !important;
+            line-height: 1.45 !important;
+            min-height: 0 !important;
+        }
+        .question-bank-stem-content span {
+            display: inline !important;
+            float: none !important;
+            width: auto !important;
+            margin: 0 !important;
+            line-height: 1.45 !important;
         }
         .question-bank-stem-content img {
             display: block !important;
             float: none !important;
             max-width: 100% !important;
-            max-height: 220px !important;
+            max-height: 180px !important;
+            min-height: 0 !important;
             width: auto !important;
             height: auto !important;
             object-fit: contain;
-            margin: .5rem 0;
+            margin: .25rem 0 !important;
             border-radius: .5rem;
         }
         .question-bank-option-content img {
@@ -177,6 +184,13 @@
                         $stemInlineBlocks = app(\App\Services\Questions\DocxInlineContentRenderer::class)->render(
                             (array) data_get($q->currentVersion->metadata, 'rich_content.inline_content_blocks', [])
                         );
+                        $optionTextsForStem = $q->currentVersion->options->pluck('content')->all();
+                        $normalizedOptionTextsForStem = collect($optionTextsForStem)->map(function ($optionText) {
+                            $optionText = html_entity_decode(strip_tags((string) $optionText), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                            $optionText = preg_replace('/^\\s*[A-E]\\s*[.)=:]\\s*/iu', '', $optionText) ?? $optionText;
+                            $optionText = preg_replace('/[\\s\\p{Z}]+/u', ' ', trim($optionText)) ?? trim($optionText);
+                            return trim(mb_strtolower($optionText), " \\t\\n\\r\\0\\x0B.,;:");
+                        })->filter()->values()->all();
                         $hasSeenStemText = false;
                         foreach ($stemInlineBlocks as &$inlineBlock) {
                             foreach (($inlineBlock['runs'] ?? []) as &$inlineRun) {
@@ -194,6 +208,13 @@
                         unset($inlineBlock);
                         $displayStem = preg_replace('/^(\\s*(?:<p\\b[^>]*>\\s*)?)SOAL\\s+\\d+\\.?\\s*(?:\\[[^\\]]+\\]|\\([^)]*\\))\\s*/iu', '$1', (string) $q->currentVersion->stem);
                         $displayStem = preg_replace('/\\s*(?:<p\\b[^>]*>\\s*)?KUNCI\\s*:\\s*.*?(?:<\\/p>)?\\s*$/isu', '', (string) $displayStem);
+                        $displayStem = preg_replace_callback('/<(p|div)\\b[^>]*>(.*?)<\\/\\1>/isu', function ($match) use ($normalizedOptionTextsForStem) {
+                            $paragraphText = html_entity_decode(strip_tags($match[2]), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                            $paragraphText = preg_replace('/^\\s*[A-E]\\s*[.)=:]\\s*/iu', '', $paragraphText) ?? $paragraphText;
+                            $paragraphText = preg_replace('/[\\s\\p{Z}]+/u', ' ', trim($paragraphText)) ?? trim($paragraphText);
+                            $normalizedText = trim(mb_strtolower($paragraphText), " \\t\\n\\r\\0\\x0B.,;:");
+                            return in_array($normalizedText, $normalizedOptionTextsForStem, true) ? '' : $match[0];
+                        }, (string) $displayStem) ?? $displayStem;
                         $renderedInlineMediaIds = collect($stemInlineBlocks)
                             ->flatMap(fn ($block) => collect($block['runs'] ?? [])->where('type', 'image')->pluck('media_id'))
                             ->filter()->map(fn ($id) => (string) $id);
@@ -215,15 +236,15 @@
                                 && !str_contains((string) $q->currentVersion->stem, (string) $media->id)
                         );
                     @endphp
-                    <div class="question-bank-stem-content prose prose-sm max-w-none text-navy-900 rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col items-start gap-2">
+                    <div class="question-bank-stem-content prose prose-sm max-w-none text-navy-900 rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col items-start gap-2" style="min-height: 0 !important; gap: .375rem !important;">
                         @if($stemInlineBlocks !== [])
-                            <x-questions.docx-render-blocks :blocks="$stemInlineBlocks" media-route="teacher.questions.media.show" :direction="data_get($q->currentVersion->metadata, 'rich_content.text_direction', 'auto')" />
+                            <x-questions.docx-render-blocks :blocks="$stemInlineBlocks" :option-texts="$optionTextsForStem" media-route="teacher.questions.media.show" :direction="data_get($q->currentVersion->metadata, 'rich_content.text_direction', 'auto')" />
                         @else
                             <div dir="{{ data_get($q->currentVersion->metadata, 'rich_content.text_direction', 'auto') === 'rtl' ? 'rtl' : 'auto' }}">{!! app(\App\Support\RichQuestionContent::class)->withTeacherImageUrls($displayStem) !!}</div>
                         @endif
                         @if($standaloneQuestionMedia->isNotEmpty())
                             @foreach($standaloneQuestionMedia as $media)
-                                <img src="{{ url('/api/v1/media/' . $media->id) }}" alt="Gambar soal" loading="lazy" class="block max-h-[220px] max-w-full w-auto h-auto rounded-lg border border-slate-200 bg-white object-contain my-1">
+                                <img src="{{ url('/api/v1/media/' . $media->id) }}" alt="Gambar soal" loading="lazy" class="block max-h-[180px] max-w-full w-auto h-auto rounded-lg border border-slate-200 bg-white object-contain my-1">
                             @endforeach
                         @endif
                     </div>
