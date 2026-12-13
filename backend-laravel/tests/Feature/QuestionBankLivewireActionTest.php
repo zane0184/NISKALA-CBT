@@ -223,7 +223,7 @@ class QuestionBankLivewireActionTest extends TestCase
         $this->assertStringContainsString('flex-direction: column', $view);
         $this->assertStringContainsString('align-items: flex-start', $view);
         $this->assertStringContainsString('gap: .375rem', $view);
-        $this->assertStringContainsString('rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col items-start gap-2', $view);
+        $this->assertStringContainsString('rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col items-start text-left gap-2', $view);
         $this->assertStringContainsString('dir="ltr"', $view);
         $this->assertStringContainsString('text-align: left !important', $view);
         $this->assertStringContainsString('align-self: stretch !important', $view);
