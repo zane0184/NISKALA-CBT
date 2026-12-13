@@ -224,7 +224,8 @@
                         });
                         $displayStemText = $stemTextParts->implode(' ');
                         if (trim($displayStemText) === '') {
-                            $displayStemText = html_entity_decode(strip_tags((string) $q->currentVersion->stem), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                            $plainStemMarkup = preg_replace('/<[^>]+>/u', ' ', (string) $q->currentVersion->stem) ?? (string) $q->currentVersion->stem;
+                            $displayStemText = html_entity_decode(strip_tags($plainStemMarkup), ENT_QUOTES | ENT_HTML5, 'UTF-8');
                         }
                         $displayStemText = preg_replace('/^\\s*SOAL\\s+\\d+\\.?\\s*(?:\\[[^\\]]+\\]|\\([^)]*\\))?\\s*/iu', '', $displayStemText) ?? $displayStemText;
                         $displayStemText = preg_replace('/\\s*KUNCI\\s*:\\s*.*$/iu', '', $displayStemText) ?? $displayStemText;
