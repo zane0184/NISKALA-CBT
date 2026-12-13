@@ -10,6 +10,8 @@ use App\Models\ExamQuestionSnapshot;
 use App\Models\ExamAttemptScore;
 use App\Models\ExamAttemptScoreCurrent;
 use App\Models\MultiLearningOutcome;
+use App\Models\Question;
+use App\Models\QuestionVersion;
 use App\Models\QuestionVersionCurriculumMapping;
 use App\Models\QuestionVersionTenantOutcomeMapping;
 use App\Models\TenantLearningOutcome;
@@ -31,7 +33,7 @@ class ExamCurriculumReportTest extends TestCase
 
     private function createSourceQuestionVersion(string $tenantId): string
     {
-        $creator = \\App\\Models\\User::factory()->create();
+        $creator = \App\Models\User::factory()->create();
         $question = Question::query()->create([
             'tenant_id' => $tenantId,
             'created_by' => $creator->id,
@@ -179,10 +181,11 @@ class ExamCurriculumReportTest extends TestCase
             'participant_id' => $participant->id,
             'status' => 'SUBMITTED',
         ]);
+        $versionId = $this->createSourceQuestionVersion($tenantId);
         $snapshot = ExamQuestionSnapshot::query()->create([
             'tenant_id' => $tenantId,
             'exam_id' => $exam->id,
-            'source_question_id' => ($versionId = $this->createSourceQuestionVersion($tenantId)) ? QuestionVersion::query()->findOrFail($versionId)->question_id : null,
+            'source_question_id' => QuestionVersion::query()->findOrFail($versionId)->question_id,
             'source_question_version_id' => $versionId,
             'sequence' => 0,
             'points' => 5,
