@@ -31,17 +31,34 @@
             line-height: 1.45 !important;
             min-height: 0 !important;
         }
+        .question-bank-stem-content table,
+        .question-bank-stem-content tr,
+        .question-bank-stem-content td,
+        .question-bank-stem-content p,
+        .question-bank-stem-content div,
+        .question-bank-stem-content span,
+        .question-bank-source-preview table,
+        .question-bank-source-preview tr,
+        .question-bank-source-preview td,
+        .question-bank-source-preview p,
+        .question-bank-source-preview div,
+        .question-bank-source-preview span {
+            display: block !important;
+            width: 100% !important;
+            float: none !important;
+            text-align: left !important;
+        }
         .question-bank-stem-content img {
             display: block !important;
             float: none !important;
             max-width: 100% !important;
-            max-height: 180px !important;
+            max-height: 200px !important;
             min-height: 0 !important;
             width: auto !important;
             height: auto !important;
-            object-fit: contain;
+            object-fit: contain !important;
             margin: .25rem 0 !important;
-            border-radius: .5rem;
+            border-radius: .5rem !important;
         }
         .question-bank-option-content img {
             display: block; max-width: 100%; max-height: 150px; width: auto; height: auto;
@@ -193,67 +210,63 @@
                             $optionText = preg_replace('/[\\s\\p{Z}]+/u', ' ', trim($optionText)) ?? trim($optionText);
                             return trim(mb_strtolower($optionText), " \\t\\n\\r\\0\\x0B.,;:");
                         })->filter()->values()->all();
-                        $hasSeenStemText = false;
-                        foreach ($stemInlineBlocks as &$inlineBlock) {
-                            foreach (($inlineBlock['runs'] ?? []) as &$inlineRun) {
-                                if (($inlineRun['type'] ?? null) !== 'text') {
-                                    continue;
-                                }
-                                if (!$hasSeenStemText) {
-                                    $inlineRun['text'] = preg_replace('/^\\s*SOAL\\s+\\d+\\.?\\s*(?:\\[[^\\]]+\\]|\\([^)]*\\))\\s*/iu', '', (string) ($inlineRun['text'] ?? ''));
-                                    $hasSeenStemText = trim((string) ($inlineRun['text'] ?? '')) !== '';
-                                }
-                                $inlineRun['text'] = preg_replace('/\\s*KUNCI\\s*:\\s*.*$/iu', '', (string) ($inlineRun['text'] ?? ''));
-                            }
-                            unset($inlineRun);
+                        $stemTextParts = collect($stemInlineBlocks)
+                            ->flatMap(fn ($block) => collect($block['runs'] ?? [])
+                                ->where('type', 'text')
+                                ->pluck('text'))
+                            ->map(fn ($text) => trim((string) $text))
+                            ->filter();
+                        $stemTextParts = $stemTextParts->reject(function ($text) use ($normalizedOptionTextsForStem) {
+                            $normalizedText = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                            $normalizedText = preg_replace('/^\\s*[A-E]\\s*[.)=:]\\s*/iu', '', $normalizedText) ?? $normalizedText;
+                            $normalizedText = preg_replace('/[\\s\\p{Z}]+/u', ' ', trim($normalizedText)) ?? trim($normalizedText);
+                            return in_array(trim(mb_strtolower($normalizedText), " \\t\\n\\r\\0\\x0B.,;:"), $normalizedOptionTextsForStem, true);
+                        });
+                        $displayStemText = $stemTextParts->implode(' ');
+                        if (trim($displayStemText) === '') {
+                            $displayStemText = html_entity_decode(strip_tags((string) $q->currentVersion->stem), ENT_QUOTES | ENT_HTML5, 'UTF-8');
                         }
-                        unset($inlineBlock);
-                        $displayStem = preg_replace('/^(\\s*(?:<p\\b[^>]*>\\s*)?)SOAL\\s+\\d+\\.?\\s*(?:\\[[^\\]]+\\]|\\([^)]*\\))\\s*/iu', '$1', (string) $q->currentVersion->stem);
-                        $displayStem = preg_replace('/\\s*(?:<p\\b[^>]*>\\s*)?KUNCI\\s*:\\s*.*?(?:<\\/p>)?\\s*$/isu', '', (string) $displayStem);
-                        $displayStem = preg_replace('/\\R{2,}/u', "\n", (string) $displayStem) ?? $displayStem;
-                        $displayStem = preg_replace('/(?:<br\\s*\\/?\\s*>\\s*){2,}/iu', '<br>', $displayStem) ?? $displayStem;
-                        $displayStem = preg_replace('/<(p|div)\\b[^>]*>(?:\\s|&nbsp;|<br\\s*\\/?\\s*>)*<\\/\\1>/iu', '', $displayStem) ?? $displayStem;
-                        $displayStem = preg_replace_callback('/<(p|div)\\b[^>]*>(.*?)<\\/\\1>/isu', function ($match) use ($normalizedOptionTextsForStem) {
-                            $paragraphText = html_entity_decode(strip_tags($match[2]), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-                            $paragraphText = preg_replace('/^\\s*[A-E]\\s*[.)=:]\\s*/iu', '', $paragraphText) ?? $paragraphText;
-                            $paragraphText = preg_replace('/[\\s\\p{Z}]+/u', ' ', trim($paragraphText)) ?? trim($paragraphText);
-                            $normalizedText = trim(mb_strtolower($paragraphText), " \\t\\n\\r\\0\\x0B.,;:");
-                            return in_array($normalizedText, $normalizedOptionTextsForStem, true) ? '' : $match[0];
-                        }, (string) $displayStem) ?? $displayStem;
-                        $renderedInlineMediaIds = collect($stemInlineBlocks)
-                            ->flatMap(fn ($block) => collect($block['runs'] ?? [])->where('type', 'image')->pluck('media_id'))
-                            ->filter()->map(fn ($id) => (string) $id);
+                        $displayStemText = preg_replace('/^\\s*SOAL\\s+\\d+\\.?\\s*(?:\\[[^\\]]+\\]|\\([^)]*\\))?\\s*/iu', '', $displayStemText) ?? $displayStemText;
+                        $displayStemText = preg_replace('/\\s*KUNCI\\s*:\\s*.*$/iu', '', $displayStemText) ?? $displayStemText;
+                        $displayStemText = preg_replace('/[\\s\\p{Z}]+/u', ' ', trim($displayStemText)) ?? trim($displayStemText);
+
+                        $stemImageIds = collect($stemInlineBlocks)
+                            ->flatMap(fn ($block) => collect($block['runs'] ?? [])->where('type', 'image')->pluck('media_id'));
+                        if (preg_match_all('/data-media-id\\s*=\\s*"[0-9a-f-]{36}"/iu', (string) $q->currentVersion->stem, $stemImageMatches)) {
+                            $stemImageIds = $stemImageIds->merge(array_map(fn ($match) => trim(substr($match, strpos($match, '"') + 1), '"'), $stemImageMatches[0]));
+                        }
+                        $stemImageIds = $stemImageIds->filter()->map(fn ($id) => (string) $id)->unique()->values();
+
+                        $optionMediaIds = collect();
                         foreach ($q->currentVersion->options as $questionOption) {
-                            $renderedInlineMediaIds = $renderedInlineMediaIds->merge(
+                            $optionMediaIds = $optionMediaIds->merge(
                                 collect(data_get($questionOption->metadata, 'media_asset_ids', []))
                                     ->filter()->map(fn ($id) => (string) $id)
                             );
-                            $renderedInlineMediaIds = $renderedInlineMediaIds->merge(
+                            $optionMediaIds = $optionMediaIds->merge(
                                 collect(data_get($questionOption->metadata, 'inline_content_blocks', []))
                                     ->flatMap(fn ($block) => collect($block['inline_media'] ?? [])->pluck('media_asset_id'))
                                     ->filter()->map(fn ($id) => (string) $id)
                             );
                         }
-                        $renderedInlineMediaIds = $renderedInlineMediaIds->unique()->values();
+                        $optionMediaIds = $optionMediaIds->unique()->values();
                         $standaloneQuestionMedia = $q->currentVersion->media->filter(
                             fn ($media) => in_array($media->mime_type, ['image/jpeg', 'image/png', 'image/webp'], true)
-                                && !$renderedInlineMediaIds->contains((string) $media->id)
-                                && !str_contains((string) $q->currentVersion->stem, (string) $media->id)
+                                && !$optionMediaIds->contains((string) $media->id)
+                                && !$stemImageIds->contains((string) $media->id)
                         );
                     @endphp
-                    <div dir="ltr" class="question-bank-stem-content prose prose-sm max-w-none text-navy-900 rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col items-start gap-2" style="direction: ltr !important; text-align: left !important; align-self: stretch !important; justify-content: flex-start !important; width: 100% !important; min-height: 0 !important; gap: .375rem !important;">
-                        @if($stemInlineBlocks !== [])
-                            <x-questions.docx-render-blocks :blocks="$stemInlineBlocks" :option-texts="$optionTextsForStem" media-route="teacher.questions.media.show" :direction="data_get($q->currentVersion->metadata, 'rich_content.text_direction', 'auto')" />
-                        @else
-                            <div dir="ltr" style="direction: ltr !important; text-align: left !important; align-self: stretch !important; justify-content: flex-start !important; width: 100% !important;">{!! app(\App\Support\RichQuestionContent::class)->withTeacherImageUrls($displayStem) !!}</div>
+                    <div dir="ltr" class="question-bank-stem-content prose prose-sm max-w-none text-navy-900 rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col items-start text-left gap-2" style="display: flex !important; flex-direction: column !important; align-items: flex-start !important; text-align: left !important; gap: .5rem !important; width: 100% !important;">
+                        @if($displayStemText !== '')
+                            <p class="question-bank-stem-text" style="text-align: left !important; width: 100% !important; margin: 0 !important;">{{ $displayStemText }}</p>
                         @endif
-                        @if($standaloneQuestionMedia->isNotEmpty())
-                            @foreach($standaloneQuestionMedia as $media)
-                                <img src="{{ url('/api/v1/media/' . $media->id) }}" alt="Gambar soal" loading="lazy" class="block max-h-[180px] max-w-full w-auto h-auto rounded-lg border border-slate-200 bg-white object-contain my-1">
-                            @endforeach
-                        @endif
+                        @foreach($stemImageIds as $mediaId)
+                            <img src="{{ route('teacher.questions.media.show', ['media' => $mediaId]) }}" alt="Gambar soal" loading="lazy" style="display: block; max-width: 100%; max-height: 200px; width: auto; height: auto; object-fit: contain; border-radius: .5rem; margin: .25rem 0;">
+                        @endforeach
+                        @foreach($standaloneQuestionMedia as $media)
+                            <img src="{{ route('teacher.questions.media.show', ['media' => $media->id]) }}" alt="Gambar soal" loading="lazy" style="display: block; max-width: 100%; max-height: 200px; width: auto; height: auto; object-fit: contain; border-radius: .5rem; margin: .25rem 0;">
+                        @endforeach
                     </div>
-
                     @if(!empty($q->currentVersion->metadata['rich_content']['blocked_features']))
                         <div class="space-y-2 rounded-xl border border-rose-300 bg-rose-50 p-3">
                             <p class="text-xs leading-5 text-rose-900">Media atau fitur DOCX berikut belum berhasil dipulihkan secara aman. Soal tetap DRAFT dan tidak dapat diterbitkan maupun dibuka blokirnya hanya dengan pengakuan peninjauan.</p>
@@ -271,7 +284,7 @@
                     @if(!empty($q->currentVersion->metadata['rich_content']['preview_runs']))
                         <details class="rounded-xl border border-slate-200 bg-slate-50 p-3">
                             <summary class="cursor-pointer text-xs font-bold text-slate-700">Pratinjau format sumber DOCX</summary>
-                            <div class="mt-3 space-y-2 rounded-lg bg-white p-3">
+                            <div class="question-bank-source-preview mt-3 space-y-2 rounded-lg bg-white p-3">
                                 @foreach($q->currentVersion->metadata['rich_content']['preview_runs'] as $paragraph)
                                     <p dir="{{ in_array($paragraph['direction'] ?? 'auto', ['rtl', 'ltr'], true) ? $paragraph['direction'] : 'auto' }}" class="whitespace-pre-wrap text-sm leading-7 text-slate-800">
                                         @foreach($paragraph['runs'] ?? [] as $run)
@@ -364,14 +377,15 @@
                                                         continue;
                                                     }
                                                     if (!$hasSeenOptionText && trim((string) ($optionRun['text'] ?? '')) !== '') {
-                                                        $optionRun['text'] = preg_replace('/^\\s*(?:<[^>]+>\\s*)*[A-Ea-e]\\s*[\\.\\)]\\s*/u', '', (string) ($optionRun['text'] ?? ''));
+                                                        $optionRun['text'] = preg_replace('/^\\s*[A-Ea-e]\\s*[.)=:]\\s*/u', '', (string) ($optionRun['text'] ?? ''));
                                                         $hasSeenOptionText = true;
                                                     }
                                                 }
                                                 unset($optionRun);
                                             }
                                             unset($optionBlock);
-                                            $cleanOptionText = preg_replace('/^\\s*(?:<[^>]+>\\s*)*[A-Ea-e]\\s*[\\.\\)]\\s*/u', '', (string) $opt->option_text);
+                                            $cleanOptionText = html_entity_decode(strip_tags((string) ($opt->option_text ?? $opt->content ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                                            $cleanOptionText = preg_replace('/^\\s*[A-Ea-e]\\s*[.)=:]\\s*/u', '', $cleanOptionText) ?? $cleanOptionText;
                                             @endphp
                                             @if($optionInlineBlocks !== [])
                                                 <x-questions.docx-render-blocks :blocks="$optionInlineBlocks" media-route="teacher.questions.media.show" :direction="preg_match('/[\x{0590}-\x{08FF}]/u', (string) $opt->option_text) === 1 ? 'rtl' : 'auto'" />
