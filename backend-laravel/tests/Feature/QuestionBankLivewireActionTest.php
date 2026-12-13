@@ -422,7 +422,7 @@ class QuestionBankLivewireActionTest extends TestCase
         $this->assertStringContainsString('max-height: 200px', $response->getContent());
         $this->assertStringContainsString('flex-direction: column !important', $response->getContent());
         $this->assertStringContainsString('text-align: left !important', $response->getContent());
-        $this->assertSame(2, substr_count($response->getContent(), 'alt="Ilustrasi soal"'));
+        $this->assertSame(2, substr_count($response->getContent(), 'alt="Gambar soal"'));
     }
 
 }
