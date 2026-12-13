@@ -95,12 +95,16 @@ class ExamCurriculumReportTest extends TestCase
             'registered_at' => now(),
         ]);
         $teacherUser = \App\Models\User::factory()->create();
+        $teacherNik = str_pad((string) random_int(0, 9999999999999999), 16, '0', STR_PAD_LEFT);
         $teacher = TeacherProfile::query()->create([
             'tenant_id' => $tenantId,
             'user_id' => $teacherUser->id,
-            'employee_identifier' => 'EMP-'.strtoupper(Str::random(12)),
+            'nik' => $teacherNik,
+            'nip' => null,
+            'nuptk' => null,
+            'employee_identifier' => $teacherNik,
             'full_name' => $teacherUser->name,
-            'employment_status' => 'ACTIVE',
+            'employment_status' => 'HONORER',
         ]);
         $baseCurriculum = Curriculum::factory()->create(['tenant_id' => $tenantId]);
         $phase = Phase::factory()->create([
