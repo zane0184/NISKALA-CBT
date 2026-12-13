@@ -71,7 +71,9 @@
             </div>
 
             @foreach(['CP' => 'Capaian Pembelajaran (CP)', 'TP' => 'Tujuan Pembelajaran (TP)', 'ATP' => 'Alur Tujuan Pembelajaran (ATP)'] as $kind => $heading)
-                @php($rows = $curriculumAchievement['sections'][$kind] ?? [])
+                @php
+                    $rows = $curriculumAchievement['sections'][$kind] ?? [];
+                @endphp
                 <div class="space-y-2">
                     <h3 class="text-sm font-bold text-navy-900">{{ $heading }}</h3>
                     @if(count($rows))
@@ -112,7 +114,9 @@
                 </div>
             @endforeach
 
-            @php($unmapped = $curriculumAchievement['unmapped'] ?? [])
+            @php
+                $unmapped = $curriculumAchievement['unmapped'] ?? [];
+            @endphp
             @if(($unmapped['question_count'] ?? 0) > 0)
                 <div class="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
                     <div class="font-bold text-sm text-amber-900">Belum Terpetakan</div>
