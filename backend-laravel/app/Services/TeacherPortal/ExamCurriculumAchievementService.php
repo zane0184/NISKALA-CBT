@@ -60,6 +60,7 @@ class ExamCurriculumAchievementService
             // An attempt is reportable only when its score rows cover every exam
             // snapshot exactly once for this active scoring version.
             if ($scoreRows->count() !== $snapshots->count()
+                || $scoreRows->pluck('snapshot_id')->unique()->count() !== $snapshots->count()
                 || $scoreRows->contains(fn (ExamQuestionScore $row) => !$row->snapshot
                     || !isset($snapshots[$row->snapshot_id]))) {
                 continue;
