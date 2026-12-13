@@ -104,17 +104,21 @@
 
     @if($showStudentPreviewModal && count($questions) > 0)
         @php($activeStudentQuestion = $questions[$previewActiveIndex] ?? $questions[0])
-        <div class="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-slate-950/90 p-2 sm:p-4" role="dialog" aria-modal="true" aria-label="Simulasi Tampilan Ujian Siswa" data-student-preview-modal @keydown.escape.window="$wire.closeStudentPreviewModal()">
+        <div class="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-slate-950/90 p-2 sm:p-4" data-student-preview-shell role="dialog" aria-modal="true" aria-label="Simulasi Tampilan Ujian Siswa" data-student-preview-modal @keydown.escape.window="$wire.closeStudentPreviewModal()">
             <header class="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-lg">
                 <div class="min-w-0"><h2 class="text-base font-extrabold text-slate-900">Simulasi Tampilan Ujian Siswa</h2><p class="text-xs text-slate-500">Soal {{ $previewActiveIndex + 1 }} dari {{ count($questions) }}</p></div>
                 <div class="flex flex-wrap items-center gap-2">
                     <button type="button" wire:click="setStudentPreviewDevice('mobile')" aria-pressed="{{ $studentPreviewDevice === 'mobile' ? 'true' : 'false' }}" class="rounded-lg px-3 py-2 text-xs font-bold {{ $studentPreviewDevice === 'mobile' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700' }}">Tampilan Mobile (HP)</button>
                     <button type="button" wire:click="setStudentPreviewDevice('desktop')" aria-pressed="{{ $studentPreviewDevice === 'desktop' ? 'true' : 'false' }}" class="rounded-lg px-3 py-2 text-xs font-bold {{ $studentPreviewDevice === 'desktop' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700' }}">Tampilan Desktop (PC)</button>
+                    <button type="button" data-student-preview-fullscreen aria-pressed="false" class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-100" title="Masuk atau keluar layar penuh">
+                        <svg data-fullscreen-icon xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+                        <span data-fullscreen-label>Layar Penuh</span>
+                    </button>
                     <button type="button" wire:click="closeStudentPreviewModal" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Tutup Preview <span class="text-slate-400">(Esc)</span></button>
                 </div>
             </header>
             <div class="flex min-h-0 flex-1 items-center justify-center overflow-auto py-3" data-student-preview-stage>
-                <div class="{{ $studentPreviewDevice === 'mobile' ? 'relative flex max-w-full flex-col overflow-hidden rounded-[32px] border-[6px] border-slate-800 bg-slate-50 shadow-2xl' : 'flex h-[85vh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-slate-100 shadow-2xl' }}" style="{{ $studentPreviewDevice === 'mobile' ? 'width: 340px; min-width: 320px; max-width: 92vw; height: min(760px, 88vh); max-height: 88vh;' : '' }}" data-preview-device="{{ $studentPreviewDevice }}">
+                <div class="{{ $studentPreviewDevice === 'mobile' ? 'relative flex max-w-full flex-col overflow-hidden rounded-[32px] border-[6px] border-slate-800 bg-slate-50 shadow-2xl' : 'flex h-[85vh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-slate-100 shadow-2xl' }}" style="{{ $studentPreviewDevice === 'mobile' ? 'width: 340px; min-width: 320px; max-width: 92vw; height: min(740px, calc(100vh - 115px)); max-height: calc(100vh - 115px);' : '' }}" data-preview-device="{{ $studentPreviewDevice }}">
                     <div class="student-topbar flex min-h-[48px] shrink-0 items-center justify-between gap-2 bg-slate-900 px-3 py-2 text-white">
                         <div class="min-w-0">
                             <p class="text-[9px] font-bold uppercase tracking-[0.18em] text-slate-300">CBT Madrasah</p>
@@ -688,6 +692,54 @@
     window.__niskalaDocxSessionKeepAlive = true;
     let refreshing = false;
     let nextReviewIndex = 0;
+
+    const syncStudentPreviewFullscreen = () => {
+        const modal = document.querySelector('[data-student-preview-shell]');
+        if (!modal) return;
+        const active = document.fullscreenElement === document.documentElement;
+        const header = modal.querySelector('header');
+        const stage = modal.querySelector('[data-student-preview-stage]');
+        const button = modal.querySelector('[data-student-preview-fullscreen]');
+        modal.classList.toggle('h-screen', active);
+        modal.classList.toggle('rounded-none', active);
+        modal.classList.toggle('max-w-none', active);
+        modal.classList.toggle('p-0', active);
+        modal.classList.toggle('p-2', !active);
+        modal.classList.toggle('sm:p-4', !active);
+        header?.classList.toggle('max-w-7xl', !active);
+        header?.classList.toggle('max-w-none', active);
+        header?.classList.toggle('rounded-2xl', !active);
+        header?.classList.toggle('rounded-none', active);
+        stage?.classList.toggle('py-3', !active);
+        stage?.classList.toggle('py-0', active);
+        if (button) {
+            button.setAttribute('aria-pressed', active ? 'true' : 'false');
+            const label = button.querySelector('[data-fullscreen-label]');
+            if (label) label.textContent = active ? 'Keluar Layar Penuh' : 'Layar Penuh';
+            const icon = button.querySelector('[data-fullscreen-icon]');
+            if (icon) {
+                icon.innerHTML = active
+                    ? '<path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/>'
+                    : '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>';
+            }
+        }
+    };
+
+    document.addEventListener('click', async (event) => {
+        const fullscreenButton = event.target.closest('[data-student-preview-fullscreen]');
+        if (!fullscreenButton) return;
+        try {
+            if (!document.fullscreenElement) {
+                await document.documentElement.requestFullscreen();
+            } else {
+                await document.exitFullscreen();
+            }
+        } catch (_) {
+            // Fullscreen can be denied by browser policy; leave the preview unchanged.
+        }
+    });
+
+    document.addEventListener('fullscreenchange', syncStudentPreviewFullscreen);
 
     document.addEventListener('click', (event) => {
         const trigger = event.target.closest('[data-docx-review-next]');
