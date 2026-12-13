@@ -228,9 +228,14 @@ class QuestionBankLivewireActionTest extends TestCase
         $this->assertStringContainsString('text-align: left !important', $view);
         $this->assertStringContainsString('align-self: stretch !important', $view);
         $this->assertStringContainsString('justify-content: flex-start !important', $view);
-        $this->assertStringContainsString('max-height: 200px', $view);
+        $this->assertStringContainsString('max-height: 220px', $view);
         $this->assertStringContainsString('display: flex !important; flex-direction: column !important; align-items: flex-start !important; text-align: left !important;', $view);
         $this->assertStringContainsString('question-bank-stem-text', $view);
+        $this->assertStringContainsString('whitespace-pre-wrap', $view);
+        $this->assertStringContainsString('stimulus_media', $view);
+        $this->assertStringContainsString('media_assets', $view);
+        $this->assertStringContainsString('docx_blocks', $view);
+        $this->assertStringContainsString('max-height: 220px', $view);
         $this->assertStringContainsString('question-bank-source-preview', $view);
         $this->assertStringContainsString('display: block !important', $view);
         $this->assertStringContainsString('[.)=:]', $view);
@@ -262,6 +267,14 @@ class QuestionBankLivewireActionTest extends TestCase
         $this->assertStringContainsString('$cleanOptionText', $view);
         $this->assertStringContainsString('[A-Ea-e]', $view);
         $this->assertStringContainsString('flex items-start gap-2', $view);
+
+        $parser = file_get_contents(app_path('Services/Questions/DocxQuestionParser.php'));
+        $this->assertIsString($parser);
+        $this->assertStringContainsString('$isManualStatementNumber', $parser);
+        $this->assertStringContainsString('$numberedQuestionTypeHint', $parser);
+        $this->assertStringContainsString('$isAutomaticStatementNumber', $parser);
+        $this->assertStringContainsString('statementPrefix', $parser);
+        $this->assertStringContainsString('.//c:chart/@r:id', $parser);
     }
 
     public function test_teacher_bank_soal_http_route_renders_docx_image_cards_as_a_single_vertical_column(): void
@@ -359,9 +372,21 @@ class QuestionBankLivewireActionTest extends TestCase
                             'inline_media' => [],
                         ], [
                             'type' => 'DOCX_PARAGRAPH',
-                            'source_xml' => '<w:p><w:r><w:drawing><a:blip r:embed="rId1"/></w:drawing><w:t>yang ditunjukkan oleh huruf d pada</w:t></w:r></w:p>',
+                            'source_xml' => '<w:p><w:r><w:t>1) Pernyataan pertama</w:t></w:r></w:p>',
+                            'inline_media' => [],
+                        ], [
+                            'type' => 'DOCX_PARAGRAPH',
+                            'source_xml' => '<w:p><w:r><w:t>2) Pernyataan kedua</w:t></w:r></w:p>',
+                            'inline_media' => [],
+                        ], [
+                            'type' => 'DOCX_PARAGRAPH',
+                            'source_xml' => '<w:p><w:r><w:t>3) Pernyataan ketiga</w:t></w:r></w:p>',
+                            'inline_media' => [],
+                        ], [
+                            'type' => 'DOCX_PARAGRAPH',
+                            'source_xml' => '<w:p><w:r><w:drawing><c:chart r:id="rIdChart"/></w:drawing><w:t>yang ditunjukkan oleh huruf d pada</w:t></w:r></w:p>',
                             'inline_media' => [[
-                                'relationship_id' => 'rId1',
+                                'relationship_id' => 'rIdChart',
                                 'media_asset_id' => '11111111-1111-4111-8111-111111111117',
                             ]],
                         ], [
@@ -403,10 +428,14 @@ class QuestionBankLivewireActionTest extends TestCase
         $response->assertSee('align-self: stretch !important', false);
         $response->assertSee('justify-content: flex-start !important', false);
         $response->assertSee('align-items: flex-start', false);
-        $response->assertSee('max-height: 200px', false);
+        $response->assertSee('max-height: 220px', false);
         $response->assertSee('question-bank-stem-text', false);
         $response->assertSee('display: block !important', false);
         $response->assertSee('Perhatikan gambar berikut!', false);
+        $response->assertSee('1) Pernyataan pertama', false);
+        $response->assertSee('2) Pernyataan kedua', false);
+        $response->assertSee('3) Pernyataan ketiga', false);
+        $response->assertSee('alt="Gambar soal"', false);
         $response->assertSee('yang ditunjukkan oleh huruf d pada', false);
         $response->assertSee('Proses pernafasan yang terjadi pada organ', false);
         $response->assertSee('gambar tersebut adalah....', false);
@@ -432,7 +461,7 @@ class QuestionBankLivewireActionTest extends TestCase
         $this->assertSame(2, substr_count($response->getContent(), 'penyaringan udara secara kasar'), 'Each option must appear once, only in its answer-choice section.');
         $this->assertStringContainsString('gap: .375rem', $response->getContent());
         $this->assertStringContainsString('margin: 0 !important', $response->getContent());
-        $this->assertStringContainsString('max-height: 200px', $response->getContent());
+        $this->assertStringContainsString('max-height: 220px', $response->getContent());
         $this->assertStringContainsString('flex-direction: column !important', $response->getContent());
         $this->assertStringContainsString('text-align: left !important', $response->getContent());
         $this->assertSame(2, substr_count($response->getContent(), 'alt="Gambar soal"'));

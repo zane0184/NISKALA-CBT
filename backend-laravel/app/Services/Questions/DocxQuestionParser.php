@@ -1266,6 +1266,59 @@ class DocxQuestionParser
                 $questionMatch = ['', '', (string) $automaticNumber['number'], $primaryText];
             }
 
+            // Plain numbered paragraphs inside an unfinished stem are statements,
+            // not question headers. Explicit SOAL/NOMOR and type tags remain intact.
+            $numberedQuestionTypeHint = $this->extractQuestionTypeHint((string) ($questionMatch[3] ?? ''));
+            $isManualStatementNumber = $active !== null
+                && !$activeAnswerAlreadyComplete
+                && !$isTableRow
+                && !$isTaggedQuestionStart
+                && ($numberedQuestionTypeHint['hint'] ?? null) === null
+                && preg_match('/^\\d{1,2}[).]\\s+\\S/u', $primaryText) === 1
+                && preg_match('/^(?:SOAL|NOMOR)\\s+/iu', $primaryText) !== 1;
+            if ($isManualStatementNumber) {
+                $isExplicitQuestionStart = false;
+                $isAutomaticQuestionStart = false;
+                $isQuestionStart = false;
+                $questionMatch = [];
+            }
+
+            // Word's numPr label is not part of w:t. Materialize a non-dominant
+            // decimal list label in parsed text and the rich OOXML paragraph.
+            $isAutomaticStatementNumber = $active !== null
+                && !$activeAnswerAlreadyComplete
+                && !$isTableRow
+                && !$isQuestionStart
+                && !$isOptionParagraph
+                && is_array($automaticNumber)
+                && ($automaticNumber['format'] ?? null) === 'decimal'
+                && $primaryText !== ''
+                && preg_match('/^\\d{1,2}[).]\\s+/u', $primaryText) !== 1;
+            if ($isAutomaticStatementNumber) {
+                $statementSuffix = (string) ($automaticNumber['suffix'] ?? ')');
+                $statementLabel = (string) ($automaticNumber['label'] ?? $automaticNumber['number'] ?? '');
+                $statementPrefix = $statementLabel . ($statementSuffix !== '' ? $statementSuffix : ')') . ' ';
+                $primaryText = $statementPrefix . $primaryText;
+                $text = $statementPrefix . $text;
+                foreach ($blockSourceFragments as &$sourceFragment) {
+                    if (($sourceFragment['kind'] ?? null) !== 'WORD_PARAGRAPH_OOXML') {
+                        continue;
+                    }
+                    $sourceXml = (string) ($sourceFragment['xml'] ?? '');
+                    $prefixedXml = preg_replace(
+                        '/^(<w:p\\b[^>]*>)/u',
+                        '$1<w:r><w:t xml:space="preserve">' . $statementPrefix . '</w:t></w:r>',
+                        $sourceXml,
+                        1
+                    );
+                    if (is_string($prefixedXml) && $prefixedXml !== $sourceXml) {
+                        $sourceFragment['xml'] = $prefixedXml;
+                        $sourceFragment['xml_sha256'] = hash('sha256', $prefixedXml);
+                    }
+                }
+                unset($sourceFragment);
+            }
+
             $sectionTitle = $this->detectSubjectSection($primaryText);
             if ($sectionTitle !== null) {
                 if ($active !== null) {
