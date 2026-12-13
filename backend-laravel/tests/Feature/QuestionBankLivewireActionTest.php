@@ -255,6 +255,8 @@ class QuestionBankLivewireActionTest extends TestCase
         $this->assertStringContainsString("KUNCI\\\\s*:", $view);
         $this->assertStringContainsString("(?:\\\\[[^\\\\]]+\\\\]|\\\\([^)]*\\\\))", $view);
         $this->assertStringContainsString('$displayStemText', $view);
+        $this->assertStringContainsString('@foreach($stemInlineBlocks as $stemBlock)', $view);
+        $this->assertStringContainsString("=== 'image'", $view);
         $this->assertStringContainsString('question-bank-stem-content', $view);
         $this->assertStringContainsString('question-bank-option-content min-w-0', $view);
         $this->assertStringContainsString('$cleanOptionText', $view);
@@ -408,6 +410,17 @@ class QuestionBankLivewireActionTest extends TestCase
         $response->assertSee('yang ditunjukkan oleh huruf d pada', false);
         $response->assertSee('Proses pernafasan yang terjadi pada organ', false);
         $response->assertSee('gambar tersebut adalah....', false);
+        $orderedHtml = $response->getContent();
+        $openingTextPosition = strpos($orderedHtml, 'Perhatikan gambar berikut!');
+        $inlineImagePosition = strpos($orderedHtml, 'alt="Gambar soal"');
+        $continuationTextPosition = strpos($orderedHtml, 'yang ditunjukkan oleh huruf d pada');
+        $this->assertNotFalse($openingTextPosition);
+        $this->assertNotFalse($inlineImagePosition);
+        $this->assertNotFalse($continuationTextPosition);
+        $this->assertTrue(
+            $openingTextPosition < $inlineImagePosition && $inlineImagePosition < $continuationTextPosition,
+            'DOCX stem paragraphs and inline images must remain in their original source order.'
+        );
         $response->assertDontSee('<table', false);
         $response->assertSee('gambar tersebut adalah....', false);
         $response->assertDontSee('SOAL 17. [PG]', false);

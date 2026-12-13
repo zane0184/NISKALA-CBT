@@ -79,6 +79,42 @@ class DocxQuestionParserWordNumberingTest extends TestCase
         }
     }
 
+    public function test_short_numeric_paragraphs_after_a_number_prompt_are_preserved_as_multiple_choice_options(): void
+    {
+        $blocks = [
+            [
+                'text' => '4. [PG] Adab berpakaian yang benar terdapat pada nomor',
+                'locator' => ['kind' => 'paragraph', 'sequence' => 1],
+                'source_fragments' => [],
+            ],
+            ['text' => '1', 'locator' => ['kind' => 'paragraph', 'sequence' => 2], 'source_fragments' => []],
+            ['text' => '2', 'locator' => ['kind' => 'paragraph', 'sequence' => 3], 'source_fragments' => []],
+            ['text' => '3', 'locator' => ['kind' => 'paragraph', 'sequence' => 4], 'source_fragments' => []],
+            ['text' => 'KUNCI JAWABAN', 'locator' => ['kind' => 'paragraph', 'sequence' => 5], 'source_fragments' => []],
+            ['text' => '4. C', 'locator' => ['kind' => 'paragraph', 'sequence' => 6], 'source_fragments' => []],
+        ];
+
+        $method = new \ReflectionMethod(DocxQuestionParser::class, 'buildQuestions');
+        $result = $method->invoke(app(DocxQuestionParser::class), $blocks, str_repeat('a', 64), []);
+
+        $this->assertSame(1, $result['total']);
+        $question = $result['questions'][0];
+        $this->assertSame(4, $question['source_number']);
+        $this->assertSame('MULTIPLE_CHOICE', $question['question_type']);
+        $this->assertSame(
+            [['option_key' => 'A', 'content' => '1'], ['option_key' => 'B', 'content' => '2'], ['option_key' => 'C', 'content' => '3']],
+            array_map(
+                fn (array $option): array => ['option_key' => $option['option_key'], 'content' => $option['content']],
+                $question['options']
+            )
+        );
+        $this->assertSame('4. C', $question['source_answer_key']['text']);
+        $this->assertSame(
+            ['A' => false, 'B' => false, 'C' => true],
+            array_column($question['options'], 'is_correct', 'option_key')
+        );
+    }
+
     private function makeExamDocument(): string
     {
         $body = [];
