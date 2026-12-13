@@ -386,7 +386,11 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
     {
         $view = file_get_contents(resource_path('views/livewire/teacher/question-docx-import.blade.php'));
         $this->assertStringContainsString('class="hidden lg:grid grid-cols-2 gap-2" data-student-preview-actions', $view);
-        $this->assertStringContainsString('width: 340px; min-width: 320px; max-width: 92vw; height: min(760px, 88vh); max-height: 88vh;', $view);
+        $this->assertStringContainsString('Layar Penuh', $view);
+        $this->assertStringContainsString('data-student-preview-fullscreen', $view);
+        $this->assertStringContainsString('document.documentElement.requestFullscreen()', $view);
+        $this->assertStringContainsString('document.addEventListener(\'fullscreenchange\', syncStudentPreviewFullscreen)', $view);
+        $this->assertStringContainsString('width: 340px; min-width: 320px; max-width: 92vw; height: min(740px, calc(100vh - 115px)); max-height: calc(100vh - 115px);', $view);
         $this->assertStringContainsString('absolute bottom-full left-3 right-3 z-40 mb-2', $view);
         $this->assertStringContainsString('max-height: min(55vh, 360px); overflow-y: auto;', $view);
         $this->assertStringNotContainsString('x-data', $view);
