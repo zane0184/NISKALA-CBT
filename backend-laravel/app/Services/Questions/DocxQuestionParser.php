@@ -1115,7 +1115,7 @@ class DocxQuestionParser
             }
         }
 
-        foreach ($blocks as $block) {
+        foreach ($blocks as $blockIndex => $block) {
             $text = trim((string) ($block['text'] ?? ''));
             $locator = $block['locator'] ?? [];
             $isTableRow = ($locator['kind'] ?? null) === 'table-row';
@@ -1225,6 +1225,17 @@ class DocxQuestionParser
             // enumerated statements (e.g. (1) ..., (2) ...), not new questions.
             // Only keep them as question headers when explicitly prefixed by SOAL/NOMOR
             // or when they carry a recognized question-type marker.
+            $isNumericOptionParagraph = $active !== null
+                && !$isTableRow
+                && $this->resolveType($active) === 'MULTIPLE_CHOICE'
+                && $this->isNumericChoiceStem($active)
+                && $this->belongsToNumericChoiceSequence($blocks, $blockIndex);
+            if ($isNumericOptionParagraph) {
+                $isExplicitQuestionStart = false;
+                $isTaggedQuestionStart = false;
+                $questionMatch = [];
+            }
+
             $isParenthesizedListItem = $active !== null
                 && ($questionMatch[1] ?? '') !== ''
                 && preg_match('/^(?:SOAL|NOMOR)\\s+/iu', $primaryText) !== 1
@@ -1236,6 +1247,7 @@ class DocxQuestionParser
 
             $automaticNumber = $block['automatic_number'] ?? null;
             $isAutomaticQuestionStart = !$isTableRow
+                && !$isNumericOptionParagraph
                 && (!$isExplicitQuestionStart || $isTaggedQuestionStart)
                 && is_array($automaticNumber)
                 && ($automaticNumber['format'] ?? null) === 'decimal'
@@ -1787,6 +1799,14 @@ class DocxQuestionParser
                 continue;
             }
 
+            if ($active !== null && $isNumericOptionParagraph) {
+                $active['options'][] = [
+                    'option_key' => chr(65 + count($active['options'] ?? [])),
+                    'content' => trim($primaryText),
+                ];
+                continue;
+            }
+
             $automaticOption = $block['automatic_number'] ?? null;
             if ($active !== null
                 && is_array($automaticOption)
@@ -2331,6 +2351,44 @@ class DocxQuestionParser
             'excluded_content' => $excluded,
             'warnings' => $warnings,
         ];
+    }
+
+    private function isNumericChoiceStem(array $active): bool
+    {
+        $stem = trim(implode(' ', array_map('strval', $active['stem_parts'] ?? [])));
+
+        return $stem !== ''
+            && preg_match('/(?:\\?|\\b(?:nomor|adalah|ialah|yaitu))\\s*$/iu', $stem) === 1;
+    }
+
+    private function isNumericChoiceBlock(array $block): bool
+    {
+        if (($block['locator']['kind'] ?? null) === 'table-row') {
+            return false;
+        }
+
+        $text = trim((string) ($block['text'] ?? ''));
+
+        return $text !== ''
+            && preg_match('/^\\d{1,2}(?:\\s*,\\s*\\d{1,2})*\\s*[.)]?$/u', $text) === 1;
+    }
+
+    private function belongsToNumericChoiceSequence(array $blocks, int $blockIndex): bool
+    {
+        $start = $blockIndex;
+        while ($start > 0 && $this->isNumericChoiceBlock($blocks[$start - 1])) {
+            $start--;
+        }
+
+        $count = 0;
+        for ($index = $start, $total = count($blocks); $index < $total && $this->isNumericChoiceBlock($blocks[$index]); $index++) {
+            $count++;
+            if ($count > 5) {
+                return false;
+            }
+        }
+
+        return $count >= 3 && $count <= 5;
     }
 
     private function detectSubjectSection(string $text): ?string
