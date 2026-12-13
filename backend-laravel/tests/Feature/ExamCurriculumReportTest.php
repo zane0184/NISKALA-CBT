@@ -80,7 +80,6 @@ class ExamCurriculumReportTest extends TestCase
             'is_primary' => true,
         ]);
 
-        $attemptIds = [];
         foreach ([['AUTO_SCORED', 8], ['GRADED', 6]] as [$status, $awarded]) {
             $student = \App\Models\User::factory()->create();
             $participant = \App\Models\ExamParticipant::factory()->create([
@@ -137,7 +136,6 @@ class ExamCurriculumReportTest extends TestCase
                 'scoring_status' => 'AUTO_SCORED',
                 'scoring_version' => 1,
             ]);
-            $attemptIds[] = $attempt->id;
         }
 
         $report = app(ExamCurriculumAchievementService::class)->forExam($exam);
