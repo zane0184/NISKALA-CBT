@@ -213,4 +213,25 @@ class QuestionBankLivewireActionTest extends TestCase
 
         $this->assertSame('DRAFT', $draftForPublication->fresh()->status);
     }
+
+    public function test_teacher_question_bank_cards_deduplicate_media_and_clean_stem_artifacts(): void
+    {
+        $view = file_get_contents(resource_path('views/livewire/admin/question-bank.blade.php'));
+
+        $this->assertIsString($view);
+        $this->assertStringContainsString('question-bank-stem-content img', $view);
+        $this->assertStringContainsString('max-height: 220px', $view);
+        $this->assertStringContainsString('question-bank-option-content img', $view);
+        $this->assertStringContainsString('max-height: 150px', $view);
+        $this->assertStringContainsString('$renderedInlineMediaIds', $view);
+        $this->assertStringContainsString('$standaloneQuestionMedia', $view);
+        $this->assertStringContainsString("->where('type', 'image')->pluck('media_id')", $view);
+        $this->assertStringContainsString("media_asset_ids", $view);
+        $this->assertStringContainsString("SOAL\\\\s+\\\\d+", $view);
+        $this->assertStringContainsString("KUNCI\\\\s*:", $view);
+        $this->assertStringContainsString('withTeacherImageUrls($displayStem)', $view);
+        $this->assertStringContainsString('question-bank-option-content min-w-0', $view);
+        $this->assertStringContainsString('flex items-start gap-2', $view);
+    }
+
 }
