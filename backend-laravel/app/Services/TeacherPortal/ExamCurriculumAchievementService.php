@@ -78,7 +78,6 @@ class ExamCurriculumAchievementService
             ->where('tenant_id', $tenantId)
             ->whereIn('question_version_id', $questionVersionIds)
             ->where('mapping_role', 'CP')
-            ->with('learningOutcome')
             ->get()
             ->groupBy('question_version_id');
 
@@ -86,7 +85,6 @@ class ExamCurriculumAchievementService
             ->where('tenant_id', $tenantId)
             ->whereIn('question_version_id', $snapshots->pluck('source_question_version_id')->filter()->unique())
             ->whereIn('mapping_role', ['TP', 'ATP'])
-            ->with('learningOutcome')
             ->get()
             ->groupBy('question_version_id');
 
