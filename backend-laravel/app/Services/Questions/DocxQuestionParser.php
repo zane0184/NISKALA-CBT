@@ -1050,7 +1050,7 @@ class DocxQuestionParser
         // The left segment retains automatic numbering; the right segment keeps
         // its explicit option label and is parsed as an independent paragraph.
         $expandedBlocks = [];
-        foreach ($blocks as $blockIndex => $block) {
+        foreach ($blocks as $block) {
             $blockText = (string) ($block['text'] ?? '');
             $segments = preg_split('/(?:\\t+| {3,})(?=[A-Ea-e][.)=:]\\s*)/u', $blockText) ?: [$blockText];
             if (count($segments) < 2 || ($block['locator']['kind'] ?? null) === 'table-row') {
@@ -1115,7 +1115,7 @@ class DocxQuestionParser
             }
         }
 
-        foreach ($blocks as $block) {
+        foreach ($blocks as $blockIndex => $block) {
             $text = trim((string) ($block['text'] ?? ''));
             $locator = $block['locator'] ?? [];
             $isTableRow = ($locator['kind'] ?? null) === 'table-row';
