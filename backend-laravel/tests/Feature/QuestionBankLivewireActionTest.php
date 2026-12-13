@@ -224,13 +224,21 @@ class QuestionBankLivewireActionTest extends TestCase
         $this->assertStringContainsString('align-items: flex-start', $view);
         $this->assertStringContainsString('gap: .375rem', $view);
         $this->assertStringContainsString('rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col items-start gap-2', $view);
-        $this->assertStringContainsString('text-align: start !important', $view);
+        $this->assertStringContainsString('dir="ltr"', $view);
+        $this->assertStringContainsString('text-align: left !important', $view);
+        $this->assertStringContainsString('align-self: stretch !important', $view);
+        $this->assertStringContainsString('justify-content: flex-start !important', $view);
         $this->assertStringContainsString('max-height: 180px', $view);
         $this->assertStringContainsString('standaloneQuestionMedia as $media', $view);
         $this->assertStringNotContainsString('flex flex-wrap gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3', $view);
         $this->assertStringContainsString('question-bank-option-content img', $view);
         $componentView = file_get_contents(resource_path('views/components/questions/docx-render-blocks.blade.php'));
         $this->assertStringContainsString('KUNCI', $componentView);
+        $this->assertStringContainsString('dir="ltr"', $componentView);
+        $this->assertStringContainsString('text-align: left !important', $componentView);
+        $this->assertStringContainsString('align-self: stretch !important', $componentView);
+        $this->assertStringContainsString('justify-content: flex-start !important', $componentView);
+        $this->assertStringContainsString("preg_replace('/\\\\R{2,}/u'", $componentView);
         $this->assertStringContainsString('SOAL', $componentView);
         $this->assertStringContainsString('margin: .25rem 0', $componentView);
         $this->assertStringContainsString('max-height: 150px', $view);
@@ -371,6 +379,10 @@ class QuestionBankLivewireActionTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('flex-direction: column', false);
+        $response->assertSee('dir="ltr"', false);
+        $response->assertSee('text-align: left !important', false);
+        $response->assertSee('align-self: stretch !important', false);
+        $response->assertSee('justify-content: flex-start !important', false);
         $response->assertSee('align-items: flex-start', false);
         $response->assertSee('max-height: 180px', false);
         $response->assertSee('Perhatikan gambar berikut!', false);

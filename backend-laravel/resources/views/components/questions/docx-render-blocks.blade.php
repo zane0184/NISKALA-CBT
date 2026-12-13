@@ -1,10 +1,24 @@
 @props(['blocks' => [], 'optionTexts' => [], 'mediaRoute' => 'teacher.questions.media.show', 'mediaRouteParameters' => [], 'direction' => 'auto'])
-<div dir="{{ in_array($direction, ['ltr', 'rtl'], true) ? $direction : 'auto' }}" class="docx-render-blocks break-words [overflow-wrap:anywhere]" style="display: flex !important; flex-direction: column !important; gap: .375rem !important; min-height: 0 !important;">
+<div dir="ltr" class="docx-render-blocks break-words [overflow-wrap:anywhere]" style="direction: ltr !important; text-align: left !important; align-self: stretch !important; justify-content: flex-start !important; width: 100% !important; display: flex !important; flex-direction: column !important; gap: .375rem !important; min-height: 0 !important;">
     <style>
         .docx-render-blocks > p,
-        .docx-render-blocks > div { margin: 0 !important; line-height: 1.45 !important; min-height: 0 !important; }
+        .docx-render-blocks > div,
+        .docx-render-blocks p,
+        .docx-render-blocks div,
+        .docx-render-blocks span {
+            direction: ltr !important;
+            unicode-bidi: plaintext !important;
+            text-align: left !important;
+            align-self: stretch !important;
+            justify-content: flex-start !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            line-height: 1.45 !important;
+            min-height: 0 !important;
+        }
         .docx-render-blocks > p:empty { display: none !important; }
-        .docx-render-blocks img { margin: .25rem 0 !important; max-height: 180px !important; width: auto !important; }
+        .docx-render-blocks img { display: block !important; float: none !important; margin: .25rem 0 !important; max-height: 180px !important; width: auto !important; }
     </style>
     @php
         $normalizedOptionTexts = array_values(array_unique(array_filter(array_map(function ($optionText) {
@@ -50,9 +64,26 @@
         @if(is_array($block) && ($block['type'] ?? null) === 'paragraph')
             @php
                 $runs = is_array($block['runs'] ?? null) ? $block['runs'] : [];
-                $alignment = in_array($block['align'] ?? null, ['left', 'right', 'center', 'justify'], true) ? $block['align'] : null;
+                $normalizedRuns = [];
+                foreach ($runs as $candidateRun) {
+                    if (!is_array($candidateRun)) {
+                        continue;
+                    }
+                    if (($candidateRun['type'] ?? null) === 'text') {
+                        $candidateRun['text'] = preg_replace('/\\R{2,}/u', "\n", (string) ($candidateRun['text'] ?? '')) ?? (string) ($candidateRun['text'] ?? '');
+                        if (trim($candidateRun['text']) === '') {
+                            continue;
+                        }
+                    }
+                    if (($candidateRun['type'] ?? null) === 'break'
+                        && (($normalizedRuns[array_key_last($normalizedRuns)]['type'] ?? null) === 'break')) {
+                        continue;
+                    }
+                    $normalizedRuns[] = $candidateRun;
+                }
+                $runs = $normalizedRuns;
             @endphp
-            <p class="whitespace-pre-wrap leading-relaxed" dir="{{ in_array($block['dir'] ?? 'auto', ['ltr', 'rtl'], true) ? $block['dir'] : 'auto' }}" @if($alignment) style="text-align: {{ $alignment }}" @endif>
+            <p class="whitespace-pre-wrap leading-relaxed" dir="ltr" style="direction: ltr !important; text-align: left !important; align-self: stretch !important; justify-content: flex-start !important; width: 100% !important; margin: 0 !important;">
                 @foreach($runs as $run)
                     @if(is_array($run) && ($run['type'] ?? null) === 'text')
                         @php
@@ -68,7 +99,7 @@
                         @if(!empty($run['bold']))<strong>@endif
                         @if(!empty($run['italic']))<em>@endif
                         @if(!empty($run['underline']))<u>@endif
-                        <span @if($runDirection) dir="{{ $runDirection }}" style="unicode-bidi: isolate;" @endif @if($runLanguage) lang="{{ $runLanguage }}" @endif>{{ $runText }}</span>
+                        <span dir="ltr" style="direction: ltr !important; text-align: left !important; align-self: stretch !important; justify-content: flex-start !important; width: 100% !important;" @if($runLanguage) lang="{{ $runLanguage }}" @endif>{{ $runText }}</span>
                         @if(!empty($run['underline']))</u>@endif
                         @if(!empty($run['italic']))</em>@endif
                         @if(!empty($run['bold']))</strong>@endif
