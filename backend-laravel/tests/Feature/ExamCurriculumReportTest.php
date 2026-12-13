@@ -9,6 +9,9 @@ use App\Models\ExamQuestionScore;
 use App\Models\ExamQuestionSnapshot;
 use App\Models\ExamAttemptScore;
 use App\Models\ExamAttemptScoreCurrent;
+use App\Models\MultiCurriculum;
+use App\Models\MultiCurriculumStructure;
+use App\Models\MultiCurriculumVersion;
 use App\Models\MultiLearningOutcome;
 use App\Models\Question;
 use App\Models\QuestionVersion;
@@ -54,10 +57,31 @@ class ExamCurriculumReportTest extends TestCase
         $exam = Exam::factory()->create();
         $tenantId = $exam->tenant_id;
         $versionId = $this->createSourceQuestionVersion($tenantId);
+        $curriculum = MultiCurriculum::query()->create([
+            'tenant_id' => $tenantId,
+            'code' => 'MERDEKA',
+            'name' => 'Kurikulum Merdeka',
+            'status' => 'ACTIVE',
+        ]);
+        $curriculumVersion = MultiCurriculumVersion::query()->create([
+            'tenant_id' => $tenantId,
+            'multi_curriculum_id' => $curriculum->id,
+            'version_code' => '2026',
+            'title' => 'Kurikulum Merdeka 2026',
+            'status' => 'ACTIVE',
+        ]);
+        $curriculumStructure = MultiCurriculumStructure::query()->create([
+            'tenant_id' => $tenantId,
+            'multi_curriculum_version_id' => $curriculumVersion->id,
+            'node_type' => 'ELEMENT',
+            'code' => 'ELEM-1',
+            'title' => 'Elemen pembelajaran',
+            'status' => 'ACTIVE',
+        ]);
         $cp = MultiLearningOutcome::query()->create([
             'tenant_id' => $tenantId,
-            'multi_curriculum_structure_id' => null,
-            'multi_curriculum_version_id' => null,
+            'multi_curriculum_structure_id' => $curriculumStructure->id,
+            'multi_curriculum_version_id' => $curriculumVersion->id,
             'code' => 'CP.1',
             'outcome_type' => 'CP',
             'description' => 'Mengidentifikasi konsep',
