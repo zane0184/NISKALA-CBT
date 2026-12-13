@@ -57,6 +57,76 @@
         </div>
     @endif
 
+    <!-- Curriculum Achievement Summary -->
+    @if(!empty($curriculumAchievement))
+        <section class="bg-white border border-cardBorder rounded-2xl shadow-sm p-6 space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+                <div>
+                    <h2 class="text-lg font-bold text-navy-900">Rekap Ketercapaian CP / TP / ATP</h2>
+                    <p class="text-xs text-textSecondary mt-1">
+                        Berdasarkan {{ $curriculumAchievement['graded_student_count'] }} siswa dengan penilaian lengkap.
+                        Ambang ketuntasan {{ number_format($curriculumAchievement['threshold'], 0) }}%.
+                    </p>
+                </div>
+            </div>
+
+            @foreach(['CP' => 'Capaian Pembelajaran (CP)', 'TP' => 'Tujuan Pembelajaran (TP)', 'ATP' => 'Alur Tujuan Pembelajaran (ATP)'] as $kind => $heading)
+                @php($rows = $curriculumAchievement['sections'][$kind] ?? [])
+                <div class="space-y-2">
+                    <h3 class="text-sm font-bold text-navy-900">{{ $heading }}</h3>
+                    @if(count($rows))
+                        <div class="overflow-x-auto rounded-xl border border-cardBorder">
+                            <table class="min-w-full divide-y divide-cardBorder text-sm">
+                                <thead class="bg-contentBg text-xs uppercase text-textSecondary">
+                                    <tr>
+                                        <th class="px-4 py-3 text-left">Kode & Deskripsi</th>
+                                        <th class="px-4 py-3 text-center">Jumlah Soal</th>
+                                        <th class="px-4 py-3 text-center">Rata-rata Ketercapaian</th>
+                                        <th class="px-4 py-3 text-center">Ketuntasan Siswa</th>
+                                        <th class="px-4 py-3 text-center">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-cardBorder bg-white">
+                                    @foreach($rows as $row)
+                                        <tr>
+                                            <td class="px-4 py-3 min-w-64">
+                                                <div class="font-bold text-navy-900">{{ $row['code'] ?: 'Tanpa Kode' }}</div>
+                                                <div class="text-xs text-textSecondary mt-1">{{ $row['description'] }}</div>
+                                            </td>
+                                            <td class="px-4 py-3 text-center tabular-nums">{{ $row['question_count'] }}</td>
+                                            <td class="px-4 py-3 text-center font-semibold tabular-nums">{{ number_format($row['average_achievement'], 2) }}%</td>
+                                            <td class="px-4 py-3 text-center tabular-nums">{{ $row['passed_student_count'] }} / {{ $row['student_count'] }}</td>
+                                            <td class="px-4 py-3 text-center">
+                                                <span class="inline-flex rounded-full px-3 py-1 text-xs font-bold {{ $row['status'] === 'Tercapai' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800' }}">
+                                                    {{ $row['status'] }}
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @else
+                        <p class="rounded-xl border border-dashed border-cardBorder bg-contentBg px-4 py-3 text-sm text-textSecondary">Belum ada pemetaan {{ $kind }} pada versi soal ujian ini.</p>
+                    @endif
+                </div>
+            @endforeach
+
+            @php($unmapped = $curriculumAchievement['unmapped'] ?? [])
+            @if(($unmapped['question_count'] ?? 0) > 0)
+                <div class="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
+                    <div class="font-bold text-sm text-amber-900">Belum Terpetakan</div>
+                    <div class="text-xs text-amber-800 mt-1">
+                        {{ $unmapped['question_count'] }} butir soal belum memiliki pemetaan CP/TP/ATP.
+                        @if($unmapped['achievement_percentage'] !== null)
+                            Ketercapaian gabungan {{ number_format($unmapped['achievement_percentage'], 2) }}%.
+                        @endif
+                    </div>
+                </div>
+            @endif
+        </section>
+    @endif
+
     <!-- Question Scores List -->
     <div class="space-y-4">
         @foreach($questionScores as $qs)
