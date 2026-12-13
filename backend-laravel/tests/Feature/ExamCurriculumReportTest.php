@@ -29,11 +29,29 @@ class ExamCurriculumReportTest extends TestCase
         parent::tearDown();
     }
 
+    private function createSourceQuestionVersion(string $tenantId): string
+    {
+        $creator = \\App\\Models\\User::factory()->create();
+        $question = Question::query()->create([
+            'tenant_id' => $tenantId,
+            'created_by' => $creator->id,
+        ]);
+        $version = QuestionVersion::query()->create([
+            'tenant_id' => $tenantId,
+            'question_id' => $question->id,
+            'question_type' => 'ESSAY',
+            'stem' => 'Pertanyaan sumber',
+            'created_by' => $creator->id,
+        ]);
+
+        return $version->id;
+    }
+
     public function test_report_aggregates_auto_and_teacher_graded_scores_only_from_current_scoring_version(): void
     {
         $exam = Exam::factory()->create();
         $tenantId = $exam->tenant_id;
-        $versionId = (string) Str::uuid();
+        $versionId = $this->createSourceQuestionVersion($tenantId);
         $cp = MultiLearningOutcome::query()->create([
             'tenant_id' => $tenantId,
             'multi_curriculum_structure_id' => null,
@@ -56,7 +74,7 @@ class ExamCurriculumReportTest extends TestCase
         $snapshot = ExamQuestionSnapshot::query()->create([
             'tenant_id' => $tenantId,
             'exam_id' => $exam->id,
-            'source_question_id' => (string) Str::uuid(),
+            'source_question_id' => QuestionVersion::query()->findOrFail($versionId)->question_id,
             'source_question_version_id' => $versionId,
             'sequence' => 0,
             'points' => 10,
@@ -164,8 +182,8 @@ class ExamCurriculumReportTest extends TestCase
         $snapshot = ExamQuestionSnapshot::query()->create([
             'tenant_id' => $tenantId,
             'exam_id' => $exam->id,
-            'source_question_id' => (string) Str::uuid(),
-            'source_question_version_id' => (string) Str::uuid(),
+            'source_question_id' => ($versionId = $this->createSourceQuestionVersion($tenantId)) ? QuestionVersion::query()->findOrFail($versionId)->question_id : null,
+            'source_question_version_id' => $versionId,
             'sequence' => 0,
             'points' => 5,
             'snapshot_stem' => 'Tidak dipetakan',
