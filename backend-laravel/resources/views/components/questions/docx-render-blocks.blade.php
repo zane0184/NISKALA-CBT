@@ -13,7 +13,7 @@
                 $hasRenderableContent = collect($runs)->contains(fn ($run) => is_array($run)
                     && (($run['type'] ?? null) === 'image'
                         || (($run['type'] ?? null) === 'text' && trim((string) ($run['text'] ?? '')) !== '')
-                        || ($run['type'] ?? null) === 'break'));
+                        ));
                 $alignment = in_array($block['align'] ?? null, ['left', 'right', 'center', 'justify'], true) ? $block['align'] : null;
             @endphp
             @if($hasRenderableContent)

@@ -331,7 +331,6 @@
                                                 $optionInlineBlocks = app(\App\Services\Questions\DocxInlineContentRenderer::class)->render(
                                                     (array) data_get($opt->metadata, 'inline_content_blocks', [])
                                                 );
-                                            @endphp
                                             $hasSeenOptionText = false;
                                             foreach ($optionInlineBlocks as &$optionBlock) {
                                                 foreach (($optionBlock['runs'] ?? []) as &$optionRun) {
