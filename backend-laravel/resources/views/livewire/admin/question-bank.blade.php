@@ -8,26 +8,28 @@
             min-height: 0 !important;
             width: 100% !important;
         }
+        .question-bank-stem-content,
         .question-bank-stem-content > * {
-            width: 100%;
-            text-align: start !important;
+            direction: ltr !important;
+            text-align: left !important;
+            align-self: stretch !important;
+            justify-content: flex-start !important;
+            width: 100% !important;
         }
         .question-bank-stem-content p,
-        .question-bank-stem-content div {
+        .question-bank-stem-content div,
+        .question-bank-stem-content span {
+            direction: ltr !important;
+            unicode-bidi: plaintext !important;
             float: none !important;
             text-align: left !important;
+            align-self: stretch !important;
+            justify-content: flex-start !important;
             width: 100% !important;
-            max-width: 100%;
+            max-width: 100% !important;
             margin: 0 !important;
             line-height: 1.45 !important;
             min-height: 0 !important;
-        }
-        .question-bank-stem-content span {
-            display: inline !important;
-            float: none !important;
-            width: auto !important;
-            margin: 0 !important;
-            line-height: 1.45 !important;
         }
         .question-bank-stem-content img {
             display: block !important;
@@ -208,6 +210,9 @@
                         unset($inlineBlock);
                         $displayStem = preg_replace('/^(\\s*(?:<p\\b[^>]*>\\s*)?)SOAL\\s+\\d+\\.?\\s*(?:\\[[^\\]]+\\]|\\([^)]*\\))\\s*/iu', '$1', (string) $q->currentVersion->stem);
                         $displayStem = preg_replace('/\\s*(?:<p\\b[^>]*>\\s*)?KUNCI\\s*:\\s*.*?(?:<\\/p>)?\\s*$/isu', '', (string) $displayStem);
+                        $displayStem = preg_replace('/\\R{2,}/u', "\n", (string) $displayStem) ?? $displayStem;
+                        $displayStem = preg_replace('/(?:<br\\s*\\/?\\s*>\\s*){2,}/iu', '<br>', $displayStem) ?? $displayStem;
+                        $displayStem = preg_replace('/<(p|div)\\b[^>]*>(?:\\s|&nbsp;|<br\\s*\\/?\\s*>)*<\\/\\1>/iu', '', $displayStem) ?? $displayStem;
                         $displayStem = preg_replace_callback('/<(p|div)\\b[^>]*>(.*?)<\\/\\1>/isu', function ($match) use ($normalizedOptionTextsForStem) {
                             $paragraphText = html_entity_decode(strip_tags($match[2]), ENT_QUOTES | ENT_HTML5, 'UTF-8');
                             $paragraphText = preg_replace('/^\\s*[A-E]\\s*[.)=:]\\s*/iu', '', $paragraphText) ?? $paragraphText;
@@ -236,11 +241,11 @@
                                 && !str_contains((string) $q->currentVersion->stem, (string) $media->id)
                         );
                     @endphp
-                    <div class="question-bank-stem-content prose prose-sm max-w-none text-navy-900 rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col items-start gap-2" style="min-height: 0 !important; gap: .375rem !important;">
+                    <div dir="ltr" class="question-bank-stem-content prose prose-sm max-w-none text-navy-900 rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col items-start gap-2" style="direction: ltr !important; text-align: left !important; align-self: stretch !important; justify-content: flex-start !important; width: 100% !important; min-height: 0 !important; gap: .375rem !important;">
                         @if($stemInlineBlocks !== [])
                             <x-questions.docx-render-blocks :blocks="$stemInlineBlocks" :option-texts="$optionTextsForStem" media-route="teacher.questions.media.show" :direction="data_get($q->currentVersion->metadata, 'rich_content.text_direction', 'auto')" />
                         @else
-                            <div dir="{{ data_get($q->currentVersion->metadata, 'rich_content.text_direction', 'auto') === 'rtl' ? 'rtl' : 'auto' }}">{!! app(\App\Support\RichQuestionContent::class)->withTeacherImageUrls($displayStem) !!}</div>
+                            <div dir="ltr" style="direction: ltr !important; text-align: left !important; align-self: stretch !important; justify-content: flex-start !important; width: 100% !important;">{!! app(\App\Support\RichQuestionContent::class)->withTeacherImageUrls($displayStem) !!}</div>
                         @endif
                         @if($standaloneQuestionMedia->isNotEmpty())
                             @foreach($standaloneQuestionMedia as $media)
