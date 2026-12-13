@@ -220,7 +220,14 @@ class QuestionBankLivewireActionTest extends TestCase
 
         $this->assertIsString($view);
         $this->assertStringContainsString('question-bank-stem-content img', $view);
+        $this->assertStringContainsString('flex-direction: column', $view);
+        $this->assertStringContainsString('align-items: flex-start', $view);
+        $this->assertStringContainsString('gap: .75rem', $view);
+        $this->assertStringContainsString('rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col items-start gap-3', $view);
+        $this->assertStringContainsString('text-align: start !important', $view);
         $this->assertStringContainsString('max-height: 220px', $view);
+        $this->assertStringContainsString('standaloneQuestionMedia as $media', $view);
+        $this->assertStringNotContainsString('flex flex-wrap gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3', $view);
         $this->assertStringContainsString('question-bank-option-content img', $view);
         $this->assertStringContainsString('max-height: 150px', $view);
         $this->assertStringContainsString('$renderedInlineMediaIds', $view);
@@ -229,7 +236,10 @@ class QuestionBankLivewireActionTest extends TestCase
         $this->assertStringContainsString("media_asset_ids", $view);
         $this->assertStringContainsString("SOAL\\\\s+\\\\d+", $view);
         $this->assertStringContainsString("KUNCI\\\\s*:", $view);
+        $this->assertStringContainsString("SOAL\\\\s+\\\\d+\\\\.\\\\s*\\\\[[^\\\\]]+\\\\]", $view);
         $this->assertStringContainsString('withTeacherImageUrls($displayStem)', $view);
+        $this->assertStringContainsString('question-bank-stem-content', $view);
+        $this->assertStringNotContainsString('justify-between', substr($view, strpos($view, 'question-bank-stem-content'), strpos($view, '@if(!empty($q->currentVersion->metadata[\'rich_content\'][\'blocked_features\']))') - strpos($view, 'question-bank-stem-content')));
         $this->assertStringContainsString('question-bank-option-content min-w-0', $view);
         $this->assertStringContainsString('flex items-start gap-2', $view);
     }
