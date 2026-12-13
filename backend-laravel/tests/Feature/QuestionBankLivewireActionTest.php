@@ -223,12 +223,17 @@ class QuestionBankLivewireActionTest extends TestCase
         $this->assertStringContainsString('flex-direction: column', $view);
         $this->assertStringContainsString('align-items: flex-start', $view);
         $this->assertStringContainsString('gap: .375rem', $view);
-        $this->assertStringContainsString('rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col items-start gap-2', $view);
+        $this->assertStringContainsString('rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col items-start text-left gap-2', $view);
         $this->assertStringContainsString('dir="ltr"', $view);
         $this->assertStringContainsString('text-align: left !important', $view);
         $this->assertStringContainsString('align-self: stretch !important', $view);
         $this->assertStringContainsString('justify-content: flex-start !important', $view);
-        $this->assertStringContainsString('max-height: 180px', $view);
+        $this->assertStringContainsString('max-height: 200px', $view);
+        $this->assertStringContainsString('display: flex !important; flex-direction: column !important; align-items: flex-start !important; text-align: left !important;', $view);
+        $this->assertStringContainsString('question-bank-stem-text', $view);
+        $this->assertStringContainsString('question-bank-source-preview', $view);
+        $this->assertStringContainsString('display: block !important', $view);
+        $this->assertStringContainsString('[.)=:]', $view);
         $this->assertStringContainsString('standaloneQuestionMedia as $media', $view);
         $this->assertStringNotContainsString('flex flex-wrap gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3', $view);
         $this->assertStringContainsString('question-bank-option-content img', $view);
@@ -242,14 +247,14 @@ class QuestionBankLivewireActionTest extends TestCase
         $this->assertStringContainsString('SOAL', $componentView);
         $this->assertStringContainsString('margin: .25rem 0', $componentView);
         $this->assertStringContainsString('max-height: 150px', $view);
-        $this->assertStringContainsString('$renderedInlineMediaIds', $view);
+        $this->assertStringContainsString('$stemImageIds', $view);
         $this->assertStringContainsString('$standaloneQuestionMedia', $view);
         $this->assertStringContainsString("->where('type', 'image')->pluck('media_id')", $view);
         $this->assertStringContainsString("media_asset_ids", $view);
         $this->assertStringContainsString("SOAL\\\\s+\\\\d+", $view);
         $this->assertStringContainsString("KUNCI\\\\s*:", $view);
         $this->assertStringContainsString("(?:\\\\[[^\\\\]]+\\\\]|\\\\([^)]*\\\\))", $view);
-        $this->assertStringContainsString('withTeacherImageUrls($displayStem)', $view);
+        $this->assertStringContainsString('$displayStemText', $view);
         $this->assertStringContainsString('question-bank-stem-content', $view);
         $this->assertStringContainsString('question-bank-option-content min-w-0', $view);
         $this->assertStringContainsString('$cleanOptionText', $view);
@@ -341,18 +346,30 @@ class QuestionBankLivewireActionTest extends TestCase
                 'major_version' => 1,
                 'minor_version' => 0,
                 'question_type' => 'MULTIPLE_CHOICE',
-                'stem' => '<p style="float:right;text-align:right">SOAL 17. [PG] Perhatikan gambar berikut!<img data-media-id="11111111-1111-4111-8111-111111111117" alt="Ilustrasi soal" style="float:left">adalah.... KUNCI: A</p>',
+                'stem' => '<table><tr><td style="text-align:right">SOAL 17. [PG] Perhatikan gambar berikut!</td><td><img data-media-id="11111111-1111-4111-8111-111111111117" alt="Ilustrasi soal"></td></tr><tr><td>yang ditunjukkan oleh huruf d pada</td><td>Proses pernafasan yang terjadi pada organ gambar tersebut adalah.... KUNCI: A</td></tr></table>',
                 'default_points' => 1,
                 'metadata' => [
                     'curriculum_mapping' => ['teacher_subject_assignment_id' => $assignment->id],
                     'rich_content' => [
                         'inline_content_blocks' => [[
                             'type' => 'DOCX_PARAGRAPH',
-                            'source_xml' => '<w:p><w:r><w:t>SOAL 2. [PG] Perhatikan gambar berikut! adalah.... KUNCI: A</w:t></w:r><w:r><w:drawing><a:blip r:embed="rId1"/></w:drawing></w:r></w:p>',
+                            'source_xml' => '<w:p><w:r><w:t>SOAL 2. [PG] Perhatikan gambar berikut!</w:t></w:r></w:p>',
+                            'inline_media' => [],
+                        ], [
+                            'type' => 'DOCX_PARAGRAPH',
+                            'source_xml' => '<w:p><w:r><w:drawing><a:blip r:embed="rId1"/></w:drawing><w:t>yang ditunjukkan oleh huruf d pada</w:t></w:r></w:p>',
                             'inline_media' => [[
                                 'relationship_id' => 'rId1',
                                 'media_asset_id' => '11111111-1111-4111-8111-111111111117',
                             ]],
+                        ], [
+                            'type' => 'DOCX_PARAGRAPH',
+                            'source_xml' => '<w:p><w:r><w:t>Proses pernafasan yang terjadi pada organ</w:t></w:r></w:p>',
+                            'inline_media' => [],
+                        ], [
+                            'type' => 'DOCX_PARAGRAPH',
+                            'source_xml' => '<w:p><w:r><w:t>gambar tersebut adalah.... KUNCI: A</w:t></w:r></w:p>',
+                            'inline_media' => [],
                         ], [
                             'type' => 'DOCX_PARAGRAPH',
                             'source_xml' => '<w:p><w:r><w:t>A. penyaringan udara secara kasar</w:t></w:r></w:p>',
@@ -384,19 +401,28 @@ class QuestionBankLivewireActionTest extends TestCase
         $response->assertSee('align-self: stretch !important', false);
         $response->assertSee('justify-content: flex-start !important', false);
         $response->assertSee('align-items: flex-start', false);
-        $response->assertSee('max-height: 180px', false);
+        $response->assertSee('max-height: 200px', false);
+        $response->assertSee('question-bank-stem-text', false);
+        $response->assertSee('display: block !important', false);
         $response->assertSee('Perhatikan gambar berikut!', false);
-        $response->assertSee('adalah....', false);
+        $response->assertSee('yang ditunjukkan oleh huruf d pada', false);
+        $response->assertSee('Proses pernafasan yang terjadi pada organ', false);
+        $response->assertSee('gambar tersebut adalah....', false);
+        $response->assertDontSee('<table', false);
+        $response->assertSee('gambar tersebut adalah....', false);
         $response->assertDontSee('SOAL 17. [PG]', false);
         $response->assertDontSee('SOAL 2. [PG]', false);
         $response->assertDontSee('KUNCI: A', false);
         $response->assertSee('penyaringan udara secara kasar', false);
         $response->assertDontSee('A. penyaringan udara secara kasar', false);
+        $response->assertDontSee('a. penyaringan udara secara kasar', false);
         $this->assertSame(2, substr_count($response->getContent(), 'penyaringan udara secara kasar'), 'Each option must appear once, only in its answer-choice section.');
         $this->assertStringContainsString('gap: .375rem', $response->getContent());
         $this->assertStringContainsString('margin: 0 !important', $response->getContent());
-        $this->assertStringContainsString('max-height: 180px', $response->getContent());
-        $this->assertSame(2, substr_count($response->getContent(), 'alt="Ilustrasi soal"'));
+        $this->assertStringContainsString('max-height: 200px', $response->getContent());
+        $this->assertStringContainsString('flex-direction: column !important', $response->getContent());
+        $this->assertStringContainsString('text-align: left !important', $response->getContent());
+        $this->assertSame(2, substr_count($response->getContent(), 'alt="Gambar soal"'));
     }
 
 }
