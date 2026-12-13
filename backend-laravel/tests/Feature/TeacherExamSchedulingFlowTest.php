@@ -146,8 +146,8 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $fixture = $this->createGuruWithoutCurriculumMaster();
         $this->actingAs($fixture['user']);
 
-        $component = new \\App\\Livewire\\Teacher\\QuestionDocxImport();
-        $reflection = new \\ReflectionClass($component);
+        $component = new \App\Livewire\Teacher\QuestionDocxImport();
+        $reflection = new \ReflectionClass($component);
         $method = $reflection->getMethod('curriculumChoicesForPreview');
         $method->setAccessible(true);
 
@@ -159,41 +159,41 @@ class TeacherExamSchedulingFlowTest extends TestCase
 
     private function createGuruWithoutCurriculumMaster(): array
     {
-        $tenant = \\App\\Models\\Tenant::factory()->create();
-        $context = new \\App\\Contexts\\TenantContext();
+        $tenant = \App\Models\Tenant::factory()->create();
+        $context = new \App\Contexts\TenantContext();
         $context->setTenantId($tenant->id);
-        $this->app->instance(\\App\\Contexts\\TenantContext::class, $context);
+        $this->app->instance(\App\Contexts\TenantContext::class, $context);
 
-        $user = \\App\\Models\\User::factory()->create(['is_active' => true]);
-        $role = \\App\\Models\\Role::create(['name' => 'GURU', 'label' => 'Guru']);
-        $permission = \\App\\Models\\Permission::create(['name' => 'question.manage', 'label' => 'Kelola Bank Soal']);
-        $viewPermission = \\App\\Models\\Permission::create(['name' => 'question.view', 'label' => 'Lihat Bank Soal']);
+        $user = \App\Models\User::factory()->create(['is_active' => true]);
+        $role = \App\Models\Role::create(['name' => 'GURU', 'label' => 'Guru']);
+        $permission = \App\Models\Permission::create(['name' => 'question.manage', 'label' => 'Kelola Bank Soal']);
+        $viewPermission = \App\Models\Permission::create(['name' => 'question.view', 'label' => 'Lihat Bank Soal']);
         $role->permissions()->attach([$permission->id, $viewPermission->id]);
         $user->roles()->attach($role->id);
 
-        $profile = \\App\\Models\\TeacherProfile::create([
+        $profile = \App\Models\TeacherProfile::create([
             'user_id' => $user->id,
             'employment_status' => 'HONORER',
             'nik' => '3174010101900001',
             'employee_identifier' => '3174010101900001',
             'full_name' => 'Guru Uji Override DOCX',
         ]);
-        $curriculum = \\App\\Models\\Curriculum::factory()->create();
-        $phase = \\App\\Models\\Phase::factory()->create(['curriculum_id' => $curriculum->id]);
-        $grade = \\App\\Models\\GradeLevel::factory()->create(['phase_id' => $phase->id, 'level' => 5]);
-        $year = \\App\\Models\\AcademicYear::factory()->create(['name' => '2026/2027']);
-        $semester = \\App\\Models\\Semester::create([
+        $curriculum = \App\Models\Curriculum::factory()->create();
+        $phase = \App\Models\Phase::factory()->create(['curriculum_id' => $curriculum->id]);
+        $grade = \App\Models\GradeLevel::factory()->create(['phase_id' => $phase->id, 'level' => 5]);
+        $year = \App\Models\AcademicYear::factory()->create(['name' => '2026/2027']);
+        $semester = \App\Models\Semester::create([
             'academic_year_id' => $year->id,
             'term' => 'GANJIL',
             'is_active' => true,
         ]);
-        $subject = \\App\\Models\\Subject::factory()->create(['name' => 'Matematika']);
-        $rombel = \\App\\Models\\Rombel::factory()->create([
+        $subject = \App\Models\Subject::factory()->create(['name' => 'Matematika']);
+        $rombel = \App\Models\Rombel::factory()->create([
             'academic_year_id' => $year->id,
             'grade_level_id' => $grade->id,
             'name' => 'V-A-DOCX-OVERRIDE',
         ]);
-        $assignment = \\App\\Models\\TeacherSubjectAssignment::create([
+        $assignment = \App\Models\TeacherSubjectAssignment::create([
             'teacher_profile_id' => $profile->id,
             'subject_id' => $subject->id,
             'rombel_id' => $rombel->id,
