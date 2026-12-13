@@ -228,7 +228,12 @@ class QuestionBankLivewireActionTest extends TestCase
         $this->assertStringContainsString('text-align: left !important', $view);
         $this->assertStringContainsString('align-self: stretch !important', $view);
         $this->assertStringContainsString('justify-content: flex-start !important', $view);
-        $this->assertStringContainsString('max-height: 180px', $view);
+        $this->assertStringContainsString('max-height: 200px', $view);
+        $this->assertStringContainsString('display: flex !important; flex-direction: column !important; align-items: flex-start !important; text-align: left !important;', $view);
+        $this->assertStringContainsString('question-bank-stem-text', $view);
+        $this->assertStringContainsString('question-bank-source-preview', $view);
+        $this->assertStringContainsString('display: block !important', $view);
+        $this->assertStringContainsString('[.)=:]', $view);
         $this->assertStringContainsString('standaloneQuestionMedia as $media', $view);
         $this->assertStringNotContainsString('flex flex-wrap gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3', $view);
         $this->assertStringContainsString('question-bank-option-content img', $view);
@@ -384,18 +389,27 @@ class QuestionBankLivewireActionTest extends TestCase
         $response->assertSee('align-self: stretch !important', false);
         $response->assertSee('justify-content: flex-start !important', false);
         $response->assertSee('align-items: flex-start', false);
-        $response->assertSee('max-height: 180px', false);
+        $response->assertSee('max-height: 200px', false);
+        $response->assertSee('question-bank-stem-text', false);
+        $response->assertSee('display: block !important', false);
         $response->assertSee('Perhatikan gambar berikut!', false);
+        $response->assertSee('yang ditunjukkan oleh huruf d pada', false);
+        $response->assertSee('Proses pernafasan yang terjadi pada organ', false);
+        $response->assertSee('gambar tersebut adalah....', false);
+        $response->assertDontSee('<table', false);
         $response->assertSee('adalah....', false);
         $response->assertDontSee('SOAL 17. [PG]', false);
         $response->assertDontSee('SOAL 2. [PG]', false);
         $response->assertDontSee('KUNCI: A', false);
         $response->assertSee('penyaringan udara secara kasar', false);
         $response->assertDontSee('A. penyaringan udara secara kasar', false);
+        $response->assertDontSee('a. penyaringan udara secara kasar', false);
         $this->assertSame(2, substr_count($response->getContent(), 'penyaringan udara secara kasar'), 'Each option must appear once, only in its answer-choice section.');
         $this->assertStringContainsString('gap: .375rem', $response->getContent());
         $this->assertStringContainsString('margin: 0 !important', $response->getContent());
-        $this->assertStringContainsString('max-height: 180px', $response->getContent());
+        $this->assertStringContainsString('max-height: 200px', $response->getContent());
+        $this->assertStringContainsString('flex-direction: column !important', $response->getContent());
+        $this->assertStringContainsString('text-align: left !important', $response->getContent());
         $this->assertSame(2, substr_count($response->getContent(), 'alt="Ilustrasi soal"'));
     }
 
