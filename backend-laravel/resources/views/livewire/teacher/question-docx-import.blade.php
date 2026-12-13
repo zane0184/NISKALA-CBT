@@ -401,7 +401,26 @@
                         <p class="text-[11px] text-slate-500">Tidak dicentang = tetap disimpan sebagai DRAFT. Semua soal tetap disimpan; tidak ada pilihan lewati.</p>
                     </div>
 
-                    <p class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] leading-5 text-slate-600">Pemetaan CP/TP/ATP tidak digunakan pada CBT tahun berjalan. Pemeriksaan dan publikasi soal tetap ditentukan oleh isi, kunci/rubrik, peninjauan sumber, dan bobot nilai.</p>
+                    <div class="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3">
+                        <p class="text-xs leading-5 text-indigo-950">Pemetaan CP/TP/ATP sudah dipilihkan otomatis oleh sistem sesuai mata pelajaran dan fase. Guru dapat langsung menyimpan/menerbitkan soal, atau mengubah pilihan di bawah ini bila diperlukan.</p>
+                        <div class="grid gap-3 md:grid-cols-2">
+                            <label class="block text-xs font-semibold text-slate-700">CP
+                                <select multiple size="3" wire:change="updateQuestionMapping({{ $index }}, 'cp', Array.from($event.target.selectedOptions).map(option => option.value))" class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+                                    @foreach($curriculumCpOptions as $cpOption)
+                                        <option value="{{ $cpOption['id'] }}" @selected(in_array($cpOption['id'], $question['mapping_cp_ids'] ?? [], true))>{{ $cpOption['label'] }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            <label class="block text-xs font-semibold text-slate-700">TP/ATP
+                                <select multiple size="3" wire:change="updateQuestionMapping({{ $index }}, 'outcome', Array.from($event.target.selectedOptions).map(option => option.value))" class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+                                    @foreach($curriculumOutcomeOptions as $outcomeOption)
+                                        <option value="{{ $outcomeOption['id'] }}" @selected(in_array($outcomeOption['id'], $question['mapping_outcome_ids'] ?? [], true))>{{ $outcomeOption['label'] }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                        </div>
+                        <p class="text-[11px] text-slate-500">{{ ($question['mapping_status'] ?? 'NOT_MAPPED') === 'AUTO_MAPPED' ? 'Pilihan otomatis tersedia. Pilihan dapat diubah secara opsional.' : ((($question['mapping_status'] ?? 'NOT_MAPPED') === 'MANUAL_SELECTION') ? 'Pilihan manual Guru akan digunakan.' : 'Master kurikulum untuk penugasan ini belum tersedia. Soal tetap dapat disimpan tanpa pemetaan.') }}</p>
+                    </div>
 
                     <div>
                         <label class="mb-2 block text-xs font-bold uppercase tracking-wide text-slate-500">Area soal · teks dan gambar</label>
