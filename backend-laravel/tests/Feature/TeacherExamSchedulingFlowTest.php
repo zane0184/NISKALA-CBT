@@ -2,10 +2,20 @@
 
 namespace Tests\Feature;
 
+use App\Contexts\TenantContext;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class TeacherExamSchedulingFlowTest extends TestCase
 {
+    use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        TenantContext::resetInstance();
+        parent::tearDown();
+    }
+
     public function test_teacher_exam_schedule_uses_explicit_wib_datetime_local_validation(): void
     {
         $source = file_get_contents(app_path('Livewire/Admin/ExamManagement.php'));
