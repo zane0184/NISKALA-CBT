@@ -327,7 +327,7 @@ class QuestionBankLivewireActionTest extends TestCase
                 'major_version' => 1,
                 'minor_version' => 0,
                 'question_type' => 'MULTIPLE_CHOICE',
-                'stem' => '<p style="float:right;text-align:right">SOAL 17. [PG] Perhatikan gambar berikut!<img src="/images/question-17.png" alt="Ilustrasi soal" style="float:left">adalah.... KUNCI: A</p>',
+                'stem' => '<p style="float:right;text-align:right">SOAL 17. [PG] Perhatikan gambar berikut!<img data-media-id="11111111-1111-4111-8111-111111111117" alt="Ilustrasi soal" style="float:left">adalah.... KUNCI: A</p>',
                 'default_points' => 1,
                 'metadata' => [
                     'curriculum_mapping' => ['teacher_subject_assignment_id' => $assignment->id],
