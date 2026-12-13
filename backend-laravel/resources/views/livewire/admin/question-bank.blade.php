@@ -1,18 +1,35 @@
 <div class="space-y-6">
     <style>
         .question-bank-stem-content {
-            display: flex;
-            flex-direction: column;
-            align-items: flex-start;
-            gap: .75rem;
+            display: flex !important;
+            flex-direction: column !important;
+            align-items: flex-start !important;
+            gap: .75rem !important;
+            width: 100% !important;
         }
         .question-bank-stem-content > * {
             width: 100%;
             text-align: start !important;
         }
+        .question-bank-stem-content p,
+        .question-bank-stem-content div,
+        .question-bank-stem-content span {
+            display: block !important;
+            float: none !important;
+            text-align: left !important;
+            width: 100% !important;
+            max-width: 100%;
+        }
         .question-bank-stem-content img {
-            display: block; max-width: 100%; max-height: 220px; width: auto; height: auto;
-            object-fit: contain; margin: .5rem 0; border-radius: .5rem;
+            display: block !important;
+            float: none !important;
+            max-width: 100% !important;
+            max-height: 220px !important;
+            width: auto !important;
+            height: auto !important;
+            object-fit: contain;
+            margin: .5rem 0;
+            border-radius: .5rem;
         }
         .question-bank-option-content img {
             display: block; max-width: 100%; max-height: 150px; width: auto; height: auto;
@@ -164,7 +181,7 @@
                                     continue;
                                 }
                                 if (!$hasSeenStemText) {
-                                    $inlineRun['text'] = preg_replace('/^\\s*SOAL\\s+\\d+\\.\\s*\\[[^\\]]+\\]\\s*/iu', '', (string) ($inlineRun['text'] ?? ''));
+                                    $inlineRun['text'] = preg_replace('/^\\s*SOAL\\s+\\d+\\.?\\s*(?:\\[[^\\]]+\\]|\\([^)]*\\))\\s*/iu', '', (string) ($inlineRun['text'] ?? ''));
                                     $hasSeenStemText = trim((string) ($inlineRun['text'] ?? '')) !== '';
                                 }
                                 $inlineRun['text'] = preg_replace('/\\s*KUNCI\\s*:\\s*.*$/iu', '', (string) ($inlineRun['text'] ?? ''));
@@ -172,7 +189,7 @@
                             unset($inlineRun);
                         }
                         unset($inlineBlock);
-                        $displayStem = preg_replace('/^(\\s*(?:<p\\b[^>]*>\\s*)?)SOAL\\s+\\d+\\.\\s*\\[[^\\]]+\\]\\s*/iu', '$1', (string) $q->currentVersion->stem);
+                        $displayStem = preg_replace('/^(\\s*(?:<p\\b[^>]*>\\s*)?)SOAL\\s+\\d+\\.?\\s*(?:\\[[^\\]]+\\]|\\([^)]*\\))\\s*/iu', '$1', (string) $q->currentVersion->stem);
                         $displayStem = preg_replace('/\\s*(?:<p\\b[^>]*>\\s*)?KUNCI\\s*:\\s*.*?(?:<\\/p>)?\\s*$/isu', '', (string) $displayStem);
                         $renderedInlineMediaIds = collect($stemInlineBlocks)
                             ->flatMap(fn ($block) => collect($block['runs'] ?? [])->where('type', 'image')->pluck('media_id'))
