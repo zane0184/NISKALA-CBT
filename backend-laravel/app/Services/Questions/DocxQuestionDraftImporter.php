@@ -188,6 +188,18 @@ class DocxQuestionDraftImporter
                 $questionOutcomeIds = array_values(array_unique(
                     $hasQuestionSpecificMapping ? ($row['mapping_outcome_ids'] ?? []) : $outcomeIds
                 ));
+
+                // Resolve only when neither the batch nor this row supplied a
+                // manual mapping. Partial manual choices remain pending review.
+                if ($questionCpIds === [] && $questionOutcomeIds === []) {
+                    $resolved = app(CurriculumAutoMappingResolver::class)->resolve(
+                        $assignment,
+                        trim((string) ($row['stem'] ?? '') . ' ' . (string) data_get($row, 'stimulus.content', ''))
+                    );
+                    $questionCpIds = $resolved['cp_ids'];
+                    $questionOutcomeIds = $resolved['outcome_ids'];
+                }
+
                 $question = Question::query()->create([
                     'tenant_id' => $tenantId,
                     'owner_type' => 'SUBJECT',
@@ -546,9 +558,8 @@ class DocxQuestionDraftImporter
                 $mappingMessage = null;
 
                 if ($questionCpIds === [] && $questionOutcomeIds === []) {
-                    // New DOCX draft versions have no prior mappings. Keep the
-                    // NOT_MAPPED state local to the importer and avoid invoking
-                    // curriculum services for a general question.
+                    // No checksum-verified CP or published, provenance-complete
+                    // TP/ATP exists for this assignment. Preserve NOT_MAPPED.
                     $mappingStatus = 'NOT_MAPPED';
                 } elseif ($questionCpIds !== [] && $questionOutcomeIds !== []) {
                     $mappingStatus = 'PENDING_TEACHER';

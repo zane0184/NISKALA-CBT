@@ -17,6 +17,8 @@ use App\Models\QuestionVersion;
 use App\Support\Security\TeacherAccess;
 use App\Support\Security\TeacherPortalAccess;
 use App\Services\AuditService;
+use App\Services\Questions\CurriculumAutoMappingResolver;
+use App\Services\TeacherPortal\QuestionVersionCurriculumMappingService;
 use App\Services\TeacherPortal\TeacherPortalDataService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -81,6 +83,7 @@ class QuestionBank extends Component
     public $selectedAssignmentId = '';
     public array $selectedCpIds = [];
     public array $selectedOutcomeIds = [];
+    public bool $curriculumSelectionManuallyChanged = false;
     public $selectedMaterialId = '';
     public $selectedMaterialTopicId = '';
     public $stem = '';
@@ -125,6 +128,7 @@ class QuestionBank extends Component
     {
         Gate::authorize('create', Question::class);
         $this->reset(['editingQuestionId', 'editingQuestionVersionId', 'editingQuestionVersionStatus', 'questionCode', 'stem', 'explanation', 'acceptedAnswers', 'optionA', 'optionB', 'optionC', 'optionD', 'correctOptions', 'matchingPairs', 'groupStatements', 'selectedSubjectId', 'selectedAssignmentId', 'selectedCpIds', 'selectedOutcomeIds', 'selectedMaterialId', 'selectedMaterialTopicId']);
+        $this->curriculumSelectionManuallyChanged = false;
         $this->questionType = 'MULTIPLE_CHOICE';
         $this->correctOption = 'A';
         $this->correctOptions = [];
@@ -174,6 +178,7 @@ class QuestionBank extends Component
             $this->selectedOutcomeIds = $version->tenantOutcomeMappings
                 ->where('teacher_subject_assignment_id', $this->selectedAssignmentId)
                 ->pluck('tenant_learning_outcome_id')->all();
+            $this->curriculumSelectionManuallyChanged = $this->selectedCpIds !== [] || $this->selectedOutcomeIds !== [];
             $firstMaterialMapping = $version->curriculumMappings
                 ->firstWhere('teacher_subject_assignment_id', $this->selectedAssignmentId);
             $this->selectedMaterialId = $firstMaterialMapping?->material_id ?? '';
@@ -251,6 +256,7 @@ class QuestionBank extends Component
     {
         $this->selectedCpIds = [];
         $this->selectedOutcomeIds = [];
+        $this->curriculumSelectionManuallyChanged = false;
         $this->selectedMaterialId = '';
         $this->selectedMaterialTopicId = '';
 
@@ -263,6 +269,22 @@ class QuestionBank extends Component
             ->first();
 
         $this->selectedSubjectId = $assignment?->subject_id ?? '';
+
+        if ($assignment) {
+            $resolved = app(CurriculumAutoMappingResolver::class)->resolve($assignment);
+            $this->selectedCpIds = $resolved['cp_ids'];
+            $this->selectedOutcomeIds = $resolved['outcome_ids'];
+        }
+    }
+
+    public function updatedSelectedCpIds($value): void
+    {
+        $this->curriculumSelectionManuallyChanged = true;
+    }
+
+    public function updatedSelectedOutcomeIds($value): void
+    {
+        $this->curriculumSelectionManuallyChanged = true;
     }
 
     public function updatedQuestionType($value)
@@ -471,13 +493,14 @@ class QuestionBank extends Component
             // Lock and revalidate the exact operational assignment in the same
             // transaction that writes the question/version provenance.
             $profile = app(TeacherPortalAccess::class)->profile($user);
-            TeacherSubjectAssignment::query()
+            $assignment = TeacherSubjectAssignment::query()
                 ->where('teacher_profile_id', $profile->id)
                 ->whereKey($this->selectedAssignmentId)
                 ->where('subject_id', $this->selectedSubjectId)
                 ->where('status', 'ACTIVE')
                 ->where(fn ($query) => $query->whereNull('starts_at')->orWhereDate('starts_at', '<=', now()->toDateString()))
                 ->where(fn ($query) => $query->whereNull('ends_at')->orWhereDate('ends_at', '>=', now()->toDateString()))
+                ->with(['rombel.gradeLevel.phase', 'subject', 'curriculumRegistration'])
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -725,9 +748,25 @@ class QuestionBank extends Component
                 }
             }
 
-            // CP/TP mapping edits are temporarily paused for CBT stabilization.
-            // Existing mapping rows remain untouched; mapping rows copied to a new
-            // version are limited to the selected exact teacher assignment.
+            // Respect explicit teacher choices. Only resolve defaults when the
+            // teacher has not touched either curriculum selector in this edit.
+            if (!$this->curriculumSelectionManuallyChanged
+                && $this->selectedCpIds === []
+                && $this->selectedOutcomeIds === []) {
+                $resolved = app(CurriculumAutoMappingResolver::class)->resolve($assignment, $this->stem);
+                $this->selectedCpIds = $resolved['cp_ids'];
+                $this->selectedOutcomeIds = $resolved['outcome_ids'];
+            }
+
+            $mappingResult = app(QuestionVersionCurriculumMappingService::class)->sync(
+                $version,
+                (string) $assignment->id,
+                $this->selectedCpIds,
+                $this->selectedOutcomeIds,
+                $this->selectedMaterialId !== '' ? (string) $this->selectedMaterialId : null,
+                $this->selectedMaterialTopicId !== '' ? (string) $this->selectedMaterialTopicId : null
+            );
+
             $versionMetadata = $version->metadata ?? [];
             $markDocxRepairFixed = false;
             $docxImport = $versionMetadata['docx_import'] ?? null;
@@ -768,6 +807,8 @@ class QuestionBank extends Component
                 [
                     'status' => $hasVersionMappings ? 'MAPPED' : 'NOT_MAPPED',
                     'teacher_subject_assignment_id' => (string) $this->selectedAssignmentId,
+                    'auto_mapping' => !$this->curriculumSelectionManuallyChanged,
+                    'resolved_at' => now()->toISOString(),
                 ]
             );
             $version->metadata = $versionMetadata;
