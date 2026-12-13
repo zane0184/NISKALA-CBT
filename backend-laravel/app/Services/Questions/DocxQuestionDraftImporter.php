@@ -6,6 +6,7 @@ use App\Models\MediaAsset;
 use App\Models\Question;
 use App\Models\QuestionOption;
 use App\Models\QuestionVersion;
+use App\Services\Questions\CurriculumAutoMappingResolver;
 use App\Models\TeacherSubjectAssignment;
 use App\Services\AuditService;
 use App\Services\TeacherPortal\QuestionVersionCurriculumMappingService;
@@ -180,7 +181,8 @@ class DocxQuestionDraftImporter
                 // A per-question override is an atomic CP + TP/ATP pair.
                 // Never combine one side of a local override with the other side
                 // from the batch default; partial local choices must stay pending.
-                $hasQuestionSpecificMapping = !empty($row['mapping_cp_ids'])
+                $hasQuestionSpecificMapping = !empty($row['mapping_manual'])
+                    || !empty($row['mapping_cp_ids'])
                     || !empty($row['mapping_outcome_ids']);
                 $questionCpIds = array_values(array_unique(
                     $hasQuestionSpecificMapping ? ($row['mapping_cp_ids'] ?? []) : $cpIds
@@ -188,10 +190,7 @@ class DocxQuestionDraftImporter
                 $questionOutcomeIds = array_values(array_unique(
                     $hasQuestionSpecificMapping ? ($row['mapping_outcome_ids'] ?? []) : $outcomeIds
                 ));
-
-                // Resolve only when neither the batch nor this row supplied a
-                // manual mapping. Partial manual choices remain pending review.
-                if ($questionCpIds === [] && $questionOutcomeIds === []) {
+                if (!$hasQuestionSpecificMapping && $questionCpIds === [] && $questionOutcomeIds === []) {
                     $resolved = app(CurriculumAutoMappingResolver::class)->resolve(
                         $assignment,
                         trim((string) ($row['stem'] ?? '') . ' ' . (string) data_get($row, 'stimulus.content', ''))
@@ -558,8 +557,9 @@ class DocxQuestionDraftImporter
                 $mappingMessage = null;
 
                 if ($questionCpIds === [] && $questionOutcomeIds === []) {
-                    // No checksum-verified CP or published, provenance-complete
-                    // TP/ATP exists for this assignment. Preserve NOT_MAPPED.
+                    // New DOCX draft versions have no prior mappings. Keep the
+                    // NOT_MAPPED state local to the importer and avoid invoking
+                    // curriculum services for a general question.
                     $mappingStatus = 'NOT_MAPPED';
                 } elseif ($questionCpIds !== [] && $questionOutcomeIds !== []) {
                     $mappingStatus = 'PENDING_TEACHER';

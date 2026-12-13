@@ -3,6 +3,10 @@
 namespace App\Livewire\Teacher;
 
 use App\Services\Questions\DocxQuestionDraftImporter;
+use App\Services\Questions\CurriculumAutoMappingResolver;
+use App\Models\MultiLearningOutcome;
+use App\Models\TenantLearningOutcome;
+use App\Models\TeacherSubjectAssignment;
 use App\Services\Questions\DocxQuestionMediaExtractor;
 use App\Services\Questions\DocxQuestionParser;
 use App\Services\Questions\DocxQuestionPublicationRules;
@@ -26,6 +30,8 @@ class QuestionDocxImport extends Component
     public string $selectedAssignmentId = '';
     public array $selectedCpIds = [];
     public array $selectedOutcomeIds = [];
+    public array $curriculumCpOptions = [];
+    public array $curriculumOutcomeOptions = [];
     protected array $questions = [];
     public array $questionSummaries = [];
     public ?string $batchCacheWarning = null;
@@ -376,10 +382,93 @@ class QuestionDocxImport extends Component
         );
     }
 
+    private function curriculumChoicesForPreview(): array
+    {
+        $assignment = $this->selectedAssignmentRow()['assignment'] ?? null;
+        if (!$assignment instanceof TeacherSubjectAssignment) {
+            return ['cp_options' => [], 'outcome_options' => []];
+        }
+
+        $mapping = app(CurriculumAutoMappingResolver::class)->resolve($assignment);
+        $cpOptions = MultiLearningOutcome::query()
+            ->where('tenant_id', $assignment->curriculum_owner_id)
+            ->where('multi_curriculum_version_id', $assignment->multi_curriculum_version_id)
+            ->whereIn('id', $mapping['cp_ids'])
+            ->where('outcome_type', 'CP')->where('status', 'ACTIVE')
+            ->orderBy('code')->get(['id', 'code', 'description'])
+            ->map(fn (MultiLearningOutcome $cp): array => [
+                'id' => (string) $cp->id,
+                'label' => trim((string) $cp->code . ' — ' . (string) $cp->description),
+            ])->all();
+
+        $outcomeOptions = TenantLearningOutcome::query()
+            ->where('tenant_id', (string) $assignment->tenant_id)
+            ->where('teacher_subject_assignment_id', (string) $assignment->id)
+            ->where('tenant_curriculum_registration_id', (string) $assignment->tenant_curriculum_registration_id)
+            ->where('multi_curriculum_version_id', (string) $assignment->multi_curriculum_version_id)
+            ->where('curriculum_owner_id', (string) $assignment->curriculum_owner_id)
+            ->where('subject_id', (string) $assignment->subject_id)
+            ->whereIn('id', $mapping['outcome_ids'])
+            ->whereIn('outcome_type', ['TP', 'ATP'])->where('status', 'PUBLISHED')
+            ->where('is_current', true)->orderBy('sequence_number')
+            ->get(['id', 'code', 'title', 'outcome_type'])
+            ->map(fn (TenantLearningOutcome $outcome): array => [
+                'id' => (string) $outcome->id,
+                'label' => trim((string) $outcome->code . ' — ' . (string) $outcome->title . ' (' . $outcome->outcome_type . ')'),
+            ])->all();
+
+        return ['cp_options' => $cpOptions, 'outcome_options' => $outcomeOptions];
+    }
+
+    public function updateQuestionMapping(int $questionIndex, string $mappingType, array $ids): void
+    {
+        $this->authorizeAccess();
+        abort_unless(isset($this->questions[$questionIndex]), 404, 'Soal preview tidak ditemukan.');
+        abort_unless(in_array($mappingType, ['cp', 'outcome'], true), 422);
+        $options = $this->curriculumChoicesForPreview()[
+            $mappingType === 'cp' ? 'cp_options' : 'outcome_options'
+        ];
+        $allowedIds = collect($options)->pluck('id')->all();
+        $ids = array_values(array_unique(array_filter(array_map('strval', $ids))));
+        abort_unless(count(array_diff($ids, $allowedIds)) === 0, 422,
+            'Pilihan kurikulum tidak sesuai dengan penugasan aktif.');
+
+        $field = $mappingType === 'cp' ? 'mapping_cp_ids' : 'mapping_outcome_ids';
+        $this->questions[$questionIndex][$field] = $ids;
+        $this->questions[$questionIndex]['mapping_manual'] = true;
+        $this->questions[$questionIndex]['mapping_status'] = 'MANUAL_SELECTION';
+        $this->persistQuestionCache();
+    }
+
+    private function reapplyCurriculumDefaults(): void
+    {
+        $assignment = $this->selectedAssignmentRow()['assignment'] ?? null;
+        if (!$assignment instanceof TeacherSubjectAssignment) {
+            return;
+        }
+        $resolver = app(CurriculumAutoMappingResolver::class);
+        foreach ($this->questions as $index => $question) {
+            if (!empty($question['mapping_manual'])) {
+                continue;
+            }
+            $resolved = $resolver->resolve($assignment,
+                trim((string) ($question['stem'] ?? '') . ' ' . (string) data_get($question, 'stimulus.content', '')));
+            $this->questions[$index]['mapping_cp_ids'] = $resolved['cp_ids'];
+            $this->questions[$index]['mapping_outcome_ids'] = $resolved['outcome_ids'];
+            $this->questions[$index]['mapping_status'] = $resolved['cp_ids'] !== [] && $resolved['outcome_ids'] !== []
+                ? 'AUTO_MAPPED' : 'NOT_MAPPED';
+        }
+        $choices = $this->curriculumChoicesForPreview();
+        $this->curriculumCpOptions = $choices['cp_options'];
+        $this->curriculumOutcomeOptions = $choices['outcome_options'];
+        $this->persistQuestionCache();
+    }
+
     public function updatedSelectedAssignmentId(): void
     {
         $this->selectedCpIds = [];
         $this->selectedOutcomeIds = [];
+        $this->reapplyCurriculumDefaults();
 
         // Multi-section DOCX is previewed before its assignment is chosen.
         if ($this->hasPreview && $this->previewHash && $this->requiresSectionSplit
@@ -399,6 +488,8 @@ class QuestionDocxImport extends Component
         $this->selectedAssignmentId = '';
         $this->selectedCpIds = [];
         $this->selectedOutcomeIds = [];
+        $this->curriculumCpOptions = [];
+        $this->curriculumOutcomeOptions = [];
         $this->previewAssignmentId = null;
 
         // Each document section is imported as its own batch. Rebalance only
@@ -680,6 +771,10 @@ class QuestionDocxImport extends Component
         }
 
         $this->questions = array_map(function (array $question): array {
+            $question['mapping_cp_ids'] = [];
+            $question['mapping_outcome_ids'] = [];
+            $question['mapping_manual'] = false;
+            $question['mapping_status'] = 'NOT_MAPPED';
             $question['import_action'] = 'PUBLISH';
             $question['publish_on_import'] = true;
             $question['difficulty'] = $question['difficulty'] ?? 'MEDIUM';
@@ -756,10 +851,13 @@ class QuestionDocxImport extends Component
             $this->selectedAssignmentId = '';
             $this->selectedCpIds = [];
             $this->selectedOutcomeIds = [];
+            $this->curriculumCpOptions = [];
+            $this->curriculumOutcomeOptions = [];
             $this->previewAssignmentId = null;
         } else {
             abort_unless($this->selectedAssignmentRow(), 403, 'Penugasan tidak ditemukan atau bukan milik Guru yang sedang masuk.');
             $this->previewAssignmentId = $this->selectedAssignmentId;
+            $this->reapplyCurriculumDefaults();
         }
         $this->summary = [
             'total' => $result['total'],
@@ -767,6 +865,12 @@ class QuestionDocxImport extends Component
             'invalid' => $result['invalid'],
             'excluded' => count($this->excludedContent),
         ];
+        if (!$this->requiresSectionSplit && $this->selectedAssignmentId !== '') {
+            $this->reapplyCurriculumDefaults();
+        } else {
+            $this->curriculumCpOptions = [];
+            $this->curriculumOutcomeOptions = [];
+        }
         $this->createImagePreview($this->file->getRealPath(), $this->questions);
         $this->previewHash = $result['file_sha256'];
         $this->hasPreview = true;
@@ -857,12 +961,14 @@ class QuestionDocxImport extends Component
             // locators, media references, OOXML fragments, blocked features and
             // parser review reasons always come from the fresh server parse.
             $questionRow = $sourceRow;
+            $questionRow['mapping_cp_ids'] = array_values($previewRow['mapping_cp_ids'] ?? []);
+            $questionRow['mapping_outcome_ids'] = array_values($previewRow['mapping_outcome_ids'] ?? []);
+            $questionRow['mapping_manual'] = (bool) ($previewRow['mapping_manual'] ?? false);
             foreach (['question_type', 'stem', 'difficulty', 'options', 'statements', 'matching_pairs', 'accepted_answers', 'table_rows', 'default_points', 'explanation', 'answer_key_confirmed', 'publish_on_import'] as $editableField) {
                 if (array_key_exists($editableField, $previewRow)) {
                     $questionRow[$editableField] = $previewRow[$editableField];
                 }
             }
-            unset($questionRow['mapping_cp_ids'], $questionRow['mapping_outcome_ids']);
 
             // Keep option media references from the fresh server-side parse;
             // Livewire may submit editable text/answer flags, never source paths.
