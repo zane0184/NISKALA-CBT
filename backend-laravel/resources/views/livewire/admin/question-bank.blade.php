@@ -255,6 +255,7 @@
                             fn ($media) => in_array($media->mime_type, ['image/jpeg', 'image/png', 'image/webp'], true)
                                 && !$optionMediaIds->contains((string) $media->id)
                                 && !$stemImageIds->contains((string) $media->id)
+                                && !str_contains((string) $q->currentVersion->stem, (string) $media->id)
                         );
                     @endphp
                     <div dir="ltr" class="question-bank-stem-content prose prose-sm max-w-none text-navy-900 rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col items-start text-left gap-2" style="display: flex !important; flex-direction: column !important; align-items: flex-start !important; text-align: left !important; gap: .5rem !important; width: 100% !important;">
