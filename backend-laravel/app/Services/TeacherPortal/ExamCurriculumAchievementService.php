@@ -11,7 +11,6 @@ use App\Models\MultiLearningOutcome;
 use App\Models\QuestionVersionCurriculumMapping;
 use App\Models\QuestionVersionTenantOutcomeMapping;
 use App\Models\TenantLearningOutcome;
-use Illuminate\Support\Collection;
 
 class ExamCurriculumAchievementService
 {
