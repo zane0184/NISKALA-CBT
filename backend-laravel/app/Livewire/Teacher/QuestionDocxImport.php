@@ -851,10 +851,13 @@ class QuestionDocxImport extends Component
             $this->selectedAssignmentId = '';
             $this->selectedCpIds = [];
             $this->selectedOutcomeIds = [];
+            $this->curriculumCpOptions = [];
+            $this->curriculumOutcomeOptions = [];
             $this->previewAssignmentId = null;
         } else {
             abort_unless($this->selectedAssignmentRow(), 403, 'Penugasan tidak ditemukan atau bukan milik Guru yang sedang masuk.');
             $this->previewAssignmentId = $this->selectedAssignmentId;
+            $this->reapplyCurriculumDefaults();
         }
         $this->summary = [
             'total' => $result['total'],
