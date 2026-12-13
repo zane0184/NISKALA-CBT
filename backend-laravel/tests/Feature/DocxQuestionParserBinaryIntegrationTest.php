@@ -761,6 +761,54 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
     }
 
 
+    public function test_real_docx_binary_closes_numbered_statement_question_before_next_untagged_question(): void
+    {
+        $paragraph = static fn (string $value): string => '<w:p><w:r><w:t xml:space="preserve">'
+            . htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</w:t></w:r></w:p>';
+
+        $path = $this->createRawDocx([
+            $paragraph('4. Perhatikan pernyataan berikut ini!'),
+            $paragraph('1) Menutup aurat ketika berpakaian.'),
+            $paragraph('2) Memakai pakaian yang bersih dan rapi.'),
+            $paragraph('3) Memakai pakaian yang sesuai dengan syariat.'),
+            $paragraph('Adab berpakaian yang benar terdapat pada nomor'),
+            $paragraph('a. 1'),
+            $paragraph('b. 2'),
+            $paragraph('c. 3'),
+            $paragraph('5. Syakir baru selesai bermain di halaman dan tubuhnya berkeringat.'),
+            $paragraph('a. Langsung tidur'),
+            $paragraph('b. Mandi dan membersihkan tubuh'),
+            $paragraph('c. Memakai baju yang sama'),
+        ]);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+
+        $this->assertSame(2, $parsed['total']);
+        $questionFour = $parsed['questions'][0];
+        $questionFive = $parsed['questions'][1];
+
+        $this->assertSame(4, $questionFour['number']);
+        $this->assertSame(
+            ['A', 'B', 'C'],
+            array_column($questionFour['options'], 'option_key')
+        );
+        $this->assertSame(['1', '2', '3'], array_column($questionFour['options'], 'content'));
+        $this->assertCount(3, $questionFour['options'], 'Question 5 content must not leak into question 4 options A-G.');
+        $this->assertStringContainsString('Adab berpakaian yang benar', $questionFour['stem']);
+
+        $this->assertSame(5, $questionFive['number']);
+        $this->assertStringContainsString('Syakir baru selesai bermain', $questionFive['stem']);
+        $this->assertSame(
+            ['A', 'B', 'C'],
+            array_column($questionFive['options'], 'option_key')
+        );
+        $this->assertSame(
+            ['Langsung tidur', 'Mandi dan membersihkan tubuh', 'Memakai baju yang sama'],
+            array_column($questionFive['options'], 'content')
+        );
+        $this->assertCount(3, $questionFive['options']);
+    }
+
     public function test_real_docx_binary_renders_native_word_bar_chart_as_png_and_binds_it_to_its_question(): void
     {
         if (!function_exists('imagecreatetruecolor') || !function_exists('imagepng')) {
