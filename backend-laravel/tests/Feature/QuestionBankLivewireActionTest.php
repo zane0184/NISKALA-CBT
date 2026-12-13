@@ -222,10 +222,10 @@ class QuestionBankLivewireActionTest extends TestCase
         $this->assertStringContainsString('question-bank-stem-content img', $view);
         $this->assertStringContainsString('flex-direction: column', $view);
         $this->assertStringContainsString('align-items: flex-start', $view);
-        $this->assertStringContainsString('gap: .5rem', $view);
+        $this->assertStringContainsString('gap: .375rem', $view);
         $this->assertStringContainsString('rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col items-start gap-2', $view);
         $this->assertStringContainsString('text-align: start !important', $view);
-        $this->assertStringContainsString('max-height: 220px', $view);
+        $this->assertStringContainsString('max-height: 180px', $view);
         $this->assertStringContainsString('standaloneQuestionMedia as $media', $view);
         $this->assertStringNotContainsString('flex flex-wrap gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3', $view);
         $this->assertStringContainsString('question-bank-option-content img', $view);
@@ -345,6 +345,10 @@ class QuestionBankLivewireActionTest extends TestCase
                                 'relationship_id' => 'rId1',
                                 'media_asset_id' => '11111111-1111-4111-8111-111111111117',
                             ]],
+                        ], [
+                            'type' => 'DOCX_PARAGRAPH',
+                            'source_xml' => '<w:p><w:r><w:t>A. penyaringan udara secara kasar</w:t></w:r></w:p>',
+                            'inline_media' => [],
                         ]],
                     ],
                 ],
@@ -368,7 +372,7 @@ class QuestionBankLivewireActionTest extends TestCase
         $response->assertOk();
         $response->assertSee('flex-direction: column', false);
         $response->assertSee('align-items: flex-start', false);
-        $response->assertSee('max-height: 220px', false);
+        $response->assertSee('max-height: 180px', false);
         $response->assertSee('Perhatikan gambar berikut!', false);
         $response->assertSee('adalah....', false);
         $response->assertDontSee('SOAL 17. [PG]', false);
@@ -376,6 +380,10 @@ class QuestionBankLivewireActionTest extends TestCase
         $response->assertDontSee('KUNCI: A', false);
         $response->assertSee('penyaringan udara secara kasar', false);
         $response->assertDontSee('A. penyaringan udara secara kasar', false);
+        $this->assertSame(2, substr_count($response->getContent(), 'penyaringan udara secara kasar'), 'Each option must appear once, only in its answer-choice section.');
+        $this->assertStringContainsString('gap: .375rem', $response->getContent());
+        $this->assertStringContainsString('margin: 0 !important', $response->getContent());
+        $this->assertStringContainsString('max-height: 180px', $response->getContent());
         $this->assertSame(2, substr_count($response->getContent(), 'alt="Ilustrasi soal"'));
     }
 
