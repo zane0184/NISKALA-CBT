@@ -1,11 +1,37 @@
-@props(['blocks' => [], 'mediaRoute' => 'teacher.questions.media.show', 'mediaRouteParameters' => [], 'direction' => 'auto'])
-<div dir="{{ in_array($direction, ['ltr', 'rtl'], true) ? $direction : 'auto' }}" class="docx-render-blocks space-y-2 break-words [overflow-wrap:anywhere]">
+@props(['blocks' => [], 'optionTexts' => [], 'mediaRoute' => 'teacher.questions.media.show', 'mediaRouteParameters' => [], 'direction' => 'auto'])
+<div dir="{{ in_array($direction, ['ltr', 'rtl'], true) ? $direction : 'auto' }}" class="docx-render-blocks break-words [overflow-wrap:anywhere]" style="display: flex !important; flex-direction: column !important; gap: .375rem !important; min-height: 0 !important;">
     <style>
-        .docx-render-blocks > p { margin: .25rem 0; line-height: 1.5; }
-        .docx-render-blocks > p:empty { display: none; }
-        .docx-render-blocks img { margin: .25rem 0; }
+        .docx-render-blocks > p,
+        .docx-render-blocks > div { margin: 0 !important; line-height: 1.45 !important; min-height: 0 !important; }
+        .docx-render-blocks > p:empty { display: none !important; }
+        .docx-render-blocks img { margin: .25rem 0 !important; max-height: 180px !important; width: auto !important; }
     </style>
     @php
+        $normalizedOptionTexts = array_values(array_unique(array_filter(array_map(function ($optionText) {
+            $optionText = html_entity_decode(strip_tags((string) $optionText), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $optionText = preg_replace('/^\\s*[A-E]\\s*[.)=:]\\s*/iu', '', $optionText) ?? $optionText;
+            $optionText = preg_replace('/[\\s\\p{Z}]+/u', ' ', trim($optionText)) ?? trim($optionText);
+            return trim(mb_strtolower($optionText), " \\t\\n\\r\\0\\x0B.,;:");
+        }, $optionTexts))));
+        foreach ($blocks as &$candidateBlock) {
+            if (!is_array($candidateBlock) || ($candidateBlock['type'] ?? null) !== 'paragraph') {
+                continue;
+            }
+            $candidateText = implode('', array_map(
+                fn ($run): string => is_array($run) && ($run['type'] ?? null) === 'text' ? (string) ($run['text'] ?? '') : '',
+                $candidateBlock['runs'] ?? []
+            ));
+            $candidateText = preg_replace('/^\\s*[A-E]\\s*[.)=:]\\s*/iu', '', $candidateText) ?? $candidateText;
+            $candidateText = preg_replace('/[\\s\\p{Z}]+/u', ' ', trim($candidateText)) ?? trim($candidateText);
+            $candidateText = trim(mb_strtolower($candidateText), " \\t\\n\\r\\0\\x0B.,;:");
+            if ($candidateText !== '' && in_array($candidateText, $normalizedOptionTexts, true)) {
+                $candidateBlock['runs'] = array_values(array_filter(
+                    $candidateBlock['runs'] ?? [],
+                    fn ($run): bool => !is_array($run) || ($run['type'] ?? null) !== 'text'
+                ));
+            }
+        }
+        unset($candidateBlock);
         $hasSeenQuestionText = false;
         $blocks = array_values(array_filter($blocks, function ($block) {
             if (!is_array($block) || ($block['type'] ?? null) !== 'paragraph') {
