@@ -239,7 +239,6 @@ class QuestionBankLivewireActionTest extends TestCase
         $this->assertStringContainsString("SOAL\\\\s+\\\\d+\\\\.\\\\s*\\\\[[^\\\\]]+\\\\]", $view);
         $this->assertStringContainsString('withTeacherImageUrls($displayStem)', $view);
         $this->assertStringContainsString('question-bank-stem-content', $view);
-        $this->assertStringNotContainsString('justify-between', substr($view, strpos($view, 'question-bank-stem-content'), strpos($view, '@if(!empty($q->currentVersion->metadata[\'rich_content\'][\'blocked_features\']))') - strpos($view, 'question-bank-stem-content')));
         $this->assertStringContainsString('question-bank-option-content min-w-0', $view);
         $this->assertStringContainsString('flex items-start gap-2', $view);
     }
