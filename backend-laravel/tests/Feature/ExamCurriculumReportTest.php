@@ -17,6 +17,12 @@ use App\Models\AcademicYear;
 use App\Models\Semester;
 use App\Models\Subject;
 use App\Models\TenantCurriculumRegistration;
+use App\Models\TeacherProfile;
+use App\Models\TeacherSubjectAssignment;
+use App\Models\Curriculum;
+use App\Models\Phase;
+use App\Models\GradeLevel;
+use App\Models\Rombel;
 use App\Models\Question;
 use App\Models\QuestionVersion;
 use App\Models\QuestionVersionCurriculumMapping;
@@ -89,6 +95,39 @@ class ExamCurriculumReportTest extends TestCase
             'status' => 'ACTIVE',
             'registered_at' => now(),
         ]);
+        $teacherUser = \App\Models\User::factory()->create();
+        $teacher = TeacherProfile::query()->create([
+            'tenant_id' => $tenantId,
+            'user_id' => $teacherUser->id,
+            'full_name' => $teacherUser->name,
+            'employment_status' => 'ACTIVE',
+        ]);
+        $baseCurriculum = Curriculum::factory()->create(['tenant_id' => $tenantId]);
+        $phase = Phase::factory()->create([
+            'tenant_id' => $tenantId,
+            'curriculum_id' => $baseCurriculum->id,
+        ]);
+        $gradeLevel = GradeLevel::factory()->create([
+            'tenant_id' => $tenantId,
+            'phase_id' => $phase->id,
+        ]);
+        $rombel = Rombel::factory()->create([
+            'tenant_id' => $tenantId,
+            'academic_year_id' => $academicYear->id,
+            'grade_level_id' => $gradeLevel->id,
+        ]);
+        $assignment = TeacherSubjectAssignment::query()->create([
+            'tenant_id' => $tenantId,
+            'teacher_profile_id' => $teacher->id,
+            'subject_id' => $subject->id,
+            'rombel_id' => $rombel->id,
+            'academic_year_id' => $academicYear->id,
+            'semester_id' => $semester->id,
+            'status' => 'ACTIVE',
+            'multi_curriculum_version_id' => $curriculumVersion->id,
+            'curriculum_owner_id' => $tenantId,
+            'tenant_curriculum_registration_id' => $registration->id,
+        ]);
         $curriculumStructure = MultiCurriculumStructure::query()->create([
             'tenant_id' => $tenantId,
             'multi_curriculum_version_id' => $curriculumVersion->id,
@@ -113,7 +152,7 @@ class ExamCurriculumReportTest extends TestCase
             'curriculum_owner_id' => $tenantId,
             'subject_id' => $subject->id,
             'multi_curriculum_structure_id' => $curriculumStructure->id,
-            'teacher_subject_assignment_id' => (string) \Illuminate\Support\Str::uuid(),
+            'teacher_subject_assignment_id' => $assignment->id,
             'academic_year_id' => $academicYear->id,
             'parent_cp_id' => $cp->id,
             'outcome_type' => 'TP',
