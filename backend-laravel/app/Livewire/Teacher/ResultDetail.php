@@ -9,6 +9,7 @@ use App\Models\ExamAttemptScore;
 use App\Services\ScoringService;
 use App\Services\AuditService;
 use App\Services\Analytics\AnalyticsCacheService;
+use App\Services\TeacherPortal\ExamCurriculumAchievementService;
 use Livewire\Component;
 use Illuminate\Support\Facades\DB;
 
@@ -253,7 +254,8 @@ class ResultDetail extends Component
             ->sortBy('snapshot.sequence');
 
         return view('livewire.teacher.result-detail', [
-            'questionScores' => $questionScores
+            'questionScores' => $questionScores,
+            'curriculumAchievement' => app(ExamCurriculumAchievementService::class)->forExam($this->exam),
         ])->layout('layouts.teacher');
     }
 }
