@@ -211,9 +211,10 @@
                             return trim(mb_strtolower($optionText), " \\t\\n\\r\\0\\x0B.,;:");
                         })->filter()->values()->all();
                         $stemTextParts = collect($stemInlineBlocks)
-                            ->flatMap(fn ($block) => collect($block['runs'] ?? [])
+                            ->map(fn ($block) => collect($block['runs'] ?? [])
                                 ->where('type', 'text')
-                                ->pluck('text'))
+                                ->pluck('text')
+                                ->implode(''))
                             ->map(fn ($text) => trim((string) $text))
                             ->filter();
                         $stemTextParts = $stemTextParts->reject(function ($text) use ($normalizedOptionTextsForStem) {
@@ -222,14 +223,14 @@
                             $normalizedText = preg_replace('/[\\s\\p{Z}]+/u', ' ', trim($normalizedText)) ?? trim($normalizedText);
                             return in_array(trim(mb_strtolower($normalizedText), " \\t\\n\\r\\0\\x0B.,;:"), $normalizedOptionTextsForStem, true);
                         });
-                        $displayStemText = $stemTextParts->implode(' ');
+                        $displayStemText = $stemTextParts->implode("\n");
                         if (trim($displayStemText) === '') {
                             $plainStemMarkup = preg_replace('/<[^>]+>/u', ' ', (string) $q->currentVersion->stem) ?? (string) $q->currentVersion->stem;
                             $displayStemText = html_entity_decode(strip_tags($plainStemMarkup), ENT_QUOTES | ENT_HTML5, 'UTF-8');
                         }
                         $displayStemText = preg_replace('/^\\s*SOAL\\s+\\d+\\.?\\s*(?:\\[[^\\]]+\\]|\\([^)]*\\))?\\s*/iu', '', $displayStemText) ?? $displayStemText;
                         $displayStemText = preg_replace('/\\s*KUNCI\\s*:\\s*.*$/iu', '', $displayStemText) ?? $displayStemText;
-                        $displayStemText = preg_replace('/[\\s\\p{Z}]+/u', ' ', trim($displayStemText)) ?? trim($displayStemText);
+                        $displayStemText = preg_replace('/[ \\t\\p{Z}]+/u', ' ', trim($displayStemText)) ?? trim($displayStemText);
 
                         $stemImageIds = collect($stemInlineBlocks)
                             ->flatMap(fn ($block) => collect($block['runs'] ?? [])->where('type', 'image')->pluck('media_id'));
@@ -251,11 +252,44 @@
                             );
                         }
                         $optionMediaIds = $optionMediaIds->unique()->values();
+                        $collectQuestionMediaIds = function ($value) use (&$collectQuestionMediaIds): array {
+                            if (is_string($value)) {
+                                return [$value];
+                            }
+                            if (!is_array($value)) {
+                                return [];
+                            }
+                            $ids = [];
+                            foreach ($value as $key => $item) {
+                                if (in_array((string) $key, ['media_asset_id', 'media_id', 'id'], true) && is_string($item)) {
+                                    $ids[] = $item;
+                                } elseif (is_array($item)) {
+                                    $ids = array_merge($ids, $collectQuestionMediaIds($item));
+                                } elseif (is_string($item) && is_numeric($key)) {
+                                    $ids[] = $item;
+                                }
+                            }
+                            return $ids;
+                        };
+                        $questionMediaIds = collect([
+                            data_get($q->currentVersion->metadata, 'media_asset_ids', []),
+                            data_get($q->currentVersion->metadata, 'media_assets', []),
+                            data_get($q->currentVersion->metadata, 'stimulus_media', []),
+                            data_get($q->currentVersion->metadata, 'docx_blocks', []),
+                            data_get($q->currentVersion->metadata, 'rich_content.media_assets', []),
+                            data_get($q->currentVersion->metadata, 'rich_content.stimulus_media', []),
+                            data_get($q->currentVersion->metadata, 'rich_content.docx_blocks', []),
+                            data_get($q->currentVersion->metadata, 'rich_content.inline_content_blocks', []),
+                        ])->flatMap(fn ($value) => $collectQuestionMediaIds($value))
+                            ->filter(fn ($id) => is_string($id) && $id !== '')
+                            ->unique()
+                            ->values();
                         $standaloneQuestionMedia = $q->currentVersion->media->filter(
                             fn ($media) => in_array($media->mime_type, ['image/jpeg', 'image/png', 'image/webp'], true)
                                 && !$optionMediaIds->contains((string) $media->id)
                                 && !$stemImageIds->contains((string) $media->id)
                                 && !str_contains((string) $q->currentVersion->stem, (string) $media->id)
+                                && ($questionMediaIds->isEmpty() || $questionMediaIds->contains((string) $media->id))
                         );
                     @endphp
                     <div dir="ltr" class="question-bank-stem-content prose prose-sm max-w-none text-navy-900 rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col items-start text-left gap-2" style="display: flex !important; flex-direction: column !important; align-items: flex-start !important; text-align: left !important; gap: .5rem !important; width: 100% !important;">
@@ -293,7 +327,7 @@
                                     <div class="w-full flex flex-col items-start text-left gap-1">
                                         @foreach($stemBlockRuns as $stemRun)
                                             @if(($stemRun['type'] ?? null) === 'image')
-                                                <img src="{{ route('teacher.questions.media.show', ['media' => $stemRun['media_id']]) }}" alt="Gambar soal" loading="lazy" style="display: block; max-width: 100%; max-height: 200px; width: auto; height: auto; object-fit: contain; border-radius: .5rem; margin: .25rem 0;">
+                                                <img src="{{ route('teacher.questions.media.show', ['media' => $stemRun['media_id']]) }}" alt="Gambar soal" loading="lazy" style="display: block; max-width: 100%; max-height: 220px; width: auto; height: auto; object-fit: contain; border-radius: .5rem; margin: .25rem 0;">
                                             @elseif(($stemRun['type'] ?? null) === 'text' && trim((string) ($stemRun['text'] ?? '')) !== '')
                                                 <span class="question-bank-stem-text w-full" style="text-align: left !important;">{{ $stemRun['text'] }}</span>
                                             @elseif(($stemRun['type'] ?? null) === 'break')
@@ -305,14 +339,14 @@
                             @endforeach
                         @else
                             @if($displayStemText !== '')
-                                <p class="question-bank-stem-text" style="text-align: left !important; width: 100% !important; margin: 0 !important;">{{ $displayStemText }}</p>
+                                <p class="question-bank-stem-text whitespace-pre-wrap" style="white-space: pre-wrap; text-align: left !important; width: 100% !important; margin: 0 !important;">{{ $displayStemText }}</p>
                             @endif
                             @foreach($stemImageIds as $mediaId)
-                                <img src="{{ route('teacher.questions.media.show', ['media' => $mediaId]) }}" alt="Gambar soal" loading="lazy" style="display: block; max-width: 100%; max-height: 200px; width: auto; height: auto; object-fit: contain; border-radius: .5rem; margin: .25rem 0;">
+                                <img src="{{ route('teacher.questions.media.show', ['media' => $mediaId]) }}" alt="Gambar soal" loading="lazy" style="display: block; max-width: 100%; max-height: 220px; width: auto; height: auto; object-fit: contain; border-radius: .5rem; margin: .25rem 0;">
                             @endforeach
                         @endif
                         @foreach($standaloneQuestionMedia as $media)
-                            <img src="{{ route('teacher.questions.media.show', ['media' => $media->id]) }}" alt="Gambar soal" loading="lazy" style="display: block; max-width: 100%; max-height: 200px; width: auto; height: auto; object-fit: contain; border-radius: .5rem; margin: .25rem 0;">
+                            <img src="{{ route('teacher.questions.media.show', ['media' => $media->id]) }}" alt="Gambar soal" loading="lazy" style="display: block; max-width: 100%; max-height: 220px; width: auto; height: auto; object-fit: contain; border-radius: .5rem; margin: .25rem 0;">
                         @endforeach
                     </div>
                     @if(!empty($q->currentVersion->metadata['rich_content']['blocked_features']))
