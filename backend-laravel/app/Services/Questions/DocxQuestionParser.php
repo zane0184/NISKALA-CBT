@@ -1253,9 +1253,16 @@ class DocxQuestionParser
                 && ($automaticNumber['format'] ?? null) === 'decimal'
                 && (int) ($automaticNumber['level'] ?? -1) === 0
                 && $primaryText !== ''
-                && $dominantDecimalListFamily !== null
-                && ((string) ($automaticNumber['abstract_num_id'] ?? $automaticNumber['num_id'] ?? '')
-                    . '|' . (string) ($automaticNumber['suffix'] ?? '')) === $dominantDecimalListFamily;
+                && (
+                    ($dominantDecimalListFamily !== null
+                        && ((string) ($automaticNumber['abstract_num_id'] ?? $automaticNumber['num_id'] ?? '')
+                            . '|' . (string) ($automaticNumber['suffix'] ?? '')) === $dominantDecimalListFamily)
+                    // A level-0 decimal numPr after an active PG question already
+                    // has options is a hard question boundary. Do not let a child
+                    // list family or an ambiguous document-wide family vote absorb
+                    // the next question into the preceding option collection.
+                    || ($active !== null && count($active['options'] ?? []) >= 2)
+                );
             $isQuestionStart = $isTableRow
                 ? (!$answerSection
                     && $active === null

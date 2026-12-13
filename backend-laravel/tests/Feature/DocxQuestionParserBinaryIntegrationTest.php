@@ -761,13 +761,34 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
     }
 
 
-    public function test_real_docx_binary_closes_numbered_statement_question_before_next_untagged_question(): void
+    public function test_real_docx_binary_splits_main_xml_numbering_after_child_statements_and_options(): void
     {
-        $paragraph = static fn (string $value): string => '<w:p><w:r><w:t xml:space="preserve">'
-            . htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</w:t></w:r></w:p>';
+        $paragraph = static fn (string $value, bool $mainNumber = false): string =>
+            '<w:p>' . ($mainNumber
+                ? '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="7"/></w:numPr></w:pPr>'
+                : '')
+            . '<w:r><w:t xml:space="preserve">'
+            . htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8')
+            . '</w:t></w:r></w:p>';
+
+        $numbering = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            . '<w:abstractNum w:abstractNumId="3">'
+            . '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl>'
+            . '</w:abstractNum><w:num w:numId="7"><w:abstractNumId w:val="3"/></w:num>'
+            . '</w:numbering>';
 
         $path = $this->createRawDocx([
-            $paragraph('4. Perhatikan pernyataan berikut ini!'),
+            $paragraph('Pertanyaan pertama.', true),
+            $paragraph('A. Pilihan satu'),
+            $paragraph('B. Pilihan dua'),
+            $paragraph('Pertanyaan kedua.', true),
+            $paragraph('A. Pilihan satu'),
+            $paragraph('B. Pilihan dua'),
+            $paragraph('Pertanyaan ketiga.', true),
+            $paragraph('A. Pilihan satu'),
+            $paragraph('B. Pilihan dua'),
+            $paragraph('Perhatikan pernyataan berikut!', true),
             $paragraph('1) Menutup aurat ketika berpakaian.'),
             $paragraph('2) Memakai pakaian yang bersih dan rapi.'),
             $paragraph('3) Memakai pakaian yang sesuai dengan syariat.'),
@@ -775,38 +796,50 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             $paragraph('a. 1'),
             $paragraph('b. 2'),
             $paragraph('c. 3'),
-            $paragraph('5. Syakir baru selesai bermain di halaman dan tubuhnya berkeringat.'),
+            $paragraph('Syakir baru selesai bermain di halaman. Tubuhnya berkeringat dan kotor. Apa yang sebaiknya Syakir lakukan?', true),
             $paragraph('a. Langsung tidur'),
             $paragraph('b. Mandi dan membersihkan tubuh'),
             $paragraph('c. Memakai baju yang sama'),
-        ]);
+            $paragraph('Pertanyaan keenam berlanjut normal.', true),
+            $paragraph('A. Pilihan satu'),
+            $paragraph('B. Pilihan dua'),
+            $paragraph('KUNCI JAWABAN'),
+            $paragraph('4. C'),
+            $paragraph('5. B'),
+        ], [], [], $numbering);
 
         $parsed = app(DocxQuestionParser::class)->parse($path);
 
-        $this->assertSame(2, $parsed['total']);
-        $questionFour = $parsed['questions'][0];
-        $questionFive = $parsed['questions'][1];
+        $this->assertSame(6, $parsed['total']);
+        $questionFour = $parsed['questions'][3];
+        $questionFive = $parsed['questions'][4];
+        $questionSix = $parsed['questions'][5];
 
         $this->assertSame(4, $questionFour['source_number']);
-        $this->assertSame(
-            ['A', 'B', 'C'],
-            array_column($questionFour['options'], 'option_key')
-        );
-        $this->assertSame(['1', '2', '3'], array_column($questionFour['options'], 'content'));
-        $this->assertCount(3, $questionFour['options'], 'Question 5 content must not leak into question 4 options A-G.');
+        $this->assertStringContainsString('Perhatikan pernyataan berikut', $questionFour['stem']);
         $this->assertStringContainsString('Adab berpakaian yang benar', $questionFour['stem']);
+        $this->assertSame(['A', 'B', 'C'], array_column($questionFour['options'], 'option_key'));
+        $this->assertSame(['1', '2', '3'], array_column($questionFour['options'], 'content'));
+        $this->assertCount(3, $questionFour['options'], 'Question 5 must not leak into question 4 as options D-G.');
+        $this->assertSame('C', $questionFour['source_answer_key']['text']);
 
         $this->assertSame(5, $questionFive['source_number']);
-        $this->assertStringContainsString('Syakir baru selesai bermain', $questionFive['stem']);
         $this->assertSame(
-            ['A', 'B', 'C'],
-            array_column($questionFive['options'], 'option_key')
+            'Syakir baru selesai bermain di halaman. Tubuhnya berkeringat dan kotor. Apa yang sebaiknya Syakir lakukan?',
+            $questionFive['stem']
         );
-        $this->assertSame(
-            ['Langsung tidur', 'Mandi dan membersihkan tubuh', 'Memakai baju yang sama'],
-            array_column($questionFive['options'], 'content')
-        );
+        $this->assertSame(['A', 'B', 'C'], array_column($questionFive['options'], 'option_key'));
+        $this->assertSame([
+            'Langsung tidur',
+            'Mandi dan membersihkan tubuh',
+            'Memakai baju yang sama',
+        ], array_column($questionFive['options'], 'content'));
         $this->assertCount(3, $questionFive['options']);
+        $this->assertSame('B', $questionFive['source_answer_key']['text']);
+
+        $this->assertSame(6, $questionSix['source_number']);
+        $this->assertStringContainsString('Pertanyaan keenam berlanjut normal', $questionSix['stem']);
+        $this->assertSame(['A', 'B'], array_column($questionSix['options'], 'option_key'));
     }
 
     public function test_real_docx_binary_renders_native_word_bar_chart_as_png_and_binds_it_to_its_question(): void
