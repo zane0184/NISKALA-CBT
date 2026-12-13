@@ -90,6 +90,7 @@ class ExamCurriculumReportTest extends TestCase
         $tp = TenantLearningOutcome::query()->create([
             'tenant_id' => $tenantId,
             'multi_curriculum_version_id' => $curriculumVersion->id,
+            'curriculum_owner_id' => $tenantId,
             'multi_curriculum_structure_id' => $curriculumStructure->id,
             'outcome_type' => 'TP',
             'code' => 'TP.1',
