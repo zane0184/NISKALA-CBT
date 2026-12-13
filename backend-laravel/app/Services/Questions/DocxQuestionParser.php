@@ -1269,31 +1269,48 @@ class DocxQuestionParser
             // Plain numbered paragraphs inside an unfinished stem are statements,
             // not question headers. Explicit SOAL/NOMOR and type tags remain intact.
             $numberedQuestionTypeHint = $this->extractQuestionTypeHint((string) ($questionMatch[3] ?? ''));
-            $isManualStatementNumber = $active !== null
-                && !$activeAnswerAlreadyComplete
+            $activeStemForNumberedList = $active !== null
+                ? trim(implode(' ', array_map('strval', $active['stem_parts'] ?? [])))
+                : '';
+            $hasNumberedStatementIntro = preg_match(
+                '/\\bPERHATIKAN(?:LAH)?\\s+(?:PERNYATAAN|DATA)\\b/iu',
+                $activeStemForNumberedList
+            ) === 1;
+            $manualStatementMatch = [];
+            $hasManualStatementLabel = preg_match('/^(\\d{1,2})[).]\\s+\\S/u', $primaryText, $manualStatementMatch) === 1;
+            $manualStatementNumber = $hasManualStatementLabel ? (int) $manualStatementMatch[1] : 0;
+            $automaticNumber = $block['automatic_number'] ?? null;
+            $automaticStatementNumber = is_array($automaticNumber)
+                && ($automaticNumber['format'] ?? null) === 'decimal'
+                && (int) ($automaticNumber['level'] ?? -1) === 0
+                ? (int) ($automaticNumber['number'] ?? 0)
+                : 0;
+            $numberedStatementNumber = $hasManualStatementLabel ? $manualStatementNumber : $automaticStatementNumber;
+            $isNumberedStatementSequenceItem = $active !== null
+                && ($active['options'] ?? []) === []
                 && !$isTableRow
                 && !$isTaggedQuestionStart
                 && ($numberedQuestionTypeHint['hint'] ?? null) === null
-                && preg_match('/^\\d{1,2}[).]\\s+\\S/u', $primaryText) === 1
-                && preg_match('/^(?:SOAL|NOMOR)\\s+/iu', $primaryText) !== 1;
-            if ($isManualStatementNumber) {
+                && $numberedStatementNumber > 0
+                && (($numberedStatementNumber === 1 && $hasNumberedStatementIntro)
+                    || (int) ($active['numbered_statement_next'] ?? 0) === $numberedStatementNumber);
+            if ($isNumberedStatementSequenceItem) {
+                $active['numbered_statement_next'] = $numberedStatementNumber + 1;
                 $isExplicitQuestionStart = false;
                 $isAutomaticQuestionStart = false;
                 $isQuestionStart = false;
                 $questionMatch = [];
             }
 
-            // Word's numPr label is not part of w:t. Materialize a non-dominant
-            // decimal list label in parsed text and the rich OOXML paragraph.
-            $isAutomaticStatementNumber = $active !== null
-                && !$activeAnswerAlreadyComplete
-                && !$isTableRow
-                && !$isQuestionStart
-                && !$isOptionParagraph
+            // Word's numPr label is not part of w:t. Materialize only members
+            // of a numbered statement sequence; unrelated decimal numbers remain
+            // eligible to start an independent question.
+            $isManualStatementNumber = $isNumberedStatementSequenceItem && $hasManualStatementLabel;
+            $isAutomaticStatementNumber = $isNumberedStatementSequenceItem
+                && !$hasManualStatementLabel
                 && is_array($automaticNumber)
                 && ($automaticNumber['format'] ?? null) === 'decimal'
-                && $primaryText !== ''
-                && preg_match('/^\\d{1,2}[).]\\s+/u', $primaryText) !== 1;
+                && $primaryText !== '';
             if ($isAutomaticStatementNumber) {
                 $statementSuffix = (string) ($automaticNumber['suffix'] ?? ')');
                 $statementLabel = (string) ($automaticNumber['label'] ?? $automaticNumber['number'] ?? '');
