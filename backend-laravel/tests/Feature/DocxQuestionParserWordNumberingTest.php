@@ -108,7 +108,7 @@ class DocxQuestionParserWordNumberingTest extends TestCase
                 $question['options']
             )
         );
-        $this->assertSame('4. C', $question['source_answer_key']['text']);
+        $this->assertSame('C', $question['source_answer_key']['text']);
         $this->assertSame(
             ['A' => false, 'B' => false, 'C' => true],
             array_column($question['options'], 'is_correct', 'option_key')
