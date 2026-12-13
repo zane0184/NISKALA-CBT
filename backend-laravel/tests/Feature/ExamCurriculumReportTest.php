@@ -1,0 +1,225 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Contexts\TenantContext;
+use App\Models\Exam;
+use App\Models\ExamAttempt;
+use App\Models\ExamQuestionScore;
+use App\Models\ExamQuestionSnapshot;
+use App\Models\ExamAttemptScore;
+use App\Models\ExamAttemptScoreCurrent;
+use App\Models\MultiLearningOutcome;
+use App\Models\QuestionVersionCurriculumMapping;
+use App\Models\QuestionVersionTenantOutcomeMapping;
+use App\Models\TenantLearningOutcome;
+use App\Services\TeacherPortal\ExamCurriculumAchievementService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class ExamCurriculumReportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        TenantContext::resetInstance();
+        parent::tearDown();
+    }
+
+    public function test_report_aggregates_auto_and_teacher_graded_scores_only_from_current_scoring_version(): void
+    {
+        $exam = Exam::factory()->create();
+        $tenantId = $exam->tenant_id;
+        $versionId = (string) Str::uuid();
+        $cp = MultiLearningOutcome::query()->create([
+            'tenant_id' => $tenantId,
+            'multi_curriculum_structure_id' => null,
+            'multi_curriculum_version_id' => null,
+            'code' => 'CP.1',
+            'outcome_type' => 'CP',
+            'description' => 'Mengidentifikasi konsep',
+            'status' => 'ACTIVE',
+        ]);
+        $tp = TenantLearningOutcome::query()->create([
+            'tenant_id' => $tenantId,
+            'outcome_type' => 'TP',
+            'code' => 'TP.1',
+            'title' => 'Menjelaskan konsep',
+            'description' => 'Menjelaskan konsep',
+            'status' => 'PUBLISHED',
+            'is_current' => true,
+        ]);
+
+        $snapshot = ExamQuestionSnapshot::query()->create([
+            'tenant_id' => $tenantId,
+            'exam_id' => $exam->id,
+            'source_question_id' => (string) Str::uuid(),
+            'source_question_version_id' => $versionId,
+            'sequence' => 0,
+            'points' => 10,
+            'snapshot_stem' => 'Pertanyaan',
+            'snapshot_options' => [],
+        ]);
+        QuestionVersionCurriculumMapping::query()->create([
+            'tenant_id' => $tenantId,
+            'question_version_id' => $versionId,
+            'multi_learning_outcome_id' => $cp->id,
+            'mapping_role' => 'CP',
+            'weight' => 1,
+            'is_primary' => true,
+        ]);
+        QuestionVersionTenantOutcomeMapping::query()->create([
+            'tenant_id' => $tenantId,
+            'question_version_id' => $versionId,
+            'tenant_learning_outcome_id' => $tp->id,
+            'mapping_role' => 'TP',
+            'weight' => 1,
+            'is_primary' => true,
+        ]);
+
+        $attemptIds = [];
+        foreach ([['AUTO_SCORED', 8], ['GRADED', 6]] as [$status, $awarded]) {
+            $student = \App\Models\User::factory()->create();
+            $participant = \App\Models\ExamParticipant::factory()->create([
+                'exam_id' => $exam->id,
+                'user_id' => $student->id,
+            ]);
+            $attempt = ExamAttempt::factory()->create([
+                'exam_id' => $exam->id,
+                'participant_id' => $participant->id,
+                'status' => 'SUBMITTED',
+            ]);
+            $score = ExamAttemptScore::query()->create([
+                'tenant_id' => $tenantId,
+                'exam_id' => $exam->id,
+                'attempt_id' => $attempt->id,
+                'student_id' => $student->id,
+                'raw_score' => $awarded,
+                'max_score' => 10,
+                'percentage' => $awarded * 10,
+                'scoring_version' => 2,
+                'grading_status' => 'FINALIZED',
+                'calculated_at' => now(),
+            ]);
+            ExamAttemptScoreCurrent::query()->create([
+                'tenant_id' => $tenantId,
+                'attempt_id' => $attempt->id,
+                'current_score_id' => $score->id,
+                'scoring_version' => 2,
+            ]);
+            ExamQuestionScore::query()->create([
+                'tenant_id' => $tenantId,
+                'exam_id' => $exam->id,
+                'attempt_id' => $attempt->id,
+                'snapshot_id' => $snapshot->id,
+                'student_id' => $student->id,
+                'question_type' => 'ESSAY',
+                'awarded_score' => $awarded,
+                'max_score' => 10,
+                'scoring_status' => $status,
+                'scoring_version' => 2,
+                'evaluated_answer_snapshot' => ['text' => 'Jawaban'],
+            ]);
+            // Deliberately insert a misleading historic version; it must not enter
+            // the report after the active pointer has advanced to scoring version 2.
+            ExamQuestionScore::query()->create([
+                'tenant_id' => $tenantId,
+                'exam_id' => $exam->id,
+                'attempt_id' => $attempt->id,
+                'snapshot_id' => $snapshot->id,
+                'student_id' => $student->id,
+                'question_type' => 'ESSAY',
+                'awarded_score' => 0,
+                'max_score' => 10,
+                'scoring_status' => 'AUTO_SCORED',
+                'scoring_version' => 1,
+            ]);
+            $attemptIds[] = $attempt->id;
+        }
+
+        $report = app(ExamCurriculumAchievementService::class)->forExam($exam);
+
+        $this->assertSame(2, $report['graded_student_count']);
+        $this->assertSame(70.0, $report['sections']['CP'][0]['average_achievement']);
+        $this->assertSame(1, $report['sections']['CP'][0]['passed_student_count']);
+        $this->assertSame(2, $report['sections']['TP'][0]['student_count']);
+        $this->assertSame([], $report['sections']['ATP']);
+    }
+
+    public function test_not_mapped_questions_are_reported_without_failing_the_aggregation(): void
+    {
+        $exam = Exam::factory()->create();
+        $tenantId = $exam->tenant_id;
+        $student = \App\Models\User::factory()->create();
+        $participant = \App\Models\ExamParticipant::factory()->create([
+            'exam_id' => $exam->id,
+            'user_id' => $student->id,
+        ]);
+        $attempt = ExamAttempt::factory()->create([
+            'exam_id' => $exam->id,
+            'participant_id' => $participant->id,
+            'status' => 'SUBMITTED',
+        ]);
+        $snapshot = ExamQuestionSnapshot::query()->create([
+            'tenant_id' => $tenantId,
+            'exam_id' => $exam->id,
+            'source_question_id' => (string) Str::uuid(),
+            'source_question_version_id' => (string) Str::uuid(),
+            'sequence' => 0,
+            'points' => 5,
+            'snapshot_stem' => 'Tidak dipetakan',
+            'snapshot_options' => [],
+        ]);
+        $score = ExamAttemptScore::query()->create([
+            'tenant_id' => $tenantId,
+            'exam_id' => $exam->id,
+            'attempt_id' => $attempt->id,
+            'student_id' => $student->id,
+            'raw_score' => 3,
+            'max_score' => 5,
+            'percentage' => 60,
+            'scoring_version' => 1,
+            'grading_status' => 'FINALIZED',
+        ]);
+        ExamAttemptScoreCurrent::query()->create([
+            'tenant_id' => $tenantId,
+            'attempt_id' => $attempt->id,
+            'current_score_id' => $score->id,
+            'scoring_version' => 1,
+        ]);
+        ExamQuestionScore::query()->create([
+            'tenant_id' => $tenantId,
+            'exam_id' => $exam->id,
+            'attempt_id' => $attempt->id,
+            'snapshot_id' => $snapshot->id,
+            'student_id' => $student->id,
+            'question_type' => 'MC',
+            'awarded_score' => 3,
+            'max_score' => 5,
+            'scoring_status' => 'AUTO_SCORED',
+            'scoring_version' => 1,
+        ]);
+
+        $report = app(ExamCurriculumAchievementService::class)->forExam($exam);
+
+        $this->assertSame(1, $report['unmapped']['question_count']);
+        $this->assertSame(60.0, $report['unmapped']['achievement_percentage']);
+        $this->assertSame([], $report['sections']['CP']);
+    }
+
+    public function test_result_detail_livewire_passes_curriculum_summary_to_report_view(): void
+    {
+        $this->assertStringContainsString(
+            'ExamCurriculumAchievementService',
+            file_get_contents(app_path('Livewire/Teacher/ResultDetail.php'))
+        );
+        $view = file_get_contents(resource_path('views/livewire/teacher/result-detail.blade.php'));
+
+        $this->assertStringContainsString('Rekap Ketercapaian CP / TP / ATP', $view);
+        $this->assertStringContainsString('$curriculumAchievement', $view);
+        $this->assertStringContainsString('Belum Terpetakan', $view);
+    }
+}
