@@ -71,9 +71,11 @@ class ExamCurriculumAchievementService
             ];
         }
 
+        $questionVersionIds = $snapshots->pluck('source_question_version_id')->filter()->unique();
+
         $cpMappings = QuestionVersionCurriculumMapping::query()
             ->where('tenant_id', $tenantId)
-            ->whereIn('question_version_id', $snapshots->pluck('source_question_version_id')->filter()->unique())
+            ->whereIn('question_version_id', $questionVersionIds)
             ->where('mapping_role', 'CP')
             ->with('learningOutcome')
             ->get()
@@ -86,6 +88,11 @@ class ExamCurriculumAchievementService
             ->with('learningOutcome')
             ->get()
             ->groupBy('question_version_id');
+
+        $cpIds = $cpMappings->flatten()->pluck('multi_learning_outcome_id')->unique();
+        $cpOutcomes = MultiLearningOutcome::query()->whereIn('id', $cpIds)->get()->keyBy('id');
+        $tenantOutcomeIds = $outcomeMappings->flatten()->pluck('tenant_learning_outcome_id')->unique();
+        $tenantOutcomes = TenantLearningOutcome::query()->where('tenant_id', $tenantId)->whereIn('id', $tenantOutcomeIds)->get()->keyBy('id');
 
         $groups = ['CP' => [], 'TP' => [], 'ATP' => []];
         $unmapped = ['question_count' => 0, 'total_max_score' => 0.0, 'total_awarded_score' => 0.0];
@@ -113,19 +120,21 @@ class ExamCurriculumAchievementService
                 }
 
                 foreach ($cpRows as $mapping) {
-                    if ($mapping->learningOutcome instanceof MultiLearningOutcome) {
-                        $this->accumulate($groups['CP'], $mapping->learningOutcome, $snapshot, $row, $attemptId);
+                    $outcome = $cpOutcomes->get($mapping->multi_learning_outcome_id);
+                    if ($outcome instanceof MultiLearningOutcome) {
+                        $this->accumulate($groups['CP'], $outcome, $snapshot, $row, $attemptId);
                     }
                 }
 
                 foreach ($outcomeRows as $mapping) {
-                    if (!$mapping->learningOutcome instanceof TenantLearningOutcome) {
+                    $outcome = $tenantOutcomes->get($mapping->tenant_learning_outcome_id);
+                    if (!$outcome instanceof TenantLearningOutcome) {
                         continue;
                     }
 
                     $type = strtoupper((string) $mapping->mapping_role);
                     if (isset($groups[$type])) {
-                        $this->accumulate($groups[$type], $mapping->learningOutcome, $snapshot, $row, $attemptId);
+                        $this->accumulate($groups[$type], $outcome, $snapshot, $row, $attemptId);
                     }
                 }
             }
