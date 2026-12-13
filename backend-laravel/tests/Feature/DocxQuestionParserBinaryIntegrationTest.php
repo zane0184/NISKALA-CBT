@@ -921,6 +921,78 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $this->assertSame($assetId, $chartRun['media_id']);
     }
 
+    public function test_real_docx_binary_locks_primary_numpr_list_and_keeps_nested_decimal_statements_inside_question(): void
+    {
+        $wordNs = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+        $numbering = '<w:numbering xmlns:w="' . $wordNs . '">'
+            . '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum>'
+            . '<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1)"/></w:lvl></w:abstractNum>'
+            . '<w:abstractNum w:abstractNumId="2"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum>'
+            . '<w:num w:numId="1"><w:abstractNumId w:val="0"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="4"/></w:lvlOverride></w:num>'
+            . '<w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num>'
+            . '<w:num w:numId="3"><w:abstractNumId w:val="2"/></w:num>'
+            . '</w:numbering>';
+
+        $p = static function (string $text, ?int $numId = null): string {
+            $numPr = $numId === null
+                ? ''
+                : '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="' . $numId . '"/></w:numPr></w:pPr>';
+            return '<w:p>' . $numPr . '<w:r><w:t xml:space="preserve">'
+                . htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8')
+                . '</w:t></w:r></w:p>';
+        };
+
+        $path = $this->createRawDocx([
+            $p('Perhatikan pernyataan berikut ini!', 1),
+            $p('Memakai pakaian yang mewah', 2),
+            $p('Tidak membaca doa ketika berpakaian', 2),
+            $p('Mendahulukan anggota badan bagian kanna saat memakai pakaian', 2),
+            $p('Adab berpakaian yang benar terdapat pada nomor'),
+            $p('1', 3),
+            $p('2', 3),
+            $p('3', 3),
+            $p('Syakir baru selesai bermain di halaman. Tubuhnya berkeringat dan kotor. Apa yang sebaiknya Syakir lakukan?', 1),
+            $p('Langsung tidur', 3),
+            $p('Mandi dan membersihkan tubuh', 3),
+            $p('Memakai baju yang sama', 3),
+            $p('Zahra akan pergi ke masjid. Ia melihat pakaiannya kotor. Apa yang sebaiknya Zahra lakukan?', 1),
+            $p('KUNCI JAWABAN'),
+            $p('4. C'),
+            $p('5. B'),
+        ], [], [], $numbering);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+        $this->assertSame(3, $parsed['total']);
+
+        $questionFour = $parsed['questions'][0];
+        $this->assertSame(4, $questionFour['source_number']);
+        $this->assertStringContainsString('Perhatikan pernyataan berikut ini!', $questionFour['stem']);
+        $this->assertStringContainsString('1) Memakai pakaian yang mewah', $questionFour['stem']);
+        $this->assertStringContainsString('2) Tidak membaca doa ketika berpakaian', $questionFour['stem']);
+        $this->assertStringContainsString('3) Mendahulukan anggota badan bagian kanna saat memakai pakaian', $questionFour['stem']);
+        $this->assertStringContainsString('Adab berpakaian yang benar terdapat pada nomor', $questionFour['stem']);
+        $this->assertCount(3, $questionFour['options']);
+        $this->assertSame(['1', '2', '3'], array_column($questionFour['options'], 'content'));
+        $this->assertSame('C', $questionFour['source_answer_key']['text']);
+
+        $questionFive = $parsed['questions'][1];
+        $this->assertSame(5, $questionFive['source_number']);
+        $this->assertSame(
+            'Syakir baru selesai bermain di halaman. Tubuhnya berkeringat dan kotor. Apa yang sebaiknya Syakir lakukan?',
+            $questionFive['stem']
+        );
+        $this->assertCount(3, $questionFive['options']);
+        $this->assertSame(
+            ['Langsung tidur', 'Mandi dan membersihkan tubuh', 'Memakai baju yang sama'],
+            array_column($questionFive['options'], 'content')
+        );
+        $this->assertSame('B', $questionFive['source_answer_key']['text']);
+
+        $questionSix = $parsed['questions'][2];
+        $this->assertSame(6, $questionSix['source_number']);
+        $this->assertStringContainsString('Zahra akan pergi ke masjid.', $questionSix['stem']);
+    }
+
     private function createRawDocx(array $paragraphXml, array $media = [], array $imageRelationships = [], ?string $numberingXml = null, array $chartRelationships = []): string
     {
         $path = tempnam(sys_get_temp_dir(), 'cbt-docx-');
