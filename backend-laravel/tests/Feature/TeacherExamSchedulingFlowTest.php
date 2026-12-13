@@ -145,7 +145,8 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $this->assertStringContainsString('wire:model.live="mappingOutcomeSelections.{{ $index }}"', $view);
         $this->assertStringContainsString('@if(empty($curriculumCpOptions) && empty($curriculumOutcomeOptions))', $view);
         $this->assertStringNotContainsString('<select multiple', $view);
-        $this->assertStringContainsString('updateQuestionMapping', $view);
+        $this->assertMatchesRegularExpression('/<select\\b(?=[^>]*wire:model\\.live="mappingCpSelections\\.\\{\\{ \\$index \\}\\}")/s', $view);
+        $this->assertMatchesRegularExpression('/<select\\b(?=[^>]*wire:model\\.live="mappingOutcomeSelections\\.\\{\\{ \\$index \\}\\}")/s', $view);
         $this->assertStringContainsString("->where('teacher_subject_assignment_id', (string) \$assignment->id)", $component);
         $this->assertStringContainsString("abort_unless(count(array_diff(\$ids, \$allowedIds)) === 0", $component);
         $this->assertStringContainsString("\$questionRow['mapping_cp_ids'] = array_values", $component);
