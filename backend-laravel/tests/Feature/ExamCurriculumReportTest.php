@@ -30,7 +30,6 @@ use App\Models\QuestionVersionTenantOutcomeMapping;
 use App\Models\TenantLearningOutcome;
 use App\Services\TeacherPortal\ExamCurriculumAchievementService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -40,7 +39,6 @@ class ExamCurriculumReportTest extends TestCase
 
     protected function tearDown(): void
     {
-        Cache::flush();
         TenantContext::resetInstance();
         parent::tearDown();
     }

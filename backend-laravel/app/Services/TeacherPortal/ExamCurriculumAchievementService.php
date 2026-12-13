@@ -37,28 +37,40 @@ class ExamCurriculumAchievementService
             ->with('participant')
             ->get();
 
+        $attemptIds = $attempts->modelKeys();
+        $pointers = $attemptIds === []
+            ? collect()
+            : ExamAttemptScoreCurrent::query()
+                ->whereIn('attempt_id', $attemptIds)
+                ->where('tenant_id', $tenantId)
+                ->get()
+                ->keyBy('attempt_id');
+
+        $scoreRowsByAttemptAndVersion = $attemptIds === []
+            ? collect()
+            : ExamQuestionScore::query()
+                ->whereIn('attempt_id', $attemptIds)
+                ->where('exam_id', $exam->id)
+                ->where('tenant_id', $tenantId)
+                ->whereIn('scoring_status', ['AUTO_SCORED', 'GRADED'])
+                ->with('snapshot')
+                ->get()
+                ->groupBy(fn (ExamQuestionScore $row) => $row->attempt_id.'|'.$row->scoring_version);
+
         $activeScores = [];
         foreach ($attempts as $attempt) {
-            $pointer = ExamAttemptScoreCurrent::query()
-                ->where('attempt_id', $attempt->id)
-                ->where('tenant_id', $tenantId)
-                ->first();
-
+            $pointer = $pointers->get($attempt->id);
             if (!$pointer) {
                 continue;
             }
 
-            $scoreRows = ExamQuestionScore::query()
-                ->where('attempt_id', $attempt->id)
-                ->where('exam_id', $exam->id)
-                ->where('tenant_id', $tenantId)
-                ->where('scoring_version', $pointer->scoring_version)
-                ->whereIn('scoring_status', ['AUTO_SCORED', 'GRADED'])
-                ->with('snapshot')
-                ->get();
+            $scoreRows = $scoreRowsByAttemptAndVersion->get(
+                $attempt->id.'|'.$pointer->scoring_version,
+                collect()
+            );
 
-            // An attempt is reportable only when its score rows cover every exam
-            // snapshot exactly once for this active scoring version.
+            // An attempt is reportable only when its active-version score rows
+            // cover every exam snapshot exactly once.
             if ($scoreRows->count() !== $snapshots->count()
                 || $scoreRows->pluck('snapshot_id')->unique()->count() !== $snapshots->count()
                 || $scoreRows->contains(fn (ExamQuestionScore $row) => !$row->snapshot
