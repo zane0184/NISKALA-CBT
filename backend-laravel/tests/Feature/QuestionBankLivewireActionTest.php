@@ -236,11 +236,120 @@ class QuestionBankLivewireActionTest extends TestCase
         $this->assertStringContainsString("media_asset_ids", $view);
         $this->assertStringContainsString("SOAL\\\\s+\\\\d+", $view);
         $this->assertStringContainsString("KUNCI\\\\s*:", $view);
-        $this->assertStringContainsString("SOAL\\\\s+\\\\d+\\\\.\\\\s*\\\\[[^\\\\]]+\\\\]", $view);
+        $this->assertStringContainsString("(?:\\\\[[^\\\\]]+\\\\]|\\\\([^)]*\\\\))", $view);
         $this->assertStringContainsString('withTeacherImageUrls($displayStem)', $view);
         $this->assertStringContainsString('question-bank-stem-content', $view);
         $this->assertStringContainsString('question-bank-option-content min-w-0', $view);
         $this->assertStringContainsString('flex items-start gap-2', $view);
+    }
+
+    public function test_teacher_bank_soal_http_route_renders_docx_image_cards_as_a_single_vertical_column(): void
+    {
+        Tenant::create([
+            'id' => Tenant::SYSTEM_TENANT_ID,
+            'name' => 'System Global',
+            'code' => Tenant::SYSTEM_TENANT_CODE,
+        ]);
+        $tenant = Tenant::query()->whereKey(TenantContext::resolveDefaultTenantId())->firstOrFail();
+        $context = new TenantContext();
+        $context->setTenantId($tenant->id);
+        $this->app->instance(TenantContext::class, $context);
+
+        $teacher = User::factory()->create(['is_active' => true]);
+        $role = Role::create(['name' => 'GURU', 'label' => 'Guru']);
+        $permissions = collect([
+            ['question.view', 'Lihat Bank Soal'],
+            ['question.manage', 'Kelola Bank Soal'],
+        ])->map(fn (array $permission) => Permission::create([
+            'name' => $permission[0],
+            'label' => $permission[1],
+        ]));
+        $role->permissions()->attach($permissions->pluck('id')->all());
+        $teacher->roles()->attach($role->id);
+
+        $profile = TeacherProfile::create([
+            'user_id' => $teacher->id,
+            'employment_status' => 'HONORER',
+            'nik' => '3174010101900092',
+            'employee_identifier' => '3174010101900092',
+            'full_name' => 'Guru Uji Kartu Bergambar',
+        ]);
+
+        $curriculum = Curriculum::factory()->create();
+        $phase = Phase::factory()->create(['curriculum_id' => $curriculum->id]);
+        $grade = GradeLevel::factory()->create([
+            'phase_id' => $phase->id,
+            'name' => 'Kelas 4',
+            'level' => 4,
+        ]);
+        $year = AcademicYear::factory()->create(['name' => '2026/2027']);
+        $semester = Semester::create([
+            'academic_year_id' => $year->id,
+            'term' => 'GANJIL',
+            'is_active' => true,
+        ]);
+        $subject = Subject::factory()->create(['name' => 'IPAS']);
+        $rombel = Rombel::factory()->create([
+            'academic_year_id' => $year->id,
+            'grade_level_id' => $grade->id,
+            'name' => 'IV-A',
+        ]);
+        $assignment = TeacherSubjectAssignment::create([
+            'teacher_profile_id' => $profile->id,
+            'subject_id' => $subject->id,
+            'rombel_id' => $rombel->id,
+            'academic_year_id' => $year->id,
+            'semester_id' => $semester->id,
+            'status' => 'ACTIVE',
+            'starts_at' => now()->subDay()->toDateString(),
+            'ends_at' => now()->addMonth()->toDateString(),
+            'created_by' => $teacher->id,
+            'tenant_curriculum_registration_id' => null,
+            'multi_curriculum_version_id' => null,
+            'curriculum_owner_id' => null,
+        ]);
+
+        foreach (['DRAFT', 'PUBLISHED'] as $status) {
+            $question = Question::create([
+                'owner_type' => 'SUBJECT',
+                'question_code' => 'HTTP-IMAGE-' . $status,
+                'status' => $status,
+                'visibility' => 'PRIVATE',
+                'curriculum_id' => $curriculum->id,
+                'subject_id' => $subject->id,
+                'phase_id' => $phase->id,
+                'grade_level_id' => $grade->id,
+                'created_by' => $teacher->id,
+                'updated_by' => $teacher->id,
+            ]);
+            QuestionVersion::create([
+                'question_id' => $question->id,
+                'major_version' => 1,
+                'minor_version' => 0,
+                'question_type' => 'MULTIPLE_CHOICE',
+                'stem' => '<p style="float:right;text-align:right">SOAL 17. [PG] Perhatikan gambar berikut!<img src="/images/question-17.png" alt="Ilustrasi soal" style="float:left">adalah.... KUNCI: A</p>',
+                'default_points' => 1,
+                'metadata' => [
+                    'curriculum_mapping' => ['teacher_subject_assignment_id' => $assignment->id],
+                ],
+                'status' => $status,
+                'is_current' => true,
+                'created_by' => $teacher->id,
+            ]);
+        }
+
+        $this->actingAs($teacher);
+        $response = $this->get('/guru/bank-soal');
+
+        $response->assertOk();
+        $response->assertSee('flex-direction: column', false);
+        $response->assertSee('align-items: flex-start', false);
+        $response->assertSee('max-height: 220px', false);
+        $response->assertSee('Perhatikan gambar berikut!', false);
+        $response->assertSee('adalah....', false);
+        $response->assertDontSee('SOAL 17. [PG]', false);
+        $response->assertDontSee('KUNCI: A', false);
+        $this->assertSame(2, substr_count($response->getContent(), 'alt="Ilustrasi soal"'));
     }
 
 }
