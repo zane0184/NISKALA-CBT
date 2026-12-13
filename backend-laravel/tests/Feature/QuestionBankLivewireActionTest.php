@@ -247,14 +247,14 @@ class QuestionBankLivewireActionTest extends TestCase
         $this->assertStringContainsString('SOAL', $componentView);
         $this->assertStringContainsString('margin: .25rem 0', $componentView);
         $this->assertStringContainsString('max-height: 150px', $view);
-        $this->assertStringContainsString('$renderedInlineMediaIds', $view);
+        $this->assertStringContainsString('$stemImageIds', $view);
         $this->assertStringContainsString('$standaloneQuestionMedia', $view);
         $this->assertStringContainsString("->where('type', 'image')->pluck('media_id')", $view);
         $this->assertStringContainsString("media_asset_ids", $view);
         $this->assertStringContainsString("SOAL\\\\s+\\\\d+", $view);
         $this->assertStringContainsString("KUNCI\\\\s*:", $view);
         $this->assertStringContainsString("(?:\\\\[[^\\\\]]+\\\\]|\\\\([^)]*\\\\))", $view);
-        $this->assertStringContainsString('withTeacherImageUrls($displayStem)', $view);
+        $this->assertStringContainsString('$displayStemText', $view);
         $this->assertStringContainsString('question-bank-stem-content', $view);
         $this->assertStringContainsString('question-bank-option-content min-w-0', $view);
         $this->assertStringContainsString('$cleanOptionText', $view);
