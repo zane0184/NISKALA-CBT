@@ -388,6 +388,16 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertStringContainsString('class="hidden lg:grid grid-cols-2 gap-2" data-student-preview-actions', $view);
         $this->assertStringContainsString('Layar Penuh', $view);
         $this->assertStringContainsString('data-student-preview-fullscreen', $view);
+        $this->assertGreaterThan(
+            strpos($view, 'Tampilan Desktop (PC)'),
+            strpos($view, 'data-student-preview-fullscreen'),
+            'Fullscreen control must follow the device controls.'
+        );
+        $this->assertLessThan(
+            strpos($view, 'Tutup Preview'),
+            strpos($view, 'data-student-preview-fullscreen'),
+            'Fullscreen control must appear before the close control.'
+        );
         $this->assertStringContainsString('document.documentElement.requestFullscreen()', $view);
         $this->assertStringContainsString('document.addEventListener(\'fullscreenchange\', syncStudentPreviewFullscreen)', $view);
         $this->assertStringContainsString('width: 340px; min-width: 320px; max-width: 92vw; height: min(740px, calc(100vh - 115px)); max-height: calc(100vh - 115px);', $view);
