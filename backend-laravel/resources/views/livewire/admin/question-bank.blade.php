@@ -1,5 +1,15 @@
 <div class="space-y-6">
     <style>
+        .question-bank-stem-content {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: .75rem;
+        }
+        .question-bank-stem-content > * {
+            width: 100%;
+            text-align: start !important;
+        }
         .question-bank-stem-content img {
             display: block; max-width: 100%; max-height: 220px; width: auto; height: auto;
             object-fit: contain; margin: .5rem 0; border-radius: .5rem;
@@ -185,11 +195,16 @@
                                 && !str_contains((string) $q->currentVersion->stem, (string) $media->id)
                         );
                     @endphp
-                    <div class="question-bank-stem-content prose prose-sm max-w-none text-navy-900 bg-contentBg p-4 rounded-xl border border-cardBorder">
+                    <div class="question-bank-stem-content prose prose-sm max-w-none text-navy-900 rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col items-start gap-3">
                         @if($stemInlineBlocks !== [])
                             <x-questions.docx-render-blocks :blocks="$stemInlineBlocks" media-route="teacher.questions.media.show" :direction="data_get($q->currentVersion->metadata, 'rich_content.text_direction', 'auto')" />
                         @else
                             <div dir="{{ data_get($q->currentVersion->metadata, 'rich_content.text_direction', 'auto') === 'rtl' ? 'rtl' : 'auto' }}">{!! app(\App\Support\RichQuestionContent::class)->withTeacherImageUrls($displayStem) !!}</div>
+                        @endif
+                        @if($standaloneQuestionMedia->isNotEmpty())
+                            @foreach($standaloneQuestionMedia as $media)
+                                <img src="{{ url('/api/v1/media/' . $media->id) }}" alt="Gambar soal" loading="lazy" class="block max-h-[220px] max-w-full w-auto h-auto rounded-lg border border-slate-200 bg-white object-contain my-2">
+                            @endforeach
                         @endif
                     </div>
 
@@ -234,14 +249,6 @@
                                 @endforeach
                             </div>
                         </details>
-                    @endif
-
-                    @if($standaloneQuestionMedia->isNotEmpty())
-                        <div class="flex flex-wrap gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                            @foreach($standaloneQuestionMedia as $media)
-                                <img src="{{ url('/api/v1/media/' . $media->id) }}" alt="Gambar soal" loading="lazy" class="block max-h-[220px] max-w-full w-auto h-auto rounded-lg border border-slate-200 bg-white object-contain my-2">
-                            @endforeach
-                        </div>
                     @endif
 
                     @if($q->currentVersion->explanation)
