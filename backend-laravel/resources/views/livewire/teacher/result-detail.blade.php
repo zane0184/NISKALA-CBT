@@ -118,7 +118,7 @@
                     <div class="font-bold text-sm text-amber-900">Belum Terpetakan</div>
                     <div class="text-xs text-amber-800 mt-1">
                         {{ $unmapped['question_count'] }} butir soal belum memiliki pemetaan CP/TP/ATP.
-                        @if($unmapped['achievement_percentage'] !== null)
+                        @if(($unmapped['achievement_percentage'] ?? null) !== null)
                             Ketercapaian gabungan {{ number_format($unmapped['achievement_percentage'], 2) }}%.
                         @endif
                     </div>
