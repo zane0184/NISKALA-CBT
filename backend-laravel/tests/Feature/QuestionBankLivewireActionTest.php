@@ -340,7 +340,7 @@ class QuestionBankLivewireActionTest extends TestCase
                     'rich_content' => [
                         'inline_content_blocks' => [[
                             'type' => 'DOCX_PARAGRAPH',
-                            'source_xml' => '<w:p><w:r><w:t>SOAL 2. [PG] Perhatikan gambar berikut! KUNCI: A</w:t></w:r></w:p>',
+                            'source_xml' => '<w:p><w:r><w:t>SOAL 2. [PG] Perhatikan gambar berikut! adalah.... KUNCI: A</w:t></w:r></w:p>',
                         ]],
                     ],
                 ],
