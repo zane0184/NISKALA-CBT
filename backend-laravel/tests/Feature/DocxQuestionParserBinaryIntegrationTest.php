@@ -955,7 +955,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             $p('Langsung tidur', 3),
             $p('Mandi dan membersihkan tubuh', 3),
             $p('Memakai baju yang sama', 3),
-            $p('Zahra akan pergi ke masjid. Ia melihat pakaiannya kotor. Apa yang sebaiknya Zahra lakukan?', 1),
+            $p('SOAL 6. Zahra akan pergi ke masjid. Ia melihat pakaiannya kotor. Apa yang sebaiknya Zahra lakukan?'),
             $p('Tetap memakai pakaian kotor', 3),
             $p('Membersihkan atau mengganti pakaian', 3),
             $p('Membiarkannya saja', 3),
