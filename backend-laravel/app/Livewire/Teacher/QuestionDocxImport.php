@@ -46,8 +46,9 @@ class QuestionDocxImport extends Component
     public array $previewMedia = [];
     public bool $hasPreview = false;
     public int $previewActiveIndex = 0;
-    public string $previewDevice = 'mobile';
-    public bool $studentPreviewModalOpen = false;
+    public string $studentPreviewDevice = 'desktop';
+    public string $studentPreviewFontScale = 'base';
+    public bool $showStudentPreviewModal = false;
     public array $studentPreviewAnswers = [];
     public array $studentPreviewFlaggedQuestions = [];
 
@@ -1056,13 +1057,14 @@ class QuestionDocxImport extends Component
         $this->previewActiveIndex = $index;
     }
 
-    public function openStudentPreview(string $device): void
+    public function openStudentPreviewModal(string $device = 'desktop'): void
     {
         $this->authorizeAccess();
         abort_unless(in_array($device, ['mobile', 'desktop'], true), 422);
         abort_unless($this->questions !== [], 404, 'Preview soal belum tersedia.');
-        $this->previewDevice = $device;
-        $this->studentPreviewModalOpen = true;
+        $this->previewActiveIndex = min(max(0, $this->previewActiveIndex), count($this->questions) - 1);
+        $this->studentPreviewDevice = $device;
+        $this->showStudentPreviewModal = true;
     }
 
     public function toggleStudentPreviewFlag(): void
@@ -1081,17 +1083,24 @@ class QuestionDocxImport extends Component
         $this->studentPreviewFlaggedQuestions[] = $this->previewActiveIndex;
     }
 
-    public function closeStudentPreview(): void
+    public function closeStudentPreviewModal(): void
     {
         $this->authorizeAccess();
-        $this->studentPreviewModalOpen = false;
+        $this->showStudentPreviewModal = false;
     }
 
     public function setStudentPreviewDevice(string $device): void
     {
         $this->authorizeAccess();
         abort_unless(in_array($device, ['mobile', 'desktop'], true), 422);
-        $this->previewDevice = $device;
+        $this->studentPreviewDevice = $device;
+    }
+
+    public function setStudentPreviewFontScale(string $scale): void
+    {
+        $this->authorizeAccess();
+        abort_unless(in_array($scale, ['sm', 'base', 'lg'], true), 422);
+        $this->studentPreviewFontScale = $scale;
     }
 
     public function render()
