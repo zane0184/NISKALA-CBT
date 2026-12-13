@@ -5,18 +5,27 @@
         .docx-render-blocks > p:empty { display: none; }
         .docx-render-blocks img { margin: .25rem 0; }
     </style>
-    @php($hasSeenQuestionText = false)
+    @php
+        $hasSeenQuestionText = false;
+        $blocks = array_values(array_filter($blocks, function ($block) {
+            if (!is_array($block) || ($block['type'] ?? null) !== 'paragraph') {
+                return false;
+            }
+            foreach (($block['runs'] ?? []) as $run) {
+                if (is_array($run) && (($run['type'] ?? null) === 'image'
+                    || (($run['type'] ?? null) === 'text' && trim((string) ($run['text'] ?? '')) !== ''))) {
+                    return true;
+                }
+            }
+            return false;
+        }));
+    @endphp
     @foreach($blocks as $block)
         @if(is_array($block) && ($block['type'] ?? null) === 'paragraph')
             @php
                 $runs = is_array($block['runs'] ?? null) ? $block['runs'] : [];
-                $hasRenderableContent = collect($runs)->contains(fn ($run) => is_array($run)
-                    && (($run['type'] ?? null) === 'image'
-                        || (($run['type'] ?? null) === 'text' && trim((string) ($run['text'] ?? '')) !== '')
-                        ));
                 $alignment = in_array($block['align'] ?? null, ['left', 'right', 'center', 'justify'], true) ? $block['align'] : null;
             @endphp
-            @if($hasRenderableContent)
             <p class="whitespace-pre-wrap leading-relaxed" dir="{{ in_array($block['dir'] ?? 'auto', ['ltr', 'rtl'], true) ? $block['dir'] : 'auto' }}" @if($alignment) style="text-align: {{ $alignment }}" @endif>
                 @foreach($runs as $run)
                     @if(is_array($run) && ($run['type'] ?? null) === 'text')
@@ -47,7 +56,6 @@
                     @endif
                 @endforeach
             </p>
-            @endif
         @endif
     @endforeach
 </div>
