@@ -1246,7 +1246,16 @@ class DocxQuestionParser
             // enumerated statements (e.g. (1) ..., (2) ...), not new questions.
             // Only keep them as question headers when explicitly prefixed by SOAL/NOMOR
             // or when they carry a recognized question-type marker.
-            $isNumericOptionParagraph = $active !== null
+            $automaticNumber = $block['automatic_number'] ?? null;
+            $isPrimaryQuestionListParagraph = !$isTableRow
+                && is_array($automaticNumber)
+                && ($automaticNumber['format'] ?? null) === 'decimal'
+                && (int) ($automaticNumber['level'] ?? -1) === 0
+                && $primaryQuestionListKey !== null
+                && ((string) ($automaticNumber['num_id'] ?? '') . '|' . (int) ($automaticNumber['level'] ?? -1)) === $primaryQuestionListKey;
+
+            $isNumericOptionParagraph = !$isPrimaryQuestionListParagraph
+                && $active !== null
                 && !$isTableRow
                 && $this->resolveType($active) === 'MULTIPLE_CHOICE'
                 && $this->isNumericChoiceStem($active)
@@ -1266,24 +1275,22 @@ class DocxQuestionParser
                 $questionMatch = [];
             }
 
-            $automaticNumber = $block['automatic_number'] ?? null;
-            $isAutomaticQuestionStart = !$isTableRow
-                && !$isNumericOptionParagraph
-                && (!$isExplicitQuestionStart || $isTaggedQuestionStart)
-                && is_array($automaticNumber)
-                && ($automaticNumber['format'] ?? null) === 'decimal'
-                && (int) ($automaticNumber['level'] ?? -1) === 0
-                && $primaryText !== ''
-                && (
-                    ($primaryQuestionListKey !== null
-                        && ((string) ($automaticNumber['num_id'] ?? '')
-                            . '|' . (int) ($automaticNumber['level'] ?? -1)) === $primaryQuestionListKey)
-                    || ($primaryQuestionListKey === null
-                        && (($dominantDecimalListFamily !== null
-                            && ((string) ($automaticNumber['abstract_num_id'] ?? $automaticNumber['num_id'] ?? '')
-                                . '|' . (string) ($automaticNumber['suffix'] ?? '')) === $dominantDecimalListFamily)
-                            || ($active !== null && count($active['options'] ?? []) >= 2)))
-                );
+            // A paragraph in the locked primary numPr sequence is an
+            // unconditional question boundary. Do not let option/statement
+            // heuristics reinterpret it after a preceding question is complete.
+            $isAutomaticQuestionStart = $isPrimaryQuestionListParagraph
+                || (!$isTableRow
+                    && !$isNumericOptionParagraph
+                    && (!$isExplicitQuestionStart || $isTaggedQuestionStart)
+                    && is_array($automaticNumber)
+                    && ($automaticNumber['format'] ?? null) === 'decimal'
+                    && (int) ($automaticNumber['level'] ?? -1) === 0
+                    && $primaryText !== ''
+                    && $primaryQuestionListKey === null
+                    && (($dominantDecimalListFamily !== null
+                        && ((string) ($automaticNumber['abstract_num_id'] ?? $automaticNumber['num_id'] ?? '')
+                            . '|' . (string) ($automaticNumber['suffix'] ?? '')) === $dominantDecimalListFamily)
+                        || ($active !== null && count($active['options'] ?? []) >= 2)));
             $isQuestionStart = $isTableRow
                 ? (!$answerSection
                     && $active === null
@@ -1314,7 +1321,8 @@ class DocxQuestionParser
                 ? (int) ($automaticNumber['number'] ?? 0)
                 : 0;
             $numberedStatementNumber = $hasManualStatementLabel ? $manualStatementNumber : $automaticStatementNumber;
-            $isNumberedStatementSequenceItem = $active !== null
+            $isNumberedStatementSequenceItem = !$isPrimaryQuestionListParagraph
+                && $active !== null
                 && ($active['options'] ?? []) === []
                 && !$isTableRow
                 && !$isTaggedQuestionStart
