@@ -2222,11 +2222,11 @@ class DocxQuestionParser
                     $raw['stimulus']['source_fragments'] ?? []
                 )),
                 'rich_paragraphs' => $this->extractRichParagraphs(array_merge(
-                    $raw['source_fragments'] ?? [],
+                    $stemSourceFragments,
                     $raw['stimulus']['source_fragments'] ?? []
                 )),
                 'mathml_fragments' => $this->buildMathMlFragments(array_merge(
-                    $raw['source_fragments'] ?? [],
+                    $stemSourceFragments,
                     $raw['stimulus']['source_fragments'] ?? []
                 )),
                 'stem_media_count' => count(array_unique(array_filter(array_map(
