@@ -962,6 +962,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             $p('KUNCI JAWABAN'),
             $p('4. C'),
             $p('5. B'),
+            $p('6. A'),
         ], [], [], $numbering);
 
         $parsed = app(DocxQuestionParser::class)->parse($path);
