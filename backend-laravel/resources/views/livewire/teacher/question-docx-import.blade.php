@@ -700,6 +700,9 @@
         const header = modal.querySelector('header');
         const stage = modal.querySelector('[data-student-preview-stage]');
         const button = modal.querySelector('[data-student-preview-fullscreen]');
+        modal.classList.toggle('h-screen', active);
+        modal.classList.toggle('rounded-none', active);
+        modal.classList.toggle('max-w-none', active);
         modal.classList.toggle('p-0', active);
         modal.classList.toggle('p-2', !active);
         modal.classList.toggle('sm:p-4', !active);
