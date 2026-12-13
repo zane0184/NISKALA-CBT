@@ -1226,7 +1226,6 @@ class DocxQuestionParser
             // Only keep them as question headers when explicitly prefixed by SOAL/NOMOR
             // or when they carry a recognized question-type marker.
             $isNumericOptionParagraph = $active !== null
-                && ($active['options'] ?? []) === []
                 && !$isTableRow
                 && $this->resolveType($active) === 'MULTIPLE_CHOICE'
                 && $this->isNumericChoiceStem($active)

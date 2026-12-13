@@ -787,7 +787,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $questionFour = $parsed['questions'][0];
         $questionFive = $parsed['questions'][1];
 
-        $this->assertSame(4, $questionFour['number']);
+        $this->assertSame(4, $questionFour['source_number']);
         $this->assertSame(
             ['A', 'B', 'C'],
             array_column($questionFour['options'], 'option_key')
@@ -796,7 +796,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $this->assertCount(3, $questionFour['options'], 'Question 5 content must not leak into question 4 options A-G.');
         $this->assertStringContainsString('Adab berpakaian yang benar', $questionFour['stem']);
 
-        $this->assertSame(5, $questionFive['number']);
+        $this->assertSame(5, $questionFive['source_number']);
         $this->assertStringContainsString('Syakir baru selesai bermain', $questionFive['stem']);
         $this->assertSame(
             ['A', 'B', 'C'],
