@@ -967,7 +967,6 @@ class QuestionDocxImport extends Component
                 }
             }
 
-
             // Keep option media references from the fresh server-side parse;
             // Livewire may submit editable text/answer flags, never source paths.
             $freshOptionsByKey = collect($sourceRow['options'] ?? [])->keyBy(
