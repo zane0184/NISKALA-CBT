@@ -32,6 +32,8 @@ class QuestionDocxImport extends Component
     public array $selectedOutcomeIds = [];
     public array $curriculumCpOptions = [];
     public array $curriculumOutcomeOptions = [];
+    public array $mappingCpSelections = [];
+    public array $mappingOutcomeSelections = [];
     protected array $questions = [];
     public array $questionSummaries = [];
     public ?string $batchCacheWarning = null;
@@ -389,35 +391,53 @@ class QuestionDocxImport extends Component
             return ['cp_options' => [], 'outcome_options' => []];
         }
 
-        $mapping = app(CurriculumAutoMappingResolver::class)->resolve($assignment);
+        $context = app(\App\Services\TeacherPortal\TeacherCurriculumContextService::class)->forAssignment($assignment);
+        $subjectNodeId = data_get($context, 'subject_node.id');
+        $versionId = $assignment->multi_curriculum_version_id ?: data_get($context, 'curriculum_version_id');
+
+        $outcomes = TenantLearningOutcome::query()
+            ->where('tenant_id', (string) $assignment->tenant_id)
+            ->where('teacher_subject_assignment_id', (string) $assignment->id)
+            ->where('subject_id', (string) $assignment->subject_id)
+            ->when($subjectNodeId, fn ($query) => $query->where('multi_curriculum_structure_id', $subjectNodeId))
+            ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
+            ->whereIn('outcome_type', ['TP', 'ATP'])
+            ->where('status', 'PUBLISHED')
+            ->where('is_current', true)
+            ->with('parentCp')
+            ->orderBy('sequence_number')
+            ->orderBy('id')
+            ->get();
+
+        $cpIds = $outcomes->pluck('parent_cp_id')->filter()->unique()->values();
         $cpOptions = MultiLearningOutcome::query()
-            ->where('tenant_id', $assignment->curriculum_owner_id)
-            ->where('multi_curriculum_version_id', $assignment->multi_curriculum_version_id)
-            ->whereIn('id', $mapping['cp_ids'])
-            ->where('outcome_type', 'CP')->where('status', 'ACTIVE')
-            ->orderBy('code')->get(['id', 'code', 'description'])
+            ->whereIn('id', $cpIds)
+            ->where('outcome_type', 'CP')
+            ->where('status', 'ACTIVE')
+            ->orderBy('code')
+            ->get(['id', 'code', 'description'])
             ->map(fn (MultiLearningOutcome $cp): array => [
                 'id' => (string) $cp->id,
                 'label' => trim((string) $cp->code . ' — ' . (string) $cp->description),
             ])->all();
 
-        $outcomeOptions = TenantLearningOutcome::query()
-            ->where('tenant_id', (string) $assignment->tenant_id)
-            ->where('teacher_subject_assignment_id', (string) $assignment->id)
-            ->where('tenant_curriculum_registration_id', (string) $assignment->tenant_curriculum_registration_id)
-            ->where('multi_curriculum_version_id', (string) $assignment->multi_curriculum_version_id)
-            ->where('curriculum_owner_id', (string) $assignment->curriculum_owner_id)
-            ->where('subject_id', (string) $assignment->subject_id)
-            ->whereIn('id', $mapping['outcome_ids'])
-            ->whereIn('outcome_type', ['TP', 'ATP'])->where('status', 'PUBLISHED')
-            ->where('is_current', true)->orderBy('sequence_number')
-            ->get(['id', 'code', 'title', 'outcome_type'])
+        $outcomeOptions = $outcomes
             ->map(fn (TenantLearningOutcome $outcome): array => [
                 'id' => (string) $outcome->id,
                 'label' => trim((string) $outcome->code . ' — ' . (string) $outcome->title . ' (' . $outcome->outcome_type . ')'),
             ])->all();
 
         return ['cp_options' => $cpOptions, 'outcome_options' => $outcomeOptions];
+    }
+
+    public function updatedMappingCpSelections(mixed $value, string $questionIndex): void
+    {
+        $this->updateQuestionMapping((int) $questionIndex, 'cp', [$value]);
+    }
+
+    public function updatedMappingOutcomeSelections(mixed $value, string $questionIndex): void
+    {
+        $this->updateQuestionMapping((int) $questionIndex, 'outcome', [$value]);
     }
 
     public function updateQuestionMapping(int $questionIndex, string $mappingType, array $ids): void
@@ -455,6 +475,8 @@ class QuestionDocxImport extends Component
                 trim((string) ($question['stem'] ?? '') . ' ' . (string) data_get($question, 'stimulus.content', '')));
             $this->questions[$index]['mapping_cp_ids'] = $resolved['cp_ids'];
             $this->questions[$index]['mapping_outcome_ids'] = $resolved['outcome_ids'];
+            $this->mappingCpSelections[$index] = $resolved['cp_ids'][0] ?? '';
+            $this->mappingOutcomeSelections[$index] = $resolved['outcome_ids'][0] ?? '';
             $this->questions[$index]['mapping_status'] = $resolved['cp_ids'] !== [] && $resolved['outcome_ids'] !== []
                 ? 'AUTO_MAPPED' : 'NOT_MAPPED';
         }
