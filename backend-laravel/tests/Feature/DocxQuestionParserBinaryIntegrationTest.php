@@ -931,6 +931,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             . '<w:num w:numId="1"><w:abstractNumId w:val="0"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="4"/></w:lvlOverride></w:num>'
             . '<w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num>'
             . '<w:num w:numId="3"><w:abstractNumId w:val="2"/></w:num>'
+            . '<w:num w:numId="4"><w:abstractNumId w:val="2"/></w:num>'
             . '</w:numbering>';
 
         $p = static function (string $text, ?int $numId = null): string {
@@ -952,9 +953,9 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             $p('2', 3),
             $p('3', 3),
             $p('Syakir baru selesai bermain di halaman. Tubuhnya berkeringat dan kotor. Apa yang sebaiknya Syakir lakukan?', 1),
-            $p('Langsung tidur', 3),
-            $p('Mandi dan membersihkan tubuh', 3),
-            $p('Memakai baju yang sama', 3),
+            $p('Langsung tidur', 4),
+            $p('Mandi dan membersihkan tubuh', 4),
+            $p('Memakai baju yang sama', 4),
             $p('Zahra akan pergi ke masjid. Ia melihat pakaiannya kotor. Apa yang sebaiknya Zahra lakukan?', 1),
             $p('Tetap memakai pakaian kotor', 3),
             $p('Membersihkan atau mengganti pakaian', 3),
