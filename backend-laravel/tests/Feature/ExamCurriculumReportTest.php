@@ -13,6 +13,10 @@ use App\Models\MultiCurriculum;
 use App\Models\MultiCurriculumStructure;
 use App\Models\MultiCurriculumVersion;
 use App\Models\MultiLearningOutcome;
+use App\Models\AcademicYear;
+use App\Models\Semester;
+use App\Models\Subject;
+use App\Models\TenantCurriculumRegistration;
 use App\Models\Question;
 use App\Models\QuestionVersion;
 use App\Models\QuestionVersionCurriculumMapping;
@@ -70,6 +74,21 @@ class ExamCurriculumReportTest extends TestCase
             'title' => 'Kurikulum Merdeka 2026',
             'status' => 'ACTIVE',
         ]);
+        $subject = Subject::factory()->create(['tenant_id' => $tenantId]);
+        $academicYear = AcademicYear::factory()->create(['tenant_id' => $tenantId]);
+        $semester = Semester::query()->create([
+            'tenant_id' => $tenantId,
+            'academic_year_id' => $academicYear->id,
+            'term' => '1',
+            'is_active' => true,
+        ]);
+        $registration = TenantCurriculumRegistration::query()->create([
+            'tenant_id' => $tenantId,
+            'multi_curriculum_version_id' => $curriculumVersion->id,
+            'curriculum_owner_id' => $tenantId,
+            'status' => 'ACTIVE',
+            'registered_at' => now(),
+        ]);
         $curriculumStructure = MultiCurriculumStructure::query()->create([
             'tenant_id' => $tenantId,
             'multi_curriculum_version_id' => $curriculumVersion->id,
@@ -90,8 +109,13 @@ class ExamCurriculumReportTest extends TestCase
         $tp = TenantLearningOutcome::query()->create([
             'tenant_id' => $tenantId,
             'multi_curriculum_version_id' => $curriculumVersion->id,
+            'tenant_curriculum_registration_id' => $registration->id,
             'curriculum_owner_id' => $tenantId,
+            'subject_id' => $subject->id,
             'multi_curriculum_structure_id' => $curriculumStructure->id,
+            'teacher_subject_assignment_id' => (string) \Illuminate\Support\Str::uuid(),
+            'academic_year_id' => $academicYear->id,
+            'parent_cp_id' => $cp->id,
             'outcome_type' => 'TP',
             'code' => 'TP.1',
             'title' => 'Menjelaskan konsep',
