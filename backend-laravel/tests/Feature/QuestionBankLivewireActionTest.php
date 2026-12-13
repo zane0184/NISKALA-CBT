@@ -346,18 +346,30 @@ class QuestionBankLivewireActionTest extends TestCase
                 'major_version' => 1,
                 'minor_version' => 0,
                 'question_type' => 'MULTIPLE_CHOICE',
-                'stem' => '<p style="float:right;text-align:right">SOAL 17. [PG] Perhatikan gambar berikut!<img data-media-id="11111111-1111-4111-8111-111111111117" alt="Ilustrasi soal" style="float:left">adalah.... KUNCI: A</p>',
+                'stem' => '<table><tr><td style="text-align:right">SOAL 17. [PG] Perhatikan gambar berikut!</td><td><img data-media-id="11111111-1111-4111-8111-111111111117" alt="Ilustrasi soal"></td></tr><tr><td>yang ditunjukkan oleh huruf d pada</td><td>Proses pernafasan yang terjadi pada organ gambar tersebut adalah.... KUNCI: A</td></tr></table>',
                 'default_points' => 1,
                 'metadata' => [
                     'curriculum_mapping' => ['teacher_subject_assignment_id' => $assignment->id],
                     'rich_content' => [
                         'inline_content_blocks' => [[
                             'type' => 'DOCX_PARAGRAPH',
-                            'source_xml' => '<w:p><w:r><w:t>SOAL 2. [PG] Perhatikan gambar berikut! adalah.... KUNCI: A</w:t></w:r><w:r><w:drawing><a:blip r:embed="rId1"/></w:drawing></w:r></w:p>',
+                            'source_xml' => '<w:p><w:r><w:t>SOAL 2. [PG] Perhatikan gambar berikut!</w:t></w:r></w:p>',
+                            'inline_media' => [],
+                        ], [
+                            'type' => 'DOCX_PARAGRAPH',
+                            'source_xml' => '<w:p><w:r><w:drawing><a:blip r:embed="rId1"/></w:drawing><w:t>yang ditunjukkan oleh huruf d pada</w:t></w:r></w:p>',
                             'inline_media' => [[
                                 'relationship_id' => 'rId1',
                                 'media_asset_id' => '11111111-1111-4111-8111-111111111117',
                             ]],
+                        ], [
+                            'type' => 'DOCX_PARAGRAPH',
+                            'source_xml' => '<w:p><w:r><w:t>Proses pernafasan yang terjadi pada organ</w:t></w:r></w:p>',
+                            'inline_media' => [],
+                        ], [
+                            'type' => 'DOCX_PARAGRAPH',
+                            'source_xml' => '<w:p><w:r><w:t>gambar tersebut adalah.... KUNCI: A</w:t></w:r></w:p>',
+                            'inline_media' => [],
                         ], [
                             'type' => 'DOCX_PARAGRAPH',
                             'source_xml' => '<w:p><w:r><w:t>A. penyaringan udara secara kasar</w:t></w:r></w:p>',
@@ -397,7 +409,7 @@ class QuestionBankLivewireActionTest extends TestCase
         $response->assertSee('Proses pernafasan yang terjadi pada organ', false);
         $response->assertSee('gambar tersebut adalah....', false);
         $response->assertDontSee('<table', false);
-        $response->assertSee('adalah....', false);
+        $response->assertSee('gambar tersebut adalah....', false);
         $response->assertDontSee('SOAL 17. [PG]', false);
         $response->assertDontSee('SOAL 2. [PG]', false);
         $response->assertDontSee('KUNCI: A', false);
