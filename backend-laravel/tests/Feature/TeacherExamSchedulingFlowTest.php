@@ -141,7 +141,10 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $this->assertStringContainsString('Soal yang diimpor langsung ditautkan ke Kelas & Mata Pelajaran aktif pada penugasan Anda.', $view);
         $this->assertStringNotContainsString('wire:model="selectedCpIds"', $view);
         $this->assertStringNotContainsString('wire:model="selectedOutcomeIds"', $view);
-        $this->assertStringContainsString('Pemetaan CP/TP/ATP sudah dipilihkan otomatis oleh sistem', $view);
+        $this->assertStringContainsString('wire:model.live="mappingCpSelections.{{ $index }}"', $view);
+        $this->assertStringContainsString('wire:model.live="mappingOutcomeSelections.{{ $index }}"', $view);
+        $this->assertStringContainsString('@if(empty($curriculumCpOptions) && empty($curriculumOutcomeOptions))', $view);
+        $this->assertStringNotContainsString('<select multiple', $view);
         $this->assertStringContainsString('updateQuestionMapping', $view);
         $this->assertStringContainsString("->where('teacher_subject_assignment_id', (string) \$assignment->id)", $component);
         $this->assertStringContainsString("abort_unless(count(array_diff(\$ids, \$allowedIds)) === 0", $component);
