@@ -6,6 +6,7 @@ use App\Models\MediaAsset;
 use App\Models\Question;
 use App\Models\QuestionOption;
 use App\Models\QuestionVersion;
+use App\Services\Questions\CurriculumAutoMappingResolver;
 use App\Models\TeacherSubjectAssignment;
 use App\Services\AuditService;
 use App\Services\TeacherPortal\QuestionVersionCurriculumMappingService;
@@ -180,7 +181,8 @@ class DocxQuestionDraftImporter
                 // A per-question override is an atomic CP + TP/ATP pair.
                 // Never combine one side of a local override with the other side
                 // from the batch default; partial local choices must stay pending.
-                $hasQuestionSpecificMapping = !empty($row['mapping_cp_ids'])
+                $hasQuestionSpecificMapping = !empty($row['mapping_manual'])
+                    || !empty($row['mapping_cp_ids'])
                     || !empty($row['mapping_outcome_ids']);
                 $questionCpIds = array_values(array_unique(
                     $hasQuestionSpecificMapping ? ($row['mapping_cp_ids'] ?? []) : $cpIds
@@ -188,6 +190,15 @@ class DocxQuestionDraftImporter
                 $questionOutcomeIds = array_values(array_unique(
                     $hasQuestionSpecificMapping ? ($row['mapping_outcome_ids'] ?? []) : $outcomeIds
                 ));
+                if (!$hasQuestionSpecificMapping && $questionCpIds === [] && $questionOutcomeIds === []) {
+                    $resolved = app(CurriculumAutoMappingResolver::class)->resolve(
+                        $assignment,
+                        trim((string) ($row['stem'] ?? '') . ' ' . (string) data_get($row, 'stimulus.content', ''))
+                    );
+                    $questionCpIds = $resolved['cp_ids'];
+                    $questionOutcomeIds = $resolved['outcome_ids'];
+                }
+
                 $question = Question::query()->create([
                     'tenant_id' => $tenantId,
                     'owner_type' => 'SUBJECT',
