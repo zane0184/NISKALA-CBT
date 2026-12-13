@@ -1082,9 +1082,30 @@ class DocxQuestionParser
         $currentSection = null;
         $lastDetectedQuestionNumber = 0;
 
-        // Word uses automatic decimal lists for both question numbers and
-        // numbered statements inside a question. Only the dominant level-0
-        // decimal list family is treated as the document's question sequence.
+        // Lock the primary question sequence to the first level-0 decimal
+        // Word list encountered. The identity is the concrete numId + ilvl,
+        // not abstractNumId: Word commonly uses separate concrete lists for
+        // nested numbered statements and answer options in the same document.
+        // Only paragraphs carrying this exact key may start automatic questions.
+        $primaryQuestionListKey = null;
+        foreach ($blocks as $candidateBlock) {
+            $candidateNumber = $candidateBlock['automatic_number'] ?? null;
+            if (($candidateBlock['locator']['kind'] ?? null) === 'table-row'
+                || trim((string) ($candidateBlock['text'] ?? '')) === ''
+                || !is_array($candidateNumber)
+                || ($candidateNumber['format'] ?? null) !== 'decimal'
+                || (int) ($candidateNumber['level'] ?? -1) !== 0
+                || trim((string) ($candidateNumber['num_id'] ?? '')) === '') {
+                continue;
+            }
+
+            $primaryQuestionListKey = (string) $candidateNumber['num_id']
+                . '|' . (int) $candidateNumber['level'];
+            break;
+        }
+
+        // Retain a compatibility fallback for legacy extracted blocks without
+        // concrete numId metadata. Normal DOCX parsing always supplies num_id.
         $decimalListCounts = [];
         foreach ($blocks as $candidateBlock) {
             $candidateNumber = $candidateBlock['automatic_number'] ?? null;
@@ -1225,7 +1246,16 @@ class DocxQuestionParser
             // enumerated statements (e.g. (1) ..., (2) ...), not new questions.
             // Only keep them as question headers when explicitly prefixed by SOAL/NOMOR
             // or when they carry a recognized question-type marker.
-            $isNumericOptionParagraph = $active !== null
+            $automaticNumber = $block['automatic_number'] ?? null;
+            $isPrimaryQuestionListParagraph = !$isTableRow
+                && is_array($automaticNumber)
+                && ($automaticNumber['format'] ?? null) === 'decimal'
+                && (int) ($automaticNumber['level'] ?? -1) === 0
+                && $primaryQuestionListKey !== null
+                && ((string) ($automaticNumber['num_id'] ?? '') . '|' . (int) ($automaticNumber['level'] ?? -1)) === $primaryQuestionListKey;
+
+            $isNumericOptionParagraph = !$isPrimaryQuestionListParagraph
+                && $active !== null
                 && !$isTableRow
                 && $this->resolveType($active) === 'MULTIPLE_CHOICE'
                 && $this->isNumericChoiceStem($active)
@@ -1245,24 +1275,22 @@ class DocxQuestionParser
                 $questionMatch = [];
             }
 
-            $automaticNumber = $block['automatic_number'] ?? null;
-            $isAutomaticQuestionStart = !$isTableRow
-                && !$isNumericOptionParagraph
-                && (!$isExplicitQuestionStart || $isTaggedQuestionStart)
-                && is_array($automaticNumber)
-                && ($automaticNumber['format'] ?? null) === 'decimal'
-                && (int) ($automaticNumber['level'] ?? -1) === 0
-                && $primaryText !== ''
-                && (
-                    ($dominantDecimalListFamily !== null
+            // A paragraph in the locked primary numPr sequence is an
+            // unconditional question boundary. Do not let option/statement
+            // heuristics reinterpret it after a preceding question is complete.
+            $isAutomaticQuestionStart = $isPrimaryQuestionListParagraph
+                || (!$isTableRow
+                    && !$isNumericOptionParagraph
+                    && (!$isExplicitQuestionStart || $isTaggedQuestionStart)
+                    && is_array($automaticNumber)
+                    && ($automaticNumber['format'] ?? null) === 'decimal'
+                    && (int) ($automaticNumber['level'] ?? -1) === 0
+                    && $primaryText !== ''
+                    && $primaryQuestionListKey === null
+                    && (($dominantDecimalListFamily !== null
                         && ((string) ($automaticNumber['abstract_num_id'] ?? $automaticNumber['num_id'] ?? '')
                             . '|' . (string) ($automaticNumber['suffix'] ?? '')) === $dominantDecimalListFamily)
-                    // A level-0 decimal numPr after an active PG question already
-                    // has options is a hard question boundary. Do not let a child
-                    // list family or an ambiguous document-wide family vote absorb
-                    // the next question into the preceding option collection.
-                    || ($active !== null && count($active['options'] ?? []) >= 2)
-                );
+                        || ($active !== null && count($active['options'] ?? []) >= 2)));
             $isQuestionStart = $isTableRow
                 ? (!$answerSection
                     && $active === null
@@ -1293,7 +1321,8 @@ class DocxQuestionParser
                 ? (int) ($automaticNumber['number'] ?? 0)
                 : 0;
             $numberedStatementNumber = $hasManualStatementLabel ? $manualStatementNumber : $automaticStatementNumber;
-            $isNumberedStatementSequenceItem = $active !== null
+            $isNumberedStatementSequenceItem = !$isPrimaryQuestionListParagraph
+                && $active !== null
                 && ($active['options'] ?? []) === []
                 && !$isTableRow
                 && !$isTaggedQuestionStart
