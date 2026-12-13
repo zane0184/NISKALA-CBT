@@ -416,11 +416,11 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $component->showQuestionInStudentPreview(2);
         $this->assertSame(2, $component->previewActiveIndex);
 
-        foreach (['sm' => '14px', 'base' => '16px', 'lg' => '19px'] as $scale => $fontSize) {
+        foreach (['sm', 'base', 'lg'] as $scale) {
             $component->setStudentPreviewFontScale($scale);
             $this->assertSame($scale, $component->studentPreviewFontScale);
-            $this->assertStringContainsString('font-size:' . $fontSize, $view);
         }
+        $this->assertStringContainsString("font-size:{{ \\$studentPreviewFontScale === 'sm' ? '14px' : (\\$studentPreviewFontScale === 'lg' ? '19px' : '16px') }}", $view);
 
         $component->closeStudentPreviewModal();
         $this->assertFalse($component->showStudentPreviewModal);
