@@ -4,7 +4,7 @@
             display: flex !important;
             flex-direction: column !important;
             align-items: flex-start !important;
-            gap: .75rem !important;
+            gap: .5rem !important;
             width: 100% !important;
         }
         .question-bank-stem-content > * {
@@ -19,6 +19,9 @@
             text-align: left !important;
             width: 100% !important;
             max-width: 100%;
+            margin-top: .25rem !important;
+            margin-bottom: .25rem !important;
+            line-height: 1.5 !important;
         }
         .question-bank-stem-content img {
             display: block !important;
@@ -212,7 +215,7 @@
                                 && !str_contains((string) $q->currentVersion->stem, (string) $media->id)
                         );
                     @endphp
-                    <div class="question-bank-stem-content prose prose-sm max-w-none text-navy-900 rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col items-start gap-3">
+                    <div class="question-bank-stem-content prose prose-sm max-w-none text-navy-900 rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col items-start gap-2">
                         @if($stemInlineBlocks !== [])
                             <x-questions.docx-render-blocks :blocks="$stemInlineBlocks" media-route="teacher.questions.media.show" :direction="data_get($q->currentVersion->metadata, 'rich_content.text_direction', 'auto')" />
                         @else
@@ -220,7 +223,7 @@
                         @endif
                         @if($standaloneQuestionMedia->isNotEmpty())
                             @foreach($standaloneQuestionMedia as $media)
-                                <img src="{{ url('/api/v1/media/' . $media->id) }}" alt="Gambar soal" loading="lazy" class="block max-h-[220px] max-w-full w-auto h-auto rounded-lg border border-slate-200 bg-white object-contain my-2">
+                                <img src="{{ url('/api/v1/media/' . $media->id) }}" alt="Gambar soal" loading="lazy" class="block max-h-[220px] max-w-full w-auto h-auto rounded-lg border border-slate-200 bg-white object-contain my-1">
                             @endforeach
                         @endif
                     </div>
@@ -328,11 +331,26 @@
                                                 $optionInlineBlocks = app(\App\Services\Questions\DocxInlineContentRenderer::class)->render(
                                                     (array) data_get($opt->metadata, 'inline_content_blocks', [])
                                                 );
+                                            $hasSeenOptionText = false;
+                                            foreach ($optionInlineBlocks as &$optionBlock) {
+                                                foreach (($optionBlock['runs'] ?? []) as &$optionRun) {
+                                                    if (($optionRun['type'] ?? null) !== 'text') {
+                                                        continue;
+                                                    }
+                                                    if (!$hasSeenOptionText && trim((string) ($optionRun['text'] ?? '')) !== '') {
+                                                        $optionRun['text'] = preg_replace('/^\\s*(?:<[^>]+>\\s*)*[A-Ea-e]\\s*[\\.\\)]\\s*/u', '', (string) ($optionRun['text'] ?? ''));
+                                                        $hasSeenOptionText = true;
+                                                    }
+                                                }
+                                                unset($optionRun);
+                                            }
+                                            unset($optionBlock);
+                                            $cleanOptionText = preg_replace('/^\\s*(?:<[^>]+>\\s*)*[A-Ea-e]\\s*[\\.\\)]\\s*/u', '', (string) $opt->option_text);
                                             @endphp
                                             @if($optionInlineBlocks !== [])
                                                 <x-questions.docx-render-blocks :blocks="$optionInlineBlocks" media-route="teacher.questions.media.show" :direction="preg_match('/[\x{0590}-\x{08FF}]/u', (string) $opt->option_text) === 1 ? 'rtl' : 'auto'" />
                                             @else
-                                                <div dir="{{ preg_match('/[\x{0590}-\x{08FF}]/u', (string) $opt->option_text) === 1 ? 'rtl' : 'auto' }}" class="whitespace-pre-wrap break-words">{{ $opt->option_text }}</div>
+                                                <div dir="{{ preg_match('/[\x{0590}-\x{08FF}]/u', (string) $opt->option_text) === 1 ? 'rtl' : 'auto' }}" class="whitespace-pre-wrap break-words">{{ $cleanOptionText }}</div>
                                                 @php
                                                     $optionMediaIds = array_values(array_filter((array) data_get($opt->metadata, 'media_asset_ids', []), fn ($id) => is_string($id) && $id !== ''));
                                                     $optionMedia = $q->currentVersion->media->whereIn('id', $optionMediaIds)->filter(fn ($media) => in_array($media->mime_type, ['image/jpeg', 'image/png', 'image/webp'], true));

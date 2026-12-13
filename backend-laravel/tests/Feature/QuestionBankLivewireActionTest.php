@@ -222,13 +222,17 @@ class QuestionBankLivewireActionTest extends TestCase
         $this->assertStringContainsString('question-bank-stem-content img', $view);
         $this->assertStringContainsString('flex-direction: column', $view);
         $this->assertStringContainsString('align-items: flex-start', $view);
-        $this->assertStringContainsString('gap: .75rem', $view);
-        $this->assertStringContainsString('rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col items-start gap-3', $view);
+        $this->assertStringContainsString('gap: .5rem', $view);
+        $this->assertStringContainsString('rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col items-start gap-2', $view);
         $this->assertStringContainsString('text-align: start !important', $view);
         $this->assertStringContainsString('max-height: 220px', $view);
         $this->assertStringContainsString('standaloneQuestionMedia as $media', $view);
         $this->assertStringNotContainsString('flex flex-wrap gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3', $view);
         $this->assertStringContainsString('question-bank-option-content img', $view);
+        $componentView = file_get_contents(resource_path('views/components/questions/docx-render-blocks.blade.php'));
+        $this->assertStringContainsString('KUNCI', $componentView);
+        $this->assertStringContainsString('SOAL', $componentView);
+        $this->assertStringContainsString('margin: .25rem 0', $componentView);
         $this->assertStringContainsString('max-height: 150px', $view);
         $this->assertStringContainsString('$renderedInlineMediaIds', $view);
         $this->assertStringContainsString('$standaloneQuestionMedia', $view);
@@ -240,6 +244,8 @@ class QuestionBankLivewireActionTest extends TestCase
         $this->assertStringContainsString('withTeacherImageUrls($displayStem)', $view);
         $this->assertStringContainsString('question-bank-stem-content', $view);
         $this->assertStringContainsString('question-bank-option-content min-w-0', $view);
+        $this->assertStringContainsString('$cleanOptionText', $view);
+        $this->assertStringContainsString('[A-Ea-e]', $view);
         $this->assertStringContainsString('flex items-start gap-2', $view);
     }
 
@@ -331,10 +337,28 @@ class QuestionBankLivewireActionTest extends TestCase
                 'default_points' => 1,
                 'metadata' => [
                     'curriculum_mapping' => ['teacher_subject_assignment_id' => $assignment->id],
+                    'rich_content' => [
+                        'inline_content_blocks' => [[
+                            'type' => 'DOCX_PARAGRAPH',
+                            'source_xml' => '<w:p><w:r><w:t>SOAL 2. [PG] Perhatikan gambar berikut! adalah.... KUNCI: A</w:t></w:r><w:r><w:drawing><a:blip r:embed="rId1"/></w:drawing></w:r></w:p>',
+                            'inline_media' => [[
+                                'relationship_id' => 'rId1',
+                                'media_asset_id' => '11111111-1111-4111-8111-111111111117',
+                            ]],
+                        ]],
+                    ],
                 ],
                 'status' => $status,
                 'is_current' => true,
                 'created_by' => $teacher->id,
+            ]);
+            QuestionOption::create([
+                'question_version_id' => QuestionVersion::query()->where('question_id', $question->id)->value('id'),
+                'option_key' => 'A',
+                'content' => 'A. penyaringan udara secara kasar',
+                'is_correct' => true,
+                'sequence' => 1,
+                'score_weight' => 1,
             ]);
         }
 
@@ -348,7 +372,10 @@ class QuestionBankLivewireActionTest extends TestCase
         $response->assertSee('Perhatikan gambar berikut!', false);
         $response->assertSee('adalah....', false);
         $response->assertDontSee('SOAL 17. [PG]', false);
+        $response->assertDontSee('SOAL 2. [PG]', false);
         $response->assertDontSee('KUNCI: A', false);
+        $response->assertSee('penyaringan udara secara kasar', false);
+        $response->assertDontSee('A. penyaringan udara secara kasar', false);
         $this->assertSame(2, substr_count($response->getContent(), 'alt="Ilustrasi soal"'));
     }
 
