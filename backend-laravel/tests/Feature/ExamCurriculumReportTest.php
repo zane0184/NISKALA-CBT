@@ -40,6 +40,7 @@ class ExamCurriculumReportTest extends TestCase
 
     protected function tearDown(): void
     {
+        Cache::flush();
         TenantContext::resetInstance();
         parent::tearDown();
     }
@@ -99,6 +100,7 @@ class ExamCurriculumReportTest extends TestCase
         $teacher = TeacherProfile::query()->create([
             'tenant_id' => $tenantId,
             'user_id' => $teacherUser->id,
+            'employee_identifier' => 'EMP-'.strtoupper(Str::random(12)),
             'full_name' => $teacherUser->name,
             'employment_status' => 'ACTIVE',
         ]);
