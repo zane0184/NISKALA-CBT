@@ -340,7 +340,11 @@ class QuestionBankLivewireActionTest extends TestCase
                     'rich_content' => [
                         'inline_content_blocks' => [[
                             'type' => 'DOCX_PARAGRAPH',
-                            'source_xml' => '<w:p><w:r><w:t>SOAL 2. [PG] Perhatikan gambar berikut! adalah.... KUNCI: A</w:t></w:r></w:p>',
+                            'source_xml' => '<w:p><w:r><w:t>SOAL 2. [PG] Perhatikan gambar berikut! adalah.... KUNCI: A</w:t></w:r><w:r><w:drawing><a:blip r:embed="rId1"/></w:drawing></w:r></w:p>',
+                            'inline_media' => [[
+                                'relationship_id' => 'rId1',
+                                'media_asset_id' => '11111111-1111-4111-8111-111111111117',
+                            ]],
                         ]],
                     ],
                 ],
