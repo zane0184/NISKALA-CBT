@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Contexts\TenantContext;
+use App\Models\SchoolProfile;
 use App\Support\DocumentVerificationQr;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -67,6 +68,56 @@ class PdfSignatureAndQrVerificationTest extends TestCase
             ->assertOk()->assertSee('DOKUMEN SAH &amp; TERVERIFIKASI', false);
     }
 
+    public function test_principal_nip_persists_in_existing_profile_metadata_and_renders_in_pdf_signature(): void
+    {
+        $profile = new SchoolProfile();
+        $profile->forceFill([
+            'name' => 'Madrasah Uji',
+            'additional_info' => 'Catatan profil lama',
+            'principal_nip' => '198001012005011001',
+        ]);
+        $profile->save();
+
+        $profile->refresh();
+        $this->assertSame('198001012005011001', $profile->principal_nip);
+        $this->assertSame('Catatan profil lama', $profile->additional_info);
+
+        $rendered = view('reports.pdf.partials.signature-block', [
+            'documentType' => 'Laporan Hasil Ujian',
+        ])->render();
+
+        $this->assertStringContainsString('NIP. 198001012005011001', $rendered);
+        $this->assertStringNotContainsString('NIK', $rendered);
+    }
+
+    public function test_empty_signer_identity_is_rendered_as_nip_dash_without_nik_label(): void
+    {
+        $profile = new SchoolProfile();
+        $profile->forceFill(['name' => 'Madrasah Uji', 'principal_name' => 'Kepala Madrasah']);
+        $profile->save();
+
+        $rendered = view('reports.pdf.partials.signature-block', [
+            'documentType' => 'Laporan Hasil Ujian',
+        ])->render();
+
+        $this->assertSame(2, substr_count($rendered, 'NIP. -'));
+        $this->assertStringNotContainsString('NIK', $rendered);
+    }
+
+    public function test_signature_table_is_symmetric_and_renders_centered_100px_qr_codes(): void
+    {
+        $rendered = view('reports.pdf.partials.signature-block', [
+            'documentType' => 'Laporan Hasil Ujian',
+        ])->render();
+
+        $this->assertStringContainsString('class="signature-table"', $rendered);
+        $this->assertStringContainsString('<colgroup><col style="width: 50%"><col style="width: 50%"></colgroup>', $rendered);
+        $this->assertSame(2, substr_count($rendered, 'width="100" height="100"'));
+        $this->assertSame(2, substr_count($rendered, 'data:image/svg+xml;base64,'));
+        $this->assertStringContainsString('margin: 6px auto 8px auto', $rendered);
+        $this->assertStringContainsString('signature-print-time', $rendered);
+    }
+
     public function test_four_assessment_pdf_templates_include_the_signature_partial(): void
     {
         foreach (['student-results', 'item-analysis', 'exam-results', 'exam-summary'] as $template) {
@@ -84,6 +135,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertStringContainsString('Kepala Madrasah', $rendered);
         $this->assertStringContainsString('Guru Mata Pelajaran', $rendered);
         $this->assertStringContainsString('data:image/svg+xml;base64,', $rendered);
-        $this->assertStringContainsString('NIP / NIK:', $rendered);
+        $this->assertSame(2, substr_count($rendered, 'NIP. -'));
+        $this->assertStringNotContainsString('NIK', $rendered);
     }
 }

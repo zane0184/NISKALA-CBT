@@ -28,6 +28,7 @@ class TenantProfileManagement extends Component
     public string $email = '';
     public string $website = '';
     public string $principalName = '';
+    public string $principalNip = '';
     public string $additionalInfo = '';
     public string $timezone = SchoolProfile::TIMEZONE_WIB;
 
@@ -52,6 +53,7 @@ class TenantProfileManagement extends Component
         $this->email = $profile->email ?? '';
         $this->website = $profile->website ?? '';
         $this->principalName = $profile->principal_name ?? '';
+        $this->principalNip = $profile->principal_nip ?? '';
         $this->additionalInfo = $profile->additional_info ?? '';
         $this->timezone = $profile->timezone ?: SchoolProfile::TIMEZONE_WIB;
     }
@@ -81,6 +83,7 @@ class TenantProfileManagement extends Component
             'email' => 'nullable|email:rfc|max:255',
             'website' => 'nullable|url|max:255',
             'principalName' => 'nullable|string|max:180',
+            'principalNip' => 'nullable|string|max:30',
             'additionalInfo' => 'nullable|string|max:5000',
             'timezone' => ['required', 'string', Rule::in(SchoolProfile::ALLOWED_TIMEZONES)],
         ], [
@@ -109,6 +112,7 @@ class TenantProfileManagement extends Component
             'website' => $data['website'] ?: null,
             'principal_name' => $data['principalName'] ?: null,
             'additional_info' => $data['additionalInfo'] ?: null,
+            'principal_nip' => $data['principalNip'] ?: null,
             'timezone' => $data['timezone'],
         ];
 
