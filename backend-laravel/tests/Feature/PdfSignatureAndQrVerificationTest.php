@@ -6,6 +6,7 @@ use App\Contexts\TenantContext;
 use App\Models\SchoolProfile;
 use App\Support\DocumentVerificationQr;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class PdfSignatureAndQrVerificationTest extends TestCase
@@ -20,11 +21,33 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
     public function test_qr_svg_and_hmac_payload_are_valid_and_tampering_is_rejected(): void
     {
-        $url = DocumentVerificationQr::signUrl(['t' => 'exam', 'd' => now()->format('Ymd')]);
+        Storage::fake('local');
+        $url = DocumentVerificationQr::signUrl(['r' => 'G', 's' => 'Guru Uji', 'i' => '198101012010011001', 'd' => 'Laporan Hasil Ujian', 'u' => 'Asesmen Sumatif', 'm' => 'Matematika', 'k' => 'Kelas 6A', 't' => now()->timestamp]);
         $token = basename((string) parse_url($url, PHP_URL_PATH));
+        $this->assertLessThanOrEqual(125, strlen($url));
+        [$id, $signature] = explode('.', $token, 2);
+        Storage::disk('local')->assertExists("qr-verifications/{$id}.json");
+        $stored = json_decode(Storage::disk('local')->get("qr-verifications/{$id}.json"), true, 16, JSON_THROW_ON_ERROR);
+        $this->assertSame('Guru Mata Pelajaran', $stored['role']);
+        $this->assertSame('Guru Uji', $stored['signer_name']);
+        $this->assertSame('198101012010011001', $stored['signer_nip']);
+        $this->assertSame('Laporan Hasil Ujian', $stored['document_type']);
+        $this->assertSame('Asesmen Sumatif', $stored['exam_title']);
+        $this->assertSame('Matematika', $stored['subject_name']);
+        $this->assertSame('Kelas 6A', $stored['class_name']);
+        $this->assertSame((string) now()->timestamp, $stored['issued_at']);
+        $this->assertSame(strtoupper($signature), $stored['verification_code']);
         $verified = DocumentVerificationQr::verify($token);
 
-        $this->assertSame('exam', $verified['t']);
+        $this->assertSame('Guru Mata Pelajaran', $verified['role']);
+        $this->assertSame('Guru Uji', $verified['signer_name']);
+        $this->assertSame('Laporan Hasil Ujian', $verified['document_type']);
+        $this->assertSame(now()->timestamp, (int) $verified['issued_at']);
+        $this->assertNotSame('', $verified['verification_code']);
+        $this->assertSame('198101012010011001', $verified['signer_nip']);
+        $this->assertSame('Asesmen Sumatif', $verified['exam_title']);
+        $this->assertSame('Matematika', $verified['subject_name']);
+        $this->assertSame('Kelas 6A', $verified['class_name']);
         $forged = substr($token, 0, -1).(str_ends_with($token, 'A') ? 'B' : 'A');
         $this->assertNull(DocumentVerificationQr::verify($forged));
         $this->assertStringContainsString('<svg', DocumentVerificationQr::svg($url));
@@ -35,9 +58,10 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
     public function test_public_verification_route_accepts_valid_signature_and_rejects_forgery(): void
     {
+        Storage::fake('local');
         $url = DocumentVerificationQr::signUrl(['t' => 'exam', 'd' => now()->format('Ymd')]);
         $token = basename((string) parse_url($url, PHP_URL_PATH));
-        $this->get('/v/'.$token)->assertOk()->assertSee('DOKUMEN SAH &amp; TERVERIFIKASI', false);
+        $this->get('/v/'.$token)->assertOk()->assertSee('DOKUMEN SAH &amp; TERVERIFIKASI', false)->assertSee('Nama Ujian')->assertSee('Kepala Madrasah');
 
         $forged = substr($token, 0, -1).(str_ends_with($token, 'A') ? 'B' : 'A');
         $this->get('/v/'.$forged)->assertForbidden();
@@ -45,14 +69,21 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
     public function test_compact_tokens_fit_madrasah_hosts_and_reject_forgery(): void
     {
+        Storage::fake('local');
         foreach (['https://madrasah.sch.id', 'https://madrasah-negeri-contoh.sch.id', 'https://subdomain-panjang.nama-madrasah-kabupaten.sch.id'] as $host) {
             \Illuminate\Support\Facades\URL::forceRootUrl($host);
             $url = DocumentVerificationQr::signUrl(['t' => 'exam', 'd' => now()->format('Ymd')]);
-            $this->assertLessThanOrEqual(134, strlen($url));
+            $this->assertLessThanOrEqual(125, strlen($url));
             $token = basename((string) parse_url($url, PHP_URL_PATH));
-            $this->assertSame('exam', DocumentVerificationQr::verify($token)['t']);
+            $this->assertSame('Kepala Madrasah', DocumentVerificationQr::verify($token)['role']);
             $this->assertStringContainsString('<svg', DocumentVerificationQr::svg($url));
-            $renderedPdfPartial = view('reports.pdf.partials.signature-block', ['documentType' => 'Laporan Hasil Ujian'])->render();
+            \Illuminate\Support\Facades\URL::forceRootUrl(null);
+            $renderedPdfPartial = view('reports.pdf.partials.signature-block', [
+                'documentType' => 'Laporan Hasil Ujian',
+                'examTitle' => 'Asesmen Sumatif',
+                'subjectName' => 'Matematika',
+                'className' => 'Kelas 6A',
+            ])->render();
             $this->assertStringContainsString('data:image/svg+xml;base64,', $renderedPdfPartial);
             $this->get('/v/'.$token)->assertOk()->assertSee('DOKUMEN SAH &amp; TERVERIFIKASI', false);
             $forged = substr($token, 0, -1).(str_ends_with($token, 'A') ? 'B' : 'A');
@@ -116,6 +147,9 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertSame(2, substr_count($rendered, 'width="120" height="120"'));
         $this->assertSame(2, substr_count($rendered, 'width: 120px; height: 120px; display: inline-block;'));
         $this->assertSame(2, substr_count($rendered, 'data:image/svg+xml;base64,'));
+        preg_match_all('/src="data:image\\/svg\\+xml;base64,([^"]+)"/', $rendered, $qrMatches);
+        $this->assertCount(2, $qrMatches[1]);
+        $this->assertNotSame($qrMatches[1][0], $qrMatches[1][1]);
         $this->assertSame(2, substr_count($rendered, 'padding: 6px 0 8px 0; vertical-align: middle;'));
         $this->assertSame(2, substr_count($rendered, 'display: inline-block; text-align: left; min-width: 170px;'));
         $this->assertSame(2, substr_count($rendered, 'padding-top: 2px; font-size: 10px;">NIP. -</div>'));

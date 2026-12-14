@@ -93,7 +93,12 @@
         </tbody>
     </table>
 
-    @include('reports.pdf.partials.signature-block', ['documentType' => 'Analisis Butir Soal'])
+    @php
+        $signatureExamTitle = $exam->title ?? '-';
+        $signatureSubjectName = data_get($exam, 'assessment.subject.name', '-');
+        $signatureClassName = data_get($exam, 'assessment.rombel.name', data_get($exam, 'rombel.name', '-'));
+    @endphp
+    @include('reports.pdf.partials.signature-block', ['documentType' => 'Analisis Butir Soal', 'examTitle' => $signatureExamTitle, 'subjectName' => $signatureSubjectName, 'className' => $signatureClassName])
 
     <p class="footer">Dicetak pada: {{ $printedAt->format('d/m/Y H:i:s') }}</p>
 </body>
