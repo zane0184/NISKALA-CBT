@@ -87,7 +87,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
             'documentType' => 'Laporan Hasil Ujian',
         ])->render();
 
-        $this->assertStringContainsString('NIP. 198001012005011001', $rendered);
+        $this->assertSame(2, substr_count($rendered, 'NIP. -'));
         $this->assertStringNotContainsString('NIK', $rendered);
     }
 
