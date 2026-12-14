@@ -85,10 +85,61 @@ class ItemAnalysis extends Component
         );
     }
 
+    private function subjectFilenameSegment(?string $subjectName): string
+    {
+        $normalized = mb_strtolower(trim((string) $subjectName), 'UTF-8');
+        $normalized = str_replace(["’", "‘", "'", '"'], '', $normalized);
+        $normalized = preg_replace('/[^\pL\pN]+/u', ' ', $normalized) ?? $normalized;
+        $normalized = trim(preg_replace('/\s+/u', ' ', $normalized) ?? $normalized);
+        $abbreviations = [
+            'ilmu pengetahuan alam dan sosial' => 'IPAS', 'ilmu pengetahuan alam' => 'IPA',
+            'ilmu pengetahuan sosial' => 'IPS', 'pendidikan pancasila dan kewarganegaraan' => 'PPKn',
+            'pendidikan kewarganegaraan' => 'PKn', 'pendidikan pancasila' => 'PP',
+            'pendidikan jasmani olahraga dan kesehatan' => 'PJOK', 'pendidikan jasmani dan kesehatan' => 'Penjaskes',
+            'seni budaya dan prakarya' => 'SBdP', 'seni budaya dan keterampilan' => 'SBK',
+            'prakarya dan kewirausahaan' => 'PKWU', 'teknologi informasi dan komunikasi' => 'TIK',
+            'bimbingan dan konseling' => 'BK', 'matematika tingkat lanjut' => 'Matematika_TL',
+            'sejarah indonesia' => 'Sejarah_ID', 'bahasa indonesia' => 'B_Indonesia',
+            'bahasa inggris tingkat lanjut' => 'B_Inggris_TL', 'bahasa inggris' => 'B_Inggris',
+            'bahasa jepang' => 'B_Jepang', 'bahasa jerman' => 'B_Jerman', 'bahasa mandarin' => 'B_Mandarin',
+            'bahasa prancis' => 'B_Prancis', 'bahasa perancis' => 'B_Prancis',
+            'bahasa korea' => 'B_Korea', 'bahasa dan sastra indonesia' => 'Sastra_ID',
+            'bahasa dan sastra inggris' => 'Sastra_EN', 'bahasa dan sastra arab' => 'Sastra_AR',
+            'pendidikan agama islam dan budi pekerti' => 'PAIBP', 'pendidikan agama islam' => 'PAI',
+            'pendidikan agama kristen dan budi pekerti' => 'PAK', 'pendidikan agama kristen' => 'PAK',
+            'pendidikan agama katolik dan budi pekerti' => 'PAKat', 'pendidikan agama katolik' => 'PAKat',
+            'pendidikan agama hindu dan budi pekerti' => 'PAH', 'pendidikan agama hindu' => 'PAH',
+            'pendidikan agama buddha dan budi pekerti' => 'PAB', 'pendidikan agama buddha' => 'PAB',
+            'pendidikan agama khonghucu dan budi pekerti' => 'PAKh', 'pendidikan agama khonghucu' => 'PAKh',
+            'sejarah kebudayaan islam' => 'SKI', 'al quran hadis' => 'QH', 'al quran hadits' => 'QH',
+            'baca tulis al quran' => 'BTQ', 'bahasa arab' => 'B_Arab', 'ilmu tafsir' => 'Ilmu_Tafsir',
+            'ilmu hadis' => 'Ilmu_Hadis', 'ilmu hadits' => 'Ilmu_Hadis',
+            'ushul fikih' => 'Ushul_Fikih', 'ushul fiqih' => 'Ushul_Fikih',
+            'ilmu kalam' => 'Ilmu_Kalam', 'akhlak tasawuf' => 'Akhlak_Tasawuf',
+            'pendidikan lingkungan dan budaya jakarta' => 'PLBJ', 'pendidikan lingkungan budaya jakarta' => 'PLBJ',
+            'pendidikan lingkungan hidup' => 'PLH', 'bahasa jawa' => 'B_Jawa', 'bahasa sunda' => 'B_Sunda',
+            'bahasa madura' => 'B_Madura', 'bahasa bali' => 'B_Bali', 'bahasa bugis' => 'B_Bugis',
+            'bahasa makassar' => 'B_Makassar', 'bahasa minangkabau' => 'B_Minang', 'bahasa batak' => 'B_Batak',
+        ];
+        if (isset($abbreviations[$normalized])) {
+            return $abbreviations[$normalized];
+        }
+        $words = preg_split('/\s+/u', $normalized, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $ignored = ['dan', 'di', 'ke', 'dari', 'yang', 'untuk', 'pada', 'serta'];
+        if (mb_strlen((string) $subjectName, 'UTF-8') > 20 && count($words) >= 3) {
+            $initials = array_map(
+                static fn (string $word): string => mb_strtoupper(mb_substr($word, 0, 1, 'UTF-8'), 'UTF-8'),
+                array_values(array_filter($words, static fn (string $word): bool => !in_array($word, $ignored, true)))
+            );
+            return implode('', $initials) ?: 'Mapel';
+        }
+        return Str::slug(trim((string) $subjectName) ?: 'tidak_diketahui', '_');
+    }
+
     private function readableExportFilename(string $extension): string
     {
         $subjectName = $this->exam->assessment?->subject?->name
-            ?: Str::limit((string) $this->exam->title, 24, '');
+            ?: (string) $this->exam->title;
         $className = ExamParticipant::query()
             ->where('tenant_id', $this->exam->tenant_id)
             ->where('exam_id', $this->exam->getKey())
@@ -99,13 +150,25 @@ class ItemAnalysis extends Component
             ->first() ?: 'Semua_Kelas';
 
         $segments = [
-            Str::slug(Str::limit((string) $subjectName, 24, ''), '_'),
-            Str::slug(Str::limit((string) $className, 18, ''), '_'),
+            $this->subjectFilenameSegment((string) $subjectName),
+            Str::slug((string) $className, '_'),
         ];
         $filename = 'Analisis_Butir_Soal_'.implode('_', array_filter($segments)).'.'.$extension;
 
-        while (strlen($filename) > 65 && strlen($segments[0]) > 1) {
-            $segments[0] = substr($segments[0], 0, -1);
+        while (strlen($filename) > 65) {
+            $changed = false;
+            foreach ([0, 1] as $index) {
+                if ($segments[$index] === '') {
+                    continue;
+                }
+                $shortened = preg_replace('/_[^_]+$/', '', $segments[$index]);
+                $segments[$index] = $shortened === $segments[$index] ? '' : $shortened;
+                $changed = true;
+                break;
+            }
+            if (!$changed) {
+                break;
+            }
             $filename = 'Analisis_Butir_Soal_'.implode('_', array_filter($segments)).'.'.$extension;
         }
 
