@@ -122,9 +122,9 @@
 
     @php
         $signatureAttempts = collect($results);
-        $signatureExamTitles = $signatureAttempts->map(fn ($attempt) => data_get($attempt, 'exam.title'))->filter()->unique()->values();
-        $signatureSubjectNames = $signatureAttempts->map(fn ($attempt) => data_get($attempt, 'exam.assessment.subject.name'))->filter()->unique()->values();
-        $signatureClassNames = $signatureAttempts->map(fn ($attempt) => data_get($attempt, 'participant.roster_snapshot.rombel_name'))->filter()->unique()->values();
+        $signatureExamTitles = $signatureAttempts->pluck('exam.title')->filter()->unique()->values();
+        $signatureSubjectNames = $signatureAttempts->pluck('exam.assessment.subject.name')->filter()->unique()->values();
+        $signatureClassNames = $signatureAttempts->pluck('participant.roster_snapshot.rombel_name')->filter()->unique()->values();
         $signatureExamTitle = $signatureExamTitles->isNotEmpty() ? $signatureExamTitles->implode(', ') : '-';
         $signatureSubjectName = $signatureSubjectNames->isNotEmpty() ? $signatureSubjectNames->implode(', ') : '-';
         $signatureClassName = $signatureClassNames->count() > 1
