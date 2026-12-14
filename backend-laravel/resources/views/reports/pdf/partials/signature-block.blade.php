@@ -10,16 +10,40 @@
     $teacherName = data_get($teacher ?? null, 'full_name') ?? data_get($user ?? null, 'name') ?? '-';
     $teacherNip = data_get($teacher ?? null, 'nip') ?? '-';
 
-    $issuedAt = now();
-    $printedAt = ($issuedAt ?? now())->locale('id')->translatedFormat('d F Y H:i');
+    $schoolProfile = $schoolProfile ?? $school ?? null;
+    $tenant = $tenant ?? null;
+    $exam = $exam ?? null;
+    $timezone = $schoolProfile->timezone ?? $tenant->timezone ?? config('app.timezone', 'Asia/Jakarta');
+    if (blank($timezone) || $timezone === 'UTC') {
+        $timezone = 'Asia/Jakarta';
+    }
+
+    $issuedAt = now($timezone);
+    $timezoneAbbreviation = match ($timezone) {
+        'Asia/Jakarta' => 'WIB',
+        'Asia/Makassar' => 'WITA',
+        'Asia/Jayapura' => 'WIT',
+        default => $issuedAt->format('T'),
+    };
+    $issuedAtText = $issuedAt->locale('id')->translatedFormat('d F Y H:i:s').' '.$timezoneAbbreviation;
+    $printedAt = $issuedAtText;
     $firstAttempt = isset($results) && is_object($results) && method_exists($results, 'first') ? $results->first() : null;
     $examTitle = $examTitle ?? (isset($exam) ? data_get($exam, 'title') : null) ?? (isset($summary) ? data_get($summary, 'exam_title') : null) ?? data_get($firstAttempt, 'exam.title', '-');
     $subjectName = $subjectName ?? (isset($exam) ? data_get($exam, 'assessment.subject.name') : null) ?? data_get($firstAttempt, 'exam.assessment.subject.name', '-');
-    $className = $className ?? (isset($exam) ? data_get($exam, 'assessment.rombel.name', data_get($exam, 'rombel.name')) : null) ?? data_get($firstAttempt, 'participant.roster_snapshot.rombel_name', '-');
+    $className = $className
+        ?? data_get($firstAttempt, 'classroom.name')
+        ?? data_get($exam, 'classroom.name')
+        ?? data_get($firstAttempt, 'exam.classroom.name')
+        ?? data_get($exam, 'assessment.rombel.name')
+        ?? data_get($exam, 'rombel.name')
+        ?? data_get($firstAttempt, 'participant.classroom.name')
+        ?? data_get($firstAttempt, 'participant.roster_snapshot.rombel_name')
+        ?? data_get($exam, 'participant.classroom.name')
+        ?? ($rombel ?? '-');
     $documentType = $documentType ?? 'Laporan Penilaian';
 
-    $principalPayload = ['r' => 'K', 'n' => $principalName ?? '-', 'i' => $principalNip ?? '-', 'd' => $documentType ?? 'Laporan Penilaian', 'u' => $examTitle ?? '-', 'm' => $subjectName ?? '-', 'k' => $className ?? '-', 't' => ($issuedAt ?? now())->timestamp];
-    $teacherPayload = ['r' => 'G', 'n' => $teacherName ?? '-', 'i' => $teacherNip ?? '-', 'd' => $documentType ?? 'Laporan Penilaian', 'u' => $examTitle ?? '-', 'm' => $subjectName ?? '-', 'k' => $className ?? '-', 't' => ($issuedAt ?? now())->timestamp];
+    $principalPayload = ['r' => 'K', 'n' => $principalName ?? '-', 'i' => $principalNip ?? '-', 'd' => $documentType ?? 'Laporan Penilaian', 'u' => $examTitle ?? '-', 'm' => $subjectName ?? '-', 'k' => $className ?? '-', 't' => $issuedAtText];
+    $teacherPayload = ['r' => 'G', 'n' => $teacherName ?? '-', 'i' => $teacherNip ?? '-', 'd' => $documentType ?? 'Laporan Penilaian', 'u' => $examTitle ?? '-', 'm' => $subjectName ?? '-', 'k' => $className ?? '-', 't' => $issuedAtText];
 
     $principalQrDataUri = \App\Support\DocumentVerificationQr::dataUri(\App\Support\DocumentVerificationQr::signUrl($principalPayload), 120) ?? '';
     $teacherQrDataUri = \App\Support\DocumentVerificationQr::dataUri(\App\Support\DocumentVerificationQr::signUrl($teacherPayload), 120) ?? '';
