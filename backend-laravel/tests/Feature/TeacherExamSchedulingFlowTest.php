@@ -201,7 +201,7 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $this->assertStringNotContainsString('<select multiple', $view);
     }
 
-    public function test_docx_import_livewire_loads_global_cp_and_subject_tp_without_assignment_fk_and_resolves_defaults(): void
+    public function test_docx_import_livewire_loads_global_cp_without_tenant_registration_or_tp_and_resolves_default(): void
     {
         $fixture = $this->createGuruWithoutCurriculumMaster();
         $this->actingAs($fixture['user']);
@@ -227,41 +227,16 @@ class TeacherExamSchedulingFlowTest extends TestCase
             'description' => 'Memahami operasi bilangan dan pecahan', 'status' => 'ACTIVE',
             'is_official' => true, 'is_editable' => false,
         ]);
-        $registration = \App\Models\TenantCurriculumRegistration::create([
-            'tenant_id' => $fixture['tenant']->id,
-            'multi_curriculum_version_id' => $version->id,
-            'curriculum_owner_id' => $version->curriculum_owner_id,
-            'status' => 'ACTIVE',
-            'registered_at' => now(),
-        ]);
-        $outcome = \App\Models\TenantLearningOutcome::create([
-            'tenant_id' => $fixture['tenant']->id,
-            'tenant_curriculum_registration_id' => $registration->id,
-            'subject_id' => $fixture['assignment']->subject_id,
-            'multi_curriculum_version_id' => $version->id,
-            'multi_curriculum_structure_id' => $subjectNode->id,
-            'curriculum_owner_id' => $registration->curriculum_owner_id,
-            'teacher_subject_assignment_id' => null,
-            'academic_year_id' => $fixture['assignment']->academic_year_id,
-            'parent_cp_id' => $cp->id,
-            'author_user_id' => $fixture['user']->id,
-            'outcome_type' => 'TP',
-            'code' => 'TP-MAT-01',
-            'title' => 'Menentukan hasil operasi bilangan dan pecahan',
-            'description' => 'Menentukan hasil operasi bilangan dan pecahan.',
-            'sequence_number' => 1,
-            'is_current' => true,
-            'status' => 'PUBLISHED',
-        ]);
-
         Livewire::test(QuestionDocxImport::class)
             ->assertSet('curriculumCpOptions.0.id', (string) $cp->id)
-            ->assertSet('curriculumOutcomeOptions.0.id', (string) $outcome->id);
+            ->assertSet('curriculumOutcomeOptions', []);
 
         $resolved = app(\App\Services\Questions\CurriculumAutoMappingResolver::class)
             ->resolve($fixture['assignment'], 'Hitung hasil operasi bilangan dan pecahan berikut.');
+        $this->assertSame([(string) $cp->id], $resolved['cp_ids']);
         $this->assertSame((string) $cp->id, $resolved['default_cp_id']);
-        $this->assertSame((string) $outcome->id, $resolved['default_outcome_id']);
+        $this->assertSame([], $resolved['outcome_ids']);
+        $this->assertNull($resolved['default_outcome_id']);
     }
 
     private function createGuruWithoutCurriculumMaster(): array
