@@ -282,7 +282,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertStringNotContainsString('\'exam_summary_\' . $exam->id', $controller);
         $this->assertStringContainsString('Str::slug(Str::limit(trim((string) ', $controller);
 
-        $reflection = new \\ReflectionClass(\\App\\Http\\Controllers\\Api\\V1\\ReportController::class);
+        $reflection = new \ReflectionClass(\App\Http\Controllers\Api\V1\ReportController::class);
         $instance = $reflection->newInstanceWithoutConstructor();
         $filenameBuilder = $reflection->getMethod('readableReportFilename');
         foreach ([
