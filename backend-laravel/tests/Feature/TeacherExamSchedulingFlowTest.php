@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Contexts\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use App\Livewire\Teacher\QuestionDocxImport;
 use Tests\TestCase;
 
 class TeacherExamSchedulingFlowTest extends TestCase
@@ -197,6 +199,34 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $this->assertStringContainsString('wire:model.live="mappingOutcomeSelections.{{ $index }}"', $view);
         $this->assertStringContainsString('@if(empty($curriculumCpOptions) && empty($curriculumOutcomeOptions))', $view);
         $this->assertStringNotContainsString('<select multiple', $view);
+    }
+
+    public function test_docx_import_livewire_loads_global_cp_and_subject_tp_without_assignment_fk_and_resolves_defaults(): void
+    {
+        $fixture = $this->createGuruWithoutCurriculumMaster();
+        $this->actingAs($fixture['user']);
+
+        $cp = \App\Models\MultiLearningOutcome::create([
+            'tenant_id' => null, 'code' => 'CP-MAT-01', 'outcome_type' => 'CP',
+            'description' => 'Memahami operasi bilangan dan pecahan', 'status' => 'ACTIVE',
+            'is_official' => true, 'is_editable' => false,
+        ]);
+        $outcome = \App\Models\TenantLearningOutcome::create([
+            'tenant_id' => $fixture['tenant']->id, 'subject_id' => $fixture['assignment']->subject_id,
+            'teacher_subject_assignment_id' => null, 'parent_cp_id' => $cp->id,
+            'outcome_type' => 'TP', 'code' => 'TP-MAT-01',
+            'title' => 'Menentukan hasil operasi bilangan dan pecahan', 'sequence_number' => 1,
+            'is_current' => true, 'status' => 'PUBLISHED',
+        ]);
+
+        Livewire::test(QuestionDocxImport::class)
+            ->assertSet('curriculumCpOptions.0.id', (string) $cp->id)
+            ->assertSet('curriculumOutcomeOptions.0.id', (string) $outcome->id);
+
+        $resolved = app(\App\Services\Questions\CurriculumAutoMappingResolver::class)
+            ->resolve($fixture['assignment'], 'Hitung hasil operasi bilangan dan pecahan berikut.');
+        $this->assertSame((string) $cp->id, $resolved['default_cp_id']);
+        $this->assertSame((string) $outcome->id, $resolved['default_outcome_id']);
     }
 
     private function createGuruWithoutCurriculumMaster(): array

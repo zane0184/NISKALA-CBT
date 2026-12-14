@@ -407,7 +407,7 @@
                                 <select wire:model.live="mappingCpSelections.{{ $index }}" class="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
                                     <option value="">Pilih CP</option>
                                     @foreach($curriculumCpOptions as $cpOption)
-                                        <option value="{{ $cpOption['id'] }}">{{ $cpOption['label'] }}</option>
+                                        <option value="{{ $cpOption['id'] }}" @selected((string) ($mappingCpSelections[$index] ?? '') === (string) $cpOption['id'])>{{ $cpOption['label'] }}</option>
                                     @endforeach
                                 </select>
                             </label>
@@ -415,7 +415,7 @@
                                 <select wire:model.live="mappingOutcomeSelections.{{ $index }}" class="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
                                     <option value="">Pilih TP/ATP</option>
                                     @foreach($curriculumOutcomeOptions as $outcomeOption)
-                                        <option value="{{ $outcomeOption['id'] }}">{{ $outcomeOption['label'] }}</option>
+                                        <option value="{{ $outcomeOption['id'] }}" @selected((string) ($mappingOutcomeSelections[$index] ?? '') === (string) $outcomeOption['id'])>{{ $outcomeOption['label'] }}</option>
                                     @endforeach
                                 </select>
                             </label>
