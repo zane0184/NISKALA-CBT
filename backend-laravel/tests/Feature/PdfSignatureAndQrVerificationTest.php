@@ -28,6 +28,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $forged = substr($token, 0, -1).(str_ends_with($token, 'A') ? 'B' : 'A');
         $this->assertNull(DocumentVerificationQr::verify($forged));
         $this->assertStringContainsString('<svg', DocumentVerificationQr::svg($url));
+        $this->assertStringContainsString('width="120" height="120"', DocumentVerificationQr::svg($url));
         $this->assertStringContainsString('<rect', DocumentVerificationQr::svg($url));
         $this->assertStringContainsString('data:image/svg+xml;base64,', DocumentVerificationQr::dataUri($url));
     }
@@ -104,7 +105,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertStringNotContainsString('NIK', $rendered);
     }
 
-    public function test_signature_table_is_symmetric_and_renders_centered_100px_qr_codes(): void
+    public function test_signature_table_is_symmetric_and_renders_centered_120px_qr_codes_with_left_aligned_nip(): void
     {
         $rendered = view('reports.pdf.partials.signature-block', [
             'documentType' => 'Laporan Hasil Ujian',
@@ -112,9 +113,14 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
         $this->assertStringContainsString('class="signature-table"', $rendered);
         $this->assertStringContainsString('<colgroup><col style="width: 50%"><col style="width: 50%"></colgroup>', $rendered);
-        $this->assertSame(2, substr_count($rendered, 'width="100" height="100"'));
+        $this->assertSame(2, substr_count($rendered, 'width="120" height="120"'));
+        $this->assertSame(2, substr_count($rendered, 'width: 120px; height: 120px; display: inline-block;'));
         $this->assertSame(2, substr_count($rendered, 'data:image/svg+xml;base64,'));
-        $this->assertStringContainsString('margin: 6px auto 8px auto', $rendered);
+        $this->assertSame(2, substr_count($rendered, 'padding: 6px 0 8px 0; vertical-align: middle;'));
+        $this->assertSame(2, substr_count($rendered, 'display: inline-block; text-align: left; min-width: 170px;'));
+        $this->assertSame(2, substr_count($rendered, 'padding-top: 2px; font-size: 10px;">NIP. -</div>'));
+        $this->assertStringContainsString('text-align: left', $rendered);
+        $this->assertSame(2, substr_count($rendered, 'NIP. -'));
         $this->assertStringContainsString('signature-print-time', $rendered);
     }
 

@@ -65,7 +65,7 @@ final class DocumentVerificationQr
         }
     }
 
-    public static function svg(string $text, int $pixels = 64): string
+    public static function svg(string $text, int $pixels = 120): string
     {
         // A relative path keeps PDF generation safe if an exceptional host exceeds V6-L.
         if (strlen($text) > 134) {
@@ -82,7 +82,7 @@ final class DocumentVerificationQr
         return '<svg xmlns="http://www.w3.org/2000/svg" width="'.$pixels.'" height="'.$pixels.'" viewBox="0 0 '.$size.' '.$size.'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="'.$path.'" fill="#000"/></svg>';
     }
 
-    public static function dataUri(string $text, int $pixels = 64): string
+    public static function dataUri(string $text, int $pixels = 120): string
     {
         return 'data:image/svg+xml;base64,'.base64_encode(self::svg($text, $pixels));
     }

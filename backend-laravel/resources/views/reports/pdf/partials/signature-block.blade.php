@@ -18,15 +18,13 @@
     // School and signer are read from the current standalone school profile at verification time.
     $payload = ['t' => $typeCode, 'd' => $issuedAt->format('Ymd')];
     $verificationUrl = \App\Support\DocumentVerificationQr::signUrl($payload);
-    $qrData = \App\Support\DocumentVerificationQr::dataUri($verificationUrl, 100);
+    $qrDataUri = \App\Support\DocumentVerificationQr::dataUri($verificationUrl, 120);
 @endphp
 <style>
     .signature-block { page-break-inside: avoid; break-inside: avoid; margin-top: 24px; font-size: 10px; }
     .signature-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
     .signature-table td { width: 50%; border: 0; padding: 4px 12px; text-align: center; vertical-align: top; }
     .signature-role { padding-bottom: 8px; }
-    .signature-qr { display: block; width: 100px; height: 100px; margin: 6px auto 8px auto; }
-    .signature-name { display: inline-block; min-width: 130px; border-bottom: 1px solid #111; font-weight: bold; padding-bottom: 2px; }
     .signature-print-time { margin-top: 14px; padding-top: 6px; border-top: 1px solid #e2e8f0; font-size: 8.5px; color: #64748b; text-align: right; }
 </style>
 <div class="signature-block">
@@ -41,17 +39,21 @@
             <td class="signature-role">Guru Mata Pelajaran</td>
         </tr>
         <tr>
-            <td><img class="signature-qr" src="{{ $qrData }}" width="100" height="100" alt="QR verifikasi dokumen"></td>
-            <td><img class="signature-qr" src="{{ $qrData }}" width="100" height="100" alt="QR verifikasi dokumen"></td>
+            <td style="width: 50%; text-align: center; padding: 6px 0 8px 0; vertical-align: middle;"><img src="{{ $qrDataUri }}" width="120" height="120" style="width: 120px; height: 120px; display: inline-block;" alt="QR Verifikasi"></td>
+            <td style="width: 50%; text-align: center; padding: 6px 0 8px 0; vertical-align: middle;"><img src="{{ $qrDataUri }}" width="120" height="120" style="width: 120px; height: 120px; display: inline-block;" alt="QR Verifikasi"></td>
         </tr>
         <tr>
-            <td>
-                <div class="signature-name">{{ $principalName }}</div>
-                <div>NIP. {{ filled($principalNip) ? $principalNip : '-' }}</div>
+            <td style="width: 50%; text-align: center; vertical-align: top;">
+                <div style="display: inline-block; text-align: left; min-width: 170px;">
+                    <div style="font-weight: bold; border-bottom: 1px solid #1e293b; padding-bottom: 2px;">{{ $principalName }}</div>
+                    <div style="padding-top: 2px; font-size: 10px;">NIP. {{ filled($principalNip) ? $principalNip : '-' }}</div>
+                </div>
             </td>
-            <td>
-                <div class="signature-name">{{ $teacherName }}</div>
-                <div>NIP. {{ filled($teacherNip) ? $teacherNip : '-' }}</div>
+            <td style="width: 50%; text-align: center; vertical-align: top;">
+                <div style="display: inline-block; text-align: left; min-width: 170px;">
+                    <div style="font-weight: bold; border-bottom: 1px solid #1e293b; padding-bottom: 2px;">{{ $teacherName }}</div>
+                    <div style="padding-top: 2px; font-size: 10px;">NIP. {{ filled($teacherNip) ? $teacherNip : '-' }}</div>
+                </div>
             </td>
         </tr>
     </table>
