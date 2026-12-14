@@ -8,7 +8,9 @@ use App\Models\ExamParticipant;
 use App\Services\Analytics\AnalyticsCacheService;
 use App\Services\AuditService;
 use App\Services\Reporting\ExamResultReportService;
+use App\Services\TeacherPortal\ExamCurriculumAchievementService;
 use Livewire\Component;
+use Livewire\Attributes\Computed;
 use Livewire\WithPagination;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -243,6 +245,12 @@ class ResultList extends Component
     public function updatingRombelId(): void
     {
         $this->resetPage();
+    }
+
+    #[Computed]
+    public function classCurriculumAchievement(): array
+    {
+        return app(ExamCurriculumAchievementService::class)->forExam($this->exam);
     }
 
     public function render()
