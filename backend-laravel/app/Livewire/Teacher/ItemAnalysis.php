@@ -82,15 +82,27 @@ class ItemAnalysis extends Component
             ->where('exam_id', $this->exam->getKey())
             ->count();
 
-        return Pdf::loadView('reports.pdf.item-analysis', [
+        $pdf = Pdf::loadView('reports.pdf.item-analysis', [
             'exam' => $this->exam,
             'items' => collect($this->items),
             'school' => $school,
             'logoDataUri' => $logoDataUri,
             'participantCount' => $participantCount,
             'printedAt' => now(),
-        ])->setPaper('a4', 'landscape')
-            ->download('analisis-butir-soal-'.$this->exam->getKey().'.pdf');
+        ])->setPaper('a4', 'landscape');
+
+        $contents = $pdf->output();
+
+        return response()->streamDownload(
+            static function () use ($contents): void {
+                echo $contents;
+            },
+            'analisis-butir-soal-'.$this->exam->getKey().'.pdf',
+            [
+                'Content-Type' => 'application/pdf',
+                'X-Content-Type-Options' => 'nosniff',
+            ],
+        );
     }
 
     public function render()
