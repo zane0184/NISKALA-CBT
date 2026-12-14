@@ -229,6 +229,7 @@ class TeacherExamSchedulingFlowTest extends TestCase
         ]);
         $outcome = \App\Models\TenantLearningOutcome::create([
             'tenant_id' => $fixture['tenant']->id, 'subject_id' => $fixture['assignment']->subject_id,
+            'multi_curriculum_version_id' => $version->id,
             'teacher_subject_assignment_id' => null, 'parent_cp_id' => $cp->id,
             'outcome_type' => 'TP', 'code' => 'TP-MAT-01',
             'title' => 'Menentukan hasil operasi bilangan dan pecahan', 'sequence_number' => 1,
