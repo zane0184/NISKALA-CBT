@@ -104,12 +104,8 @@ class ItemAnalysis extends Component
         ];
         $filename = 'Analisis_Butir_Soal_'.implode('_', array_filter($segments)).'.'.$extension;
 
-        while (strlen($filename) > 65 && $segments !== []) {
-            $last = array_key_last($segments);
-            $segments[$last] = substr($segments[$last], 0, -1);
-            if ($segments[$last] === '') {
-                array_pop($segments);
-            }
+        while (strlen($filename) > 65 && strlen($segments[0]) > 1) {
+            $segments[0] = substr($segments[0], 0, -1);
             $filename = 'Analisis_Butir_Soal_'.implode('_', array_filter($segments)).'.'.$extension;
         }
 

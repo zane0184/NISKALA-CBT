@@ -596,11 +596,13 @@ class ReportController extends Controller
             ->all();
 
         $filename = $prefix.'_'.implode('_', $segments).'.'.$extension;
-        while (strlen($filename) > 65 && $segments !== []) {
-            $last = array_key_last($segments);
-            $segments[$last] = substr($segments[$last], 0, -1);
-            if ($segments[$last] === '') {
-                array_pop($segments);
+        $trimOrder = $prefix === 'Hasil_Ujian' ? [1, 2, 0] : [0, 1];
+        while (strlen($filename) > 65) {
+            foreach ($trimOrder as $index) {
+                if (isset($segments[$index]) && strlen($segments[$index]) > 1) {
+                    $segments[$index] = substr($segments[$index], 0, -1);
+                    break;
+                }
             }
             $filename = $prefix.'_'.implode('_', $segments).'.'.$extension;
         }
