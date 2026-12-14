@@ -12,14 +12,44 @@ final class DocumentVerificationQr
 
     public static function signUrl(array $payload): string
     {
-        $json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $typeCodes = ['student' => 'sr', 'student-results' => 'sr', 'exam' => 'er', 'exam-results' => 'er', 'items' => 'ia', 'item-analysis' => 'ia', 'summary' => 'es', 'exam-summary' => 'es'];
+        $type = (string) ($payload['t'] ?? $payload['type'] ?? 'exam');
+        $date = (string) ($payload['d'] ?? $payload['issued_at'] ?? now()->format('Ymd'));
+        $date = preg_match('/^\d{8}$/', $date) ? $date : now()->format('Ymd');
+        $minimal = ['t' => $typeCodes[$type] ?? 'er', 'd' => $date, 'm' => substr(hash('sha256', (string) config('app.name')), 0, 6)];
+        $json = json_encode($minimal, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $encoded = rtrim(strtr(base64_encode(gzdeflate($json, 9)), '+/', '-_'), '=');
-        $signature = rtrim(strtr(base64_encode(hash_hmac('sha256', $encoded, (string) config('app.key'), true)), '+/', '-_'), '=');
-        return url('/verify/document').'?payload='.rawurlencode($encoded).'&sig='.$signature;
+        $token = $encoded.'.'.self::shortSignature($encoded);
+        $absoluteUrl = url('/v/'.rawurlencode($token));
+
+        return strlen($absoluteUrl) <= 134 ? $absoluteUrl : '/v/'.rawurlencode($token);
     }
 
-    public static function verify(string $payload, string $sig): ?array
+    private static function shortSignature(string $payload): string
     {
+        return rtrim(strtr(base64_encode(substr(hash_hmac('sha256', $payload, (string) config('app.key'), true), 0, 10)), '+/', '-_'), '=');
+    }
+
+    public static function verify(string $payload, string $sig = ''): ?array
+    {
+        if ($sig === '') {
+            if (!preg_match('/^([A-Za-z0-9_-]{1,256})\.([A-Za-z0-9_-]{14})$/', $payload, $matches)
+                || !hash_equals(self::shortSignature($matches[1]), $matches[2])) return null;
+            $compressed = base64_decode(strtr($matches[1], '-_', '+/').str_repeat('=', (4 - strlen($matches[1]) % 4) % 4), true);
+            $json = $compressed === false ? false : @gzinflate($compressed);
+            if (!is_string($json)) return null;
+            try {
+                $data = json_decode($json, true, 8, JSON_THROW_ON_ERROR);
+                $types = ['sr' => 'student', 'er' => 'exam', 'ia' => 'items', 'es' => 'summary'];
+                if (!is_array($data) || !isset($data['t'], $data['d'], $data['m']) || !isset($types[$data['t']])) return null;
+                $data['t'] = $types[$data['t']];
+                return $data;
+            } catch (\JsonException) {
+                return null;
+            }
+        }
+
+        // Backward compatibility with the original full SHA-256 query signature.
         if ($payload === '' || strlen($payload) > 2048 || !preg_match('/^[A-Za-z0-9_-]+$/', $payload)
             || !preg_match('/^[A-Za-z0-9_-]{43}$/', $sig)) return null;
         $expected = rtrim(strtr(base64_encode(hash_hmac('sha256', $payload, (string) config('app.key'), true)), '+/', '-_'), '=');
@@ -37,6 +67,11 @@ final class DocumentVerificationQr
 
     public static function svg(string $text, int $pixels = 64): string
     {
+        // A relative path keeps PDF generation safe if an exceptional host exceeds V6-L.
+        if (strlen($text) > 134) {
+            $path = parse_url($text, PHP_URL_PATH);
+            $text = is_string($path) && $path !== '' ? $path : '/v/verification';
+        }
         $matrix = self::encode($text);
         $n = count($matrix);
         $path = '';
