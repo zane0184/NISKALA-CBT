@@ -190,6 +190,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
             Route::get('/exams/{exam}/export/excel', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportExcel'])->name('exams.export.excel');
             Route::get('/exams/{exam}/export/pdf', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportPdf'])->name('exams.export.pdf');
             Route::get('/students/{student}/export/pdf', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportStudentPdf'])->name('students.export.pdf');
+            Route::get('/students/{student}/results/export/pdf', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportStudentPdf'])->name('students.results.export.pdf');
             Route::get('/exams/{exam}/analytics', \App\Livewire\Teacher\AnalyticsDashboard::class)->name('exams.analytics');
             Route::get('/exams/{exam}/analytics/items', \App\Livewire\Teacher\ItemAnalysis::class)->name('exams.analytics.items');
         });
