@@ -141,12 +141,8 @@ class CurriculumAutoMappingResolver
     public function resolveUnlessManuallySelected(TeacherSubjectAssignment $assignment, string $questionText, array $cpIds, array $outcomeIds): array
     {
         if ($cpIds !== [] || $outcomeIds !== []) {
-            $resolved = ['cp_ids' => array_values(array_unique($cpIds)), 'outcome_ids' => array_values(array_unique($outcomeIds))];
-            if ($assignment->tenant_id) {
-                $resolved['default_cp_id'] = $cpIds[0] ?? null;
-                $resolved['default_outcome_id'] = $outcomeIds[0] ?? null;
-            }
-            return $resolved;
+            return ['cp_ids' => array_values(array_unique($cpIds)), 'outcome_ids' => array_values(array_unique($outcomeIds)),
+                'default_cp_id' => $cpIds[0] ?? null, 'default_outcome_id' => $outcomeIds[0] ?? null];
         }
         return $this->resolve($assignment, $questionText);
     }
@@ -158,12 +154,7 @@ class CurriculumAutoMappingResolver
         $cpOptions = collect($options['cp_options']);
         $outcomeOptions = collect($options['outcome_options']);
         if ($cpOptions->isEmpty()) {
-            $empty = ['cp_ids' => [], 'outcome_ids' => []];
-            if ($assignment->tenant_id) {
-                $empty['default_cp_id'] = null;
-                $empty['default_outcome_id'] = null;
-            }
-            return $empty;
+            return ['cp_ids' => [], 'outcome_ids' => [], 'default_cp_id' => null, 'default_outcome_id' => null];
         }
         $text = mb_strtolower(trim($questionText));
         $cp = $cpOptions->sortByDesc(fn (array $row): int => $this->keywordScore($text, $row['label']))->first();
@@ -178,12 +169,8 @@ class CurriculumAutoMappingResolver
             $this->keywordScore($text, (string) $row->code.' '.(string) $row->title.' '.(string) $row->description)
         )->first() ?: $outcomes->first();
         $outcomeId = $outcome ? (string) $outcome->id : null;
-        $resolved = ['cp_ids' => [$cpId], 'outcome_ids' => $outcomeId ? [$outcomeId] : []];
-        if ($assignment->tenant_id) {
-            $resolved['default_cp_id'] = $cpId;
-            $resolved['default_outcome_id'] = $outcomeId;
-        }
-        return $resolved;
+        return ['cp_ids' => [$cpId], 'outcome_ids' => $outcomeId ? [$outcomeId] : [],
+            'default_cp_id' => $cpId, 'default_outcome_id' => $outcomeId];
     }
 
     public function keywordScore(string $question, string $candidate): int
