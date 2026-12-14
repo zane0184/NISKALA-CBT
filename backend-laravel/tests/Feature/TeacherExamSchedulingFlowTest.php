@@ -147,7 +147,8 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $this->assertStringNotContainsString('<select multiple', $view);
         $this->assertMatchesRegularExpression('/<select\\b(?=[^>]*wire:model\\.live="mappingCpSelections\\.\\{\\{ \\$index \\}\\}")/s', $view);
         $this->assertMatchesRegularExpression('/<select\\b(?=[^>]*wire:model\\.live="mappingOutcomeSelections\\.\\{\\{ \\$index \\}\\}")/s', $view);
-        $this->assertStringContainsString("->where('teacher_subject_assignment_id', (string) \$assignment->id)", $component);
+        $this->assertStringContainsString('optionsForAssignment($assignment)', $component);
+        $this->assertStringNotContainsString('TenantLearningOutcome::query()', $component);
         $this->assertStringContainsString("abort_unless(count(array_diff(\$ids, \$allowedIds)) === 0", $component);
         $this->assertStringContainsString("\$questionRow['mapping_cp_ids'] = array_values", $component);
         $this->assertStringContainsString("\$questionRow['mapping_outcome_ids'] = array_values", $component);
@@ -171,20 +172,27 @@ class TeacherExamSchedulingFlowTest extends TestCase
         );
     }
 
-    public function test_unpinned_assignment_resolves_published_tp_atp_and_parent_cp_for_docx_choices(): void
+    public function test_unpinned_published_assignment_uses_resolver_options_and_selects_only_valid_docx_defaults(): void
     {
         $resolver = file_get_contents(app_path('Services/Questions/CurriculumAutoMappingResolver.php'));
         $component = file_get_contents(app_path('Livewire/Teacher/QuestionDocxImport.php'));
+        $portal = file_get_contents(app_path('Services/TeacherPortal/TeacherPortalDataService.php'));
         $view = file_get_contents(resource_path('views/livewire/teacher/question-docx-import.blade.php'));
 
         $this->assertIsString($resolver);
         $this->assertIsString($component);
+        $this->assertIsString($portal);
         $this->assertIsString($view);
-        $this->assertStringContainsString("where('teacher_subject_assignment_id', (string) \$assignment->id)", $resolver);
-        $this->assertStringContainsString("where('status', 'PUBLISHED')", $resolver);
-        $this->assertStringContainsString("->with('parentCp')", $resolver);
-        $this->assertStringContainsString("'cp_ids' => [\$selectedCpId]", $resolver);
-        $this->assertStringContainsString("whereIn('id', \$cpIds)", $component);
+        $this->assertStringContainsString('function optionsForAssignment(TeacherSubjectAssignment $assignment)', $resolver);
+        $this->assertStringContainsString("->where('status', 'PUBLISHED')", $resolver);
+        $this->assertStringContainsString("->where('is_current', true)", $resolver);
+        $this->assertStringContainsString("->orWhereIn('id', \$referencedCpIds->all())", $resolver);
+        $this->assertStringContainsString("optionsForAssignment(\$assignment)", $component);
+        $this->assertStringContainsString('$allowedCpIds', $component);
+        $this->assertStringContainsString('$allowedOutcomeIds', $component);
+        $this->assertStringNotContainsString('MultiLearningOutcome::query()', $component);
+        $this->assertStringNotContainsString('TenantLearningOutcome::query()', $component);
+        $this->assertStringContainsString("\$curriculumContext['status_label'] = 'Kurikulum Terpetakan'", $portal);
         $this->assertStringContainsString('wire:model.live="mappingCpSelections.{{ $index }}"', $view);
         $this->assertStringContainsString('wire:model.live="mappingOutcomeSelections.{{ $index }}"', $view);
         $this->assertStringContainsString('@if(empty($curriculumCpOptions) && empty($curriculumOutcomeOptions))', $view);

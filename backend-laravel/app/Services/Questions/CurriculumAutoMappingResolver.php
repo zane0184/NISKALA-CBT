@@ -2,14 +2,136 @@
 
 namespace App\Services\Questions;
 
+use App\Models\MultiCurriculumStructure;
 use App\Models\MultiLearningOutcome;
 use App\Models\TeacherSubjectAssignment;
 use App\Models\TenantCurriculumRegistration;
+use App\Models\TenantCurriculumSubjectMapping;
 use App\Models\TenantLearningOutcome;
 use App\Services\TeacherPortal\TeacherCurriculumContextService;
 
 class CurriculumAutoMappingResolver
 {
+    /**
+     * The dropdown and automatic mapping use this one canonical option set.
+     *
+     * @return array{cp_options: array<int, array{id: string, label: string}>, outcome_options: array<int, array{id: string, label: string}>}
+     */
+    public function optionsForAssignment(TeacherSubjectAssignment $assignment): array
+    {
+        if (!$assignment->exists || !$assignment->tenant_id || !$assignment->subject_id) {
+            return ['cp_options' => [], 'outcome_options' => []];
+        }
+
+        $assignment->loadMissing(['rombel.gradeLevel.phase', 'subject']);
+        $tenantId = (string) $assignment->tenant_id;
+        $registration = TenantCurriculumRegistration::query()
+            ->where('tenant_id', $tenantId)
+            ->where('status', 'ACTIVE')
+            ->when($assignment->tenant_curriculum_registration_id, fn ($query) => $query->whereKey($assignment->tenant_curriculum_registration_id))
+            ->when($assignment->multi_curriculum_version_id, fn ($query) => $query->where('multi_curriculum_version_id', (string) $assignment->multi_curriculum_version_id))
+            ->orderByDesc('registered_at')
+            ->first();
+
+        $context = app(TeacherCurriculumContextService::class)->forAssignment($assignment);
+        $versionId = $assignment->multi_curriculum_version_id
+            ?: $registration?->multi_curriculum_version_id
+            ?: data_get($context, 'curriculum_version_id');
+        $ownerId = $assignment->curriculum_owner_id
+            ?: $registration?->curriculum_owner_id
+            ?: data_get($context, 'curriculum_owner_id');
+        $subjectNodeId = data_get($context, 'subject_node.id');
+
+        if ($registration && $versionId) {
+            $phaseCode = strtoupper((string) ($assignment->rombel?->gradeLevel?->phase?->code ?? ''));
+            $phaseCode = preg_replace('/[^A-Z0-9]/', '', $phaseCode) ?? '';
+            $phaseCode = preg_replace('/^FASE/', '', $phaseCode) ?? $phaseCode;
+            $phaseNode = $phaseCode === '' ? null : MultiCurriculumStructure::query()
+                ->where('tenant_id', $ownerId)
+                ->where('multi_curriculum_version_id', $versionId)
+                ->where('node_type', 'PHASE')
+                ->whereRaw("REPLACE(REPLACE(REPLACE(UPPER(code), '_', ''), '-', ''), ' ', '') IN (?, ?)", [$phaseCode, 'FASE'.$phaseCode])
+                ->where('status', 'ACTIVE')
+                ->first();
+
+            $mapping = TenantCurriculumSubjectMapping::query()
+                ->where('tenant_id', $tenantId)
+                ->where('subject_id', (string) $assignment->subject_id)
+                ->where('multi_curriculum_version_id', $versionId)
+                ->where('status', 'ACTIVE')
+                ->with('curriculumStructure')
+                ->get()
+                ->first(fn (TenantCurriculumSubjectMapping $row): bool => $row->curriculumStructure
+                    && (!$phaseNode || (string) $row->curriculumStructure->parent_id === (string) $phaseNode->id));
+            $subjectNodeId = $mapping?->multi_curriculum_structure_id ?: $subjectNodeId;
+        }
+
+        $outcomes = TenantLearningOutcome::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where(function ($query) use ($assignment, $subjectNodeId): void {
+                $query->where('teacher_subject_assignment_id', (string) $assignment->id);
+                if ($subjectNodeId) {
+                    $query->orWhere(function ($subjectScope) use ($assignment, $subjectNodeId): void {
+                        $subjectScope->where('subject_id', (string) $assignment->subject_id)
+                            ->where('multi_curriculum_structure_id', (string) $subjectNodeId);
+                    });
+                }
+            })
+            ->where('subject_id', (string) $assignment->subject_id)
+            ->whereIn('outcome_type', ['TP', 'ATP'])
+            ->where('status', 'PUBLISHED')
+            ->where('is_current', true)
+            ->with('parentCp')
+            ->orderBy('sequence_number')
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (TenantLearningOutcome $outcome): bool => $outcome->parentCp
+                && $outcome->parentCp->outcome_type === 'CP'
+                && $outcome->parentCp->status === 'ACTIVE')
+            ->values();
+
+        $referencedCpIds = $outcomes->pluck('parent_cp_id')->filter()->map('strval')->unique()->values();
+        $officialCps = ($subjectNodeId || $referencedCpIds->isNotEmpty())
+            ? MultiLearningOutcome::query()
+                ->when($ownerId, fn ($query) => $query->where('tenant_id', (string) $ownerId))
+                ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', (string) $versionId))
+                ->where('outcome_type', 'CP')
+                ->where('status', 'ACTIVE')
+                ->where(function ($query) use ($subjectNodeId, $referencedCpIds): void {
+                    if ($subjectNodeId) {
+                        $query->where('multi_curriculum_structure_id', (string) $subjectNodeId);
+                    }
+                    if ($referencedCpIds->isNotEmpty()) {
+                        $query->orWhereIn('id', $referencedCpIds->all());
+                    }
+                })
+                ->orderBy('code')
+                ->get(['id', 'code', 'description'])
+            : collect();
+
+        // Parent CPs referenced by published TP/ATP remain selectable even when
+        // their registration/version metadata was not copied onto the assignment.
+        $referencedCps = $referencedCpIds->isEmpty()
+            ? collect()
+            : MultiLearningOutcome::query()
+                ->whereIn('id', $referencedCpIds->all())
+                ->where('outcome_type', 'CP')
+                ->where('status', 'ACTIVE')
+                ->get(['id', 'code', 'description']);
+
+        $cps = $officialCps->concat($referencedCps)->unique('id')->sortBy('code')->values();
+        return [
+            'cp_options' => $cps->map(fn (MultiLearningOutcome $cp): array => [
+                'id' => (string) $cp->id,
+                'label' => trim((string) $cp->code.' — '.(string) $cp->description),
+            ])->all(),
+            'outcome_options' => $outcomes->map(fn (TenantLearningOutcome $outcome): array => [
+                'id' => (string) $outcome->id,
+                'label' => trim((string) $outcome->code.' — '.(string) $outcome->title.' ('.$outcome->outcome_type.')'),
+            ])->all(),
+        ];
+    }
+
     /**
      * @return array{cp_ids: array<int, string>, outcome_ids: array<int, string>}
      */
@@ -30,259 +152,68 @@ class CurriculumAutoMappingResolver
     }
 
     /**
-     * Resolve only checksum-verified official CP and published local TP/ATP
-     * belonging to this exact active registration and teacher assignment.
+     * Select a valid CP and its published TP/ATP from the same dropdown option set.
      *
      * @return array{cp_ids: array<int, string>, outcome_ids: array<int, string>}
      */
     public function resolve(TeacherSubjectAssignment $assignment, string $questionText = ''): array
     {
-        $empty = ['cp_ids' => [], 'outcome_ids' => []];
-
-        if (!$assignment->exists || !$assignment->subject_id || !$assignment->tenant_id) {
-            return $empty;
+        $options = $this->optionsForAssignment($assignment);
+        if ($options['cp_options'] === [] || $options['outcome_options'] === []) {
+            return ['cp_ids' => [], 'outcome_ids' => []];
         }
 
-        // Standalone madrasah installations may have published assignment outcomes
-        // before the teacher assignment is pinned to a registration/version.
-        if (!$assignment->tenant_curriculum_registration_id
-            || !$assignment->multi_curriculum_version_id || !$assignment->curriculum_owner_id) {
-            $context = app(TeacherCurriculumContextService::class)->forAssignment($assignment);
-            $subjectNodeId = data_get($context, 'subject_node.id');
-            $versionId = data_get($context, 'curriculum_version_id');
-
-            $publishedOutcomes = TenantLearningOutcome::query()
-                ->where('tenant_id', (string) $assignment->tenant_id)
-                ->where('teacher_subject_assignment_id', (string) $assignment->id)
-                ->where('subject_id', (string) $assignment->subject_id)
-                ->when($subjectNodeId, fn ($query) => $query->where('multi_curriculum_structure_id', $subjectNodeId))
-                ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
-                ->whereIn('outcome_type', ['TP', 'ATP'])
-                ->where('status', 'PUBLISHED')
-                ->where('is_current', true)
-                ->with('parentCp')
-                ->orderBy('sequence_number')
-                ->orderBy('id')
-                ->get()
-                ->filter(fn (TenantLearningOutcome $outcome): bool => $outcome->parentCp
-                    && $outcome->parentCp->outcome_type === 'CP'
-                    && $outcome->parentCp->status === 'ACTIVE')
-                ->values();
-
-            if ($publishedOutcomes->isEmpty()) {
-                return $empty;
-            }
-
-            $firstOutcome = $publishedOutcomes->first();
-            $selectedCpId = (string) $firstOutcome->parent_cp_id;
-            $selectedOutcomes = $publishedOutcomes
-                ->where('parent_cp_id', $selectedCpId)
-                ->groupBy('outcome_type')
-                ->map(fn ($rows) => $rows->first())
-                ->values();
-
-            return [
-                'cp_ids' => [$selectedCpId],
-                'outcome_ids' => $selectedOutcomes->pluck('id')->map(fn ($id) => (string) $id)->all(),
-            ];
-        }
-
-        $registration = TenantCurriculumRegistration::query()
+        $cpIds = collect($options['cp_options'])->pluck('id')->all();
+        $outcomes = TenantLearningOutcome::withoutGlobalScopes()
             ->where('tenant_id', (string) $assignment->tenant_id)
-            ->whereKey($assignment->tenant_curriculum_registration_id)
-            ->where('multi_curriculum_version_id', (string) $assignment->multi_curriculum_version_id)
-            ->where('curriculum_owner_id', (string) $assignment->curriculum_owner_id)
-            ->where('status', 'ACTIVE')
-            ->first();
-
-        if (!$registration) {
-            return $empty;
-        }
-
-        $context = app(TeacherCurriculumContextService::class)->forAssignment($assignment);
-        $subjectNodeId = data_get($context, 'subject_node.id');
-        if (!$subjectNodeId || (string) data_get($context, 'registration_id') !== (string) $registration->id) {
-            return $empty;
-        }
-
-        $cps = MultiLearningOutcome::query()
-            ->where('tenant_id', $registration->curriculum_owner_id)
-            ->where('multi_curriculum_version_id', $registration->multi_curriculum_version_id)
-            ->where('multi_curriculum_structure_id', $subjectNodeId)
-            ->where('outcome_type', 'CP')
-            ->where('status', 'ACTIVE')
-            ->where('is_official', true)
-            ->where('is_editable', false)
-            ->whereHas('source', fn ($query) => $query
-                ->where('verification_status', 'ARTIFACT_CHECKSUM_VERIFIED')
-                ->whereNotNull('checksum_sha256'))
-            ->with(['source', 'structure'])
-            ->get()
-            ->filter(fn (MultiLearningOutcome $cp): bool => $cp->source
-                && $cp->source_checksum
-                && hash_equals((string) $cp->source->checksum_sha256, (string) $cp->source_checksum))
-            ->sortBy('id')
-            ->values();
-
-        if ($cps->isEmpty()) {
-            // Recover the parent CP from published TP/ATP provenance when the
-            // direct official CP registry query has no selectable rows.
-            $publishedOutcomes = TenantLearningOutcome::query()
-                ->where('tenant_id', (string) $assignment->tenant_id)
-                ->where('teacher_subject_assignment_id', (string) $assignment->id)
-                ->where('tenant_curriculum_registration_id', (string) $registration->id)
-                ->where('multi_curriculum_version_id', (string) $registration->multi_curriculum_version_id)
-                ->where('curriculum_owner_id', (string) $registration->curriculum_owner_id)
-                ->where('subject_id', (string) $assignment->subject_id)
-                ->where('multi_curriculum_structure_id', (string) $subjectNodeId)
-                ->whereIn('outcome_type', ['TP', 'ATP'])
-                ->where('status', 'PUBLISHED')
-                ->where('is_current', true)
-                ->with('parentCp')
-                ->orderBy('sequence_number')
-                ->orderBy('id')
-                ->get()
-                ->filter(fn (TenantLearningOutcome $outcome): bool => $outcome->parentCp
-                    && $outcome->parentCp->outcome_type === 'CP'
-                    && $outcome->parentCp->status === 'ACTIVE')
-                ->values();
-
-            if ($publishedOutcomes->isEmpty()) {
-                return $empty;
-            }
-
-            $firstOutcome = $publishedOutcomes->first();
-            $selectedCpId = (string) $firstOutcome->parent_cp_id;
-            $selectedOutcomes = $publishedOutcomes
-                ->where('parent_cp_id', $selectedCpId)
-                ->groupBy('outcome_type')
-                ->map(fn ($rows) => $rows->first())
-                ->values();
-
-            return [
-                'cp_ids' => [$selectedCpId],
-                'outcome_ids' => $selectedOutcomes->pluck('id')->map(fn ($id) => (string) $id)->all(),
-            ];
-        }
-
-        $outcomes = TenantLearningOutcome::query()
-            ->where('tenant_id', (string) $assignment->tenant_id)
-            ->where('teacher_subject_assignment_id', (string) $assignment->id)
-            ->where('tenant_curriculum_registration_id', (string) $registration->id)
-            ->where('multi_curriculum_version_id', (string) $registration->multi_curriculum_version_id)
-            ->where('curriculum_owner_id', (string) $registration->curriculum_owner_id)
-            ->where('subject_id', (string) $assignment->subject_id)
-            ->where('multi_curriculum_structure_id', (string) $subjectNodeId)
-            ->whereIn('outcome_type', ['TP', 'ATP'])
+            ->whereIn('id', collect($options['outcome_options'])->pluck('id')->all())
+            ->whereIn('parent_cp_id', $cpIds)
             ->where('status', 'PUBLISHED')
             ->where('is_current', true)
-            ->whereIn('parent_cp_id', $cps->pluck('id')->all())
-            ->with(['parentCp.source', 'structureMappings.structure.source'])
             ->orderBy('sequence_number')
             ->orderBy('id')
-            ->get()
-            ->filter(fn (TenantLearningOutcome $outcome): bool => $this->hasValidFrameworkProvenance($outcome))
-            ->values();
+            ->get();
 
         if ($outcomes->isEmpty()) {
-            return $empty;
+            return ['cp_ids' => [], 'outcome_ids' => []];
         }
 
-        $text = $this->normalize($questionText);
-        $rankedCps = $cps->sort(function (MultiLearningOutcome $left, MultiLearningOutcome $right) use ($text): int {
-            $leftScore = $this->keywordScore($text, implode(' ', [$left->code, $left->description, data_get($left->metadata, 'title', '')]));
-            $rightScore = $this->keywordScore($text, implode(' ', [$right->code, $right->description, data_get($right->metadata, 'title', '')]));
-
-            return [$rightScore, (string) $left->id] <=> [$leftScore, (string) $right->id];
-        })->values();
-
-        $selectedCp = $rankedCps->first();
-        $eligibleOutcomes = $outcomes->where('parent_cp_id', $selectedCp->id)->values();
-
-        if ($eligibleOutcomes->isEmpty()) {
-            foreach ($rankedCps->skip(1) as $candidateCp) {
-                $eligibleOutcomes = $outcomes->where('parent_cp_id', $candidateCp->id)->values();
-                if ($eligibleOutcomes->isNotEmpty()) {
-                    $selectedCp = $candidateCp;
-                    break;
-                }
-            }
-        }
-
-        if ($eligibleOutcomes->isEmpty()) {
-            return $empty;
-        }
-
-        $rankedOutcomes = $eligibleOutcomes->sort(function (TenantLearningOutcome $left, TenantLearningOutcome $right) use ($text): int {
-            $leftScore = $this->keywordScore($text, implode(' ', [$left->code, $left->title, $left->description]));
-            $rightScore = $this->keywordScore($text, implode(' ', [$right->code, $right->title, $right->description]));
-
-            return [$rightScore, (int) $left->sequence_number, (string) $left->id]
-                <=> [$leftScore, (int) $right->sequence_number, (string) $right->id];
-        })->values();
-
+        $text = mb_strtolower(trim($questionText));
+        $selectedCpId = $outcomes->groupBy('parent_cp_id')->keys()->sortByDesc(function ($id) use ($options, $text): int {
+            $cp = collect($options['cp_options'])->firstWhere('id', (string) $id);
+            return $cp ? $this->keywordScore($text, $cp['label']) : 0;
+        })->first();
+        $selected = $outcomes->where('parent_cp_id', $selectedCpId);
         $selectedOutcomes = collect(['TP', 'ATP'])
-            ->map(fn (string $type) => $rankedOutcomes->firstWhere('outcome_type', $type))
+            ->map(fn (string $type) => $selected->firstWhere('outcome_type', $type))
             ->filter()
             ->values();
-
         if ($selectedOutcomes->isEmpty()) {
-            $selectedOutcomes = collect([$rankedOutcomes->first()]);
-        }
-
-        $frameworkRoles = $selectedOutcomes
-            ->flatMap(fn (TenantLearningOutcome $outcome) => $outcome->structureMappings->pluck('mapping_role'))
-            ->unique()
-            ->all();
-
-        if (count(array_intersect(['PANCA_CINTA', 'PM_PRINCIPLE', 'DIMENSI_PROFIL_LULUSAN'], $frameworkRoles)) !== 3) {
-            return $empty;
+            $selectedOutcomes = collect([$selected->first()]);
         }
 
         return [
-            'cp_ids' => [(string) $selectedCp->id],
-            'outcome_ids' => $selectedOutcomes->pluck('id')->map(fn ($id) => (string) $id)->all(),
+            'cp_ids' => [(string) $selectedCpId],
+            'outcome_ids' => $selectedOutcomes->pluck('id')->map('strval')->all(),
         ];
-    }
-
-    private function hasValidFrameworkProvenance(TenantLearningOutcome $outcome): bool
-    {
-        if ($outcome->structureMappings->isEmpty()) {
-            return false;
-        }
-
-        foreach ($outcome->structureMappings as $mapping) {
-            $node = $mapping->structure;
-            if (!$node || !$node->is_official || $node->is_editable || !$node->source
-                || !in_array($node->source->verification_status, ['METADATA_VERIFIED', 'ARTIFACT_CHECKSUM_VERIFIED'], true)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private function normalize(string $text): string
-    {
-        return mb_strtolower(trim(preg_replace('/[^\pL\pN]+/u', ' ', $text) ?? $text));
     }
 
     public function keywordScore(string $question, string $candidate): int
     {
-        $question = $this->normalize($question);
+        $question = mb_strtolower(trim($question));
         if ($question === '') {
             return 0;
         }
-
-        $candidate = $this->normalize($candidate);
-        $terms = array_unique(array_filter(explode(' ', $candidate), fn (string $term): bool => mb_strlen($term) >= 3));
+        $terms = array_unique(array_filter(
+            explode(' ', preg_replace('/[^\pL\pN]+/u', ' ', mb_strtolower($candidate)) ?? $candidate),
+            fn (string $term): bool => mb_strlen($term) >= 3
+        ));
         $score = 0;
         foreach ($terms as $term) {
             if (mb_strpos($question, $term) !== false) {
                 $score += min(mb_strlen($term), 12);
             }
         }
-
         return $score;
     }
 }
