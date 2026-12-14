@@ -26,7 +26,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
         $verified = DocumentVerificationQr::verify($query['payload'], $query['sig']);
 
-        $this->assertSame('Madrasah Uji', $verified['school']);
+        $this->assertSame('exam', $verified['t']);
         $this->assertNull(DocumentVerificationQr::verify($query['payload'], str_repeat('A', 43)));
         $this->assertStringContainsString('<svg', DocumentVerificationQr::svg($url));
         $this->assertStringContainsString('<rect', DocumentVerificationQr::svg($url));
@@ -35,7 +35,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
     public function test_public_verification_route_accepts_valid_signature_and_rejects_forgery(): void
     {
-        $url = DocumentVerificationQr::signUrl(['type' => 'Laporan Hasil Ujian', 't' => 'exam', 'signer' => 'Kepala Madrasah', 'issued_at' => now()->toIso8601String()]);
+        $url = DocumentVerificationQr::signUrl(['t' => 'exam', 'd' => now()->format('Ymd')]);
         parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
         $this->get('/verify/document?'.http_build_query($query))->assertOk()->assertSee('DOKUMEN SAH &amp; TERVERIFIKASI', false);
         $this->get('/verify/document?'.http_build_query(['payload' => $query['payload'], 'sig' => str_repeat('A', 43)]))->assertForbidden();
