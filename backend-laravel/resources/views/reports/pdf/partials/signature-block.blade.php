@@ -1,6 +1,6 @@
 @php
-    $school = app(\\App\\Services\\SchoolProfileResolver::class)->resolve();
-    $principal = \\App\\Models\\SchoolProfile::query()->first() ?? \\App\\Models\\Tenant::query()->first() ?? null;
+    $school = app(\App\Services\SchoolProfileResolver::class)->resolve();
+    $principal = \App\Models\SchoolProfile::query()->first() ?? \App\Models\Tenant::query()->first() ?? null;
     $user = auth()->user();
     $teacher = $user?->teacherProfile ?? null;
 
@@ -21,8 +21,8 @@
     $principalPayload = ['r' => 'K', 'n' => $principalName ?? '-', 'i' => $principalNip ?? '-', 'd' => $documentType ?? 'Laporan Penilaian', 'u' => $examTitle ?? '-', 'm' => $subjectName ?? '-', 'k' => $className ?? '-', 't' => ($issuedAt ?? now())->timestamp];
     $teacherPayload = ['r' => 'G', 'n' => $teacherName ?? '-', 'i' => $teacherNip ?? '-', 'd' => $documentType ?? 'Laporan Penilaian', 'u' => $examTitle ?? '-', 'm' => $subjectName ?? '-', 'k' => $className ?? '-', 't' => ($issuedAt ?? now())->timestamp];
 
-    $principalQrDataUri = \\App\\Support\\DocumentVerificationQr::dataUri(\\App\\Support\\DocumentVerificationQr::signUrl($principalPayload), 120) ?? '';
-    $teacherQrDataUri = \\App\\Support\\DocumentVerificationQr::dataUri(\\App\\Support\\DocumentVerificationQr::signUrl($teacherPayload), 120) ?? '';
+    $principalQrDataUri = \App\Support\DocumentVerificationQr::dataUri(\App\Support\DocumentVerificationQr::signUrl($principalPayload), 120) ?? '';
+    $teacherQrDataUri = \App\Support\DocumentVerificationQr::dataUri(\App\Support\DocumentVerificationQr::signUrl($teacherPayload), 120) ?? '';
 @endphp
 
 <div style="page-break-inside: avoid; margin-top: 18px; width: 100%;">
