@@ -229,7 +229,10 @@ class ReportController extends Controller
 
         $this->auditService->log('REPORT_EXPORT_EXCEL', 'Exam', $exam->id, null, ['filters' => $filters]);
 
-        $filename = 'exam_results_' . $exam->id . '_' . now()->format('Ymd_His') . '.xlsx';
+        $filename = $this->readableReportFilename('Rekap_Nilai', [
+            $exam->title,
+            $exam->classrooms?->pluck('name')->filter()->implode('_') ?: 'Semua_Kelas',
+        ], 'xlsx');
 
         return Excel::download(new ExamResultsExport($exam, $results), $filename);
     }
@@ -259,7 +262,10 @@ class ReportController extends Controller
             'logoDataUri' => $logoDataUri,
         ]);
 
-        return $pdf->download('exam_results_' . $exam->id . '.pdf');
+        return $pdf->download($this->readableReportFilename('Rekap_Nilai', [
+            $exam->title,
+            $exam->classrooms?->pluck('name')->filter()->implode('_') ?: 'Semua_Kelas',
+        ], 'pdf'));
     }
 
     /**
@@ -408,7 +414,15 @@ class ReportController extends Controller
             'logoDataUri' => $logoDataUri,
         ]);
 
-        return $pdf->download('student_results_' . $student->id . '.pdf');
+        $subjectName = Subject::query()->whereKey($filters['subject_id'] ?? null)->value('name')
+            ?? $results->getCollection()->first()?->exam?->assessment?->subject?->name;
+        $className = $studentForPdf->studentProfile?->rombels?->pluck('name')->filter()->implode('_') ?: 'Semua_Kelas';
+
+        return $pdf->download($this->readableReportFilename('Hasil_Ujian', [
+            $student->name,
+            $subjectName ?: 'Semua_Mapel',
+            $className,
+        ], 'pdf'));
     }
 
     /**
@@ -430,7 +444,7 @@ class ReportController extends Controller
             'logoDataUri' => $logoDataUri,
         ]);
 
-        return $pdf->download('exam_summary_' . $exam->id . '.pdf');
+        return $pdf->download($this->readableReportFilename('Ringkasan_Ujian', [$exam->title], 'pdf'));
     }
 
     /**
@@ -557,4 +571,15 @@ class ReportController extends Controller
             'data' => $report
         ]);
     }
+    /** Build a Windows-safe, human-readable export filename without record identifiers. */
+    private function readableReportFilename(string $prefix, array $parts, string $extension): string
+    {
+        $segments = collect($parts)
+            ->map(fn ($part) => Str::slug(trim((string) $part) ?: 'tidak_diketahui', '_'))
+            ->filter()
+            ->all();
+
+        return $prefix.'_'.implode('_', $segments).'.'.$extension;
+    }
+
 }

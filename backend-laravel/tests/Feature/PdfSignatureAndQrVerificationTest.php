@@ -263,4 +263,16 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertSame(2, substr_count($rendered, 'NIP. -'));
         $this->assertStringNotContainsString('NIK', $rendered);
     }
+    public function test_report_export_filename_builders_are_descriptive_and_do_not_embed_record_uuids(): void
+    {
+        $controller = file_get_contents(app_path('Http/Controllers/Api/V1/ReportController.php'));
+        $this->assertStringContainsString("readableReportFilename('Rekap_Nilai'", $controller);
+        $this->assertStringContainsString("readableReportFilename('Hasil_Ujian'", $controller);
+        $this->assertStringContainsString("readableReportFilename('Ringkasan_Ujian'", $controller);
+        $this->assertStringNotContainsString('\'exam_results_\' . $exam->id', $controller);
+        $this->assertStringNotContainsString('\'student_results_\' . $student->id', $controller);
+        $this->assertStringNotContainsString('\'exam_summary_\' . $exam->id', $controller);
+        $this->assertStringContainsString('Str::slug(trim((string) ', $controller);
+    }
+
 }
