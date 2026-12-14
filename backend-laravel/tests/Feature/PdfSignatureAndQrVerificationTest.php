@@ -19,15 +19,12 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
     public function test_qr_svg_and_hmac_payload_are_valid_and_tampering_is_rejected(): void
     {
-        $url = DocumentVerificationQr::signUrl([
-            't' => 'exam',
-            'd' => now()->format('Ymd'),
-        ]);
-        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
-        $verified = DocumentVerificationQr::verify($query['payload'], $query['sig']);
+        $url = DocumentVerificationQr::signUrl(['t' => 'exam', 'd' => now()->format('Ymd')]);
+        $token = basename((string) parse_url($url, PHP_URL_PATH));
+        $verified = DocumentVerificationQr::verify($token);
 
         $this->assertSame('exam', $verified['t']);
-        $this->assertNull(DocumentVerificationQr::verify($query['payload'], str_repeat('A', 43)));
+        $this->assertNull(DocumentVerificationQr::verify(substr($token, 0, -1).'A'));
         $this->assertStringContainsString('<svg', DocumentVerificationQr::svg($url));
         $this->assertStringContainsString('<rect', DocumentVerificationQr::svg($url));
         $this->assertStringContainsString('data:image/svg+xml;base64,', DocumentVerificationQr::dataUri($url));
