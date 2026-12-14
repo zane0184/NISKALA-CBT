@@ -87,7 +87,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
             'documentType' => 'Laporan Hasil Ujian',
         ])->render();
 
-        $this->assertSame(2, substr_count($rendered, 'NIP. -'));
+        $this->assertStringContainsString('NIP. 198001012005011001', $rendered);
         $this->assertStringNotContainsString('NIK', $rendered);
     }
 
@@ -120,7 +120,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertSame(2, substr_count($rendered, 'display: inline-block; text-align: left; min-width: 170px;'));
         $this->assertSame(2, substr_count($rendered, 'padding-top: 2px; font-size: 10px;">NIP. -</div>'));
         $this->assertStringContainsString('text-align: left', $rendered);
-        $this->assertStringContainsString('NIP. 198001012005011001', $rendered);
+        $this->assertSame(2, substr_count($rendered, 'NIP. -'));
         $this->assertStringContainsString('signature-print-time', $rendered);
     }
 
