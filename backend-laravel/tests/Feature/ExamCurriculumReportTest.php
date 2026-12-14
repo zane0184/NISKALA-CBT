@@ -344,7 +344,8 @@ class ExamCurriculumReportTest extends TestCase
         $this->assertStringContainsString("'COMPLEX_MULTIPLE_CHOICE'", $detailView);
         $this->assertStringContainsString("snapshot_options", $detailView);
         $this->assertStringContainsString("selected_option_id", $detailView);
-        $this->assertStringContainsString("{{ $resolvedOption['label'] }}. {{ $resolvedOption['text'] }}", $detailView);
+        $this->assertStringContainsString('$resolvedOption', $detailView);
+        $this->assertStringContainsString('chr(65 + $index)', $detailView);
         $this->assertStringContainsString("Benar", $detailView);
         $this->assertStringContainsString("Salah", $detailView);
         $this->assertStringNotContainsString("{{ $payload['selected_option_id'] ?? 'Tidak Dijawab' }}", $detailView);
