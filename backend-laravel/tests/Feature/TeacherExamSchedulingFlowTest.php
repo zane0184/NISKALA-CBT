@@ -188,7 +188,7 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $this->assertStringContainsString('function optionsForAssignment(TeacherSubjectAssignment $assignment)', $resolver);
         $this->assertStringContainsString("->where('status', 'PUBLISHED')", $resolver);
         $this->assertStringContainsString("->where('is_current', true)", $resolver);
-        $this->assertStringContainsString("->orWhereIn('id', \$referencedCpIds->all())", $resolver);
+        $this->assertStringContainsString("whereIn('id', \$referencedCpIds->all())", $resolver);
         $this->assertStringContainsString("optionsForAssignment(\$assignment)", $component);
         $this->assertStringContainsString('$allowedCpIds', $component);
         $this->assertStringContainsString('$allowedOutcomeIds', $component);
@@ -206,18 +206,18 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $fixture = $this->createGuruWithoutCurriculumMaster();
         $this->actingAs($fixture['user']);
 
-        $curriculum = \\App\\Models\\MultiCurriculum::create([
+        $curriculum = \App\Models\MultiCurriculum::create([
             'tenant_id' => null, 'code' => 'MERDEKA-TEST', 'name' => 'Kurikulum Merdeka', 'status' => 'ACTIVE',
         ]);
-        $version = \\App\\Models\\MultiCurriculumVersion::create([
+        $version = \App\Models\MultiCurriculumVersion::create([
             'tenant_id' => null, 'multi_curriculum_id' => $curriculum->id,
             'version_code' => 'TEST-2026', 'title' => 'Versi Uji', 'status' => 'ACTIVE',
         ]);
-        $phaseNode = \\App\\Models\\MultiCurriculumStructure::create([
+        $phaseNode = \App\Models\MultiCurriculumStructure::create([
             'tenant_id' => null, 'multi_curriculum_version_id' => $version->id,
             'node_type' => 'PHASE', 'code' => 'FASE_C', 'title' => 'Fase C', 'status' => 'ACTIVE',
         ]);
-        $subjectNode = \\App\\Models\\MultiCurriculumStructure::create([
+        $subjectNode = \App\Models\MultiCurriculumStructure::create([
             'tenant_id' => null, 'multi_curriculum_version_id' => $version->id, 'parent_id' => $phaseNode->id,
             'node_type' => 'SUBJECT', 'code' => 'MAT', 'title' => 'Matematika', 'status' => 'ACTIVE',
         ]);
