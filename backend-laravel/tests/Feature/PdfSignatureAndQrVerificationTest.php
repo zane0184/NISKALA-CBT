@@ -297,4 +297,31 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         }
     }
 
+    public function test_report_subject_filename_segments_cover_kemenag_diknas_and_long_subject_fallbacks(): void
+    {
+        $reflection = new \ReflectionClass(\App\Http\Controllers\Api\V1\ReportController::class);
+        $instance = $reflection->newInstanceWithoutConstructor();
+        $segmentBuilder = $reflection->getMethod('subjectFilenameSegment');
+        $filenameBuilder = $reflection->getMethod('readableReportFilename');
+
+        foreach ([
+            ['Ilmu Pengetahuan Alam dan Sosial', 'IPAS'],
+            ['Pendidikan Agama Islam dan Budi Pekerti', 'PAIBP'],
+            ['Sejarah Kebudayaan Islam', 'SKI'],
+            ["Al-Qur'an Hadis", 'QH'],
+            ['Pendidikan Jasmani, Olahraga, dan Kesehatan', 'PJOK'],
+            ['Teknik Produksi dan Pengolahan Hasil Pertanian', 'TPHP'],
+        ] as [$subject, $expected]) {
+            $this->assertSame($expected, $segmentBuilder->invoke($instance, $subject), $subject);
+            $filename = $filenameBuilder->invoke($instance, 'Rekap_Nilai', [$subject, 'Kelas 6-A'], 'pdf');
+            $this->assertStringContainsString('_'.$expected.'_Kelas_6_a.pdf', $filename);
+            $this->assertLessThanOrEqual(65, strlen($filename));
+        }
+
+        $studentFilename = $filenameBuilder->invoke($instance, 'Hasil_Ujian', [
+            'Marwa Tsuraya', 'Pendidikan Agama Islam dan Budi Pekerti', 'Kelas 10-A',
+        ], 'pdf');
+        $this->assertSame('Hasil_Ujian_marwa_tsuraya_PAIBP_kelas_10_a.pdf', $studentFilename);
+    }
+
 }
