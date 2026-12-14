@@ -227,14 +227,31 @@ class TeacherExamSchedulingFlowTest extends TestCase
             'description' => 'Memahami operasi bilangan dan pecahan', 'status' => 'ACTIVE',
             'is_official' => true, 'is_editable' => false,
         ]);
+        $registration = \App\Models\TenantCurriculumRegistration::create([
+            'tenant_id' => $fixture['tenant']->id,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $fixture['tenant']->id,
+            'status' => 'ACTIVE',
+            'registered_at' => now(),
+        ]);
         $outcome = \App\Models\TenantLearningOutcome::create([
-            'tenant_id' => $fixture['tenant']->id, 'subject_id' => $fixture['assignment']->subject_id,
-            'multi_curriculum_version_id' => $version->id, 'multi_curriculum_structure_id' => $subjectNode->id,
-            'curriculum_owner_id' => $fixture['tenant']->id, 'teacher_subject_assignment_id' => null, 'parent_cp_id' => $cp->id,
-            'outcome_type' => 'TP', 'code' => 'TP-MAT-01',
+            'tenant_id' => $fixture['tenant']->id,
+            'tenant_curriculum_registration_id' => $registration->id,
+            'subject_id' => $fixture['assignment']->subject_id,
+            'multi_curriculum_version_id' => $version->id,
+            'multi_curriculum_structure_id' => $subjectNode->id,
+            'curriculum_owner_id' => $fixture['tenant']->id,
+            'teacher_subject_assignment_id' => null,
+            'academic_year_id' => $fixture['assignment']->academic_year_id,
+            'parent_cp_id' => $cp->id,
+            'author_user_id' => $fixture['user']->id,
+            'outcome_type' => 'TP',
+            'code' => 'TP-MAT-01',
             'title' => 'Menentukan hasil operasi bilangan dan pecahan',
-            'description' => 'Menentukan hasil operasi bilangan dan pecahan.', 'sequence_number' => 1,
-            'is_current' => true, 'status' => 'PUBLISHED',
+            'description' => 'Menentukan hasil operasi bilangan dan pecahan.',
+            'sequence_number' => 1,
+            'is_current' => true,
+            'status' => 'PUBLISHED',
         ]);
 
         Livewire::test(QuestionDocxImport::class)
