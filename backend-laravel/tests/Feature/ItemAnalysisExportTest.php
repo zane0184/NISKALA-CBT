@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Maatwebsite\Excel\Facades\Excel;
 use Mockery;
-use PhpOffice\\PhpSpreadsheet\\IOFactory;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class ItemAnalysisExportTest extends TestCase
@@ -75,12 +75,12 @@ class ItemAnalysisExportTest extends TestCase
         try {
             $workbook = IOFactory::load($temporaryXlsx);
             $sheet = $workbook->getActiveSheet();
-            $this->assertSame(\PhpOffice\\PhpSpreadsheet\\Style\\Border::BORDER_THIN, $sheet->getStyle('A7:F8')->getBorders()->getAllBorders()->getBorderStyle());
-            $this->assertSame(\PhpOffice\\PhpSpreadsheet\\Style\\Border::BORDER_NONE, $sheet->getStyle('A9:F17')->getBorders()->getAllBorders()->getBorderStyle());
+            $this->assertSame(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN, $sheet->getStyle('A7:F8')->getBorders()->getAllBorders()->getBorderStyle());
+            $this->assertSame(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_NONE, $sheet->getStyle('A9:F17')->getBorders()->getAllBorders()->getBorderStyle());
             $this->assertSame('Mengetahui, Kepala Madrasah', $sheet->getCell('A12')->getValue());
             $this->assertSame('Guru Mata Pelajaran', $sheet->getCell('E12')->getValue());
             $this->assertTrue($sheet->getStyle('A16')->getFont()->getBold());
-            $this->assertNotSame(\PhpOffice\\PhpSpreadsheet\\Style\\Font::UNDERLINE_NONE, $sheet->getStyle('A16')->getFont()->getUnderline());
+            $this->assertNotSame(\PhpOffice\PhpSpreadsheet\Style\Font::UNDERLINE_NONE, $sheet->getStyle('A16')->getFont()->getUnderline());
         } finally {
             @unlink($temporaryXlsx);
         }
