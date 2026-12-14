@@ -85,10 +85,11 @@ class PdfSignatureAndQrVerificationTest extends TestCase
             'documentType' => 'Laporan Hasil Ujian',
         ])->render();
 
-        $this->assertStringContainsString('NIP / NIK: 198001012005011001', $rendered);
+        $this->assertStringContainsString('NIP. 198001012005011001', $rendered);
+        $this->assertStringNotContainsString('NIK', $rendered);
     }
 
-    public function test_empty_signer_identity_is_not_rendered_as_an_empty_nip_label(): void
+    public function test_empty_signer_identity_is_rendered_as_nip_dash_without_nik_label(): void
     {
         $profile = new SchoolProfile();
         $profile->forceFill(['name' => 'Madrasah Uji', 'principal_name' => 'Kepala Madrasah']);
@@ -98,7 +99,8 @@ class PdfSignatureAndQrVerificationTest extends TestCase
             'documentType' => 'Laporan Hasil Ujian',
         ])->render();
 
-        $this->assertStringNotContainsString('NIP / NIK:', $rendered);
+        $this->assertSame(2, substr_count($rendered, 'NIP. -'));
+        $this->assertStringNotContainsString('NIK', $rendered);
     }
 
     public function test_signature_table_is_symmetric_and_renders_centered_68px_qr_codes(): void
@@ -132,6 +134,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertStringContainsString('Kepala Madrasah', $rendered);
         $this->assertStringContainsString('Guru Mata Pelajaran', $rendered);
         $this->assertStringContainsString('data:image/svg+xml;base64,', $rendered);
-        $this->assertStringNotContainsString('NIP / NIK:', $rendered);
+        $this->assertSame(2, substr_count($rendered, 'NIP. -'));
+        $this->assertStringNotContainsString('NIK', $rendered);
     }
 }
