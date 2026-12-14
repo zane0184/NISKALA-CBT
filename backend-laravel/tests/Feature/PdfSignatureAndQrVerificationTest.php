@@ -20,7 +20,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
     public function test_qr_svg_and_hmac_payload_are_valid_and_tampering_is_rejected(): void
     {
-        $url = DocumentVerificationQr::signUrl(['r' => 'G', 'n' => 'Guru Uji', 'i' => '198101012010011001', 'd' => 'Laporan Hasil Ujian', 'u' => 'Asesmen Sumatif', 'm' => 'Matematika', 'k' => 'Kelas 6A', 't' => now()->timestamp]);
+        $url = DocumentVerificationQr::signUrl(['r' => 'G', 's' => 'Guru Uji', 'i' => '198101012010011001', 'd' => 'Laporan Hasil Ujian', 'u' => 'Asesmen Sumatif', 'm' => 'Matematika', 'k' => 'Kelas 6A', 't' => now()->timestamp]);
         $token = basename((string) parse_url($url, PHP_URL_PATH));
         $verified = DocumentVerificationQr::verify($token);
 
@@ -60,7 +60,13 @@ class PdfSignatureAndQrVerificationTest extends TestCase
             $token = basename((string) parse_url($url, PHP_URL_PATH));
             $this->assertSame('Kepala Madrasah', DocumentVerificationQr::verify($token)['role']);
             $this->assertStringContainsString('<svg', DocumentVerificationQr::svg($url));
-            $renderedPdfPartial = view('reports.pdf.partials.signature-block', ['documentType' => 'Laporan Hasil Ujian'])->render();
+            \Illuminate\Support\Facades\URL::forceRootUrl(null);
+            $renderedPdfPartial = view('reports.pdf.partials.signature-block', [
+                'documentType' => 'Laporan Hasil Ujian',
+                'examTitle' => 'Asesmen Sumatif',
+                'subjectName' => 'Matematika',
+                'className' => 'Kelas 6A',
+            ])->render();
             $this->assertStringContainsString('data:image/svg+xml;base64,', $renderedPdfPartial);
             $this->get('/v/'.$token)->assertOk()->assertSee('DOKUMEN SAH &amp; TERVERIFIKASI', false);
             $forged = substr($token, 0, -1).(str_ends_with($token, 'A') ? 'B' : 'A');
@@ -124,7 +130,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertSame(2, substr_count($rendered, 'width="120" height="120"'));
         $this->assertSame(2, substr_count($rendered, 'width: 120px; height: 120px; display: inline-block;'));
         $this->assertSame(2, substr_count($rendered, 'data:image/svg+xml;base64,'));
-        preg_match_all('/src="data:image\/svg\+xml;base64,([^"]+)"/', $rendered, $qrMatches);
+        preg_match_all('/src="data:image\\/svg\\+xml;base64,([^"]+)"/', $rendered, $qrMatches);
         $this->assertCount(2, $qrMatches[1]);
         $this->assertNotSame($qrMatches[1][0], $qrMatches[1][1]);
         $this->assertSame(2, substr_count($rendered, 'padding: 6px 0 8px 0; vertical-align: middle;'));
