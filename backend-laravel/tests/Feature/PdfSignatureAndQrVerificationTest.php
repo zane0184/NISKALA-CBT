@@ -95,7 +95,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
             ])->render();
             $this->assertStringContainsString('data:image/png;base64,', $renderedPdfPartial);
             $this->get('/v/'.$token)->assertOk()->assertSee('DOKUMEN SAH &amp; TERVERIFIKASI', false);
-            $forged = substr($token, 0, -1).(str_ends_with($token, 'A') ? 'B' : 'A');
+            $forged = substr($token, 0, -1).strtr(substr($token, -1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', 'QRSTUVWXYZabcdefABCDEFGHIJKLMNOPwxyz0123456789-_ghijklmnopqrstuv');
             $this->get('/v/'.$forged)->assertForbidden();
         }
         \Illuminate\Support\Facades\URL::forceRootUrl(null);
