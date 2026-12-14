@@ -10,6 +10,7 @@ use App\Services\TenantBrandingService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Livewire\Component;
 use Maatwebsite\Excel\Facades\Excel;
+use Illuminate\Support\Str;
 
 class ItemAnalysis extends Component
 {
