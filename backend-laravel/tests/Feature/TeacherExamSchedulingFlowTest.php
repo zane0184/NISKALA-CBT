@@ -232,7 +232,8 @@ class TeacherExamSchedulingFlowTest extends TestCase
             'multi_curriculum_version_id' => $version->id, 'multi_curriculum_structure_id' => $subjectNode->id,
             'curriculum_owner_id' => $fixture['tenant']->id, 'teacher_subject_assignment_id' => null, 'parent_cp_id' => $cp->id,
             'outcome_type' => 'TP', 'code' => 'TP-MAT-01',
-            'title' => 'Menentukan hasil operasi bilangan dan pecahan', 'sequence_number' => 1,
+            'title' => 'Menentukan hasil operasi bilangan dan pecahan',
+            'description' => 'Menentukan hasil operasi bilangan dan pecahan.', 'sequence_number' => 1,
             'is_current' => true, 'status' => 'PUBLISHED',
         ]);
 
