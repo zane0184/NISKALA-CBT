@@ -120,6 +120,8 @@
         @endif
     @endforeach
 
+    @include('reports.pdf.partials.signature-block', ['documentType' => 'Laporan Hasil Ujian Siswa'])
+
     <div class="footer">
         Dicetak pada: {{ now()->format('d/m/Y H:i:s') }}
     </div>

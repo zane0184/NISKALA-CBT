@@ -93,6 +93,8 @@
         </tbody>
     </table>
 
+    @include('reports.pdf.partials.signature-block', ['documentType' => 'Analisis Butir Soal'])
+
     <p class="footer">Dicetak pada: {{ $printedAt->format('d/m/Y H:i:s') }}</p>
 </body>
 </html>
