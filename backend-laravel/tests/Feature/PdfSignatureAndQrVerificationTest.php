@@ -48,7 +48,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertSame('Asesmen Sumatif', $verified['exam_title']);
         $this->assertSame('Matematika', $verified['subject_name']);
         $this->assertSame('Kelas 6A', $verified['class_name']);
-        $forged = substr($token, 0, -1).(str_ends_with($token, 'A') ? 'B' : 'A');
+        $forged = ($id[0] === 'a' ? 'b' : 'a').substr($id, 1).'.'.$signature;
         $this->assertNull(DocumentVerificationQr::verify($forged));
         $this->assertStringContainsString('<svg', DocumentVerificationQr::svg($url));
         $this->assertStringContainsString('width="88pt" height="88pt"', DocumentVerificationQr::svg($url));
@@ -280,7 +280,9 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertStringNotContainsString('\'exam_results_\' . $exam->id', $controller);
         $this->assertStringNotContainsString('\'student_results_\' . $student->id', $controller);
         $this->assertStringNotContainsString('\'exam_summary_\' . $exam->id', $controller);
-        $this->assertStringContainsString('Str::slug(Str::limit(trim((string) ', $controller);
+        $this->assertStringContainsString('private function subjectFilenameSegment(?string $subjectName): string', $controller);
+        $this->assertStringContainsString("'ilmu pengetahuan alam dan sosial' => 'IPAS'", $controller);
+        $this->assertStringContainsString('private function readableReportFilename(string $prefix, array $parts, string $extension): string', $controller);
 
         $reflection = new \ReflectionClass(\App\Http\Controllers\Api\V1\ReportController::class);
         $instance = $reflection->newInstanceWithoutConstructor();
@@ -310,7 +312,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
             ['Sejarah Kebudayaan Islam', 'SKI'],
             ["Al-Qur'an Hadis", 'QH'],
             ['Pendidikan Jasmani, Olahraga, dan Kesehatan', 'PJOK'],
-            ['Teknik Produksi dan Pengolahan Hasil Pertanian', 'TPHP'],
+            ['Teknik Produksi dan Pengolahan Hasil Pertanian', 'TPPHP'],
         ] as [$subject, $expected]) {
             $this->assertSame($expected, $segmentBuilder->invoke($instance, $subject), $subject);
             $filename = $filenameBuilder->invoke($instance, 'Rekap_Nilai', [$subject, 'Kelas 6-A'], 'pdf');
