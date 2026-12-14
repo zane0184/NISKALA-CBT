@@ -26,6 +26,9 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
         $this->assertSame('Guru Mata Pelajaran', $verified['role']);
         $this->assertSame('Guru Uji', $verified['signer_name']);
+        $this->assertSame('Laporan Hasil Ujian', $verified['document_type']);
+        $this->assertSame(now()->timestamp, (int) $verified['issued_at']);
+        $this->assertNotSame('', $verified['verification_code']);
         $this->assertSame('198101012010011001', $verified['signer_nip']);
         $this->assertSame('Asesmen Sumatif', $verified['exam_title']);
         $this->assertSame('Matematika', $verified['subject_name']);
