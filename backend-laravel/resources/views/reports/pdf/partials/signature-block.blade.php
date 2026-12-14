@@ -9,9 +9,9 @@
     $teacherNip = $teacher?->nip ?: '-';
     $issuedAt = now();
     $firstAttempt = isset($results) && is_object($results) && method_exists($results, 'first') ? $results->first() : null;
-    $examTitle = $examTitle ?? data_get($exam, 'title') ?? data_get($summary, 'exam_title') ?? data_get($firstAttempt, 'exam.title', '-');
-    $subjectName = $subjectName ?? data_get($exam, 'assessment.subject.name') ?? data_get($firstAttempt, 'exam.assessment.subject.name', '-');
-    $className = $className ?? data_get($exam, 'assessment.rombel.name', data_get($exam, 'rombel.name', data_get($firstAttempt, 'participant.roster_snapshot.rombel_name', '-')));
+    $examTitle = $examTitle ?? (isset($exam) ? data_get($exam, 'title') : null) ?? (isset($summary) ? data_get($summary, 'exam_title') : null) ?? data_get($firstAttempt, 'exam.title', '-');
+    $subjectName = $subjectName ?? (isset($exam) ? data_get($exam, 'assessment.subject.name') : null) ?? data_get($firstAttempt, 'exam.assessment.subject.name', '-');
+    $className = $className ?? (isset($exam) ? data_get($exam, 'assessment.rombel.name', data_get($exam, 'rombel.name')) : null) ?? data_get($firstAttempt, 'participant.roster_snapshot.rombel_name', '-');
     $documentType = $documentType ?? 'Laporan Penilaian';
     $principalPayload = ['r' => 'K', 'n' => $principalName, 'i' => $principalNip, 'd' => $documentType, 'u' => $examTitle, 'm' => $subjectName, 'k' => $className, 't' => $issuedAt->timestamp];
     $teacherPayload = ['r' => 'G', 'n' => $teacherName, 'i' => $teacherNip, 'd' => $documentType, 'u' => $examTitle, 'm' => $subjectName, 'k' => $className, 't' => $issuedAt->timestamp];
