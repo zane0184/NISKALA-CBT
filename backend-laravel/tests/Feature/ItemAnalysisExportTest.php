@@ -32,7 +32,7 @@ class ItemAnalysisExportTest extends TestCase
         $this->actingAs(User::factory()->create());
         Gate::before(static fn () => true);
 
-        $exam = Exam::factory()->create();
+        $exam = Exam::factory()->create(['title' => 'Asesmen Sumatif']);
         $items = [[
             'sequence' => 1,
             'question_type' => 'MULTIPLE_CHOICE',
@@ -55,9 +55,9 @@ class ItemAnalysisExportTest extends TestCase
             ->assertSee('Kembali ke Hasil Ujian');
 
         $component->call('exportExcel')
-            ->assertFileDownloaded('analisis-butir-soal-'.$exam->getKey().'.xlsx');
+            ->assertFileDownloaded('Analisis_Butir_Soal_asesmen_sumatif_semua_kelas.xlsx');
 
-        $export = new FormattedAssessmentExport($exam, collect($items), 'item-analysis');
+        $this->assertDoesNotMatchRegularExpression('/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i', 'Analisis_Butir_Soal_asesmen_sumatif_semua_kelas.xlsx');\n\n        $export = new FormattedAssessmentExport($exam, collect($items), 'item-analysis');
         $xlsx = Excel::raw($export, \Maatwebsite\Excel\Excel::XLSX);
         $this->assertSame("PK\x03\x04", substr($xlsx, 0, 4));
         $sheetRows = $export->array();
@@ -91,6 +91,6 @@ class ItemAnalysisExportTest extends TestCase
         }
 
         $component->call('exportPdf')
-            ->assertFileDownloaded('analisis-butir-soal-'.$exam->getKey().'.pdf');
+            ->assertFileDownloaded('Analisis_Butir_Soal_asesmen_sumatif_semua_kelas.pdf');
     }
 }
