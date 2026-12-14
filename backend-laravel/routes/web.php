@@ -42,9 +42,11 @@ Route::get('/verify/document', function (\Illuminate\Http\Request $request) {
         try { $issuedAt = \Carbon\Carbon::parse($issuedAt)->locale('id')->translatedFormat('d F Y'); } catch (\Throwable) {}
     }
 
+    $typeLabels = ['student' => 'Laporan Hasil Ujian Siswa', 'items' => 'Analisis Butir Soal', 'summary' => 'Ringkasan Hasil Ujian', 'exam' => 'Laporan Hasil Ujian'];
+    $reportType = $typeLabels[(string) data_get($verified, 't', '')] ?? (string) data_get($verified, 'type', 'Laporan Penilaian');
     $html = '<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         . '<title>Verifikasi Dokumen</title><style>body{font-family:Arial,sans-serif;background:#f4f6f8;margin:0;padding:32px;color:#172033}.card{max-width:680px;margin:auto;background:#fff;border:1px solid #d8dee8;border-radius:12px;padding:28px}.status{color:#087443;font-weight:700;font-size:20px}dt{font-weight:700;margin-top:14px}dd{margin:4px 0}</style>'
-        . '<main class="card"><h1>'.e($schoolName).'</h1><p class="status">DOKUMEN SAH &amp; TERVERIFIKASI</p><dl><dt>Jenis Laporan</dt><dd>'.e((string) data_get($verified, 't', data_get($verified, 'type', 'Laporan Penilaian'))).'</dd>'
+        . '<main class="card"><h1>'.e($schoolName).'</h1><p class="status">DOKUMEN SAH &amp; TERVERIFIKASI</p><dl><dt>Jenis Laporan</dt><dd>'.e($reportType).'</dd>'
         . '<dt>Nama Madrasah</dt><dd>'.e((string) $schoolName).'</dd><dt>Nama Penandatangan</dt><dd>'.e((string) $principalName).'</dd><dt>Tanggal Terbit</dt><dd>'.e($issuedAt ?: '-').'</dd></dl></main></html>';
 
     return response($html, 200, ['Content-Type' => 'text/html; charset=UTF-8', 'X-Content-Type-Options' => 'nosniff']);
