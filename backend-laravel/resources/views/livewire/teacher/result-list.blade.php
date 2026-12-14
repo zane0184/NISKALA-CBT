@@ -71,17 +71,18 @@
     </div>
 
     <!-- Class Curriculum Achievement Summary -->
-    @php($classAchievement = $this->classCurriculumAchievement)
+    @php
+        $classAchievement = $this->classCurriculumAchievement;
+    @endphp
     <section class="mx-6 rounded-2xl border border-cardBorder bg-white p-6 shadow-sm space-y-5">
         <div>
             <h3 class="text-lg font-bold text-navy-900">Rekap Ketercapaian CP / TP / ATP (Satu Kelas)</h3>
             <p class="mt-1 text-xs text-textSecondary">Agregasi seluruh peserta ujian dengan penilaian aktif. Ambang ketuntasan {{ number_format($classAchievement['threshold'] ?? 75, 0) }}%.</p>
             <p class="mt-1 text-xs text-textSecondary">{{ $classAchievement['graded_student_count'] ?? 0 }} siswa dengan penilaian lengkap.</p>
         </div>
-        @foreach(['CP' => 'Capaian Pembelajaran (CP)', 'TP' => 'Tujuan Pembelajaran (TP)', 'ATP' => 'Alur Tujuan Pembelajaran (ATP)'] as $kind => $heading)
-            @php($achievementRows = $classAchievement['sections'][$kind] ?? [])
+        @foreach($classAchievement['sections'] as $kind => $achievementRows)
             <div class="space-y-2">
-                <h4 class="text-sm font-bold text-navy-900">{{ $heading }}</h4>
+                <h4 class="text-sm font-bold text-navy-900">{{ $kind }}</h4>
                 @if(count($achievementRows))
                     <div class="overflow-x-auto rounded-xl border border-cardBorder">
                         <table class="min-w-full divide-y divide-cardBorder text-sm">
