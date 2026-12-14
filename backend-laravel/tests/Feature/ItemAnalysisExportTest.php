@@ -172,7 +172,7 @@ class ItemAnalysisExportTest extends TestCase
             ['Sejarah Kebudayaan Islam', 'SKI'],
             ["Al-Qur'an, Hadis", 'QH'],
             ['Pendidikan Jasmani, Olahraga, dan Kesehatan', 'PJOK'],
-            ['Teknik Produksi dan Pengolahan Hasil Pertanian', 'TPHP'],
+            ['Teknik Produksi dan Pengolahan Hasil Pertanian', 'TPPHP'],
         ] as [$subject, $expected]) {
             $this->assertSame($expected, $method->invoke($instance, $subject), $subject);
         }
