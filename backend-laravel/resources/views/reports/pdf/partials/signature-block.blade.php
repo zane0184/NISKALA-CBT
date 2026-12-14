@@ -18,14 +18,14 @@
     // School and signer are read from the current standalone school profile at verification time.
     $payload = ['t' => $typeCode, 'd' => $issuedAt->format('Ymd')];
     $verificationUrl = \App\Support\DocumentVerificationQr::signUrl($payload);
-    $qrData = \App\Support\DocumentVerificationQr::dataUri($verificationUrl, 68);
+    $qrData = \App\Support\DocumentVerificationQr::dataUri($verificationUrl, 100);
 @endphp
 <style>
     .signature-block { page-break-inside: avoid; break-inside: avoid; margin-top: 24px; font-size: 10px; }
     .signature-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
     .signature-table td { width: 50%; border: 0; padding: 4px 12px; text-align: center; vertical-align: top; }
     .signature-role { padding-bottom: 8px; }
-    .signature-qr { display: block; width: 68px; height: 68px; margin: 4px auto 10px auto; }
+    .signature-qr { display: block; width: 100px; height: 100px; margin: 6px auto 8px auto; }
     .signature-name { display: inline-block; min-width: 130px; border-bottom: 1px solid #111; font-weight: bold; padding-bottom: 2px; }
     .signature-print-time { margin-top: 14px; padding-top: 6px; border-top: 1px solid #e2e8f0; font-size: 8.5px; color: #64748b; text-align: right; }
 </style>
@@ -41,8 +41,8 @@
             <td class="signature-role">Guru Mata Pelajaran</td>
         </tr>
         <tr>
-            <td><img class="signature-qr" src="{{ $qrData }}" width="68" height="68" alt="QR verifikasi dokumen"></td>
-            <td><img class="signature-qr" src="{{ $qrData }}" width="68" height="68" alt="QR verifikasi dokumen"></td>
+            <td><img class="signature-qr" src="{{ $qrData }}" width="100" height="100" alt="QR verifikasi dokumen"></td>
+            <td><img class="signature-qr" src="{{ $qrData }}" width="100" height="100" alt="QR verifikasi dokumen"></td>
         </tr>
         <tr>
             <td>
