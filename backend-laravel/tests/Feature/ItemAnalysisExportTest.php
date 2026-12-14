@@ -22,6 +22,7 @@ class ItemAnalysisExportTest extends TestCase
 
     protected function tearDown(): void
     {
+        Storage::forgetDisk('local');
         TenantContext::resetInstance();
         parent::tearDown();
     }
