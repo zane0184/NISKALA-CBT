@@ -92,8 +92,8 @@
     @php
         $signatureExamTitle = $exam->title ?? '-';
         $signatureSubjectName = data_get($exam, 'assessment.subject.name', '-');
-        $signatureClassNames = collect($results)
-            ->map(fn ($attempt) => data_get($attempt, 'participant.room_name') ?? data_get($attempt, 'participant.roster_snapshot.rombel_name'))
+        $signatureClassNames = collect($results)->pluck('participant.room_name')
+            ->merge(collect($results)->pluck('participant.roster_snapshot.rombel_name'))
             ->filter()
             ->unique()
             ->values();
