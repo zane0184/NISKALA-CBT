@@ -165,10 +165,41 @@
                         <h4 class="text-xs font-bold text-textSecondary uppercase mb-2">Jawaban Siswa:</h4>
                         <div class="text-sm font-medium text-navy-900">
                             @php
-                                $payload = $qs->evaluated_answer_snapshot;
+                                $payload = $qs->evaluated_answer_snapshot ?? [];
+                                $questionType = strtoupper((string) $qs->question_type);
+                                $isChoiceQuestion = in_array($questionType, ['MC', 'MULTIPLE_CHOICE', 'COMPLEX_MULTIPLE_CHOICE', 'TRUE_FALSE', 'TF'], true);
+                                $selectedOptionIds = $questionType === 'COMPLEX_MULTIPLE_CHOICE'
+                                    ? ($payload['selected_option_ids'] ?? [])
+                                    : array_filter([$payload['selected_option_id'] ?? null]);
+                                $optionRows = collect($qs->snapshot->snapshot_options ?? [])->values();
+                                $resolvedOptions = collect($selectedOptionIds)->map(function ($selectedId) use ($optionRows) {
+                                    $index = $optionRows->search(function ($option) use ($selectedId) {
+                                        return (string) data_get($option, 'id', data_get($option, 'option_id', data_get($option, 'uuid', ''))) === (string) $selectedId;
+                                    });
+                                    if ($index === false) return null;
+                                    $option = $optionRows[$index];
+                                    $optionText = data_get($option, 'text', data_get($option, 'label', data_get($option, 'content', data_get($option, 'value', ''))));
+                                    return ['label' => chr(65 + $index), 'text' => (string) $optionText];
+                                });
+                                $isCorrectAnswer = (float) $qs->max_score > 0 && (float) $qs->awarded_score >= (float) $qs->max_score;
                             @endphp
-                            @if($qs->question_type === 'MC' || $qs->question_type === 'MULTIPLE_CHOICE' || $qs->question_type === 'TRUE_FALSE' || $qs->question_type === 'TF')
-                                {{ $payload['selected_option_id'] ?? 'Tidak Dijawab' }}
+                            @if($isChoiceQuestion)
+                                @if(count($selectedOptionIds) > 0)
+                                    <div class="space-y-2">
+                                        @foreach($resolvedOptions as $resolvedOption)
+                                            @if($resolvedOption)
+                                                <div>{{ $resolvedOption['label'] }}. {{ $resolvedOption['text'] }}</div>
+                                            @else
+                                                <div>{{ $payload['text'] ?? $payload['selected_option_id'] ?? 'Tidak Dijawab' }}</div>
+                                            @endif
+                                        @endforeach
+                                    </div>
+                                @else
+                                    <span class="text-textSecondary">Tidak Dijawab</span>
+                                @endif
+                                <span class="ml-2 inline-flex rounded-full px-2.5 py-1 text-xs font-bold {{ $isCorrectAnswer ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800' }}">
+                                    {{ $isCorrectAnswer ? 'Benar' : 'Salah' }}
+                                </span>
                             @elseif($qs->question_type === 'MULTIPLE_RESPONSE')
                                 {{ implode(', ', $payload['selected_option_ids'] ?? []) }}
                             @elseif($qs->question_type === 'SHORT_ANSWER' || $qs->question_type === 'ESSAY')
