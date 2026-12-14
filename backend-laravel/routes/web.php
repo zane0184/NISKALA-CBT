@@ -28,8 +28,11 @@ use App\Livewire\Student\StudentGradeRecapPage;
 use App\Livewire\Kamad\KamadDashboard;
 use App\Support\DocumentVerificationQr;
 
-Route::get('/verify/document', function (\Illuminate\Http\Request $request) {
-    $verified = DocumentVerificationQr::verify((string) $request->query('payload'), (string) $request->query('sig'));
+$documentVerificationHandler = function (\Illuminate\Http\Request $request) {
+    $token = $request->route('token');
+    $verified = is_string($token)
+        ? DocumentVerificationQr::verify($token)
+        : DocumentVerificationQr::verify((string) $request->query('payload'), (string) $request->query('sig'));
     abort_if($verified === null, 403, 'Tanda tangan digital tidak valid.');
 
     $profile = \App\Models\SchoolProfile::query()->first() ?? \App\Models\Tenant::query()->first();
@@ -50,7 +53,11 @@ Route::get('/verify/document', function (\Illuminate\Http\Request $request) {
         . '<dt>Nama Madrasah</dt><dd>'.e((string) $schoolName).'</dd><dt>Nama Penandatangan</dt><dd>'.e((string) $principalName).'</dd><dt>Tanggal Terbit</dt><dd>'.e($issuedAt ?: '-').'</dd></dl></main></html>';
 
     return response($html, 200, ['Content-Type' => 'text/html; charset=UTF-8', 'X-Content-Type-Options' => 'nosniff']);
-})->middleware('throttle:30,1')->name('documents.verify');
+};
+
+Route::get('/verify/document', $documentVerificationHandler)->middleware('throttle:30,1')->name('documents.verify');
+Route::get('/v/{token}', $documentVerificationHandler)
+    ->where('token', '[A-Za-z0-9_.-]+')->middleware('throttle:30,1')->name('documents.verify.short');
 
 Route::get('/', [AuthWebController::class, 'showLoginForm'])->name('home');
 
