@@ -89,7 +89,7 @@
         </tbody>
     </table>
 
-    @include('reports.pdf.partials.signature-block', ['documentType' => 'Laporan Hasil Ujian'])
+    @include('reports.pdf.partials.signature-block', ['documentType' => 'Laporan Hasil Ujian', 'examTitle' => $exam->title ?? '-', 'subjectName' => data_get($exam, 'assessment.subject.name', '-'), 'className' => data_get($exam, 'assessment.rombel.name', data_get($exam, 'rombel.name', '-'))])
 
     <div class="footer">
         Dicetak pada: {{ now()->format('d/m/Y H:i:s') }}
