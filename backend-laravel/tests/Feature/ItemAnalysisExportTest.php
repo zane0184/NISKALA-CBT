@@ -57,7 +57,9 @@ class ItemAnalysisExportTest extends TestCase
         $component->call('exportExcel')
             ->assertFileDownloaded('Analisis_Butir_Soal_asesmen_sumatif_semua_kelas.xlsx');
 
-        $this->assertDoesNotMatchRegularExpression('/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i', 'Analisis_Butir_Soal_asesmen_sumatif_semua_kelas.xlsx');\n\n        $export = new FormattedAssessmentExport($exam, collect($items), 'item-analysis');
+        $this->assertDoesNotMatchRegularExpression('/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i', 'Analisis_Butir_Soal_asesmen_sumatif_semua_kelas.xlsx');
+
+        $export = new FormattedAssessmentExport($exam, collect($items), 'item-analysis');
         $xlsx = Excel::raw($export, \Maatwebsite\Excel\Excel::XLSX);
         $this->assertSame("PK\x03\x04", substr($xlsx, 0, 4));
         $sheetRows = $export->array();
@@ -92,5 +94,6 @@ class ItemAnalysisExportTest extends TestCase
 
         $component->call('exportPdf')
             ->assertFileDownloaded('Analisis_Butir_Soal_asesmen_sumatif_semua_kelas.pdf');
+        $this->assertDoesNotMatchRegularExpression('/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i', 'Analisis_Butir_Soal_asesmen_sumatif_semua_kelas.pdf');
     }
 }
