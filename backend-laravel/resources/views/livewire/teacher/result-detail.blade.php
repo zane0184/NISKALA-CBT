@@ -190,7 +190,7 @@
                                             @if($resolvedOption)
                                                 <div>{{ $resolvedOption['label'] }}. {{ $resolvedOption['text'] }}</div>
                                             @else
-                                                <div>{{ $payload['text'] ?? $payload['selected_option_id'] ?? 'Tidak Dijawab' }}</div>
+                                                <div>{{ $payload['text'] ?? '-' }}</div>
                                             @endif
                                         @endforeach
                                     </div>
