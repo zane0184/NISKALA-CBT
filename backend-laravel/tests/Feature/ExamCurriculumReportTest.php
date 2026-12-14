@@ -545,7 +545,7 @@ class ExamCurriculumReportTest extends TestCase
         $this->assertStringContainsString('chr(65 + $index)', $detailView);
         $this->assertStringContainsString("Benar", $detailView);
         $this->assertStringContainsString("Salah", $detailView);
-        $this->assertStringNotContainsString("{{ $payload['selected_option_id'] ?? 'Tidak Dijawab' }}", $detailView);
+        $this->assertStringNotContainsString("{{ " . '$payload' . "['selected_option_id'] ?? 'Tidak Dijawab' }}", $detailView);
 
         $this->assertStringContainsString('#[Computed]', $listComponent);
         $this->assertStringContainsString('classCurriculumAchievement', $listComponent);
