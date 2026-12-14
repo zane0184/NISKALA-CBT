@@ -29,7 +29,7 @@
     <table style="width: 100%; border-collapse: collapse; border: none; font-size: 10.5px; color: #0f172a;">
         <tr>
             <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 8px 2px 8px; border: none;">Mengetahui,</td>
-            <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 8px 2px 8px; border: none;">{{ $city ?? '-' }}, {{ $issuedAt ?? now() ? ($issuedAt ?? now())->locale('id')->translatedFormat('d F Y') : '-' }}</td>
+            <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 8px 2px 8px; border: none;">{{ $city ?? '-' }}, {{ ($issuedAt ?? now())->locale('id')->translatedFormat('d F Y') }}</td>
         </tr>
         <tr>
             <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 8px 6px 8px; border: none;">Kepala Madrasah</td>
