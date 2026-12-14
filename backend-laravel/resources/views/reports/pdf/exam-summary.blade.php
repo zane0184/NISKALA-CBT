@@ -71,6 +71,8 @@
         </table>
     </div>
 
+    @include('reports.pdf.partials.signature-block', ['documentType' => 'Ringkasan Hasil Ujian'])
+
     <div class="footer">
         Dicetak pada: {{ now()->format('d/m/Y H:i:s') }}
     </div>
