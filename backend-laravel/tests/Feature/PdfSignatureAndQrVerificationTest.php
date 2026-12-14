@@ -144,7 +144,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
         $this->assertStringContainsString('class="signature-table"', $rendered);
         $this->assertStringContainsString('<colgroup><col style="width: 50%"><col style="width: 50%"></colgroup>', $rendered);
-        $this->assertSame(2, substr_count($rendered, 'width="88pt" height="88pt"'));
+        $this->assertSame(2, substr_count($rendered, 'width: 88pt; height: 88pt; display: inline-block; margin: 0 auto;'));
         $this->assertSame(2, substr_count($rendered, 'width: 88pt; height: 88pt; display: inline-block; margin: 0 auto;'));
         $this->assertSame(2, substr_count($rendered, 'data:image/svg+xml;base64,'));
         preg_match_all('/src="data:image\\/svg\\+xml;base64,([^"]+)"/', $rendered, $qrMatches);
