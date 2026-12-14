@@ -230,7 +230,7 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $registration = \App\Models\TenantCurriculumRegistration::create([
             'tenant_id' => $fixture['tenant']->id,
             'multi_curriculum_version_id' => $version->id,
-            'curriculum_owner_id' => $fixture['tenant']->id,
+            'curriculum_owner_id' => $version->curriculum_owner_id,
             'status' => 'ACTIVE',
             'registered_at' => now(),
         ]);
@@ -240,7 +240,7 @@ class TeacherExamSchedulingFlowTest extends TestCase
             'subject_id' => $fixture['assignment']->subject_id,
             'multi_curriculum_version_id' => $version->id,
             'multi_curriculum_structure_id' => $subjectNode->id,
-            'curriculum_owner_id' => $fixture['tenant']->id,
+            'curriculum_owner_id' => $registration->curriculum_owner_id,
             'teacher_subject_assignment_id' => null,
             'academic_year_id' => $fixture['assignment']->academic_year_id,
             'parent_cp_id' => $cp->id,
