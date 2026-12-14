@@ -1210,7 +1210,6 @@ class QuestionDocxImport extends Component
             $cachedQuestions = Cache::get($this->batchCacheKey());
             if (is_array($cachedQuestions)) {
                 $this->questions = $cachedQuestions;
-                $questionsForView = $cachedQuestions;
                 $this->batchCacheWarning = null;
             } else {
                 $this->clearImagePreview();
@@ -1225,6 +1224,10 @@ class QuestionDocxImport extends Component
         }
 
         $assignmentRows = $this->assignmentRows();
+        if ($this->hasPreview && $this->selectedAssignmentId !== '') {
+            $this->reapplyCurriculumDefaults();
+        }
+        $questionsForView = $this->questions;
         $selectedRow = collect($assignmentRows)->first(
             fn (array $row): bool => (string) $row['assignment']->id === $this->selectedAssignmentId
         );
