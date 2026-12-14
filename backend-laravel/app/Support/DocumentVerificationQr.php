@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 
 final class DocumentVerificationQr
@@ -12,31 +13,27 @@ final class DocumentVerificationQr
     public static function signUrl(array $payload): string
     {
         $role = (string) ($payload['r'] ?? $payload['role'] ?? 'K');
-        $role = in_array($role, ['G', 'Guru Mata Pelajaran'], true) ? 'G' : 'K';
-        $fields = [
-            'r' => $role,
-            's' => self::clean($payload['s'] ?? $payload['signer_name'] ?? $payload['n'] ?? $payload['signer'] ?? '-'),
-            'i' => self::clean($payload['i'] ?? $payload['signer_nip'] ?? '-'),
-            'd' => self::clean($payload['d'] ?? $payload['document_type'] ?? $payload['type'] ?? 'Laporan Penilaian'),
-            'u' => self::clean($payload['u'] ?? $payload['exam_title'] ?? '-'),
-            'm' => self::clean($payload['m'] ?? $payload['subject_name'] ?? '-'),
-            'k' => self::clean($payload['k'] ?? $payload['class_name'] ?? '-'),
-            't' => (string) ($payload['t'] ?? $payload['issued_at'] ?? now()->timestamp),
+        $metadata = [
+            'role' => in_array($role, ['G', 'Guru Mata Pelajaran'], true) ? 'Guru Mata Pelajaran' : 'Kepala Madrasah',
+            'signer_name' => self::clean($payload['s'] ?? $payload['signer_name'] ?? $payload['n'] ?? $payload['signer'] ?? '-'),
+            'signer_nip' => self::clean($payload['i'] ?? $payload['signer_nip'] ?? '-'),
+            'document_type' => self::clean($payload['d'] ?? $payload['document_type'] ?? $payload['type'] ?? 'Laporan Penilaian'),
+            'exam_title' => self::clean($payload['u'] ?? $payload['exam_title'] ?? '-'),
+            'subject_name' => self::clean($payload['m'] ?? $payload['subject_name'] ?? '-'),
+            'class_name' => self::clean($payload['k'] ?? $payload['class_name'] ?? '-'),
+            'issued_at' => (string) ($payload['t'] ?? $payload['issued_at'] ?? now()->timestamp),
         ];
-        $limits = [42, 32, 24, 16, 10, 6, 3, 1, 0];
-        foreach ($limits as $limit) {
-            $compact = $fields;
-            foreach (['s', 'i', 'd', 'u', 'm', 'k'] as $key) {
-                $compact[$key] = $limit === 0 ? '-' : mb_strcut($fields[$key], 0, $limit, 'UTF-8');
-            }
-            $json = json_encode($compact, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-            $encoded = rtrim(strtr(base64_encode(gzdeflate($json, 9)), '+/', '-_'), '=');
-            $token = $encoded.'.'.self::shortSignature($encoded);
-            $url = url('/v/'.rawurlencode($token));
-            if (strlen($url) <= 125) return $url;
+
+        $id = bin2hex(random_bytes(16));
+        $signature = self::idSignature($id);
+        $metadata['verification_code'] = strtoupper($signature);
+        $stored = json_encode($metadata, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+
+        if (! Storage::disk('local')->put("qr-verifications/{$id}.json", $stored)) {
+            throw new InvalidArgumentException('Unable to persist document verification metadata.');
         }
 
-        throw new InvalidArgumentException('Verification URL host is too long for the 125-byte QR URL limit.');
+        return url('/v/'.$id.'.'.$signature);
     }
 
     private static function clean(mixed $value): string
@@ -45,31 +42,61 @@ final class DocumentVerificationQr
         return $value === '' ? '-' : $value;
     }
 
-    private static function shortSignature(string $payload): string
+    private static function idSignature(string $id): string
     {
-        return rtrim(strtr(base64_encode(substr(hash_hmac('sha256', $payload, (string) config('app.key'), true), 0, 10)), '+/', '-_'), '=');
+        return substr(hash_hmac('sha256', $id, (string) config('app.key')), 0, 16);
     }
 
     public static function verify(string $payload, string $sig = ''): ?array
     {
-        if ($sig === '') {
-            if (!preg_match('/^([A-Za-z0-9_-]{1,256})\.([A-Za-z0-9_-]{14})$/', $payload, $matches)
-                || !hash_equals(self::shortSignature($matches[1]), $matches[2])) return null;
+        if ($sig === '' && preg_match('/^([a-f0-9]{32})\.([a-f0-9]{16})$/i', $payload, $matches)) {
+            $id = strtolower($matches[1]);
+            $signature = strtolower($matches[2]);
+
+            // Authenticate the opaque identifier before touching local storage.
+            if (! hash_equals(self::idSignature($id), $signature)) return null;
+
+            $path = "qr-verifications/{$id}.json";
+            if (! Storage::disk('local')->exists($path)) return null;
+
+            try {
+                $metadata = json_decode(Storage::disk('local')->get($path), true, 16, JSON_THROW_ON_ERROR);
+            } catch (\JsonException) {
+                return null;
+            }
+
+            if (! is_array($metadata)) return null;
+            foreach (['role', 'signer_name', 'signer_nip', 'document_type', 'exam_title', 'subject_name', 'class_name', 'issued_at', 'verification_code'] as $key) {
+                if (! array_key_exists($key, $metadata) || ! is_scalar($metadata[$key])) return null;
+            }
+
+            return $metadata;
+        }
+
+        // Backward compatibility with previously issued compact, self-contained tokens.
+        if ($sig === '' && preg_match('/^([A-Za-z0-9_-]{1,256})\.([A-Za-z0-9_-]{14})$/', $payload, $matches)
+            && hash_equals(self::shortSignature($matches[1]), $matches[2])) {
             $compressed = base64_decode(strtr($matches[1], '-_', '+/').str_repeat('=', (4 - strlen($matches[1]) % 4) % 4), true);
             $json = $compressed === false ? false : @gzinflate($compressed);
-            if (!is_string($json)) return null;
+            if (! is_string($json)) return null;
+
             try {
                 $data = json_decode($json, true, 8, JSON_THROW_ON_ERROR);
-                if (!is_array($data) || !isset($data['r'], $data['i'], $data['d'], $data['u'], $data['m'], $data['k'], $data['t']) || (!isset($data['s']) && !isset($data['n']))) return null;
-                $code = $matches[2];
+                if (! is_array($data) || ! isset($data['r'], $data['i'], $data['d'], $data['u'], $data['m'], $data['k'], $data['t'])
+                    || (! isset($data['s']) && ! isset($data['n']))) return null;
                 $roleCode = (string) $data['r'];
-                if (!in_array($roleCode, ['G', 'K'], true)) return null;
+                if (! in_array($roleCode, ['G', 'K'], true)) return null;
+
                 return [
                     'role' => $roleCode === 'G' ? 'Guru Mata Pelajaran' : 'Kepala Madrasah',
-                    'signer_name' => (string) ($data['s'] ?? $data['n']), 'signer_nip' => (string) $data['i'],
-                    'document_type' => $data['d'], 'exam_title' => $data['u'],
-                    'subject_name' => $data['m'], 'class_name' => $data['k'],
-                    'issued_at' => $data['t'], 'verification_code' => strtoupper($code),
+                    'signer_name' => (string) ($data['s'] ?? $data['n']),
+                    'signer_nip' => (string) $data['i'],
+                    'document_type' => $data['d'],
+                    'exam_title' => $data['u'],
+                    'subject_name' => $data['m'],
+                    'class_name' => $data['k'],
+                    'issued_at' => $data['t'],
+                    'verification_code' => strtoupper($matches[2]),
                     'r' => $roleCode, 't' => $data['d'], 'd' => $data['t'],
                 ];
             } catch (\JsonException) {
@@ -78,13 +105,14 @@ final class DocumentVerificationQr
         }
 
         // Backward compatibility with the original full SHA-256 query signature.
-        if ($payload === '' || strlen($payload) > 2048 || !preg_match('/^[A-Za-z0-9_-]+$/', $payload)
-            || !preg_match('/^[A-Za-z0-9_-]{43}$/', $sig)) return null;
+        if ($payload === '' || strlen($payload) > 2048 || ! preg_match('/^[A-Za-z0-9_-]+$/', $payload)
+            || ! preg_match('/^[A-Za-z0-9_-]{43}$/', $sig)) return null;
         $expected = rtrim(strtr(base64_encode(hash_hmac('sha256', $payload, (string) config('app.key'), true)), '+/', '-_'), '=');
-        if (!hash_equals($expected, $sig)) return null;
+        if (! hash_equals($expected, $sig)) return null;
         $compressed = base64_decode(strtr($payload, '-_', '+/').str_repeat('=', (4 - strlen($payload) % 4) % 4), true);
         $json = $compressed === false ? false : @gzinflate($compressed);
-        if (!is_string($json)) return null;
+        if (! is_string($json)) return null;
+
         try {
             $data = json_decode($json, true, 16, JSON_THROW_ON_ERROR);
             return is_array($data) ? $data : null;
