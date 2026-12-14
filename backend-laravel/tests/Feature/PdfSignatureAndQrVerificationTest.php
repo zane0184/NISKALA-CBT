@@ -314,7 +314,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         ] as [$subject, $expected]) {
             $this->assertSame($expected, $segmentBuilder->invoke($instance, $subject), $subject);
             $filename = $filenameBuilder->invoke($instance, 'Rekap_Nilai', [$subject, 'Kelas 6-A'], 'pdf');
-            $this->assertStringContainsString('_'.$expected.'_Kelas_6_a.pdf', $filename);
+            $this->assertStringContainsString('_'.$expected.'_kelas_6_a.pdf', $filename);
             $this->assertLessThanOrEqual(65, strlen($filename));
         }
 
