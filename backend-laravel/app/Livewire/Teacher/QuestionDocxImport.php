@@ -4,8 +4,6 @@ namespace App\Livewire\Teacher;
 
 use App\Services\Questions\DocxQuestionDraftImporter;
 use App\Services\Questions\CurriculumAutoMappingResolver;
-use App\Models\MultiLearningOutcome;
-use App\Models\TenantLearningOutcome;
 use App\Models\TeacherSubjectAssignment;
 use App\Services\Questions\DocxQuestionMediaExtractor;
 use App\Services\Questions\DocxQuestionParser;
@@ -65,6 +63,7 @@ class QuestionDocxImport extends Component
         $this->authorizeAccess();
         $rows = $this->assignmentRows();
         $this->selectedAssignmentId = (string) ($rows[0]['assignment']->id ?? '');
+        $this->reapplyCurriculumDefaults();
     }
 
     public function hydrate(): void
@@ -391,43 +390,7 @@ class QuestionDocxImport extends Component
             return ['cp_options' => [], 'outcome_options' => []];
         }
 
-        $context = app(\App\Services\TeacherPortal\TeacherCurriculumContextService::class)->forAssignment($assignment);
-        $subjectNodeId = data_get($context, 'subject_node.id');
-        $versionId = $assignment->multi_curriculum_version_id ?: data_get($context, 'curriculum_version_id');
-
-        $outcomes = TenantLearningOutcome::query()
-            ->where('tenant_id', (string) $assignment->tenant_id)
-            ->where('teacher_subject_assignment_id', (string) $assignment->id)
-            ->where('subject_id', (string) $assignment->subject_id)
-            ->when($subjectNodeId, fn ($query) => $query->where('multi_curriculum_structure_id', $subjectNodeId))
-            ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
-            ->whereIn('outcome_type', ['TP', 'ATP'])
-            ->where('status', 'PUBLISHED')
-            ->where('is_current', true)
-            ->with('parentCp')
-            ->orderBy('sequence_number')
-            ->orderBy('id')
-            ->get();
-
-        $cpIds = $outcomes->pluck('parent_cp_id')->filter()->unique()->values();
-        $cpOptions = MultiLearningOutcome::query()
-            ->whereIn('id', $cpIds)
-            ->where('outcome_type', 'CP')
-            ->where('status', 'ACTIVE')
-            ->orderBy('code')
-            ->get(['id', 'code', 'description'])
-            ->map(fn (MultiLearningOutcome $cp): array => [
-                'id' => (string) $cp->id,
-                'label' => trim((string) $cp->code . ' — ' . (string) $cp->description),
-            ])->all();
-
-        $outcomeOptions = $outcomes
-            ->map(fn (TenantLearningOutcome $outcome): array => [
-                'id' => (string) $outcome->id,
-                'label' => trim((string) $outcome->code . ' — ' . (string) $outcome->title . ' (' . $outcome->outcome_type . ')'),
-            ])->all();
-
-        return ['cp_options' => $cpOptions, 'outcome_options' => $outcomeOptions];
+        return app(CurriculumAutoMappingResolver::class)->optionsForAssignment($assignment);
     }
 
     public function updatedMappingCpSelections(mixed $value, string $questionIndex): void
@@ -467,22 +430,27 @@ class QuestionDocxImport extends Component
             return;
         }
         $resolver = app(CurriculumAutoMappingResolver::class);
+        $choices = $resolver->optionsForAssignment($assignment);
+        $this->curriculumCpOptions = $choices['cp_options'];
+        $this->curriculumOutcomeOptions = $choices['outcome_options'];
+        $allowedCpIds = collect($this->curriculumCpOptions)->pluck('id')->all();
+        $allowedOutcomeIds = collect($this->curriculumOutcomeOptions)->pluck('id')->all();
+
         foreach ($this->questions as $index => $question) {
             if (!empty($question['mapping_manual'])) {
                 continue;
             }
             $resolved = $resolver->resolve($assignment,
                 trim((string) ($question['stem'] ?? '') . ' ' . (string) data_get($question, 'stimulus.content', '')));
-            $this->questions[$index]['mapping_cp_ids'] = $resolved['cp_ids'];
-            $this->questions[$index]['mapping_outcome_ids'] = $resolved['outcome_ids'];
-            $this->mappingCpSelections[$index] = $resolved['cp_ids'][0] ?? '';
-            $this->mappingOutcomeSelections[$index] = $resolved['outcome_ids'][0] ?? '';
-            $this->questions[$index]['mapping_status'] = $resolved['cp_ids'] !== [] && $resolved['outcome_ids'] !== []
+            $cpIds = array_values(array_intersect($resolved['cp_ids'], $allowedCpIds));
+            $outcomeIds = array_values(array_intersect($resolved['outcome_ids'], $allowedOutcomeIds));
+            $this->questions[$index]['mapping_cp_ids'] = $cpIds;
+            $this->questions[$index]['mapping_outcome_ids'] = $outcomeIds;
+            $this->mappingCpSelections[$index] = $cpIds[0] ?? '';
+            $this->mappingOutcomeSelections[$index] = $outcomeIds[0] ?? '';
+            $this->questions[$index]['mapping_status'] = $cpIds !== [] && $outcomeIds !== []
                 ? 'AUTO_MAPPED' : 'NOT_MAPPED';
         }
-        $choices = $this->curriculumChoicesForPreview();
-        $this->curriculumCpOptions = $choices['cp_options'];
-        $this->curriculumOutcomeOptions = $choices['outcome_options'];
         $this->persistQuestionCache();
     }
 

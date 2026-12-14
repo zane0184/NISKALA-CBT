@@ -7,6 +7,8 @@ use App\Models\Assessment;
 use App\Models\Exam;
 use App\Models\Semester;
 use App\Models\TeacherProfile;
+use App\Models\MultiLearningOutcome;
+use App\Models\TenantLearningOutcome;
 use App\Models\TeacherSubjectAssignment;
 use App\Models\Tenant;
 use App\Models\User;
@@ -123,11 +125,44 @@ class TeacherPortalDataService
         $studentCounts = $this->studentCountsByRombel($tenantId, $rombelIds);
 
         return $assignments->map(function (TeacherSubjectAssignment $assignment) use ($studentCounts): array {
+            $curriculumContext = $this->curriculumContext->forAssignment($assignment);
+            $publishedOutcomes = collect($curriculumContext['teacher_outcomes'] ?? [])
+                ->filter(fn (array $outcome): bool => ($outcome['status'] ?? null) === 'PUBLISHED'
+                    && !empty($outcome['is_current']) && !empty($outcome['parent_cp_id']))
+                ->values();
+            $publishedCpIds = $publishedOutcomes->pluck('parent_cp_id')->unique()->values();
+            if ($publishedCpIds->isNotEmpty()) {
+                $publishedCpOptions = MultiLearningOutcome::query()
+                    ->whereIn('id', $publishedCpIds->all())
+                    ->where('outcome_type', 'CP')
+                    ->where('status', 'ACTIVE')
+                    ->orderBy('code')
+                    ->get()
+                    ->map(fn (MultiLearningOutcome $cp): array => [
+                        'id' => (string) $cp->id,
+                        'code' => $cp->code,
+                        'title' => data_get($cp->metadata, 'title') ?: $cp->code,
+                        'description' => $cp->description,
+                        'selectable' => true,
+                        'published_assignment_outcome' => true,
+                    ]);
+                $curriculumContext['cp_options'] = collect($curriculumContext['cp_options'] ?? [])
+                    ->concat($publishedCpOptions)
+                    ->unique('id')
+                    ->values()
+                    ->all();
+                if ($publishedCpOptions->isNotEmpty()) {
+                    $curriculumContext['status'] = 'READY';
+                    $curriculumContext['status_label'] = 'Kurikulum Terpetakan';
+                    $curriculumContext['notice'] = null;
+                }
+            }
+
             return [
                 'assignment' => $assignment,
                 'status_label' => $this->assignmentStatus($assignment),
                 'students_count' => (int) ($studentCounts[$assignment->rombel_id] ?? 0),
-                'curriculum_context' => $this->curriculumContext->forAssignment($assignment),
+                'curriculum_context' => $curriculumContext,
             ];
         })->all();
     }
