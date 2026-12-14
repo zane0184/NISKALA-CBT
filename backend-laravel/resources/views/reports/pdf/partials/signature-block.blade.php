@@ -8,12 +8,15 @@
     $teacherName = $teacher?->full_name ?: auth()->user()?->name ?: '';
     $teacherIdentity = $teacher?->nip ?: $teacher?->nik ?: '';
     $issuedAt = now();
-    $payload = [
-        'type' => $documentType ?? 'Laporan Penilaian',
-        'school' => data_get($school, 'name') ?: config('app.name'),
-        'signer' => $principalName,
-        'issued_at' => $issuedAt->toIso8601String(),
-    ];
+    $typeCode = match ($documentType ?? '') {
+        'Laporan Hasil Ujian Siswa' => 'student',
+        'Analisis Butir Soal' => 'items',
+        'Ringkasan Hasil Ujian' => 'summary',
+        default => 'exam',
+    };
+    // Keep the signed QR payload compact enough for a standards-compliant V1-V6 symbol.
+    // School and signer are read from the current standalone school profile at verification time.
+    $payload = ['t' => $typeCode, 'd' => $issuedAt->format('Ymd')];
     $verificationUrl = \App\Support\DocumentVerificationQr::signUrl($payload);
     $qrData = \App\Support\DocumentVerificationQr::dataUri($verificationUrl, 64);
 @endphp
