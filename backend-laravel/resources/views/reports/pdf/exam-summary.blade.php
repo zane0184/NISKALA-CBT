@@ -71,8 +71,24 @@
         </table>
     </div>
 
-    @php($signatureExamTitle = data_get($summary, 'exam_title', '-'))
-    @include('reports.pdf.partials.signature-block', ['documentType' => 'Ringkasan Hasil Ujian', 'examTitle' => $signatureExamTitle, 'subjectName' => '-', 'className' => '-'])
+    @php
+        $signatureExamTitle = data_get($summary, 'exam_title', '-');
+        $signatureSubjectName = data_get($summary, 'subject_name')
+            ?? data_get($summary, 'subject.name')
+            ?? data_get($summary, 'exam.assessment.subject.name', '-');
+        $signatureClassName = data_get($summary, 'class_name')
+            ?? data_get($summary, 'rombel_name')
+            ?? data_get($summary, 'rombel.name')
+            ?? data_get($summary, 'exam.classroom.name')
+            ?? data_get($summary, 'exam.assessment.rombel.name')
+            ?? data_get($summary, 'exam.rombel.name', '-');
+    @endphp
+    @include('reports.pdf.partials.signature-block', [
+        'documentType' => 'Ringkasan Hasil Ujian',
+        'examTitle' => $signatureExamTitle,
+        'subjectName' => $signatureSubjectName,
+        'className' => $signatureClassName,
+    ])
 
     <div class="footer">
         Dicetak pada: {{ now()->format('d/m/Y H:i:s') }}

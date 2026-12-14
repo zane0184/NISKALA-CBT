@@ -95,7 +95,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
             ])->render();
             $this->assertStringContainsString('data:image/png;base64,', $renderedPdfPartial);
             $this->get('/v/'.$token)->assertOk()->assertSee('DOKUMEN SAH &amp; TERVERIFIKASI', false);
-            $forged = substr($token, 0, -1).(str_ends_with($token, 'A') ? 'B' : 'A');
+            $forged = substr($token, 0, -1).strtr(substr($token, -1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', 'QRSTUVWXYZabcdefABCDEFGHIJKLMNOPwxyz0123456789-_ghijklmnopqrstuv');
             $this->get('/v/'.$forged)->assertForbidden();
         }
         \Illuminate\Support\Facades\URL::forceRootUrl(null);
@@ -203,6 +203,44 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertStringContainsString('padding: 0 8px 6px 8px; border: none;', $rendered);
         $this->assertSame(2, substr_count($rendered, 'NIP. -'));
         $this->assertStringContainsString('Dicetak secara elektronik:', $rendered);
+    }
+
+    public function test_all_four_assessment_pdf_templates_forward_complete_qr_metadata_for_both_signers(): void
+    {
+        Storage::fake('local');
+
+        $templates = [
+            'student-results' => ['examTitle' => 'Asesmen Sumatif', 'subjectName' => 'Matematika', 'className' => 'Kelas 6A'],
+            'exam-results' => ['examTitle' => 'Asesmen Sumatif', 'subjectName' => 'Matematika', 'className' => 'Kelas 6A'],
+            'item-analysis' => ['examTitle' => 'Asesmen Sumatif', 'subjectName' => 'Matematika', 'className' => 'Kelas 6A'],
+            'exam-summary' => ['examTitle' => 'Asesmen Sumatif', 'subjectName' => 'Matematika', 'className' => 'Kelas 6A'],
+        ];
+
+        foreach ($templates as $template => $metadata) {
+            $source = file_get_contents(resource_path('views/reports/pdf/'.$template.'.blade.php'));
+
+            foreach (['examTitle', 'subjectName', 'className'] as $field) {
+                $this->assertStringContainsString("'{$field}' =>", $source, $template.' must forward '.$field);
+                $this->assertStringNotContainsString("'{$field}' => '-'", $source, $template.' must not hardcode a dash for '.$field);
+            }
+
+            view('reports.pdf.partials.signature-block', array_merge($metadata, [
+                'documentType' => 'Laporan '.$template,
+            ]))->render();
+
+            $verificationFiles = Storage::disk('local')->allFiles('qr-verifications');
+            $this->assertCount(2, $verificationFiles, $template.' must issue both signer QR records');
+
+            foreach ($verificationFiles as $file) {
+                $stored = json_decode(Storage::disk('local')->get($file), true, 16, JSON_THROW_ON_ERROR);
+                $this->assertContains($stored['role'], ['Kepala Madrasah', 'Guru Mata Pelajaran']);
+                $this->assertSame('Asesmen Sumatif', $stored['exam_title'], $template);
+                $this->assertSame('Matematika', $stored['subject_name'], $template);
+                $this->assertSame('Kelas 6A', $stored['class_name'], $template);
+            }
+
+            Storage::disk('local')->delete($verificationFiles);
+        }
     }
 
     public function test_four_assessment_pdf_templates_include_the_signature_partial(): void

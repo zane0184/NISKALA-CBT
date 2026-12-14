@@ -92,7 +92,14 @@
     @php
         $signatureExamTitle = $exam->title ?? '-';
         $signatureSubjectName = data_get($exam, 'assessment.subject.name', '-');
-        $signatureClassName = data_get($exam, 'assessment.rombel.name', data_get($exam, 'rombel.name', '-'));
+        $signatureClassNames = collect($results)->pluck('participant.room_name')
+            ->merge(collect($results)->pluck('participant.roster_snapshot.rombel_name'))
+            ->filter()
+            ->unique()
+            ->values();
+        $signatureClassName = $signatureClassNames->count() > 1
+            ? 'Semua Rombel Peserta'
+            : ($signatureClassNames->first() ?? data_get($exam, 'assessment.rombel.name', data_get($exam, 'rombel.name', '-')));
     @endphp
     @include('reports.pdf.partials.signature-block', ['documentType' => 'Laporan Hasil Ujian', 'examTitle' => $signatureExamTitle, 'subjectName' => $signatureSubjectName, 'className' => $signatureClassName])
 
