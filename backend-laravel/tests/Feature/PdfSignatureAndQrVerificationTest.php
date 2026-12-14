@@ -6,6 +6,7 @@ use App\Contexts\TenantContext;
 use App\Models\SchoolProfile;
 use App\Support\DocumentVerificationQr;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class PdfSignatureAndQrVerificationTest extends TestCase
@@ -20,8 +21,22 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
     public function test_qr_svg_and_hmac_payload_are_valid_and_tampering_is_rejected(): void
     {
+        Storage::fake('local');
         $url = DocumentVerificationQr::signUrl(['r' => 'G', 's' => 'Guru Uji', 'i' => '198101012010011001', 'd' => 'Laporan Hasil Ujian', 'u' => 'Asesmen Sumatif', 'm' => 'Matematika', 'k' => 'Kelas 6A', 't' => now()->timestamp]);
         $token = basename((string) parse_url($url, PHP_URL_PATH));
+        $this->assertLessThanOrEqual(125, strlen($url));
+        [$id, $signature] = explode('.', $token, 2);
+        Storage::disk('local')->assertExists("qr-verifications/{$id}.json");
+        $stored = json_decode(Storage::disk('local')->get("qr-verifications/{$id}.json"), true, 16, JSON_THROW_ON_ERROR);
+        $this->assertSame('Guru Mata Pelajaran', $stored['role']);
+        $this->assertSame('Guru Uji', $stored['signer_name']);
+        $this->assertSame('198101012010011001', $stored['signer_nip']);
+        $this->assertSame('Laporan Hasil Ujian', $stored['document_type']);
+        $this->assertSame('Asesmen Sumatif', $stored['exam_title']);
+        $this->assertSame('Matematika', $stored['subject_name']);
+        $this->assertSame('Kelas 6A', $stored['class_name']);
+        $this->assertSame((string) now()->timestamp, $stored['issued_at']);
+        $this->assertSame(strtoupper($signature), $stored['verification_code']);
         $verified = DocumentVerificationQr::verify($token);
 
         $this->assertSame('Guru Mata Pelajaran', $verified['role']);
@@ -43,6 +58,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
     public function test_public_verification_route_accepts_valid_signature_and_rejects_forgery(): void
     {
+        Storage::fake('local');
         $url = DocumentVerificationQr::signUrl(['t' => 'exam', 'd' => now()->format('Ymd')]);
         $token = basename((string) parse_url($url, PHP_URL_PATH));
         $this->get('/v/'.$token)->assertOk()->assertSee('DOKUMEN SAH &amp; TERVERIFIKASI', false)->assertSee('Nama Ujian')->assertSee('Kepala Madrasah');
@@ -53,6 +69,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
     public function test_compact_tokens_fit_madrasah_hosts_and_reject_forgery(): void
     {
+        Storage::fake('local');
         foreach (['https://madrasah.sch.id', 'https://madrasah-negeri-contoh.sch.id', 'https://subdomain-panjang.nama-madrasah-kabupaten.sch.id'] as $host) {
             \Illuminate\Support\Facades\URL::forceRootUrl($host);
             $url = DocumentVerificationQr::signUrl(['t' => 'exam', 'd' => now()->format('Ymd')]);
