@@ -24,7 +24,8 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $verified = DocumentVerificationQr::verify($token);
 
         $this->assertSame('exam', $verified['t']);
-        $this->assertNull(DocumentVerificationQr::verify(substr($token, 0, -1).'A'));
+        $forged = substr($token, 0, -1).(str_ends_with($token, 'A') ? 'B' : 'A');
+        $this->assertNull(DocumentVerificationQr::verify($forged));
         $this->assertStringContainsString('<svg', DocumentVerificationQr::svg($url));
         $this->assertStringContainsString('<rect', DocumentVerificationQr::svg($url));
         $this->assertStringContainsString('data:image/svg+xml;base64,', DocumentVerificationQr::dataUri($url));
@@ -47,6 +48,8 @@ class PdfSignatureAndQrVerificationTest extends TestCase
             $token = basename((string) parse_url($url, PHP_URL_PATH));
             $this->assertSame('exam', DocumentVerificationQr::verify($token)['t']);
             $this->assertStringContainsString('<svg', DocumentVerificationQr::svg($url));
+            $renderedPdfPartial = view('reports.pdf.partials.signature-block', ['documentType' => 'Laporan Hasil Ujian'])->render();
+            $this->assertStringContainsString('data:image/svg+xml;base64,', $renderedPdfPartial);
             $this->get('/v/'.$token)->assertOk()->assertSee('DOKUMEN SAH &amp; TERVERIFIKASI', false);
             $forged = substr($token, 0, -1).(str_ends_with($token, 'A') ? 'B' : 'A');
             $this->get('/v/'.$forged)->assertForbidden();
