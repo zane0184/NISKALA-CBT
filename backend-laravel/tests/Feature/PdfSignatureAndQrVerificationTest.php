@@ -269,9 +269,9 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertStringContainsString("readableReportFilename('Rekap_Nilai'", $controller);
         $this->assertStringContainsString("readableReportFilename('Hasil_Ujian'", $controller);
         $this->assertStringContainsString("readableReportFilename('Ringkasan_Ujian'", $controller);
-        $this->assertStringNotContainsString("'exam_results_' . $exam->id", $controller);
-        $this->assertStringNotContainsString("'student_results_' . $student->id", $controller);
-        $this->assertStringNotContainsString("'exam_summary_' . $exam->id", $controller);
+        $this->assertStringNotContainsString('\'exam_results_\' . $exam->id', $controller);
+        $this->assertStringNotContainsString('\'student_results_\' . $student->id', $controller);
+        $this->assertStringNotContainsString('\'exam_summary_\' . $exam->id', $controller);
         $this->assertStringContainsString('Str::slug(trim((string) ', $controller);
     }
 
