@@ -306,7 +306,7 @@ class ExamCurriculumReportTest extends TestCase
             'status' => 'ACTIVE',
             'registered_at' => now(),
         ]);
-        $teacherUser = \\App\\Models\\User::factory()->create();
+        $teacherUser = \App\Models\User::factory()->create();
         $teacherNik = str_pad((string) random_int(0, 9999999999999999), 16, '0', STR_PAD_LEFT);
         $teacher = TeacherProfile::query()->create([
             'tenant_id' => $tenantId,
@@ -411,8 +411,8 @@ class ExamCurriculumReportTest extends TestCase
             'snapshot_stem' => 'Jelaskan proses fotosintesis pada tumbuhan dan bagaimana proses tersebut berlangsung.',
             'snapshot_options' => [],
         ]);
-        $student = \\App\\Models\\User::factory()->create();
-        $participant = \\App\\Models\\ExamParticipant::factory()->create([
+        $student = \App\Models\User::factory()->create();
+        $participant = \App\Models\ExamParticipant::factory()->create([
             'exam_id' => $exam->id,
             'user_id' => $student->id,
         ]);
