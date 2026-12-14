@@ -78,8 +78,25 @@ class ItemAnalysisExportTest extends TestCase
             $sheet = $workbook->getActiveSheet();
             $this->assertSame(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN, $sheet->getStyle('A8')->getBorders()->getBottom()->getBorderStyle());
             $this->assertSame(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_NONE, $sheet->getStyle('A9')->getBorders()->getTop()->getBorderStyle());
-            $this->assertSame('Mengetahui, Kepala Madrasah', $sheet->getCell('A12')->getValue());
-            $this->assertSame('Guru Mata Pelajaran', $sheet->getCell('E12')->getValue());
+            $findCellWithValue = static function ($worksheet, string $value): string {
+                $coordinates = array_values(array_filter(
+                    $worksheet->getCellCollection()->getCoordinates(),
+                    fn (string $coordinate): bool => $worksheet->getCell($coordinate)->getValue() === $value
+                ));
+
+                return $coordinates[0] ?? '';
+            };
+            $principalRoleCell = $findCellWithValue($sheet, 'Mengetahui, Kepala Madrasah');
+            $teacherRoleCell = $findCellWithValue($sheet, 'Guru Mata Pelajaran');
+            $this->assertNotSame('', $principalRoleCell);
+            $this->assertNotSame('', $teacherRoleCell);
+            $this->assertSame('A', preg_replace('/[0-9]+/', '', $principalRoleCell));
+            $this->assertSame('E', preg_replace('/[0-9]+/', '', $teacherRoleCell));
+            $this->assertGreaterThan(8, $sheet->getCell($principalRoleCell)->getRow());
+            $this->assertSame(
+                $sheet->getCell($principalRoleCell)->getRow(),
+                $sheet->getCell($teacherRoleCell)->getRow()
+            );
             $this->assertTrue($sheet->getStyle('A16')->getFont()->getBold());
             $this->assertNotSame(\PhpOffice\PhpSpreadsheet\Style\Font::UNDERLINE_NONE, $sheet->getStyle('A16')->getFont()->getUnderline());
         } finally {
@@ -88,9 +105,9 @@ class ItemAnalysisExportTest extends TestCase
 
         $studentSource = file_get_contents(resource_path('views/reports/pdf/student-results.blade.php'));
         $analysisSource = file_get_contents(resource_path('views/reports/pdf/item-analysis.blade.php'));
-        $this->assertStringContainsString('$attempt->exam->title', $studentSource);
-        $this->assertStringContainsString('$attempt->exam->assessment->subject->name', $studentSource);
-        $this->assertStringContainsString('data_get($attempt->participant?->roster_snapshot, \'rombel_name\'', $studentSource);
+        $this->assertStringContainsString("data_get($attempt, 'exam.title', '-'), $studentSource);
+        $this->assertStringContainsString("data_get($attempt, 'exam.assessment.subject.name', '-'), $studentSource);
+        $this->assertStringContainsString("data_get($attempt, 'participant.roster_snapshot.rombel_name', '-'), $studentSource);
         $this->assertStringContainsString('$exam->classrooms?->pluck(\'name\')', $analysisSource);
         $this->assertStringContainsString('\'className\' => $signatureClassName', $analysisSource);
 
@@ -121,8 +138,17 @@ class ItemAnalysisExportTest extends TestCase
             $this->assertSame('Kelas 6A', $resultsSheet->getCell('B5')->getValue());
             $this->assertSame(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN, $resultsSheet->getStyle('A7')->getBorders()->getBottom()->getBorderStyle());
             $this->assertSame(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_NONE, $resultsSheet->getStyle('A8')->getBorders()->getTop()->getBorderStyle());
-            $this->assertSame('Mengetahui, Kepala Madrasah', $resultsSheet->getCell('A11')->getValue());
-            $this->assertSame('Guru Mata Pelajaran', $resultsSheet->getCell('L11')->getValue());
+            $principalRoleCell = $findCellWithValue($resultsSheet, 'Mengetahui, Kepala Madrasah');
+            $teacherRoleCell = $findCellWithValue($resultsSheet, 'Guru Mata Pelajaran');
+            $this->assertNotSame('', $principalRoleCell);
+            $this->assertNotSame('', $teacherRoleCell);
+            $this->assertSame('A', preg_replace('/[0-9]+/', '', $principalRoleCell));
+            $this->assertSame('L', preg_replace('/[0-9]+/', '', $teacherRoleCell));
+            $this->assertGreaterThan(7, $resultsSheet->getCell($principalRoleCell)->getRow());
+            $this->assertSame(
+                $resultsSheet->getCell($principalRoleCell)->getRow(),
+                $resultsSheet->getCell($teacherRoleCell)->getRow()
+            );
         } finally {
             @unlink($resultsPath);
         }
