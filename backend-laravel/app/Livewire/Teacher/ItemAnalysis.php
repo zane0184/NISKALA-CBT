@@ -94,7 +94,7 @@ class ItemAnalysis extends Component
             ->map(fn (ExamParticipant $participant) => data_get($participant->roster_snapshot, 'rombel_name'))
             ->filter()
             ->unique()
-            ->implode('_') ?: 'Semua_Kelas';
+            ->first() ?: 'Semua_Kelas';
 
         return 'Analisis_Butir_Soal_'.Str::slug((string) $this->exam->title, '_')
             .'_'.Str::slug($className, '_').'.'.$extension;
