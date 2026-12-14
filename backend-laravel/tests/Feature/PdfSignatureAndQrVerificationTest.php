@@ -145,6 +145,38 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertStringNotContainsString('NIK', $rendered);
     }
 
+    public function test_qr_issued_at_uses_madrasah_local_timezone_and_resolves_classroom(): void
+    {
+        Storage::fake('local');
+        $previousNow = now();
+        \\Illuminate\\Support\\Carbon::setTestNow(\\Illuminate\\Support\\Carbon::parse('2026-12-14 16:11:30', 'UTC'));
+
+        try {
+            $rendered = view('reports.pdf.partials.signature-block', [
+                'schoolProfile' => (object) ['timezone' => 'Asia/Makassar'],
+                'tenant' => (object) ['timezone' => 'Asia/Jakarta'],
+                'results' => collect([(object) ['classroom' => (object) ['name' => 'Kelas 6B']]]),
+                'documentType' => 'Laporan Hasil Ujian',
+            ])->render();
+
+            $expectedIssuedAt = '14 Desember 2026 23:11:30 WITA';
+            $verificationFiles = Storage::disk('local')->allFiles('qr-verifications');
+
+            $this->assertCount(2, $verificationFiles);
+            foreach ($verificationFiles as $file) {
+                $stored = json_decode(Storage::disk('local')->get($file), true, 16, JSON_THROW_ON_ERROR);
+                $this->assertSame($expectedIssuedAt, $stored['issued_at']);
+                $this->assertSame('Kelas 6B', $stored['class_name']);
+            }
+
+            $this->assertStringContainsString('Dicetak secara elektronik: '.$expectedIssuedAt, $rendered);
+            $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
+            $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: inline-block; margin: 0;'));
+        } finally {
+            \\Illuminate\\Support\\Carbon::setTestNow();
+        }
+    }
+
     public function test_signature_table_is_symmetric_and_renders_centered_95px_png_qr_codes_with_tight_underlined_names(): void
     {
         $rendered = view('reports.pdf.partials.signature-block', [
