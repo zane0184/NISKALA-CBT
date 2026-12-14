@@ -192,7 +192,7 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $this->assertStringContainsString('$allowedOutcomeIds', $component);
         $this->assertStringNotContainsString('MultiLearningOutcome::query()', $component);
         $this->assertStringNotContainsString('TenantLearningOutcome::query()', $component);
-        $this->assertStringContainsString("$curriculumContext['status_label'] = 'Kurikulum Terpetakan'", $portal);
+        $this->assertStringContainsString("\$curriculumContext['status_label'] = 'Kurikulum Terpetakan'", $portal);
         $this->assertStringContainsString('wire:model.live="mappingCpSelections.{{ $index }}"', $view);
         $this->assertStringContainsString('wire:model.live="mappingOutcomeSelections.{{ $index }}"', $view);
         $this->assertStringContainsString('@if(empty($curriculumCpOptions) && empty($curriculumOutcomeOptions))', $view);
