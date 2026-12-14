@@ -28,7 +28,7 @@ class ItemAnalysis extends Component
         $this->authorize('viewExamResults', $this->exam);
 
         $items = collect($this->items);
-        $filename = 'analisis-butir-soal-'.$this->exam->getKey().'.xlsx';
+        $filename = $this->readableExportFilename('xlsx');
 
         return Excel::download(
             new FormattedAssessmentExport($this->exam, $items, 'item-analysis'),
@@ -76,12 +76,27 @@ class ItemAnalysis extends Component
             static function () use ($contents): void {
                 echo $contents;
             },
-            'analisis-butir-soal-'.$this->exam->getKey().'.pdf',
+            $this->readableExportFilename('pdf'),
             [
                 'Content-Type' => 'application/pdf',
                 'X-Content-Type-Options' => 'nosniff',
             ],
         );
+    }
+
+    private function readableExportFilename(string $extension): string
+    {
+        $className = ExamParticipant::query()
+            ->where('tenant_id', $this->exam->tenant_id)
+            ->where('exam_id', $this->exam->getKey())
+            ->get(['roster_snapshot'])
+            ->map(fn (ExamParticipant $participant) => data_get($participant->roster_snapshot, 'rombel_name'))
+            ->filter()
+            ->unique()
+            ->implode('_') ?: 'Semua_Kelas';
+
+        return 'Analisis_Butir_Soal_'.Str::slug((string) $this->exam->title, '_')
+            .'_'.Str::slug($className, '_').'.'.$extension;
     }
 
     public function render()
