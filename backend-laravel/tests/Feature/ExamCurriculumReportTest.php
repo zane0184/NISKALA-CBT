@@ -391,6 +391,7 @@ class ExamCurriculumReportTest extends TestCase
         ]);
         $assessment = Assessment::factory()->create([
             'tenant_id' => $tenantId,
+            'academic_year_id' => $academicYear->id,
             'subject_id' => $subject->id,
             'semester_id' => $semester->id,
             'teacher_subject_assignment_id' => $assignment->id,
