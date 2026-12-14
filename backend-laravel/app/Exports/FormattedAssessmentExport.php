@@ -1,22 +1,22 @@
 <?php
 
-namespace App\\Exports;
+namespace App\Exports;
 
-use App\\Models\\Exam;
-use App\\Services\\TenantBrandingService;
-use Illuminate\\Support\\Collection;
-use Maatwebsite\\Excel\\Concerns\\FromArray;
-use Maatwebsite\\Excel\\Concerns\\ShouldAutoSize;
-use Maatwebsite\\Excel\\Concerns\\WithCustomValueBinder;
-use Maatwebsite\\Excel\\Concerns\\WithStyles;
-use Maatwebsite\\Excel\\Concerns\\WithTitle;
-use PhpOffice\\PhpSpreadsheet\\Cell\\Cell;
-use PhpOffice\\PhpSpreadsheet\\Cell\\DataType;
-use PhpOffice\\PhpSpreadsheet\\Cell\\DefaultValueBinder;
-use PhpOffice\\PhpSpreadsheet\\Style\\Alignment;
-use PhpOffice\\PhpSpreadsheet\\Style\\Border;
-use PhpOffice\\PhpSpreadsheet\\Style\\Fill;
-use PhpOffice\\PhpSpreadsheet\\Worksheet\\Worksheet;
+use App\Models\Exam;
+use App\Services\TenantBrandingService;
+use Illuminate\Support\Collection;
+use Maatwebsite\Excel\Concerns\FromArray;
+use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
+use Maatwebsite\Excel\Concerns\WithStyles;
+use Maatwebsite\Excel\Concerns\WithTitle;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
+use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class FormattedAssessmentExport extends DefaultValueBinder implements FromArray, WithStyles, ShouldAutoSize, WithTitle, WithCustomValueBinder
 {
