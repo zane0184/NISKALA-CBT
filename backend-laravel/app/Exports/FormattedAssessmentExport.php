@@ -54,8 +54,11 @@ class FormattedAssessmentExport extends DefaultValueBinder implements FromArray,
         $schoolName = data_get($school, 'name', config('app.name', 'Madrasah'));
         $subjectName = data_get($this->exam, 'assessment.subject.name', '-');
         $classNames = $this->exam->classrooms?->pluck('name')->filter()->unique()->values() ?? collect();
-        if ($classNames->isEmpty() && data_get($this->exam, 'classroom.name')) {
-            $classNames = collect([data_get($this->exam, 'classroom.name')]);
+        if ($classNames->isEmpty()) {
+            $classroomName = $this->exam->classroom?->name ?? '-';
+            if ($classroomName !== '-') {
+                $classNames = collect([$classroomName]);
+            }
         }
         if ($classNames->isEmpty()) {
             $classNames = $this->records->map(fn ($record) => data_get($record, 'participant.roster_snapshot.rombel_name'))->filter()->unique()->values();
@@ -63,12 +66,32 @@ class FormattedAssessmentExport extends DefaultValueBinder implements FromArray,
         $className = $classNames->isNotEmpty() ? $classNames->implode(', ') : '-';
         $timezone = data_get($school, 'timezone') ?: config('app.timezone', 'Asia/Jakarta');
         $place = data_get($school, 'city') ?: data_get($school, 'regency') ?: data_get($school, 'address') ?: 'Tempat';
-        $localDate = now($timezone)->translatedFormat('d F Y');
+        $localNow = now($timezone);
+        $timezoneAbbreviation = match ($timezone) {
+            'Asia/Jakarta' => 'WIB',
+            'Asia/Makassar' => 'WITA',
+            'Asia/Jayapura' => 'WIT',
+            default => $localNow->format('T'),
+        };
+        $localDate = $localNow->locale('id')->translatedFormat('d F Y').' '.$timezoneAbbreviation;
         $principalName = data_get($school, 'principal_name') ?: 'Kepala Madrasah';
         $principalNip = data_get($school, 'principal_nip') ?: '-';
         $teacher = auth()->user();
         $teacherName = $teacher?->name ?: 'Guru Mata Pelajaran';
         $teacherNip = data_get($teacher, 'nip') ?: '-';
+
+        $blankRow = array_fill(0, $this->columnCount, null);
+        $signatureDate = array_fill(0, $this->columnCount, null);
+        $signatureDate[$this->columnCount - 2] = $place.', '.$localDate;
+        $signatureRoles = array_fill(0, $this->columnCount, null);
+        $signatureRoles[0] = 'Mengetahui, Kepala Madrasah';
+        $signatureRoles[$this->columnCount - 2] = 'Guru Mata Pelajaran';
+        $signatureNames = array_fill(0, $this->columnCount, null);
+        $signatureNames[0] = $principalName;
+        $signatureNames[$this->columnCount - 2] = $teacherName;
+        $signatureNips = array_fill(0, $this->columnCount, null);
+        $signatureNips[0] = 'NIP. '.($principalNip ?: '-');
+        $signatureNips[$this->columnCount - 2] = 'NIP. '.($teacherNip ?: '-');
 
         return array_merge([
             ['LAPORAN '.($this->reportType === 'item-analysis' ? 'ANALISIS BUTIR SOAL' : 'HASIL UJIAN')],
@@ -79,10 +102,15 @@ class FormattedAssessmentExport extends DefaultValueBinder implements FromArray,
             [],
             $this->headings,
         ], $this->rows, [
-            [],
-            [$place.', '.$localDate],
-            [$principalName, '', '', '', '', $teacherName],
-            ['Kepala Madrasah | NIP. '.$principalNip, '', '', '', '', 'Guru Mata Pelajaran | NIP. '.$teacherNip],
+            $blankRow,
+            $blankRow,
+            $signatureDate,
+            $signatureRoles,
+            $blankRow,
+            $blankRow,
+            $blankRow,
+            $signatureNames,
+            $signatureNips,
         ]);
     }
 
@@ -94,19 +122,26 @@ class FormattedAssessmentExport extends DefaultValueBinder implements FromArray,
     public function styles(Worksheet $sheet): array
     {
         $lastColumn = $sheet->getHighestColumn();
-        $lastRow = $sheet->getHighestRow();
+        $lastColumnIndex = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($lastColumn);
         $dataLastRow = 7 + count($this->rows);
-        $signatureDateRow = $dataLastRow + 2;
-        $signatureNameRow = $dataLastRow + 3;
-        $signatureNipRow = $dataLastRow + 4;
+        $signatureDateRow = $dataLastRow + 3;
+        $signatureRoleRow = $dataLastRow + 4;
+        $signatureNameRow = $dataLastRow + 8;
+        $signatureNipRow = $dataLastRow + 9;
+        $leftLastColumn = 'B';
+        $rightFirstColumn = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($lastColumnIndex - 1);
 
         $sheet->mergeCells('A1:'.$lastColumn.'1');
         foreach ([2, 3, 4, 5] as $row) {
             $sheet->mergeCells('B'.$row.':'.$lastColumn.$row);
         }
-        $sheet->mergeCells('A'.$signatureDateRow.':'.$lastColumn.$signatureDateRow);
+        $sheet->mergeCells($rightFirstColumn.$signatureDateRow.':'.$lastColumn.$signatureDateRow);
+        foreach ([$signatureRoleRow, $signatureNameRow, $signatureNipRow] as $row) {
+            $sheet->mergeCells('A'.$row.':'.$leftLastColumn.$row);
+            $sheet->mergeCells($rightFirstColumn.$row.':'.$lastColumn.$row);
+        }
 
-        $sheet->getStyle('A1:'.$lastColumn.$lastRow)->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
+        $sheet->getStyle('A7:'.$lastColumn.$dataLastRow)->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
         $sheet->getStyle('A7:'.$lastColumn.'7')->applyFromArray([
             'font' => ['bold' => true, 'color' => ['rgb' => '1E293B']],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E2E8F0']],
@@ -114,10 +149,12 @@ class FormattedAssessmentExport extends DefaultValueBinder implements FromArray,
         ]);
         $sheet->getStyle('A1:'.$lastColumn.'1')->getFont()->setBold(true)->setSize(16);
         $sheet->getStyle('A2:A5')->getFont()->setBold(true);
-        $sheet->getStyle('A'.$signatureDateRow.':'.$lastColumn.$signatureNipRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle('A'.$signatureNameRow.':'.$lastColumn.$signatureNipRow)->getFont()->setBold(true);
+        $sheet->getStyle($rightFirstColumn.$signatureDateRow.':'.$lastColumn.$signatureDateRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+        $sheet->getStyle('A'.$signatureRoleRow.':'.$lastColumn.$signatureNipRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet->getStyle('A'.$signatureNameRow.':'.$lastColumn.$signatureNameRow)->getFont()->setBold(true)->setUnderline(true);
+        $sheet->getStyle('A'.$signatureNipRow.':'.$lastColumn.$signatureNipRow)->getFont()->setBold(false);
         $sheet->getStyle('A8:'.$lastColumn.$dataLastRow)->getAlignment()->setVertical(Alignment::VERTICAL_CENTER)->setWrapText(true);
-        $sheet->getStyle('A7:'.$lastColumn.$lastRow)->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->getStyle('A7:'.$lastColumn.$dataLastRow)->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
         if ($this->reportType !== 'item-analysis' && $dataLastRow >= 8) {
             $sheet->getStyle('F8:H'.$dataLastRow)->getNumberFormat()->setFormatCode('#,##0.00');
         }

@@ -195,7 +195,15 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertCount(2, $qrMatches[1]);
         $this->assertNotSame($qrMatches[1][0], $qrMatches[1][1]);
         $this->assertSame(2, substr_count($rendered, 'padding: 4px 0 6px 0; border: none;'));
-        $this->assertSame(2, substr_count($rendered, 'display: inline-block; text-align: left;'));
+        $this->assertSame(6, substr_count($rendered, 'class="signature-text-block" style="width: 95px; display: inline-block; text-align: left; white-space: nowrap;"'));
+        $this->assertSame(6, substr_count($rendered, 'text-align: left; white-space: nowrap;'));
+        $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
+        $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: inline-block; margin: 0;'));
+        $this->assertSame(2, substr_count($rendered, 'padding: 4px 0 6px 0; border: none;'));
+        $this->assertStringContainsString('>Mengetahui,</div>', $rendered);
+        $this->assertStringContainsString('>Kepala Madrasah</div>', $rendered);
+        $this->assertStringContainsString('>Guru Mata Pelajaran</div>', $rendered);
+        $this->assertStringContainsString('NIP. -</div>', $rendered);
         $this->assertSame(2, substr_count($rendered, 'font-size: 9.5px; color: #334155;">NIP. -</div>'));
         $this->assertStringContainsString('text-align: left', $rendered);
         $this->assertSame(2, substr_count($rendered, 'text-decoration: underline; margin-bottom: 2px;'));

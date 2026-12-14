@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Contexts\TenantContext;
+use App\Models\ExamAttempt;
+use App\Models\ExamParticipant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -31,5 +33,37 @@ class StudentResultPdfDetailsTest extends TestCase
         $this->assertStringContainsString('III — RINCIAN JAWABAN SISWA PER NOMOR SOAL', $pdfView);
         $this->assertStringContainsString('page-break-inside: avoid', $pdfView);
         $this->assertStringNotContainsString('selected_option_id', $pdfView);
+        $this->assertStringContainsString('data_get($attempt, \'exam.title\', \'-\')', $pdfView);
+        $this->assertStringContainsString('data_get($attempt, \'exam.assessment.subject.name\', \'-\')', $pdfView);
+        $this->assertStringContainsString('$student->studentProfile?->rombels?->first()?->name ??', $pdfView);
     }
+
+    public function test_student_results_pdf_route_returns_a_valid_pdf_for_a_real_attempt(): void
+    {
+        $teacher = \App\Models\User::factory()->create();
+        $student = \App\Models\User::factory()->create();
+        $exam = \App\Models\Exam::factory()->create();
+
+        $participant = ExamParticipant::factory()->create([
+            'exam_id' => $exam->id,
+            'user_id' => $student->id,
+            'roster_snapshot' => ['rombel_name' => 'Kelas 6A'],
+        ]);
+        ExamAttempt::factory()->create([
+            'exam_id' => $exam->id,
+            'participant_id' => $participant->id,
+            'status' => 'SUBMITTED',
+            'submitted_at' => now(),
+        ]);
+
+        \Illuminate\Support\Facades\Gate::before(static fn () => true);
+        $this->withoutMiddleware(['active.user', 'license', \App\Http\Middleware\EnsureTeacherPortalAccess::class]);
+
+        $response = $this->actingAs($teacher)->get("/guru/students/{$student->id}/results/export/pdf");
+
+        $response->assertOk();
+        $this->assertStringContainsString('application/pdf', (string) $response->headers->get('content-type'));
+        $this->assertSame('%PDF', substr($response->getContent(), 0, 4));
+    }
+
 }
