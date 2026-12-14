@@ -71,7 +71,7 @@
         </table>
     </div>
 
-    @include('reports.pdf.partials.signature-block', ['documentType' => 'Ringkasan Hasil Ujian'])
+    @include('reports.pdf.partials.signature-block', ['documentType' => 'Ringkasan Hasil Ujian', 'examTitle' => data_get($summary, 'exam_title', '-'), 'subjectName' => '-', 'className' => '-'])
 
     <div class="footer">
         Dicetak pada: {{ now()->format('d/m/Y H:i:s') }}
