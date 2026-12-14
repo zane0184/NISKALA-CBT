@@ -104,7 +104,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertStringNotContainsString('NIK', $rendered);
     }
 
-    public function test_signature_table_is_symmetric_and_renders_centered_68px_qr_codes(): void
+    public function test_signature_table_is_symmetric_and_renders_centered_100px_qr_codes(): void
     {
         $rendered = view('reports.pdf.partials.signature-block', [
             'documentType' => 'Laporan Hasil Ujian',
@@ -112,9 +112,9 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
         $this->assertStringContainsString('class="signature-table"', $rendered);
         $this->assertStringContainsString('<colgroup><col style="width: 50%"><col style="width: 50%"></colgroup>', $rendered);
-        $this->assertSame(2, substr_count($rendered, 'width="68" height="68"'));
+        $this->assertSame(2, substr_count($rendered, 'width="100" height="100"'));
         $this->assertSame(2, substr_count($rendered, 'data:image/svg+xml;base64,'));
-        $this->assertStringContainsString('margin: 4px auto 10px auto', $rendered);
+        $this->assertStringContainsString('margin: 6px auto 8px auto', $rendered);
         $this->assertStringContainsString('signature-print-time', $rendered);
     }
 
