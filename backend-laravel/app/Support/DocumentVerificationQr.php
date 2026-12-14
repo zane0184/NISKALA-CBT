@@ -47,6 +47,11 @@ final class DocumentVerificationQr
         return substr(hash_hmac('sha256', $id, (string) config('app.key')), 0, 16);
     }
 
+    private static function shortSignature(string $payload): string
+    {
+        return rtrim(strtr(base64_encode(substr(hash_hmac('sha256', $payload, (string) config('app.key'), true), 0, 10)), '+/', '-_'), '=');
+    }
+
     public static function verify(string $payload, string $sig = ''): ?array
     {
         if ($sig === '' && preg_match('/^([a-f0-9]{32})\.([a-f0-9]{16})$/i', $payload, $matches)) {
