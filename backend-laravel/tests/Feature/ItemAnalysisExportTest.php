@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Contexts\TenantContext;
 use App\Livewire\Teacher\ItemAnalysis;
 use App\Models\Exam;
+use App\Models\User;
 use App\Services\Analytics\ItemAnalysisService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -25,6 +26,7 @@ class ItemAnalysisExportTest extends TestCase
 
     public function test_item_analysis_renders_export_actions_and_downloads_csv_and_pdf(): void
     {
+        $this->actingAs(User::factory()->create());
         Gate::before(static fn () => true);
 
         $exam = Exam::factory()->create();
