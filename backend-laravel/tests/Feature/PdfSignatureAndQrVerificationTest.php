@@ -148,8 +148,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
     public function test_qr_issued_at_uses_madrasah_local_timezone_and_resolves_classroom(): void
     {
         Storage::fake('local');
-        $previousNow = now();
-        \\Illuminate\\Support\\Carbon::setTestNow(\\Illuminate\\Support\\Carbon::parse('2026-12-14 16:11:30', 'UTC'));
+        \Illuminate\Support\Carbon::setTestNow(\Illuminate\Support\Carbon::parse('2026-12-14 16:11:30', 'UTC'));
 
         try {
             $rendered = view('reports.pdf.partials.signature-block', [
@@ -173,7 +172,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
             $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
             $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: inline-block; margin: 0;'));
         } finally {
-            \\Illuminate\\Support\\Carbon::setTestNow();
+            \Illuminate\Support\Carbon::setTestNow();
         }
     }
 
