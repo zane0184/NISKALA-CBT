@@ -120,7 +120,23 @@
         @endif
     @endforeach
 
-    @include('reports.pdf.partials.signature-block', ['documentType' => 'Laporan Hasil Ujian Siswa'])
+    @php
+        $signatureAttempts = collect($results);
+        $signatureExamTitles = $signatureAttempts->map(fn ($attempt) => data_get($attempt, 'exam.title'))->filter()->unique()->values();
+        $signatureSubjectNames = $signatureAttempts->map(fn ($attempt) => data_get($attempt, 'exam.assessment.subject.name'))->filter()->unique()->values();
+        $signatureClassNames = $signatureAttempts->map(fn ($attempt) => data_get($attempt, 'participant.roster_snapshot.rombel_name'))->filter()->unique()->values();
+        $signatureExamTitle = $signatureExamTitles->isNotEmpty() ? $signatureExamTitles->implode(', ') : '-';
+        $signatureSubjectName = $signatureSubjectNames->isNotEmpty() ? $signatureSubjectNames->implode(', ') : '-';
+        $signatureClassName = $signatureClassNames->count() > 1
+            ? 'Semua Rombel Peserta'
+            : ($signatureClassNames->first() ?? data_get($student, 'studentProfile.rombels.0.name', '-'));
+    @endphp
+    @include('reports.pdf.partials.signature-block', [
+        'documentType' => 'Laporan Hasil Ujian Siswa',
+        'examTitle' => $signatureExamTitle,
+        'subjectName' => $signatureSubjectName,
+        'className' => $signatureClassName,
+    ])
 
     <div class="footer">
         Dicetak pada: {{ now()->format('d/m/Y H:i:s') }}
