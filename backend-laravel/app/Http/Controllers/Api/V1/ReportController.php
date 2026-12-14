@@ -648,7 +648,12 @@ class ReportController extends Controller
             ->all();
 
         $filename = $prefix.'_'.implode('_', $segments).'.'.$extension;
-        $trimOrder = $prefix === 'Hasil_Ujian' ? [1, 2, 0] : [0, 1];
+        // Keep the final class/rombel segment intact; shorten descriptive segments first.
+        $classIndex = count($segments) - 1;
+        $trimOrder = array_values(array_filter(
+            $prefix === 'Hasil_Ujian' ? [0, 1] : [0],
+            static fn (int $index): bool => $index !== $classIndex
+        ));
         while (strlen($filename) > 65) {
             $changed = false;
             foreach ($trimOrder as $index) {
