@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Contexts\TenantContext;
+use App\Models\SchoolProfile;
 use App\Support\DocumentVerificationQr;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
