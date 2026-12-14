@@ -18,7 +18,7 @@
     // School and signer are read from the current standalone school profile at verification time.
     $payload = ['t' => $typeCode, 'd' => $issuedAt->format('Ymd')];
     $verificationUrl = \App\Support\DocumentVerificationQr::signUrl($payload);
-    $qrData = \App\Support\DocumentVerificationQr::dataUri($verificationUrl, 100);
+    $qrDataUri = \App\Support\DocumentVerificationQr::dataUri($verificationUrl, 120);
 @endphp
 <style>
     .signature-block { page-break-inside: avoid; break-inside: avoid; margin-top: 24px; font-size: 10px; }
