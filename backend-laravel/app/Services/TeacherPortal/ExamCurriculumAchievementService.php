@@ -11,6 +11,7 @@ use App\Models\MultiLearningOutcome;
 use App\Models\QuestionVersionCurriculumMapping;
 use App\Models\QuestionVersionTenantOutcomeMapping;
 use App\Models\TenantLearningOutcome;
+use App\Services\Questions\CurriculumAutoMappingResolver;
 
 class ExamCurriculumAchievementService
 {
@@ -105,6 +106,14 @@ class ExamCurriculumAchievementService
         $tenantOutcomeIds = $outcomeMappings->flatten()->pluck('tenant_learning_outcome_id')->unique();
         $tenantOutcomes = TenantLearningOutcome::query()->where('tenant_id', $tenantId)->whereIn('id', $tenantOutcomeIds)->get()->keyBy('id');
 
+        // Legacy assessments may predate explicit question-version mappings. Keep
+        // fallback resolution read-only: it is used for this report only and never
+        // writes curriculum mapping rows back to the question version.
+        $assignment = $exam->assessment?->teacherSubjectAssignment;
+        $autoMapper = $assignment && (string) $assignment->tenant_id === $tenantId
+            ? app(CurriculumAutoMappingResolver::class)
+            : null;
+
         $groups = ['CP' => [], 'TP' => [], 'ATP' => []];
         $unmapped = ['question_count' => 0, 'total_max_score' => 0.0, 'total_awarded_score' => 0.0];
 
@@ -112,7 +121,35 @@ class ExamCurriculumAchievementService
             $versionId = (string) $snapshot->source_question_version_id;
             $cpRows = $cpMappings->get($versionId, collect());
             $outcomeRows = $outcomeMappings->get($versionId, collect());
-            $hasMapping = $cpRows->isNotEmpty() || $outcomeRows->isNotEmpty();
+            $resolvedCpOutcomes = collect();
+            $resolvedTenantOutcomes = collect();
+
+            if ($cpRows->isEmpty() && $outcomeRows->isEmpty() && $autoMapper) {
+                $resolution = $autoMapper->resolve($assignment, (string) $snapshot->snapshot_stem);
+                if ($resolution['cp_ids'] !== []) {
+                    $resolvedCpOutcomes = MultiLearningOutcome::query()
+                        ->whereIn('id', $resolution['cp_ids'])
+                        ->where('outcome_type', 'CP')
+                        ->where('status', 'ACTIVE')
+                        ->get()
+                        ->keyBy('id');
+                }
+                if ($resolution['outcome_ids'] !== []) {
+                    $resolvedTenantOutcomes = TenantLearningOutcome::withoutGlobalScopes()
+                        ->where('tenant_id', $tenantId)
+                        ->whereIn('id', $resolution['outcome_ids'])
+                        ->whereIn('outcome_type', ['TP', 'ATP'])
+                        ->where('status', 'PUBLISHED')
+                        ->where('is_current', true)
+                        ->get()
+                        ->keyBy('id');
+                }
+            }
+
+            $hasMapping = $cpRows->isNotEmpty()
+                || $outcomeRows->isNotEmpty()
+                || $resolvedCpOutcomes->isNotEmpty()
+                || $resolvedTenantOutcomes->isNotEmpty();
 
             if (!$hasMapping) {
                 $unmapped['question_count']++;
@@ -136,6 +173,9 @@ class ExamCurriculumAchievementService
                         $this->accumulate($groups['CP'], $outcome, $snapshot, $row, $attemptId);
                     }
                 }
+                foreach ($resolvedCpOutcomes as $outcome) {
+                    $this->accumulate($groups['CP'], $outcome, $snapshot, $row, $attemptId);
+                }
 
                 foreach ($outcomeRows as $mapping) {
                     $outcome = $tenantOutcomes->get($mapping->tenant_learning_outcome_id);
@@ -144,6 +184,12 @@ class ExamCurriculumAchievementService
                     }
 
                     $type = strtoupper((string) $mapping->mapping_role);
+                    if (isset($groups[$type])) {
+                        $this->accumulate($groups[$type], $outcome, $snapshot, $row, $attemptId);
+                    }
+                }
+                foreach ($resolvedTenantOutcomes as $outcome) {
+                    $type = strtoupper((string) $outcome->outcome_type);
                     if (isset($groups[$type])) {
                         $this->accumulate($groups[$type], $outcome, $snapshot, $row, $attemptId);
                     }
