@@ -55,7 +55,9 @@
     </table>
 
     @foreach($results as $attempt)
-        @php($detail = $detailedResults[$attempt->id] ?? null)
+        @php
+            $detail = $detailedResults[$attempt->id] ?? null;
+        @endphp
         @if($detail)
             <h2 style="margin-top: 24px; font-size: 14px;">{{ 'II — REKAP KETERCAPAIAN CP / TP / ATP' }}</h2>
             <p><strong>Ujian:</strong> {{ $attempt->exam->title }}</p>
@@ -127,9 +129,12 @@
         $signatureClassNames = $signatureAttempts->pluck('participant.roster_snapshot.rombel_name')->filter()->unique()->values();
         $signatureExamTitle = $signatureExamTitles->isNotEmpty() ? $signatureExamTitles->implode(', ') : '-';
         $signatureSubjectName = $signatureSubjectNames->isNotEmpty() ? $signatureSubjectNames->implode(', ') : '-';
-        $signatureClassName = $signatureClassNames->count() > 1
-            ? 'Semua Rombel Peserta'
-            : ($signatureClassNames->first() ?? data_get($student, 'studentProfile.rombels.0.name', '-'));
+        if ($signatureClassNames->count() > 1) {
+            $signatureClassName = 'Semua Rombel Peserta';
+        } else {
+            $signatureClassName = $signatureClassNames->first()
+                ?? data_get($student, 'studentProfile.rombels.0.name', '-');
+        }
     @endphp
     @include('reports.pdf.partials.signature-block', [
         'documentType' => 'Laporan Hasil Ujian Siswa',
