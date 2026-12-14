@@ -206,8 +206,20 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $fixture = $this->createGuruWithoutCurriculumMaster();
         $this->actingAs($fixture['user']);
 
+        $curriculum = \\App\\Models\\MultiCurriculum::create([
+            'tenant_id' => null, 'code' => 'MERDEKA-TEST', 'name' => 'Kurikulum Merdeka', 'status' => 'ACTIVE',
+        ]);
+        $version = \\App\\Models\\MultiCurriculumVersion::create([
+            'tenant_id' => null, 'multi_curriculum_id' => $curriculum->id,
+            'version_code' => 'TEST-2026', 'title' => 'Versi Uji', 'status' => 'ACTIVE',
+        ]);
+        $subjectNode = \\App\\Models\\MultiCurriculumStructure::create([
+            'tenant_id' => null, 'multi_curriculum_version_id' => $version->id,
+            'node_type' => 'SUBJECT', 'code' => 'MAT', 'title' => 'Matematika', 'status' => 'ACTIVE',
+        ]);
         $cp = \App\Models\MultiLearningOutcome::create([
-            'tenant_id' => null, 'code' => 'CP-MAT-01', 'outcome_type' => 'CP',
+            'tenant_id' => null, 'multi_curriculum_structure_id' => $subjectNode->id,
+            'code' => 'CP-MAT-01', 'outcome_type' => 'CP',
             'description' => 'Memahami operasi bilangan dan pecahan', 'status' => 'ACTIVE',
             'is_official' => true, 'is_editable' => false,
         ]);
