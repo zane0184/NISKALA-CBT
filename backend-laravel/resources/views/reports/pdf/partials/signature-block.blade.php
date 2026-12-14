@@ -26,7 +26,8 @@
 @endphp
 
 <div style="page-break-inside: avoid; margin-top: 18px; width: 100%;">
-    <table style="width: 100%; border-collapse: collapse; border: none; font-size: 10.5px; color: #0f172a;">
+    <table class="signature-table" style="width: 100%; border-collapse: collapse; border: none; font-size: 10.5px; color: #0f172a;">
+        <colgroup><col style="width: 50%"><col style="width: 50%"></colgroup>
         <tr>
             <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 8px 2px 8px; border: none;">Mengetahui,</td>
             <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 8px 2px 8px; border: none;">{{ $city ?? '-' }}, {{ ($issuedAt ?? now())->locale('id')->translatedFormat('d F Y') }}</td>
