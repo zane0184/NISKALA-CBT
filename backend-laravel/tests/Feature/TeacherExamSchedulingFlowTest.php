@@ -213,8 +213,12 @@ class TeacherExamSchedulingFlowTest extends TestCase
             'tenant_id' => null, 'multi_curriculum_id' => $curriculum->id,
             'version_code' => 'TEST-2026', 'title' => 'Versi Uji', 'status' => 'ACTIVE',
         ]);
-        $subjectNode = \\App\\Models\\MultiCurriculumStructure::create([
+        $phaseNode = \\App\\Models\\MultiCurriculumStructure::create([
             'tenant_id' => null, 'multi_curriculum_version_id' => $version->id,
+            'node_type' => 'PHASE', 'code' => 'FASE_C', 'title' => 'Fase C', 'status' => 'ACTIVE',
+        ]);
+        $subjectNode = \\App\\Models\\MultiCurriculumStructure::create([
+            'tenant_id' => null, 'multi_curriculum_version_id' => $version->id, 'parent_id' => $phaseNode->id,
             'node_type' => 'SUBJECT', 'code' => 'MAT', 'title' => 'Matematika', 'status' => 'ACTIVE',
         ]);
         $cp = \App\Models\MultiLearningOutcome::create([

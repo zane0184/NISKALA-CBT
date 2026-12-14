@@ -49,7 +49,7 @@ class CurriculumAutoMappingResolver
         $versionId = $assignment->multi_curriculum_version_id ?: $registration?->multi_curriculum_version_id ?: data_get($context, 'curriculum_version_id');
         $subjectNodeId = data_get($context, 'subject_node.id');
 
-        if ($registration && $versionId) {
+        if ($versionId) {
             $phaseNode = $phaseCode === '' ? null : MultiCurriculumStructure::query()
                 ->where('multi_curriculum_version_id', $versionId)
                 ->where('node_type', 'PHASE')
@@ -66,6 +66,26 @@ class CurriculumAutoMappingResolver
                 ->first(fn (TenantCurriculumSubjectMapping $row): bool => $row->curriculumStructure
                     && (!$phaseNode || (string) $row->curriculumStructure->parent_id === (string) $phaseNode->id));
             $subjectNodeId = $mapping?->multi_curriculum_structure_id ?: $subjectNodeId;
+        }
+
+        if (!$subjectNodeId) {
+            $phaseNode = $phaseCode === '' ? null : MultiCurriculumStructure::query()
+                ->where('node_type', 'PHASE')
+                ->where('status', 'ACTIVE')
+                ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
+                ->whereRaw("REPLACE(REPLACE(REPLACE(UPPER(code), '_', ''), '-', ''), ' ', '') IN (?, ?)", [$phaseCode, 'FASE'.$phaseCode])
+                ->first();
+            $subject = $assignment->subject;
+            $subjectQuery = MultiCurriculumStructure::query()
+                ->whereIn('node_type', ['SUBJECT', 'MATA_PELAJARAN'])
+                ->where('status', 'ACTIVE')
+                ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
+                ->where(fn ($query) => $query->where('code', (string) ($subject?->code ?? ''))
+                    ->orWhere('title', (string) ($subject?->name ?? '')));
+            if ($phaseNode) {
+                $subjectNodeId = (clone $subjectQuery)->where('parent_id', $phaseNode->id)->value('id');
+            }
+            $subjectNodeId ??= $subjectQuery->value('id');
         }
 
         $outcomesQuery = TenantLearningOutcome::withoutGlobalScopes()
