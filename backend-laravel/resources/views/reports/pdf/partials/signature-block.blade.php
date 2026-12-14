@@ -53,12 +53,20 @@
     <table class="signature-table" style="width: 100%; border-collapse: collapse; border: none; font-size: 10.5px; color: #0f172a;">
         <colgroup><col style="width: 50%"><col style="width: 50%"></colgroup>
         <tr>
-            <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 8px 2px 8px; border: none;">Mengetahui,</td>
-            <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 8px 2px 8px; border: none;">{{ $city ?? '-' }}, {{ ($issuedAt ?? now())->locale('id')->translatedFormat('d F Y') }}</td>
+            <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 8px 2px 8px; border: none;">
+                <div class="signature-text-block" style="width: 95px; display: inline-block; text-align: left; white-space: nowrap;">Mengetahui,</div>
+            </td>
+            <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 8px 2px 8px; border: none;">
+                <div class="signature-text-block" style="width: 95px; display: inline-block; text-align: left; white-space: nowrap;">{{ $city ?? '-' }}, {{ ($issuedAt ?? now())->locale('id')->translatedFormat('d F Y') }}</div>
+            </td>
         </tr>
         <tr>
-            <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 8px 6px 8px; border: none;">Kepala Madrasah</td>
-            <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 8px 6px 8px; border: none;">Guru Mata Pelajaran</td>
+            <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 8px 6px 8px; border: none;">
+                <div class="signature-text-block" style="width: 95px; display: inline-block; text-align: left; white-space: nowrap;">Kepala Madrasah</div>
+            </td>
+            <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 8px 6px 8px; border: none;">
+                <div class="signature-text-block" style="width: 95px; display: inline-block; text-align: left; white-space: nowrap;">Guru Mata Pelajaran</div>
+            </td>
         </tr>
         <tr>
             <td align="center" style="width: 50%; text-align: center; vertical-align: middle; padding: 4px 0 6px 0; border: none;">
@@ -70,13 +78,13 @@
         </tr>
         <tr>
             <td align="center" style="width: 50%; text-align: center; vertical-align: top; padding: 2px 8px 0 8px; border: none;">
-                <div style="display: inline-block; text-align: left;">
+                <div class="signature-text-block" style="width: 95px; display: inline-block; text-align: left; white-space: nowrap;">
                     <div style="font-weight: bold; text-decoration: underline; margin-bottom: 2px;">{{ $principalName ?? '-' }}</div>
                     <div style="font-size: 9.5px; color: #334155;">NIP. {{ filled($principalNip ?? null) ? $principalNip : '-' }}</div>
                 </div>
             </td>
             <td align="center" style="width: 50%; text-align: center; vertical-align: top; padding: 2px 8px 0 8px; border: none;">
-                <div style="display: inline-block; text-align: left;">
+                <div class="signature-text-block" style="width: 95px; display: inline-block; text-align: left; white-space: nowrap;">
                     <div style="font-weight: bold; text-decoration: underline; margin-bottom: 2px;">{{ $teacherName ?? '-' }}</div>
                     <div style="font-size: 9.5px; color: #334155;">NIP. {{ filled($teacherNip ?? null) ? $teacherNip : '-' }}</div>
                 </div>
