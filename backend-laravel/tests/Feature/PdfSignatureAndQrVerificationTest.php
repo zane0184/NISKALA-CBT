@@ -41,6 +41,30 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->get('/verify/document?'.http_build_query(['payload' => $query['payload'], 'sig' => str_repeat('A', 43)]))->assertForbidden();
     }
 
+    public function test_compact_tokens_fit_madrasah_hosts_and_reject_forgery(): void
+    {
+        foreach (['https://madrasah.sch.id', 'https://madrasah-negeri-contoh.sch.id', 'https://subdomain-panjang.nama-madrasah-kabupaten.sch.id'] as $host) {
+            \Illuminate\Support\Facades\URL::forceRootUrl($host);
+            $url = DocumentVerificationQr::signUrl(['t' => 'exam', 'd' => now()->format('Ymd')]);
+            $this->assertLessThanOrEqual(134, strlen($url));
+            $token = basename((string) parse_url($url, PHP_URL_PATH));
+            $this->assertSame('exam', DocumentVerificationQr::verify($token)['t']);
+            $this->assertStringContainsString('<svg', DocumentVerificationQr::svg($url));
+            $this->get('/v/'.$token)->assertOk()->assertSee('DOKUMEN SAH &amp; TERVERIFIKASI', false);
+            $forged = substr($token, 0, -1).(str_ends_with($token, 'A') ? 'B' : 'A');
+            $this->get('/v/'.$forged)->assertForbidden();
+        }
+        \Illuminate\Support\Facades\URL::forceRootUrl(null);
+    }
+
+    public function test_legacy_query_verification_url_remains_supported(): void
+    {
+        $payload = rtrim(strtr(base64_encode(gzdeflate(json_encode(['t' => 'exam', 'd' => now()->format('Ymd')]), 9)), '+/', '-_'), '=');
+        $sig = rtrim(strtr(base64_encode(hash_hmac('sha256', $payload, (string) config('app.key'), true)), '+/', '-_'), '=');
+        $this->get('/verify/document?'.http_build_query(['payload' => $payload, 'sig' => $sig]))
+            ->assertOk()->assertSee('DOKUMEN SAH &amp; TERVERIFIKASI', false);
+    }
+
     public function test_four_assessment_pdf_templates_include_the_signature_partial(): void
     {
         foreach (['student-results', 'item-analysis', 'exam-results', 'exam-summary'] as $template) {
