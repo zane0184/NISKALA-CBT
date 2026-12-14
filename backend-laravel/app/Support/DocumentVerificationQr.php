@@ -15,7 +15,7 @@ final class DocumentVerificationQr
         $role = in_array($role, ['G', 'Guru Mata Pelajaran'], true) ? 'G' : 'K';
         $fields = [
             'r' => $role,
-            'n' => self::clean($payload['n'] ?? $payload['signer_name'] ?? $payload['signer'] ?? '-'),
+            's' => self::clean($payload['s'] ?? $payload['signer_name'] ?? $payload['n'] ?? $payload['signer'] ?? '-'),
             'i' => self::clean($payload['i'] ?? $payload['signer_nip'] ?? '-'),
             'd' => self::clean($payload['d'] ?? $payload['document_type'] ?? $payload['type'] ?? 'Laporan Penilaian'),
             'u' => self::clean($payload['u'] ?? $payload['exam_title'] ?? '-'),
@@ -26,7 +26,7 @@ final class DocumentVerificationQr
         $limits = [42, 32, 24, 16, 10, 6, 3, 1, 0];
         foreach ($limits as $limit) {
             $compact = $fields;
-            foreach (['n', 'i', 'd', 'u', 'm', 'k'] as $key) {
+            foreach (['s', 'i', 'd', 'u', 'm', 'k'] as $key) {
                 $compact[$key] = $limit === 0 ? '-' : mb_strcut($fields[$key], 0, $limit, 'UTF-8');
             }
             $json = json_encode($compact, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
@@ -60,15 +60,17 @@ final class DocumentVerificationQr
             if (!is_string($json)) return null;
             try {
                 $data = json_decode($json, true, 8, JSON_THROW_ON_ERROR);
-                if (!is_array($data) || !isset($data['r'], $data['n'], $data['i'], $data['d'], $data['u'], $data['m'], $data['k'], $data['t'])) return null;
+                if (!is_array($data) || !isset($data['r'], $data['i'], $data['d'], $data['u'], $data['m'], $data['k'], $data['t']) || (!isset($data['s']) && !isset($data['n']))) return null;
                 $code = $matches[2];
+                $roleCode = (string) $data['r'];
+                if (!in_array($roleCode, ['G', 'K'], true)) return null;
                 return [
-                    'role' => $data['r'] === 'G' ? 'Guru Mata Pelajaran' : 'Kepala Madrasah',
-                    'signer_name' => $data['n'], 'signer_nip' => $data['i'],
+                    'role' => $roleCode === 'G' ? 'Guru Mata Pelajaran' : 'Kepala Madrasah',
+                    'signer_name' => (string) ($data['s'] ?? $data['n']), 'signer_nip' => (string) $data['i'],
                     'document_type' => $data['d'], 'exam_title' => $data['u'],
                     'subject_name' => $data['m'], 'class_name' => $data['k'],
                     'issued_at' => $data['t'], 'verification_code' => strtoupper($code),
-                    'r' => $data['r'], 't' => $data['d'], 'd' => $data['t'],
+                    'r' => $roleCode, 't' => $data['d'], 'd' => $data['t'],
                 ];
             } catch (\JsonException) {
                 return null;
