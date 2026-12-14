@@ -51,5 +51,13 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertStringContainsString('Kepala Madrasah', $partial);
         $this->assertStringContainsString('Guru Mata Pelajaran', $partial);
         $this->assertStringContainsString('translatedFormat', $partial);
+
+        $rendered = view('reports.pdf.partials.signature-block', [
+            'documentType' => 'Laporan Hasil Ujian',
+        ])->render();
+        $this->assertStringContainsString('Kepala Madrasah', $rendered);
+        $this->assertStringContainsString('Guru Mata Pelajaran', $rendered);
+        $this->assertStringContainsString('data:image/svg+xml;base64,', $rendered);
+        $this->assertStringContainsString('NIP / NIK:', $rendered);
     }
 }
