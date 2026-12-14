@@ -68,9 +68,9 @@ class ItemAnalysisExportTest extends TestCase
         $analysisSource = file_get_contents(resource_path('views/reports/pdf/item-analysis.blade.php'));
         $this->assertStringContainsString('$attempt->exam->title', $studentSource);
         $this->assertStringContainsString('$attempt->exam->assessment->subject->name', $studentSource);
-        $this->assertStringContainsString("data_get($attempt->participant?->roster_snapshot, 'rombel_name'", $studentSource);
-        $this->assertStringContainsString("$exam->classrooms?->pluck('name')", $analysisSource);
-        $this->assertStringContainsString("'className' => $signatureClassName", $analysisSource);
+        $this->assertStringContainsString('data_get($attempt->participant?->roster_snapshot, \'rombel_name\'', $studentSource);
+        $this->assertStringContainsString('$exam->classrooms?->pluck(\'name\')', $analysisSource);
+        $this->assertStringContainsString('\'className\' => $signatureClassName', $analysisSource);
 
         Storage::fake('local');
         view('reports.pdf.partials.signature-block', [
