@@ -105,9 +105,9 @@ class ItemAnalysisExportTest extends TestCase
 
         $studentSource = file_get_contents(resource_path('views/reports/pdf/student-results.blade.php'));
         $analysisSource = file_get_contents(resource_path('views/reports/pdf/item-analysis.blade.php'));
-        $this->assertStringContainsString("data_get($attempt, 'exam.title', '-'), $studentSource);
-        $this->assertStringContainsString("data_get($attempt, 'exam.assessment.subject.name', '-'), $studentSource);
-        $this->assertStringContainsString("data_get($attempt, 'participant.roster_snapshot.rombel_name', '-'), $studentSource);
+        $this->assertStringContainsString('data_get($attempt, \'exam.title\', \'-\')', $studentSource);
+        $this->assertStringContainsString('data_get($attempt, \'exam.assessment.subject.name\', \'-\')', $studentSource);
+        $this->assertStringContainsString('data_get($attempt, \'participant.roster_snapshot.rombel_name\', \'-\')', $studentSource);
         $this->assertStringContainsString('$exam->classrooms?->pluck(\'name\')', $analysisSource);
         $this->assertStringContainsString('\'className\' => $signatureClassName', $analysisSource);
 

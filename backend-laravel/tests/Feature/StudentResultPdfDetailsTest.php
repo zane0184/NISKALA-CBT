@@ -33,8 +33,8 @@ class StudentResultPdfDetailsTest extends TestCase
         $this->assertStringContainsString('III — RINCIAN JAWABAN SISWA PER NOMOR SOAL', $pdfView);
         $this->assertStringContainsString('page-break-inside: avoid', $pdfView);
         $this->assertStringNotContainsString('selected_option_id', $pdfView);
-        $this->assertStringContainsString("data_get($attempt, 'exam.title', '-')", $pdfView);
-        $this->assertStringContainsString("data_get($attempt, 'exam.assessment.subject.name', '-')", $pdfView);
+        $this->assertStringContainsString('data_get($attempt, \'exam.title\', \'-\')', $pdfView);
+        $this->assertStringContainsString('data_get($attempt, \'exam.assessment.subject.name\', \'-\')', $pdfView);
         $this->assertStringContainsString('$student->studentProfile?->rombels?->first()?->name ??', $pdfView);
     }
 
