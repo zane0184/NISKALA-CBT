@@ -141,8 +141,7 @@ class CurriculumAutoMappingResolver
     public function resolveUnlessManuallySelected(TeacherSubjectAssignment $assignment, string $questionText, array $cpIds, array $outcomeIds): array
     {
         if ($cpIds !== [] || $outcomeIds !== []) {
-            return ['cp_ids' => array_values(array_unique($cpIds)), 'outcome_ids' => array_values(array_unique($outcomeIds)),
-                'default_cp_id' => $cpIds[0] ?? null, 'default_outcome_id' => $outcomeIds[0] ?? null];
+            return ['cp_ids' => array_values(array_unique($cpIds)), 'outcome_ids' => array_values(array_unique($outcomeIds))];
         }
         return $this->resolve($assignment, $questionText);
     }
@@ -154,7 +153,7 @@ class CurriculumAutoMappingResolver
         $cpOptions = collect($options['cp_options']);
         $outcomeOptions = collect($options['outcome_options']);
         if ($cpOptions->isEmpty()) {
-            return ['cp_ids' => [], 'outcome_ids' => [], 'default_cp_id' => null, 'default_outcome_id' => null];
+            return ['cp_ids' => [], 'outcome_ids' => []];
         }
         $text = mb_strtolower(trim($questionText));
         $cp = $cpOptions->sortByDesc(fn (array $row): int => $this->keywordScore($text, $row['label']))->first();
