@@ -6,7 +6,7 @@
     $principalName = data_get($principal, 'principal_name') ?: '';
     $principalNip = data_get($principal, 'principal_nip') ?: '';
     $teacherName = $teacher?->full_name ?: auth()->user()?->name ?: '';
-    $teacherIdentity = $teacher?->nip ?: $teacher?->nik ?: '';
+    $teacherNip = $teacher?->nip ?: '';
     $issuedAt = now();
     $typeCode = match ($documentType ?? '') {
         'Laporan Hasil Ujian Siswa' => 'student',
@@ -18,7 +18,7 @@
     // School and signer are read from the current standalone school profile at verification time.
     $payload = ['t' => $typeCode, 'd' => $issuedAt->format('Ymd')];
     $verificationUrl = \App\Support\DocumentVerificationQr::signUrl($payload);
-    $qrData = \App\Support\DocumentVerificationQr::dataUri($verificationUrl, 64);
+    $qrData = \App\Support\DocumentVerificationQr::dataUri($verificationUrl, 68);
 @endphp
 <style>
     .signature-block { page-break-inside: avoid; break-inside: avoid; margin-top: 24px; font-size: 10px; }
@@ -47,15 +47,11 @@
         <tr>
             <td>
                 <div class="signature-name">{{ $principalName }}</div>
-                @if (filled($principalNip))
-                    <div>NIP / NIK: {{ $principalNip }}</div>
-                @endif
+                <div>NIP. {{ filled($principalNip) ? $principalNip : '-' }}</div>
             </td>
             <td>
                 <div class="signature-name">{{ $teacherName }}</div>
-                @if (filled($teacherIdentity))
-                    <div>NIP / NIK: {{ $teacherIdentity }}</div>
-                @endif
+                <div>NIP. {{ filled($teacherNip) ? $teacherNip : '-' }}</div>
             </td>
         </tr>
     </table>
