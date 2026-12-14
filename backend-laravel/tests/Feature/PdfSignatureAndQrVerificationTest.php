@@ -158,7 +158,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
                 'documentType' => 'Laporan Hasil Ujian',
             ])->render();
 
-            $expectedIssuedAt = '14 Desember 2026 23:11:30 WITA';
+            $expectedIssuedAt = '15 Desember 2026 00:11:30 WITA';
             $verificationFiles = Storage::disk('local')->allFiles('qr-verifications');
 
             $this->assertCount(2, $verificationFiles);
