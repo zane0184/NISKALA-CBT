@@ -43,6 +43,16 @@
     <h1>Laporan Analisis Butir Soal</h1>
     <p class="subtitle">Evaluasi tingkat kesulitan (P) dan daya pembeda (D) butir soal</p>
 
+    @php
+        $className = $exam->classrooms?->pluck('name')->filter()->implode(', ');
+        if (blank($className)) {
+            $className = $exam->classroom?->name ?: collect($participantRombels ?? [])->filter()->unique()->implode(', ');
+        }
+        $className = filled($className) ? $className : '-';
+        $examTitle = $exam->title ?? '-';
+        $subjectName = data_get($exam, 'assessment.subject.name', '-');
+    @endphp
+
     <table class="identity">
         <tr>
             <td width="16%"><strong>Nama Ujian</strong></td>
@@ -52,7 +62,7 @@
         </tr>
         <tr>
             <td><strong>Kelas</strong></td>
-            <td>: {{ data_get($exam, 'assessment.rombel.name', data_get($exam, 'rombel.name', '-')) }}</td>
+            <td>: {{ $className }}</td>
             <td><strong>Tanggal</strong></td>
             <td>: {{ optional(data_get($exam, 'scheduled_at', data_get($exam, 'start_at', $exam->created_at)))->format('d/m/Y') ?? '-' }}</td>
         </tr>
@@ -94,9 +104,9 @@
     </table>
 
     @php
-        $signatureExamTitle = $exam->title ?? '-';
-        $signatureSubjectName = data_get($exam, 'assessment.subject.name', '-');
-        $signatureClassName = data_get($exam, 'classroom.name') ?? data_get($exam, 'assessment.rombel.name', data_get($exam, 'rombel.name', '-'));
+        $signatureExamTitle = $examTitle;
+        $signatureSubjectName = $subjectName;
+        $signatureClassName = $className;
     @endphp
     @include('reports.pdf.partials.signature-block', ['documentType' => 'Analisis Butir Soal', 'examTitle' => $signatureExamTitle, 'subjectName' => $signatureSubjectName, 'className' => $signatureClassName])
 

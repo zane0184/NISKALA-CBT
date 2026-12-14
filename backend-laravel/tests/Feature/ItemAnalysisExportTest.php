@@ -3,13 +3,16 @@
 namespace Tests\Feature;
 
 use App\Contexts\TenantContext;
+use App\Exports\FormattedAssessmentExport;
 use App\Livewire\Teacher\ItemAnalysis;
 use App\Models\Exam;
 use App\Models\User;
 use App\Services\Analytics\ItemAnalysisService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Maatwebsite\Excel\Facades\Excel;
 use Mockery;
 use Tests\TestCase;
 
@@ -19,11 +22,12 @@ class ItemAnalysisExportTest extends TestCase
 
     protected function tearDown(): void
     {
+        Storage::forgetDisk('local');
         TenantContext::resetInstance();
         parent::tearDown();
     }
 
-    public function test_item_analysis_renders_export_actions_and_downloads_csv_and_pdf(): void
+    public function test_item_analysis_exports_real_formatted_xlsx_and_pdf(): void
     {
         $this->actingAs(User::factory()->create());
         Gate::before(static fn () => true);
@@ -51,7 +55,40 @@ class ItemAnalysisExportTest extends TestCase
             ->assertSee('Kembali ke Hasil Ujian');
 
         $component->call('exportExcel')
-            ->assertFileDownloaded('analisis-butir-soal-'.$exam->getKey().'.csv');
+            ->assertFileDownloaded('analisis-butir-soal-'.$exam->getKey().'.xlsx');
+
+        $export = new FormattedAssessmentExport($exam, collect($items), 'item-analysis');
+        $xlsx = Excel::raw($export, \Maatwebsite\Excel\Excel::XLSX);
+        $this->assertSame("PK\x03\x04", substr($xlsx, 0, 4));
+        $sheetRows = $export->array();
+        $this->assertContains('Tingkat Kesulitan (P)', $sheetRows[6]);
+        $this->assertSame(0.65, $sheetRows[7][3]);
+        $this->assertContains('LAPORAN ANALISIS BUTIR SOAL', $sheetRows[0]);
+
+        $studentSource = file_get_contents(resource_path('views/reports/pdf/student-results.blade.php'));
+        $analysisSource = file_get_contents(resource_path('views/reports/pdf/item-analysis.blade.php'));
+        $this->assertStringContainsString('$attempt->exam->title', $studentSource);
+        $this->assertStringContainsString('$attempt->exam->assessment->subject->name', $studentSource);
+        $this->assertStringContainsString('data_get($attempt->participant?->roster_snapshot, \'rombel_name\'', $studentSource);
+        $this->assertStringContainsString('$exam->classrooms?->pluck(\'name\')', $analysisSource);
+        $this->assertStringContainsString('\'className\' => $signatureClassName', $analysisSource);
+
+        Storage::fake('local');
+        view('reports.pdf.partials.signature-block', [
+            'documentType' => 'Analisis Butir Soal',
+            'examTitle' => 'Asesmen Sumatif',
+            'subjectName' => 'Matematika',
+            'className' => 'Kelas 6A',
+        ])->render();
+
+        $verificationFiles = Storage::disk('local')->allFiles('qr-verifications');
+        $this->assertCount(2, $verificationFiles);
+        foreach ($verificationFiles as $file) {
+            $payload = json_decode(Storage::disk('local')->get($file), true, 16, JSON_THROW_ON_ERROR);
+            $this->assertSame('Asesmen Sumatif', $payload['exam_title']);
+            $this->assertSame('Matematika', $payload['subject_name']);
+            $this->assertSame('Kelas 6A', $payload['class_name']);
+        }
 
         $component->call('exportPdf')
             ->assertFileDownloaded('analisis-butir-soal-'.$exam->getKey().'.pdf');
