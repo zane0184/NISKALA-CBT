@@ -335,6 +335,29 @@ class ExamCurriculumReportTest extends TestCase
         $this->assertSame([], $report['sections']['CP']);
     }
 
+    public function test_result_pages_expose_resolved_choice_labels_and_class_curriculum_summary(): void
+    {
+        $detailView = file_get_contents(resource_path('views/livewire/teacher/result-detail.blade.php'));
+        $listComponent = file_get_contents(app_path('Livewire/Teacher/ResultList.php'));
+        $listView = file_get_contents(resource_path('views/livewire/teacher/result-list.blade.php'));
+
+        $this->assertStringContainsString("'COMPLEX_MULTIPLE_CHOICE'", $detailView);
+        $this->assertStringContainsString("snapshot_options", $detailView);
+        $this->assertStringContainsString("selected_option_id", $detailView);
+        $this->assertStringContainsString("{{ $resolvedOption['label'] }}. {{ $resolvedOption['text'] }}", $detailView);
+        $this->assertStringContainsString("Benar", $detailView);
+        $this->assertStringContainsString("Salah", $detailView);
+        $this->assertStringNotContainsString("{{ $payload['selected_option_id'] ?? 'Tidak Dijawab' }}", $detailView);
+
+        $this->assertStringContainsString('#[Computed]', $listComponent);
+        $this->assertStringContainsString('classCurriculumAchievement', $listComponent);
+        $this->assertStringContainsString('ExamCurriculumAchievementService::class', $listComponent);
+        $this->assertStringContainsString('Rekap Ketercapaian CP / TP / ATP (Satu Kelas)', $listView);
+        $this->assertStringContainsString("['average_achievement']", $listView);
+        $this->assertStringContainsString("['question_count']", $listView);
+        $this->assertStringContainsString("['status']", $listView);
+    }
+
     public function test_result_detail_livewire_passes_curriculum_summary_to_report_view(): void
     {
         $this->assertStringContainsString(
