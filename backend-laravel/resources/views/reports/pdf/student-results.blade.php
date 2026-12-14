@@ -24,7 +24,7 @@
         <h2 style="text-align: center;">LAPORAN HASIL UJIAN SISWA</h2>
         <p><strong>Nama Siswa:</strong> {{ $student->name }}</p>
         <p><strong>NIS/NISN:</strong> {{ $student->studentProfile?->nis ?? '-' }} / {{ $student->studentProfile?->nisn ?? '-' }}</p>
-        <p><strong>Rombel saat ini:</strong> {{ $student->studentProfile?->rombels->first()->name ?? '-' }}</p>
+        <p><strong>Rombel saat ini:</strong> {{ $student->studentProfile?->rombels?->first()?->name ?? '-' }}</p>
     </div>
 
     <table class="results-table">
@@ -43,8 +43,8 @@
             @foreach($results as $index => $attempt)
                 <tr>
                     <td>{{ $index + 1 }}</td>
-                    <td>{{ $attempt->exam->title }}</td>
-                    <td>{{ $attempt->exam->assessment->subject->name ?? '-' }}</td>
+                    <td>{{ $attempt->exam?->title ?? '-' }}</td>
+                    <td>{{ $attempt->exam?->assessment?->subject?->name ?? '-' }}</td>
                     <td>{{ data_get($attempt->participant?->roster_snapshot, 'rombel_name', '-') }}</td>
                     <td>{{ number_format((float) ($attempt->score?->raw_score ?? 0), 2, ',', '.') }} / {{ number_format((float) ($attempt->score?->max_score ?? 0), 2, ',', '.') }}</td>
                     <td>{{ number_format((float) ($attempt->score?->percentage ?? 0), 2, ',', '.') }}%</td>
@@ -124,8 +124,8 @@
 
     @php
         $signatureAttempts = collect($results);
-        $signatureExamTitles = $signatureAttempts->map(fn ($attempt) => $attempt->exam->title)->filter()->unique()->values();
-        $signatureSubjectNames = $signatureAttempts->map(fn ($attempt) => $attempt->exam->assessment->subject->name ?? '-')->filter(fn ($name) => $name !== '-')->unique()->values();
+        $signatureExamTitles = $signatureAttempts->map(fn ($attempt) => ($attempt->exam?->title ?? '-'))->filter()->unique()->values();
+        $signatureSubjectNames = $signatureAttempts->map(fn ($attempt) => ($attempt->exam?->assessment?->subject?->name ?? '-'))->filter(fn ($name) => $name !== '-')->unique()->values();
         $signatureClassNames = $signatureAttempts->map(fn ($attempt) => data_get($attempt->participant?->roster_snapshot, 'rombel_name', '-'))->filter(fn ($name) => $name !== '-')->unique()->values();
         $signatureExamTitle = $signatureExamTitles->isNotEmpty() ? $signatureExamTitles->implode(', ') : '-';
         $signatureSubjectName = $signatureSubjectNames->isNotEmpty() ? $signatureSubjectNames->implode(', ') : '-';
@@ -133,7 +133,7 @@
             $signatureClassName = 'Semua Rombel Peserta';
         } else {
             $signatureClassName = $signatureClassNames->first()
-                ?? data_get($student, 'studentProfile.rombels.0.name', '-');
+                ?? data_get($student, 'studentProfile.rombels.0.name') ?? '-';
         }
     @endphp
     @include('reports.pdf.partials.signature-block', [
