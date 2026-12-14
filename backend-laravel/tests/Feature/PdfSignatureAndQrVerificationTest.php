@@ -280,7 +280,21 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertStringNotContainsString('\'exam_results_\' . $exam->id', $controller);
         $this->assertStringNotContainsString('\'student_results_\' . $student->id', $controller);
         $this->assertStringNotContainsString('\'exam_summary_\' . $exam->id', $controller);
-        $this->assertStringContainsString('Str::slug(trim((string) ', $controller);
+        $this->assertStringContainsString('Str::slug(Str::limit(trim((string) ', $controller);
+
+        $reflection = new \ReflectionClass(\App\Http\Controllers\Api\V1\ReportController::class);
+        $instance = $reflection->newInstanceWithoutConstructor();
+        $filenameBuilder = $reflection->getMethod('readableReportFilename');
+        foreach ([
+            ['Rekap_Nilai', [str_repeat('Matematika ', 8), 'Kelas 6A'], 'xlsx'],
+            ['Hasil_Ujian', [str_repeat('Nama Siswa ', 5), str_repeat('Ilmu Pengetahuan Alam ', 4), 'Kelas 6A'], 'pdf'],
+            ['Ringkasan_Ujian', [str_repeat('Ilmu Pengetahuan Alam ', 4), 'Kelas 6A'], 'pdf'],
+        ] as [$prefix, $parts, $extension]) {
+            $filename = $filenameBuilder->invoke($instance, $prefix, $parts, $extension);
+            $this->assertLessThanOrEqual(65, strlen($filename));
+            $this->assertDoesNotMatchRegularExpression('/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i', $filename);
+            $this->assertSame(1, substr_count($filename, 'kelas'));
+        }
     }
 
 }
