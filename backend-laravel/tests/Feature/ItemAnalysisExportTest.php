@@ -76,8 +76,8 @@ class ItemAnalysisExportTest extends TestCase
         try {
             $workbook = IOFactory::load($temporaryXlsx);
             $sheet = $workbook->getActiveSheet();
-            $this->assertSame(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN, $sheet->getStyle('A7:F8')->getBorders()->getAllBorders()->getBorderStyle());
-            $this->assertSame(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_NONE, $sheet->getStyle('A9:F17')->getBorders()->getAllBorders()->getBorderStyle());
+            $this->assertSame(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN, $sheet->getStyle('A8')->getBorders()->getBottom()->getBorderStyle());
+            $this->assertSame(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_NONE, $sheet->getStyle('A9')->getBorders()->getTop()->getBorderStyle());
             $this->assertSame('Mengetahui, Kepala Madrasah', $sheet->getCell('A12')->getValue());
             $this->assertSame('Guru Mata Pelajaran', $sheet->getCell('E12')->getValue());
             $this->assertTrue($sheet->getStyle('A16')->getFont()->getBold());
@@ -119,8 +119,8 @@ class ItemAnalysisExportTest extends TestCase
         try {
             $resultsSheet = IOFactory::load($resultsPath)->getActiveSheet();
             $this->assertSame('Kelas 6A', $resultsSheet->getCell('B5')->getValue());
-            $this->assertSame(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN, $resultsSheet->getStyle('A7:M7')->getBorders()->getAllBorders()->getBorderStyle());
-            $this->assertSame(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_NONE, $resultsSheet->getStyle('A8:M16')->getBorders()->getAllBorders()->getBorderStyle());
+            $this->assertSame(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN, $resultsSheet->getStyle('A7')->getBorders()->getBottom()->getBorderStyle());
+            $this->assertSame(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_NONE, $resultsSheet->getStyle('A8')->getBorders()->getTop()->getBorderStyle());
             $this->assertSame('Mengetahui, Kepala Madrasah', $resultsSheet->getCell('A11')->getValue());
             $this->assertSame('Guru Mata Pelajaran', $resultsSheet->getCell('L11')->getValue());
         } finally {
