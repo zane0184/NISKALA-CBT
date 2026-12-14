@@ -39,10 +39,52 @@ class CurriculumAutoMappingResolver
     {
         $empty = ['cp_ids' => [], 'outcome_ids' => []];
 
-        if (!$assignment->exists || !$assignment->subject_id || !$assignment->tenant_id
-            || !$assignment->tenant_curriculum_registration_id
-            || !$assignment->multi_curriculum_version_id || !$assignment->curriculum_owner_id) {
+        if (!$assignment->exists || !$assignment->subject_id || !$assignment->tenant_id) {
             return $empty;
+        }
+
+        // Standalone madrasah installations may have published assignment outcomes
+        // before the teacher assignment is pinned to a registration/version.
+        if (!$assignment->tenant_curriculum_registration_id
+            || !$assignment->multi_curriculum_version_id || !$assignment->curriculum_owner_id) {
+            $context = app(TeacherCurriculumContextService::class)->forAssignment($assignment);
+            $subjectNodeId = data_get($context, 'subject_node.id');
+            $versionId = data_get($context, 'curriculum_version_id');
+
+            $publishedOutcomes = TenantLearningOutcome::query()
+                ->where('tenant_id', (string) $assignment->tenant_id)
+                ->where('teacher_subject_assignment_id', (string) $assignment->id)
+                ->where('subject_id', (string) $assignment->subject_id)
+                ->when($subjectNodeId, fn ($query) => $query->where('multi_curriculum_structure_id', $subjectNodeId))
+                ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
+                ->whereIn('outcome_type', ['TP', 'ATP'])
+                ->where('status', 'PUBLISHED')
+                ->where('is_current', true)
+                ->with('parentCp')
+                ->orderBy('sequence_number')
+                ->orderBy('id')
+                ->get()
+                ->filter(fn (TenantLearningOutcome $outcome): bool => $outcome->parentCp
+                    && $outcome->parentCp->outcome_type === 'CP'
+                    && $outcome->parentCp->status === 'ACTIVE')
+                ->values();
+
+            if ($publishedOutcomes->isEmpty()) {
+                return $empty;
+            }
+
+            $firstOutcome = $publishedOutcomes->first();
+            $selectedCpId = (string) $firstOutcome->parent_cp_id;
+            $selectedOutcomes = $publishedOutcomes
+                ->where('parent_cp_id', $selectedCpId)
+                ->groupBy('outcome_type')
+                ->map(fn ($rows) => $rows->first())
+                ->values();
+
+            return [
+                'cp_ids' => [$selectedCpId],
+                'outcome_ids' => $selectedOutcomes->pluck('id')->map(fn ($id) => (string) $id)->all(),
+            ];
         }
 
         $registration = TenantCurriculumRegistration::query()
@@ -83,7 +125,44 @@ class CurriculumAutoMappingResolver
             ->values();
 
         if ($cps->isEmpty()) {
-            return $empty;
+            // Recover the parent CP from published TP/ATP provenance when the
+            // direct official CP registry query has no selectable rows.
+            $publishedOutcomes = TenantLearningOutcome::query()
+                ->where('tenant_id', (string) $assignment->tenant_id)
+                ->where('teacher_subject_assignment_id', (string) $assignment->id)
+                ->where('tenant_curriculum_registration_id', (string) $registration->id)
+                ->where('multi_curriculum_version_id', (string) $registration->multi_curriculum_version_id)
+                ->where('curriculum_owner_id', (string) $registration->curriculum_owner_id)
+                ->where('subject_id', (string) $assignment->subject_id)
+                ->where('multi_curriculum_structure_id', (string) $subjectNodeId)
+                ->whereIn('outcome_type', ['TP', 'ATP'])
+                ->where('status', 'PUBLISHED')
+                ->where('is_current', true)
+                ->with('parentCp')
+                ->orderBy('sequence_number')
+                ->orderBy('id')
+                ->get()
+                ->filter(fn (TenantLearningOutcome $outcome): bool => $outcome->parentCp
+                    && $outcome->parentCp->outcome_type === 'CP'
+                    && $outcome->parentCp->status === 'ACTIVE')
+                ->values();
+
+            if ($publishedOutcomes->isEmpty()) {
+                return $empty;
+            }
+
+            $firstOutcome = $publishedOutcomes->first();
+            $selectedCpId = (string) $firstOutcome->parent_cp_id;
+            $selectedOutcomes = $publishedOutcomes
+                ->where('parent_cp_id', $selectedCpId)
+                ->groupBy('outcome_type')
+                ->map(fn ($rows) => $rows->first())
+                ->values();
+
+            return [
+                'cp_ids' => [$selectedCpId],
+                'outcome_ids' => $selectedOutcomes->pluck('id')->map(fn ($id) => (string) $id)->all(),
+            ];
         }
 
         $outcomes = TenantLearningOutcome::query()

@@ -402,24 +402,29 @@
                     </div>
 
                     <div class="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3">
-                        <p class="text-xs leading-5 text-indigo-950">Pemetaan CP/TP/ATP sudah dipilihkan otomatis oleh sistem sesuai mata pelajaran dan fase. Guru dapat langsung menyimpan/menerbitkan soal, atau mengubah pilihan di bawah ini bila diperlukan.</p>
                         <div class="grid gap-3 md:grid-cols-2">
                             <label class="block text-xs font-semibold text-slate-700">CP
-                                <select multiple size="3" wire:change="updateQuestionMapping({{ $index }}, 'cp', Array.from($event.target.selectedOptions).map(option => option.value))" class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+                                <select wire:model.live="mappingCpSelections.{{ $index }}" class="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+                                    <option value="">Pilih CP</option>
                                     @foreach($curriculumCpOptions as $cpOption)
-                                        <option value="{{ $cpOption['id'] }}" @selected(in_array($cpOption['id'], $question['mapping_cp_ids'] ?? [], true))>{{ $cpOption['label'] }}</option>
+                                        <option value="{{ $cpOption['id'] }}">{{ $cpOption['label'] }}</option>
                                     @endforeach
                                 </select>
                             </label>
                             <label class="block text-xs font-semibold text-slate-700">TP/ATP
-                                <select multiple size="3" wire:change="updateQuestionMapping({{ $index }}, 'outcome', Array.from($event.target.selectedOptions).map(option => option.value))" class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+                                <select wire:model.live="mappingOutcomeSelections.{{ $index }}" class="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+                                    <option value="">Pilih TP/ATP</option>
                                     @foreach($curriculumOutcomeOptions as $outcomeOption)
-                                        <option value="{{ $outcomeOption['id'] }}" @selected(in_array($outcomeOption['id'], $question['mapping_outcome_ids'] ?? [], true))>{{ $outcomeOption['label'] }}</option>
+                                        <option value="{{ $outcomeOption['id'] }}">{{ $outcomeOption['label'] }}</option>
                                     @endforeach
                                 </select>
                             </label>
                         </div>
-                        <p class="text-[11px] text-slate-500">{{ ($question['mapping_status'] ?? 'NOT_MAPPED') === 'AUTO_MAPPED' ? 'Pilihan otomatis tersedia. Pilihan dapat diubah secara opsional.' : ((($question['mapping_status'] ?? 'NOT_MAPPED') === 'MANUAL_SELECTION') ? 'Pilihan manual Guru akan digunakan.' : 'Master kurikulum untuk penugasan ini belum tersedia. Soal tetap dapat disimpan tanpa pemetaan.') }}</p>
+                        @if(empty($curriculumCpOptions) && empty($curriculumOutcomeOptions))
+                            <p class="text-[11px] text-slate-500">Master kurikulum untuk penugasan ini belum tersedia. Soal tetap dapat disimpan tanpa pemetaan.</p>
+                        @else
+                            <p class="text-[11px] text-slate-500">Pilihan CP dan TP/ATP tersedia otomatis sesuai mapel dan fase. Guru dapat mengubah pilihan untuk setiap butir soal.</p>
+                        @endif
                     </div>
 
                     <div>

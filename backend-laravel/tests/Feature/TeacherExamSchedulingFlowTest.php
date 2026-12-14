@@ -141,8 +141,12 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $this->assertStringContainsString('Soal yang diimpor langsung ditautkan ke Kelas & Mata Pelajaran aktif pada penugasan Anda.', $view);
         $this->assertStringNotContainsString('wire:model="selectedCpIds"', $view);
         $this->assertStringNotContainsString('wire:model="selectedOutcomeIds"', $view);
-        $this->assertStringContainsString('Pemetaan CP/TP/ATP sudah dipilihkan otomatis oleh sistem', $view);
-        $this->assertStringContainsString('updateQuestionMapping', $view);
+        $this->assertStringContainsString('wire:model.live="mappingCpSelections.{{ $index }}"', $view);
+        $this->assertStringContainsString('wire:model.live="mappingOutcomeSelections.{{ $index }}"', $view);
+        $this->assertStringContainsString('@if(empty($curriculumCpOptions) && empty($curriculumOutcomeOptions))', $view);
+        $this->assertStringNotContainsString('<select multiple', $view);
+        $this->assertMatchesRegularExpression('/<select\\b(?=[^>]*wire:model\\.live="mappingCpSelections\\.\\{\\{ \\$index \\}\\}")/s', $view);
+        $this->assertMatchesRegularExpression('/<select\\b(?=[^>]*wire:model\\.live="mappingOutcomeSelections\\.\\{\\{ \\$index \\}\\}")/s', $view);
         $this->assertStringContainsString("->where('teacher_subject_assignment_id', (string) \$assignment->id)", $component);
         $this->assertStringContainsString("abort_unless(count(array_diff(\$ids, \$allowedIds)) === 0", $component);
         $this->assertStringContainsString("\$questionRow['mapping_cp_ids'] = array_values", $component);
@@ -165,6 +169,26 @@ class TeacherExamSchedulingFlowTest extends TestCase
             ['cp_options' => [], 'outcome_options' => []],
             $method->invoke($component)
         );
+    }
+
+    public function test_unpinned_assignment_resolves_published_tp_atp_and_parent_cp_for_docx_choices(): void
+    {
+        $resolver = file_get_contents(app_path('Services/Questions/CurriculumAutoMappingResolver.php'));
+        $component = file_get_contents(app_path('Livewire/Teacher/QuestionDocxImport.php'));
+        $view = file_get_contents(resource_path('views/livewire/teacher/question-docx-import.blade.php'));
+
+        $this->assertIsString($resolver);
+        $this->assertIsString($component);
+        $this->assertIsString($view);
+        $this->assertStringContainsString("where('teacher_subject_assignment_id', (string) \$assignment->id)", $resolver);
+        $this->assertStringContainsString("where('status', 'PUBLISHED')", $resolver);
+        $this->assertStringContainsString("->with('parentCp')", $resolver);
+        $this->assertStringContainsString("'cp_ids' => [\$selectedCpId]", $resolver);
+        $this->assertStringContainsString("whereIn('id', \$cpIds)", $component);
+        $this->assertStringContainsString('wire:model.live="mappingCpSelections.{{ $index }}"', $view);
+        $this->assertStringContainsString('wire:model.live="mappingOutcomeSelections.{{ $index }}"', $view);
+        $this->assertStringContainsString('@if(empty($curriculumCpOptions) && empty($curriculumOutcomeOptions))', $view);
+        $this->assertStringNotContainsString('<select multiple', $view);
     }
 
     private function createGuruWithoutCurriculumMaster(): array
