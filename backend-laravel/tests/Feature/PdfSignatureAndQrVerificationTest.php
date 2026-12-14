@@ -34,9 +34,11 @@ class PdfSignatureAndQrVerificationTest extends TestCase
     public function test_public_verification_route_accepts_valid_signature_and_rejects_forgery(): void
     {
         $url = DocumentVerificationQr::signUrl(['t' => 'exam', 'd' => now()->format('Ymd')]);
-        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
-        $this->get('/verify/document?'.http_build_query($query))->assertOk()->assertSee('DOKUMEN SAH &amp; TERVERIFIKASI', false);
-        $this->get('/verify/document?'.http_build_query(['payload' => $query['payload'], 'sig' => str_repeat('A', 43)]))->assertForbidden();
+        $token = basename((string) parse_url($url, PHP_URL_PATH));
+        $this->get('/v/'.$token)->assertOk()->assertSee('DOKUMEN SAH &amp; TERVERIFIKASI', false);
+
+        $forged = substr($token, 0, -1).(str_ends_with($token, 'A') ? 'B' : 'A');
+        $this->get('/v/'.$forged)->assertForbidden();
     }
 
     public function test_compact_tokens_fit_madrasah_hosts_and_reject_forgery(): void
