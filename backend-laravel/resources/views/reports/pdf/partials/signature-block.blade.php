@@ -37,11 +37,11 @@
             <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 8px 6px 8px; border: none;">Guru Mata Pelajaran</td>
         </tr>
         <tr>
-            <td align="center" style="width: 50%; text-align: center; vertical-align: middle; padding: 4px 8px 8px 8px; border: none;">
-                <p style="margin: 0; padding: 0; text-align: center;"><img src="{{ $principalQrDataUri ?? '' }}" style="width: 88pt; height: 88pt; display: inline-block; margin: 0 auto;" alt="QR Verifikasi Kepala Madrasah"></p>
+            <td align="center" style="width: 50%; text-align: center; vertical-align: middle; padding: 4px 0 6px 0; border: none;">
+                <img src="{{ $principalQrDataUri }}" width="95" height="95" style="width: 95px; height: 95px; display: inline-block; margin: 0;" alt="QR Verifikasi Kepala Madrasah">
             </td>
-            <td align="center" style="width: 50%; text-align: center; vertical-align: middle; padding: 4px 8px 8px 8px; border: none;">
-                <p style="margin: 0; padding: 0; text-align: center;"><img src="{{ $teacherQrDataUri ?? '' }}" style="width: 88pt; height: 88pt; display: inline-block; margin: 0 auto;" alt="QR Verifikasi Guru Mata Pelajaran"></p>
+            <td align="center" style="width: 50%; text-align: center; vertical-align: middle; padding: 4px 0 6px 0; border: none;">
+                <img src="{{ $teacherQrDataUri }}" width="95" height="95" style="width: 95px; height: 95px; display: inline-block; margin: 0;" alt="QR Verifikasi Guru">
             </td>
         </tr>
         <tr>

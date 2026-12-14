@@ -53,7 +53,16 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertStringContainsString('<svg', DocumentVerificationQr::svg($url));
         $this->assertStringContainsString('width="88pt" height="88pt"', DocumentVerificationQr::svg($url));
         $this->assertStringContainsString('<rect', DocumentVerificationQr::svg($url));
-        $this->assertStringContainsString('data:image/svg+xml;base64,', DocumentVerificationQr::dataUri($url));
+        $dataUri = DocumentVerificationQr::dataUri($url);
+        $this->assertStringStartsWith('data:image/png;base64,', $dataUri);
+        $pngBinary = base64_decode(substr($dataUri, strlen('data:image/png;base64,')), true);
+        $this->assertIsString($pngBinary);
+        $this->assertSame("\x89PNG\r\n\x1a\n", substr($pngBinary, 0, 8));
+        $pngImage = imagecreatefromstring($pngBinary);
+        $this->assertNotFalse($pngImage);
+        $this->assertSame(240, imagesx($pngImage));
+        $this->assertSame(240, imagesy($pngImage));
+        imagedestroy($pngImage);
     }
 
     public function test_public_verification_route_accepts_valid_signature_and_rejects_forgery(): void
@@ -84,7 +93,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
                 'subjectName' => 'Matematika',
                 'className' => 'Kelas 6A',
             ])->render();
-            $this->assertStringContainsString('data:image/svg+xml;base64,', $renderedPdfPartial);
+            $this->assertStringContainsString('data:image/png;base64,', $renderedPdfPartial);
             $this->get('/v/'.$token)->assertOk()->assertSee('DOKUMEN SAH &amp; TERVERIFIKASI', false);
             $forged = substr($token, 0, -1).(str_ends_with($token, 'A') ? 'B' : 'A');
             $this->get('/v/'.$forged)->assertForbidden();
@@ -136,7 +145,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertStringNotContainsString('NIK', $rendered);
     }
 
-    public function test_signature_table_is_symmetric_and_renders_centered_88pt_qr_codes_with_tight_underlined_names(): void
+    public function test_signature_table_is_symmetric_and_renders_centered_95px_png_qr_codes_with_tight_underlined_names(): void
     {
         $rendered = view('reports.pdf.partials.signature-block', [
             'documentType' => 'Laporan Hasil Ujian',
@@ -144,13 +153,17 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
         $this->assertStringContainsString('class="signature-table"', $rendered);
         $this->assertStringContainsString('<colgroup><col style="width: 50%"><col style="width: 50%"></colgroup>', $rendered);
-        $this->assertSame(2, substr_count($rendered, 'width: 88pt; height: 88pt; display: inline-block; margin: 0 auto;'));
-        $this->assertSame(2, substr_count($rendered, 'width: 88pt; height: 88pt; display: inline-block; margin: 0 auto;'));
-        $this->assertSame(2, substr_count($rendered, 'data:image/svg+xml;base64,'));
-        preg_match_all('/src="data:image\\/svg\\+xml;base64,([^"]+)"/', $rendered, $qrMatches);
+        $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
+        $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: inline-block; margin: 0;'));
+        $this->assertStringNotContainsString('<p style="margin: 0; padding: 0; text-align: center;"><img', $rendered);
+        $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
+        $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: inline-block; margin: 0;'));
+        $this->assertStringNotContainsString('<p style="margin: 0; padding: 0; text-align: center;"><img', $rendered);
+        $this->assertSame(2, substr_count($rendered, 'data:image/png;base64,'));
+        preg_match_all('/src="data:image\\/png;base64,([^"]+)"/', $rendered, $qrMatches);
         $this->assertCount(2, $qrMatches[1]);
         $this->assertNotSame($qrMatches[1][0], $qrMatches[1][1]);
-        $this->assertSame(2, substr_count($rendered, 'padding: 4px 8px 8px 8px; border: none;'));
+        $this->assertSame(2, substr_count($rendered, 'padding: 4px 0 6px 0; border: none;'));
         $this->assertSame(2, substr_count($rendered, 'display: inline-block; text-align: left;'));
         $this->assertSame(2, substr_count($rendered, 'font-size: 9.5px; color: #334155;">NIP. -</div>'));
         $this->assertStringContainsString('text-align: left', $rendered);
@@ -177,7 +190,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         ])->render();
         $this->assertStringContainsString('Kepala Madrasah', $rendered);
         $this->assertStringContainsString('Guru Mata Pelajaran', $rendered);
-        $this->assertStringContainsString('data:image/svg+xml;base64,', $rendered);
+        $this->assertStringContainsString('data:image/png;base64,', $rendered);
         $this->assertSame(2, substr_count($rendered, 'NIP. -'));
         $this->assertStringNotContainsString('NIK', $rendered);
     }
