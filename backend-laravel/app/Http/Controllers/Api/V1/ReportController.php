@@ -583,28 +583,92 @@ class ReportController extends Controller
             'data' => $report
         ]);
     }
+    private function subjectFilenameSegment(?string $subjectName): string
+    {
+        $normalized = mb_strtolower(trim((string) $subjectName), 'UTF-8');
+        $normalized = str_replace(["’", "‘", "'", '"'], '', $normalized);
+        $normalized = preg_replace('/[^\pL\pN]+/u', ' ', $normalized) ?? $normalized;
+        $normalized = trim(preg_replace('/\s+/u', ' ', $normalized) ?? $normalized);
+        $abbreviations = [
+            'ilmu pengetahuan alam dan sosial' => 'IPAS', 'ilmu pengetahuan alam' => 'IPA',
+            'ilmu pengetahuan sosial' => 'IPS', 'pendidikan pancasila dan kewarganegaraan' => 'PPKn',
+            'pendidikan kewarganegaraan' => 'PKn', 'pendidikan pancasila' => 'PP',
+            'pendidikan jasmani olahraga dan kesehatan' => 'PJOK', 'pendidikan jasmani dan kesehatan' => 'Penjaskes',
+            'seni budaya dan prakarya' => 'SBdP', 'seni budaya dan keterampilan' => 'SBK',
+            'prakarya dan kewirausahaan' => 'PKWU', 'teknologi informasi dan komunikasi' => 'TIK',
+            'bimbingan dan konseling' => 'BK', 'matematika tingkat lanjut' => 'Matematika_TL',
+            'sejarah indonesia' => 'Sejarah_ID', 'bahasa indonesia' => 'B_Indonesia',
+            'bahasa inggris tingkat lanjut' => 'B_Inggris_TL', 'bahasa inggris' => 'B_Inggris',
+            'bahasa jepang' => 'B_Jepang', 'bahasa jerman' => 'B_Jerman', 'bahasa mandarin' => 'B_Mandarin',
+            'bahasa prancis' => 'B_Prancis', 'bahasa perancis' => 'B_Prancis',
+            'bahasa korea' => 'B_Korea', 'bahasa dan sastra indonesia' => 'Sastra_ID',
+            'bahasa dan sastra inggris' => 'Sastra_EN', 'bahasa dan sastra arab' => 'Sastra_AR',
+            'pendidikan agama islam dan budi pekerti' => 'PAIBP', 'pendidikan agama islam' => 'PAI',
+            'pendidikan agama kristen dan budi pekerti' => 'PAK', 'pendidikan agama kristen' => 'PAK',
+            'pendidikan agama katolik dan budi pekerti' => 'PAKat', 'pendidikan agama katolik' => 'PAKat',
+            'pendidikan agama hindu dan budi pekerti' => 'PAH', 'pendidikan agama hindu' => 'PAH',
+            'pendidikan agama buddha dan budi pekerti' => 'PAB', 'pendidikan agama buddha' => 'PAB',
+            'pendidikan agama khonghucu dan budi pekerti' => 'PAKh', 'pendidikan agama khonghucu' => 'PAKh',
+            'sejarah kebudayaan islam' => 'SKI', 'al quran hadis' => 'QH', 'al quran hadits' => 'QH',
+            'baca tulis al quran' => 'BTQ', 'bahasa arab' => 'B_Arab', 'ilmu tafsir' => 'Ilmu_Tafsir',
+            'ilmu hadis' => 'Ilmu_Hadis', 'ilmu hadits' => 'Ilmu_Hadis',
+            'ushul fikih' => 'Ushul_Fikih', 'ushul fiqih' => 'Ushul_Fikih',
+            'ilmu kalam' => 'Ilmu_Kalam', 'akhlak tasawuf' => 'Akhlak_Tasawuf',
+            'pendidikan lingkungan dan budaya jakarta' => 'PLBJ', 'pendidikan lingkungan budaya jakarta' => 'PLBJ',
+            'pendidikan lingkungan hidup' => 'PLH', 'bahasa jawa' => 'B_Jawa', 'bahasa sunda' => 'B_Sunda',
+            'bahasa madura' => 'B_Madura', 'bahasa bali' => 'B_Bali', 'bahasa bugis' => 'B_Bugis',
+            'bahasa makassar' => 'B_Makassar', 'bahasa minangkabau' => 'B_Minang', 'bahasa batak' => 'B_Batak',
+        ];
+        if (isset($abbreviations[$normalized])) {
+            return $abbreviations[$normalized];
+        }
+        $words = preg_split('/\s+/u', $normalized, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $ignored = ['dan', 'di', 'ke', 'dari', 'yang', 'untuk', 'pada', 'serta'];
+        if (mb_strlen((string) $subjectName, 'UTF-8') > 20 && count($words) >= 3) {
+            $initials = array_map(
+                static fn (string $word): string => mb_strtoupper(mb_substr($word, 0, 1, 'UTF-8'), 'UTF-8'),
+                array_values(array_filter($words, static fn (string $word): bool => !in_array($word, $ignored, true)))
+            );
+            return implode('', $initials) ?: 'Mapel';
+        }
+        return Str::slug(trim((string) $subjectName) ?: 'tidak_diketahui', '_');
+    }
+
     /** Build a compact, Windows-safe export filename without record identifiers. */
     private function readableReportFilename(string $prefix, array $parts, string $extension): string
     {
-        $limits = $prefix === 'Hasil_Ujian' ? [20, 24, 18] : [24, 18];
         $segments = collect($parts)
             ->values()
-            ->map(fn ($part, $index) => Str::slug(Str::limit(trim((string) $part) ?: 'tidak_diketahui', $limits[$index] ?? 18, ''), '_'))
+            ->map(fn ($part, $index) => $index === ($prefix === 'Hasil_Ujian' ? 1 : 0)
+                ? $this->subjectFilenameSegment((string) $part)
+                : Str::slug(trim((string) $part) ?: 'tidak_diketahui', '_'))
             ->filter()
             ->unique()
             ->values()
             ->all();
 
         $filename = $prefix.'_'.implode('_', $segments).'.'.$extension;
-        $trimOrder = $prefix === 'Hasil_Ujian' ? [1, 2, 0] : [0, 1];
+        // Keep the final class/rombel segment intact; shorten descriptive segments first.
+        $classIndex = count($segments) - 1;
+        $trimOrder = array_values(array_filter(
+            $prefix === 'Hasil_Ujian' ? [0, 1] : [0],
+            static fn (int $index): bool => $index !== $classIndex
+        ));
         while (strlen($filename) > 65) {
+            $changed = false;
             foreach ($trimOrder as $index) {
-                if (isset($segments[$index]) && strlen($segments[$index]) > 1) {
-                    $segments[$index] = substr($segments[$index], 0, -1);
-                    break;
+                if (!isset($segments[$index]) || $segments[$index] === '') {
+                    continue;
                 }
+                $shortened = preg_replace('/_[^_]+$/', '', $segments[$index]);
+                $segments[$index] = $shortened === $segments[$index] ? '' : $shortened;
+                $changed = true;
+                break;
             }
-            $filename = $prefix.'_'.implode('_', $segments).'.'.$extension;
+            if (!$changed) {
+                break;
+            }
+            $filename = $prefix.'_'.implode('_', array_filter($segments)).'.'.$extension;
         }
 
         return $filename;

@@ -160,4 +160,22 @@ class ItemAnalysisExportTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i', $pdfFilename);
         $this->assertSame(1, substr_count($pdfFilename, 'semua_kelas'));
     }
+    public function test_subject_names_use_standard_kemenag_and_diknas_abbreviations_without_mid_word_truncation(): void
+    {
+        $reflection = new \ReflectionClass(ItemAnalysis::class);
+        $instance = $reflection->newInstanceWithoutConstructor();
+        $method = $reflection->getMethod('subjectFilenameSegment');
+
+        foreach ([
+            ['Ilmu Pengetahuan Alam dan Sosial', 'IPAS'],
+            ['Pendidikan Agama Islam dan Budi Pekerti', 'PAIBP'],
+            ['Sejarah Kebudayaan Islam', 'SKI'],
+            ["Al-Qur'an, Hadis", 'QH'],
+            ['Pendidikan Jasmani, Olahraga, dan Kesehatan', 'PJOK'],
+            ['Teknik Produksi dan Pengolahan Hasil Pertanian', 'TPPHP'],
+        ] as [$subject, $expected]) {
+            $this->assertSame($expected, $method->invoke($instance, $subject), $subject);
+        }
+    }
+
 }
