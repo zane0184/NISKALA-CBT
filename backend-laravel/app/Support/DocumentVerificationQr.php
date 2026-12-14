@@ -126,7 +126,7 @@ final class DocumentVerificationQr
         }
     }
 
-    public static function svg(string $text, int $pixels = 120): string
+    public static function svg(string $text, int $points = 88): string
     {
         if (strlen($text) > 125) {
             $path = parse_url($text, PHP_URL_PATH);
@@ -139,12 +139,12 @@ final class DocumentVerificationQr
             if ($dark) $path .= 'M'.($x + 4).','.($y + 4).'h1v1h-1z';
         }
         $size = $n + 8;
-        return '<svg xmlns="http://www.w3.org/2000/svg" width="'.$pixels.'" height="'.$pixels.'" viewBox="0 0 '.$size.' '.$size.'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="'.$path.'" fill="#000"/></svg>';
+        return '<svg xmlns="http://www.w3.org/2000/svg" width="'.$points.'pt" height="'.$points.'pt" viewBox="0 0 '.$size.' '.$size.'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="'.$path.'" fill="#000"/></svg>';
     }
 
-    public static function dataUri(string $text, int $pixels = 120): string
+    public static function dataUri(string $text, int $points = 88): string
     {
-        return 'data:image/svg+xml;base64,'.base64_encode(self::svg($text, $pixels));
+        return 'data:image/svg+xml;base64,'.base64_encode(self::svg($text, $points));
     }
 
     private static function encode(string $text): array
