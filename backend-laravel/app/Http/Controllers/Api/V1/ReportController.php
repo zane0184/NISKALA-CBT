@@ -229,9 +229,12 @@ class ReportController extends Controller
 
         $this->auditService->log('REPORT_EXPORT_EXCEL', 'Exam', $exam->id, null, ['filters' => $filters]);
 
+        $subjectName = $exam->assessment?->subject?->name;
+        $className = $exam->classrooms?->pluck('name')->filter()->unique()->first() ?: 'Semua_Kelas';
+
         $filename = $this->readableReportFilename('Rekap_Nilai', [
-            $exam->title,
-            $exam->classrooms?->pluck('name')->filter()->implode('_') ?: 'Semua_Kelas',
+            $subjectName ?: Str::limit((string) $exam->title, 24, ''),
+            $className,
         ], 'xlsx');
 
         return Excel::download(new ExamResultsExport($exam, $results), $filename);
@@ -262,9 +265,12 @@ class ReportController extends Controller
             'logoDataUri' => $logoDataUri,
         ]);
 
+        $subjectName = $exam->assessment?->subject?->name;
+        $className = $exam->classrooms?->pluck('name')->filter()->unique()->first() ?: 'Semua_Kelas';
+
         return $pdf->download($this->readableReportFilename('Rekap_Nilai', [
-            $exam->title,
-            $exam->classrooms?->pluck('name')->filter()->implode('_') ?: 'Semua_Kelas',
+            $subjectName ?: Str::limit((string) $exam->title, 24, ''),
+            $className,
         ], 'pdf'));
     }
 
@@ -416,7 +422,7 @@ class ReportController extends Controller
 
         $subjectName = Subject::query()->whereKey($filters['subject_id'] ?? null)->value('name')
             ?? $results->getCollection()->first()?->exam?->assessment?->subject?->name;
-        $className = $studentForPdf->studentProfile?->rombels?->pluck('name')->filter()->implode('_') ?: 'Semua_Kelas';
+        $className = $studentForPdf->studentProfile?->rombels?->pluck('name')->filter()->unique()->first() ?: 'Semua_Kelas';
 
         return $pdf->download($this->readableReportFilename('Hasil_Ujian', [
             $student->name,
@@ -444,7 +450,13 @@ class ReportController extends Controller
             'logoDataUri' => $logoDataUri,
         ]);
 
-        return $pdf->download($this->readableReportFilename('Ringkasan_Ujian', [$exam->title], 'pdf'));
+        $subjectName = $exam->assessment?->subject?->name;
+        $className = $exam->classrooms?->pluck('name')->filter()->unique()->first() ?: 'Semua_Kelas';
+
+        return $pdf->download($this->readableReportFilename('Ringkasan_Ujian', [
+            $subjectName ?: Str::limit((string) $exam->title, 24, ''),
+            $className,
+        ], 'pdf'));
     }
 
     /**
@@ -571,15 +583,29 @@ class ReportController extends Controller
             'data' => $report
         ]);
     }
-    /** Build a Windows-safe, human-readable export filename without record identifiers. */
+    /** Build a compact, Windows-safe export filename without record identifiers. */
     private function readableReportFilename(string $prefix, array $parts, string $extension): string
     {
+        $limits = $prefix === 'Hasil_Ujian' ? [20, 24, 18] : [24, 18];
         $segments = collect($parts)
-            ->map(fn ($part) => Str::slug(trim((string) $part) ?: 'tidak_diketahui', '_'))
+            ->values()
+            ->map(fn ($part, $index) => Str::slug(Str::limit(trim((string) $part) ?: 'tidak_diketahui', $limits[$index] ?? 18, ''), '_'))
             ->filter()
+            ->unique()
+            ->values()
             ->all();
 
-        return $prefix.'_'.implode('_', $segments).'.'.$extension;
+        $filename = $prefix.'_'.implode('_', $segments).'.'.$extension;
+        while (strlen($filename) > 65 && $segments !== []) {
+            $last = array_key_last($segments);
+            $segments[$last] = substr($segments[$last], 0, -1);
+            if ($segments[$last] === '') {
+                array_pop($segments);
+            }
+            $filename = $prefix.'_'.implode('_', $segments).'.'.$extension;
+        }
+
+        return $filename;
     }
 
 }

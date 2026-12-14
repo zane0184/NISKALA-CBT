@@ -87,6 +87,8 @@ class ItemAnalysis extends Component
 
     private function readableExportFilename(string $extension): string
     {
+        $subjectName = $this->exam->assessment?->subject?->name
+            ?: Str::limit((string) $this->exam->title, 24, '');
         $className = ExamParticipant::query()
             ->where('tenant_id', $this->exam->tenant_id)
             ->where('exam_id', $this->exam->getKey())
@@ -96,8 +98,22 @@ class ItemAnalysis extends Component
             ->unique()
             ->first() ?: 'Semua_Kelas';
 
-        return 'Analisis_Butir_Soal_'.Str::slug((string) $this->exam->title, '_')
-            .'_'.Str::slug($className, '_').'.'.$extension;
+        $segments = [
+            Str::slug(Str::limit((string) $subjectName, 24, ''), '_'),
+            Str::slug(Str::limit((string) $className, 18, ''), '_'),
+        ];
+        $filename = 'Analisis_Butir_Soal_'.implode('_', array_filter($segments)).'.'.$extension;
+
+        while (strlen($filename) > 65 && $segments !== []) {
+            $last = array_key_last($segments);
+            $segments[$last] = substr($segments[$last], 0, -1);
+            if ($segments[$last] === '') {
+                array_pop($segments);
+            }
+            $filename = 'Analisis_Butir_Soal_'.implode('_', array_filter($segments)).'.'.$extension;
+        }
+
+        return $filename;
     }
 
     public function render()

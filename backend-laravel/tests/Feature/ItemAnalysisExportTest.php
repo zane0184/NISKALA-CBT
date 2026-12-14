@@ -56,10 +56,11 @@ class ItemAnalysisExportTest extends TestCase
             ->assertSee('Cetak PDF')
             ->assertSee('Kembali ke Hasil Ujian');
 
-        $component->call('exportExcel')
-            ->assertFileDownloaded('Analisis_Butir_Soal_asesmen_sumatif_semua_kelas.xlsx');
-
-        $this->assertDoesNotMatchRegularExpression('/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i', 'Analisis_Butir_Soal_asesmen_sumatif_semua_kelas.xlsx');
+        $excelFilename = 'Analisis_Butir_Soal_asesmen_sumatif_semua_kelas.xlsx';
+        $component->call('exportExcel')->assertFileDownloaded($excelFilename);
+        $this->assertLessThanOrEqual(65, strlen($excelFilename));
+        $this->assertDoesNotMatchRegularExpression('/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i', $excelFilename);
+        $this->assertSame(1, substr_count($excelFilename, 'semua_kelas'));
 
         $exam->setRelation('classrooms', collect([(object) ['name' => 'Kelas 6A']]));
         $export = new FormattedAssessmentExport($exam, collect($items), 'item-analysis');
@@ -153,8 +154,10 @@ class ItemAnalysisExportTest extends TestCase
             @unlink($resultsPath);
         }
 
-        $component->call('exportPdf')
-            ->assertFileDownloaded('Analisis_Butir_Soal_asesmen_sumatif_semua_kelas.pdf');
-        $this->assertDoesNotMatchRegularExpression('/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i', 'Analisis_Butir_Soal_asesmen_sumatif_semua_kelas.pdf');
+        $pdfFilename = 'Analisis_Butir_Soal_asesmen_sumatif_semua_kelas.pdf';
+        $component->call('exportPdf')->assertFileDownloaded($pdfFilename);
+        $this->assertLessThanOrEqual(65, strlen($pdfFilename));
+        $this->assertDoesNotMatchRegularExpression('/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i', $pdfFilename);
+        $this->assertSame(1, substr_count($pdfFilename, 'semua_kelas'));
     }
 }
