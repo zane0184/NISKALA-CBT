@@ -10,6 +10,9 @@
         .results-table th { background-color: #f2f2f2; }
         thead { display: table-header-group; }
         tr { page-break-inside: avoid; }
+        h2 { page-break-after: avoid; }
+        .results-table { page-break-inside: auto; }
+        .results-table tr { page-break-inside: avoid; page-break-after: auto; }
         @page { margin: 18mm 12mm 18mm 12mm; }
         .footer { position: fixed; bottom: 0; left: 0; right: 0; padding: 0 12mm; box-sizing: border-box; text-align: right; font-size: 10px; }
     </style>
@@ -50,6 +53,72 @@
             @endforeach
         </tbody>
     </table>
+
+    @foreach($results as $attempt)
+        @php($detail = $detailedResults[$attempt->id] ?? null)
+        @if($detail)
+            <h2 style="margin-top: 24px; font-size: 14px;">{{ 'II — REKAP KETERCAPAIAN CP / TP / ATP' }}</h2>
+            <p><strong>Ujian:</strong> {{ $attempt->exam->title }}</p>
+            <table class="results-table">
+                <thead>
+                    <tr>
+                        <th width="8%">Kategori</th>
+                        <th>Kode &amp; Deskripsi</th>
+                        <th width="12%">Jumlah Soal</th>
+                        <th width="15%">Ketercapaian</th>
+                        <th width="18%">Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach(['CP', 'TP', 'ATP'] as $category)
+                        @foreach(data_get($detail, 'curriculum.sections.'.$category, []) as $row)
+                            <tr>
+                                <td>{{ $category }}</td>
+                                <td><strong>{{ $row['code'] ?: 'Tanpa Kode' }}</strong><br>{{ $row['description'] }}</td>
+                                <td>{{ $row['question_count'] }}</td>
+                                <td>{{ number_format((float) $row['average_achievement'], 2, ',', '.') }}%</td>
+                                <td>{{ $row['status'] }}</td>
+                            </tr>
+                        @endforeach
+                    @endforeach
+                    @if(($detail['curriculum']['unmapped']['question_count'] ?? 0) > 0)
+                        <tr>
+                            <td colspan="2">Belum Terpetakan</td>
+                            <td>{{ $detail['curriculum']['unmapped']['question_count'] }}</td>
+                            <td>{{ is_numeric($detail['curriculum']['unmapped']['achievement_percentage'] ?? null) ? number_format((float) $detail['curriculum']['unmapped']['achievement_percentage'], 2, ',', '.') : '-' }}</td>
+                            <td>Perlu Penguatan</td>
+                        </tr>
+                    @endif
+                </tbody>
+            </table>
+
+            <h2 style="margin-top: 24px; font-size: 14px;">III — RINCIAN JAWABAN SISWA PER NOMOR SOAL</h2>
+            <table class="results-table">
+                <thead>
+                    <tr>
+                        <th width="6%">No</th>
+                        <th>Ringkasan Soal</th>
+                        <th>Jawaban Siswa</th>
+                        <th width="15%">Status</th>
+                        <th width="14%">Skor</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($detail['questions'] as $question)
+                        <tr>
+                            <td>{{ $question['number'] }}</td>
+                            <td>{{ $question['question'] }}</td>
+                            <td>{{ $question['answer'] }}</td>
+                            <td>{{ $question['status'] }}</td>
+                            <td>{{ number_format($question['awarded'], 2, ',', '.') }} / {{ number_format($question['maximum'], 2, ',', '.') }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="5">Rincian jawaban belum tersedia.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        @endif
+    @endforeach
 
     <div class="footer">
         Dicetak pada: {{ now()->format('d/m/Y H:i:s') }}

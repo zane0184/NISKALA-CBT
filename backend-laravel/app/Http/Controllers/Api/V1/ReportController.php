@@ -14,6 +14,10 @@ use App\Services\Reporting\StudentResultReportService;
 use App\Services\Reporting\ExamSummaryReportService;
 use App\Services\Reporting\QuestionReportService;
 use App\Services\Reporting\ReportHeaderService;
+use App\Services\TeacherPortal\ExamCurriculumAchievementService;
+use App\Models\ExamAttemptScoreCurrent;
+use App\Models\ExamQuestionScore;
+use Illuminate\Support\Str;
 use App\Services\SchoolProfileResolver;
 use App\Services\AuditService;
 use Illuminate\Http\Request;
@@ -303,9 +307,103 @@ class ReportController extends Controller
             }])
             ->firstOrFail();
 
+        // Build per-attempt report details without changing the student-wide
+        // export contract: a scoped export can still contain multiple exams.
+        $detailedResults = [];
+        foreach ($results->getCollection() as $attempt) {
+            $exam = $attempt->exam;
+            if (!$exam || (string) $exam->tenant_id !== (string) $attempt->tenant_id) {
+                continue;
+            }
+
+            $detailedResults[$attempt->id] = [
+                'curriculum' => app(ExamCurriculumAchievementService::class)->forExam($exam, $attempt),
+                'questions' => [],
+            ];
+
+            $pointer = ExamAttemptScoreCurrent::query()
+                ->where('tenant_id', $attempt->tenant_id)
+                ->where('attempt_id', $attempt->id)
+                ->first();
+
+            if (!$pointer) {
+                continue;
+            }
+
+            $questionScores = ExamQuestionScore::query()
+                ->where('tenant_id', $attempt->tenant_id)
+                ->where('exam_id', $exam->id)
+                ->where('attempt_id', $attempt->id)
+                ->where('scoring_version', $pointer->scoring_version)
+                ->with('snapshot')
+                ->get()
+                ->sortBy(fn (ExamQuestionScore $score) => $score->snapshot?->sequence ?? PHP_INT_MAX)
+                ->values();
+
+            foreach ($questionScores as $questionScore) {
+                $snapshot = $questionScore->snapshot;
+                if (!$snapshot) {
+                    continue;
+                }
+
+                $payload = is_array($questionScore->evaluated_answer_snapshot)
+                    ? $questionScore->evaluated_answer_snapshot
+                    : [];
+                $type = strtoupper((string) $questionScore->question_type);
+                $optionRows = collect($snapshot->snapshot_options ?? [])->values();
+                $selectedIds = $type === 'COMPLEX_MULTIPLE_CHOICE' || $type === 'MULTIPLE_RESPONSE'
+                    ? (array) ($payload['selected_option_ids'] ?? [])
+                    : array_values(array_filter([$payload['selected_option_id'] ?? null]));
+                $choiceTypes = ['MC', 'MULTIPLE_CHOICE', 'COMPLEX_MULTIPLE_CHOICE', 'TRUE_FALSE', 'TF', 'MULTIPLE_RESPONSE'];
+                $answers = [];
+
+                if (in_array($type, $choiceTypes, true)) {
+                    foreach ($selectedIds as $selectedId) {
+                        $index = $optionRows->search(fn ($option) =>
+                            (string) data_get($option, 'id', data_get($option, 'option_id', data_get($option, 'uuid', ''))) === (string) $selectedId
+                        );
+                        if ($index === false) {
+                            continue;
+                        }
+
+                        $option = $optionRows[$index];
+                        $answers[] = chr(65 + $index).'. '.(string) data_get(
+                            $option,
+                            'text',
+                            data_get($option, 'label', data_get($option, 'content', data_get($option, 'value', '')))
+                        );
+                    }
+                } else {
+                    $answerText = trim((string) ($payload['text'] ?? ''));
+                    if ($answerText !== '') {
+                        $answers[] = $answerText;
+                    }
+                }
+
+                $stem = html_entity_decode(strip_tags((string) $snapshot->snapshot_stem), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                $stem = trim((string) preg_replace('/\\s+/u', ' ', $stem));
+                $status = in_array($type, ['ESSAY', 'SHORT_ANSWER'], true)
+                    ? 'Uraian'
+                    : ($questionScore->scoring_status === 'GRADED'
+                        ? 'Dinilai Guru'
+                        : ((float) $questionScore->max_score > 0
+                            && (float) $questionScore->awarded_score >= (float) $questionScore->max_score ? 'Benar' : 'Salah'));
+
+                $detailedResults[$attempt->id]['questions'][] = [
+                    'number' => (int) $snapshot->sequence + 1,
+                    'question' => Str::limit($stem, 220, '…'),
+                    'answer' => $answers === [] ? 'Tidak dijawab' : implode('; ', $answers),
+                    'status' => $status,
+                    'awarded' => (float) $questionScore->awarded_score,
+                    'maximum' => (float) $questionScore->max_score,
+                ];
+            }
+        }
+
         $pdf = Pdf::loadView('reports.pdf.student-results', [
             'student' => $studentForPdf,
             'results' => $results,
+            'detailedResults' => $detailedResults,
             'tenant' => $tenant,
             'logoDataUri' => $logoDataUri,
         ]);

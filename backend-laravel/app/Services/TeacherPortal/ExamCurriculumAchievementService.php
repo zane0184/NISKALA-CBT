@@ -21,7 +21,7 @@ class ExamCurriculumAchievementService
      * Summarize curriculum achievement from the authoritative active scoring
      * version. Historical scoring versions and unsubmitted attempts are excluded.
      */
-    public function forExam(Exam $exam): array
+    public function forExam(Exam $exam, ?ExamAttempt $onlyAttempt = null): array
     {
         $tenantId = (string) $exam->tenant_id;
         $snapshots = ExamQuestionSnapshot::query()
@@ -35,6 +35,7 @@ class ExamCurriculumAchievementService
             ->where('exam_id', $exam->id)
             ->where('tenant_id', $tenantId)
             ->where('status', 'SUBMITTED')
+            ->when($onlyAttempt, fn ($query) => $query->whereKey($onlyAttempt->id))
             ->with('participant')
             ->get();
 
