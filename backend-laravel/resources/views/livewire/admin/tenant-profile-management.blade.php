@@ -59,6 +59,11 @@
                     <input id="principalName" wire:model.blur="principalName" class="w-full rounded-xl border border-cardBorder px-3.5 py-2.5 text-sm" maxlength="180">
                     @error('principalName')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
                 </div>
+                <div>
+                    <label for="principalNip" class="mb-1 block text-xs font-bold text-textSecondary">NIP / NIK Kepala Madrasah</label>
+                    <input id="principalNip" wire:model.blur="principalNip" class="w-full rounded-xl border border-cardBorder px-3.5 py-2.5 text-sm" maxlength="30" inputmode="numeric">
+                    @error('principalNip')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                </div>
             </div>
         </section>
 
