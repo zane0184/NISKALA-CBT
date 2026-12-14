@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Contexts\TenantContext;
+use App\Exports\ExamResultsExport;
 use App\Exports\FormattedAssessmentExport;
 use App\Livewire\Teacher\ItemAnalysis;
 use App\Models\Exam;
@@ -108,6 +109,22 @@ class ItemAnalysisExportTest extends TestCase
             $this->assertSame('Asesmen Sumatif', $payload['exam_title']);
             $this->assertSame('Matematika', $payload['subject_name']);
             $this->assertSame('Kelas 6A', $payload['class_name']);
+        }
+
+
+        $resultsExport = new ExamResultsExport($exam, collect());
+        $resultsXlsx = Excel::raw($resultsExport, \Maatwebsite\Excel\Excel::XLSX);
+        $resultsPath = tempnam(sys_get_temp_dir(), 'niskala-results-xlsx-');
+        file_put_contents($resultsPath, $resultsXlsx);
+        try {
+            $resultsSheet = IOFactory::load($resultsPath)->getActiveSheet();
+            $this->assertSame('Kelas 6A', $resultsSheet->getCell('B5')->getValue());
+            $this->assertSame(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN, $resultsSheet->getStyle('A7:M7')->getBorders()->getAllBorders()->getBorderStyle());
+            $this->assertSame(\PhpOffice\PhpSpreadsheet\Style\Border::BORDER_NONE, $resultsSheet->getStyle('A8:M16')->getBorders()->getAllBorders()->getBorderStyle());
+            $this->assertSame('Mengetahui, Kepala Madrasah', $resultsSheet->getCell('A11')->getValue());
+            $this->assertSame('Guru Mata Pelajaran', $resultsSheet->getCell('L11')->getValue());
+        } finally {
+            @unlink($resultsPath);
         }
 
         $component->call('exportPdf')
