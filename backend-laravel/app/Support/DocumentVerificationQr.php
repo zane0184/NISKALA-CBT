@@ -144,7 +144,47 @@ final class DocumentVerificationQr
 
     public static function dataUri(string $text, int $points = 88): string
     {
-        return 'data:image/svg+xml;base64,'.base64_encode(self::svg($text, $points));
+        if (! extension_loaded('gd') || ! function_exists('imagecreatetruecolor')) {
+            return 'data:image/svg+xml;base64,'.base64_encode(self::svg($text, $points));
+        }
+
+        if (strlen($text) > 125) {
+            $path = parse_url($text, PHP_URL_PATH);
+            $text = is_string($path) && $path !== '' ? $path : '/v/verification';
+        }
+
+        $matrix = self::encode($text);
+        $modules = count($matrix) + 8;
+        $pixels = 240;
+        $image = imagecreatetruecolor($pixels, $pixels);
+        $white = imagecolorallocate($image, 255, 255, 255);
+        $black = imagecolorallocate($image, 0, 0, 0);
+        imagefill($image, 0, 0, $white);
+
+        foreach ($matrix as $y => $row) {
+            foreach ($row as $x => $dark) {
+                if (! $dark) {
+                    continue;
+                }
+
+                $left = (int) floor(($x + 4) * $pixels / $modules);
+                $top = (int) floor(($y + 4) * $pixels / $modules);
+                $right = (int) ceil(($x + 5) * $pixels / $modules) - 1;
+                $bottom = (int) ceil(($y + 5) * $pixels / $modules) - 1;
+                imagefilledrectangle($image, $left, $top, $right, $bottom, $black);
+            }
+        }
+
+        ob_start();
+        imagepng($image);
+        $pngBinary = ob_get_clean();
+        imagedestroy($image);
+
+        if (! is_string($pngBinary) || $pngBinary === '') {
+            return 'data:image/svg+xml;base64,'.base64_encode(self::svg($text, $points));
+        }
+
+        return 'data:image/png;base64,'.base64_encode($pngBinary);
     }
 
     private static function encode(string $text): array
