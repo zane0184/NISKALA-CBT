@@ -12,6 +12,7 @@
 
     $schoolProfile = $schoolProfile ?? $school ?? null;
     $tenant = $tenant ?? null;
+    $exam = $exam ?? null;
     $timezone = $schoolProfile->timezone ?? $tenant->timezone ?? config('app.timezone', 'Asia/Jakarta');
     if (blank($timezone) || $timezone === 'UTC') {
         $timezone = 'Asia/Jakarta';
