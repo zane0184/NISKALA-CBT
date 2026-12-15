@@ -908,7 +908,13 @@ class AdminUatFixesTest extends TestCase
         $this->assertStringContainsString('rapor-kinerja-seluruh-guru.pdf', (string) $pdf->headers->get('content-disposition'));
         $excel = $dashboard->downloadTeacherPerformanceExcel();
         $this->assertStringContainsString('rekap-pkg-evaluasi.xlsx', (string) $excel->headers->get('content-disposition'));
+        $emptyZip = $dashboard->downloadPkkmEvidenceZip();
+        $this->assertNull($emptyZip, 'Empty PKKM bundles must show a friendly notice instead of HTTP 422.');
+        $this->assertSame('Belum ada dokumen ujian yang tersedia untuk dibundel ke file ZIP.', session('zip-warning'));
+
+        \\App\\Models\\Exam::factory()->create(['status' => 'CLOSED', 'locked_at' => now()]);
         $zip = $dashboard->downloadPkkmEvidenceZip();
+        $this->assertSame(200, $zip->getStatusCode());
         $this->assertStringContainsString('bundel-bukti-fisik-pkkm.zip', (string) $zip->headers->get('content-disposition'));
     }
 
