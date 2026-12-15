@@ -365,7 +365,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () use ($a
     Route::get('/account/profile', function () use ($accountProfileUser) {
         $user = $accountProfileUser();
         $avatarUrl = $user->avatar_url;
-        $schoolProfile = \\App\\Models\\SchoolProfile::query()->first();
+        $schoolProfile = \App\Models\SchoolProfile::query()->first();
         $isKamad = $user->hasExactRole('KAMAD');
         $isPengawas = $user->hasExactRole('PENGAWAS_MADRASAH');
         $isProfessionalRole = $isKamad || $isPengawas;
