@@ -190,13 +190,21 @@ class KamadDashboard extends Component
         $teacherOptions = TeacherProfile::query()->with('user')->whereHas('user', fn ($q) => $q->where('is_active', true))
             ->orderBy('full_name')->get(['user_id', 'full_name']);
         $subjectOptions = \\App\\Models\\Subject::query()->orderBy('name')->get(['id', 'name']);
+        $recentSupervisionNotes = $activeTeacherIds->flatMap(function ($teacherUserId) use ($teacherOptions) {
+            return collect(SupervisionNotesStore::forTeacher((string) $teacherUserId))->map(function (array $entry) use ($teacherOptions, $teacherUserId) {
+                $teacher = $teacherOptions->firstWhere('user_id', $teacherUserId);
+                $entry['teacher_name'] = $teacher?->full_name ?: $teacher?->user?->name ?: 'Guru';
+                return $entry;
+            });
+        })->sortByDesc('created_at')->take(8)->values();
+
         $selectedTeacher = $this->noteTeacherId !== '' ? $this->teacherProfile($this->noteTeacherId) : null;
         $selectedNotes = $selectedTeacher ? SupervisionNotesStore::forTeacher((string) $selectedTeacher->user_id) : [];
 
         return view('livewire.kamad.kamad-dashboard', compact(
             'page', 'totalStudents', 'totalTeachers', 'activeExams', 'attendancePresent',
             'attendanceMarked', 'attendanceRate', 'averageExamResult', 'exams', 'teachers',
-            'readiness', 'selectedTeacher', 'selectedNotes', 'teacherOptions', 'subjectOptions'
+            'readiness', 'selectedTeacher', 'selectedNotes', 'teacherOptions', 'subjectOptions', 'recentSupervisionNotes'
         ))->with('portalTitle', $this->portalTitle)->layout('layouts.app');
     }
 }
