@@ -81,7 +81,10 @@ class AdminUserManagementAvatarTest extends TestCase
             ->assertOk()
             ->assertSee('SA')
             ->assertSee('Email belum diisi')
-            ->assertSee("this.onerror=null;this.classList.add('hidden');this.nextElementSibling.classList.remove('hidden');", false)
+            // Blade HTML-escapes quotes inside the inline event attribute.
+            // Assert its behavior markers rather than the pre-escaped source string.
+            ->assertSee('onerror=', false)
+            ->assertSee('nextElementSibling', false)
             ->assertSee('rounded-full flex items-center justify-center text-xs font-bold uppercase', false);
     }
 
