@@ -7,6 +7,7 @@ use App\Models\ExamAttemptScoreCurrent;
 use App\Models\ExamParticipant;
 use App\Models\Question;
 use App\Models\StudentProfile;
+use App\Models\Subject;
 use App\Models\TeacherProfile;
 use App\Support\SupervisionNotesStore;
 use Illuminate\Support\Facades\Validator;
@@ -189,7 +190,7 @@ class KamadDashboard extends Component
 
         $teacherOptions = TeacherProfile::query()->with('user')->whereHas('user', fn ($q) => $q->where('is_active', true))
             ->orderBy('full_name')->get(['user_id', 'full_name']);
-        $subjectOptions = \\App\\Models\\Subject::query()->orderBy('name')->get(['id', 'name']);
+        $subjectOptions = Subject::query()->orderBy('name')->get(['id', 'name']);
         $recentSupervisionNotes = $activeTeacherIds->flatMap(function ($teacherUserId) use ($teacherOptions) {
             return collect(SupervisionNotesStore::forTeacher((string) $teacherUserId))
                 ->filter(fn (array $entry) => ($entry['author_role'] ?? null) === 'PENGAWAS_MADRASAH')
