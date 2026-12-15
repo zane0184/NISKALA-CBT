@@ -208,6 +208,7 @@ class TenantProfileDualWriteTest extends TestCase
 
         $component = Livewire::test(TenantProfileManagement::class)
             ->set('additionalInfo', $nested)
+            ->set('letterheadInstitution', 'KEMENTERIAN UJI')
             ->call('save')
             ->assertHasNoErrors()
             ->call('save')
