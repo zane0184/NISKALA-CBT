@@ -63,11 +63,11 @@ class TenantProfileDualWriteTest extends TestCase
             $this->assertStringContainsString($expected, $html);
         }
         $this->assertSame('KEMENTERIAN UJI', $profile->fresh()->letterhead_settings['institution']);
-        $this->assertStringContainsString('font-size:14pt', $html);
-        $this->assertStringContainsString('font-size:12.5pt', $html);
-        $this->assertStringContainsString('font-size:11.5pt', $html);
-        $this->assertStringContainsString('color:#000000', $html);
-        $this->assertStringContainsString('border-top:2.5px solid #000000', $html);
+        $this->assertStringContainsString('FONT-SIZE:14PT', $html);
+        $this->assertStringContainsString('FONT-SIZE:12.5PT', $html);
+        $this->assertStringContainsString('FONT-SIZE:11.5PT', $html);
+        $this->assertStringContainsString('COLOR:#000000', $html);
+        $this->assertStringContainsString('BORDER-TOP:2.5PX SOLID #000000', $html);
     }
 
     public function test_letterhead_settings_render_private_foundation_without_ministry_header(): void
@@ -100,11 +100,11 @@ class TenantProfileDualWriteTest extends TestCase
         $this->assertStringContainsString('MADRASAH SWASTA UJI', $html);
         $this->assertStringContainsString('BADAN PENYELENGGARA', $html);
         $this->assertStringNotContainsString('KEMENTERIAN AGAMA REPUBLIK INDONESIA', $html);
-        $this->assertStringContainsString('style="color:#1d4ed8"', $html);
-        $this->assertStringContainsString('border-top:2.5px solid #1d4ed8', $html);
-        $this->assertStringContainsString('font-size:12pt', $html);
-        $this->assertStringContainsString('font-size:15.5pt', $html);
-        $this->assertStringContainsString('font-size:9pt', $html);
+        $this->assertStringContainsString('STYLE="COLOR:#1D4ED8"', $html);
+        $this->assertStringContainsString('BORDER-TOP:2.5PX SOLID #1D4ED8', $html);
+        $this->assertStringContainsString('FONT-SIZE:12PT', $html);
+        $this->assertStringContainsString('FONT-SIZE:15.5PT', $html);
+        $this->assertStringContainsString('FONT-SIZE:9PT', $html);
         $this->assertSame('#1d4ed8', SchoolProfile::query()->first()->letterhead_settings['title_color']);
         $this->assertTrue(SchoolProfile::query()->first()->letterhead_settings['color_rule']);
     }
