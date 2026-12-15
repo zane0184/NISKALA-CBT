@@ -101,9 +101,17 @@ class MonitoringBeritaAcaraTest extends TestCase
             'roomName' => '',
             'notes' => '',
             'printedAt' => $date->copy(),
+            'issuedAtText' => '04 Desember 2026',
+            'principalQrDataUri' => 'data:image/png;base64,cHJpbmNpcGFs',
+            'proctorQrDataUri' => 'data:image/png;base64,cHJvdG9y',
+            'proctorNip' => null,
         ])->render();
 
         $this->assertStringContainsString('Jumat, 04 Desember 2026', $html);
+        $this->assertStringContainsString('kop-container', $html);
+        $this->assertStringContainsString('data:image/png;base64,cHJpbmNpcGFs', $html);
+        $this->assertStringContainsString('data:image/png;base64,cHJvdG9y', $html);
+        $this->assertStringContainsString('NIP. -', $html);
         $this->assertStringContainsString('04 Desember 2026', $html);
     }
 
