@@ -1,29 +1,30 @@
 <div class="mx-auto max-w-7xl space-y-6 p-4 md:p-8">
+    @php($isPengawasPortal = str_starts_with($page, 'pengawas.'))
     <header class="flex flex-wrap items-center justify-between gap-4">
         <div><p class="text-xs font-bold uppercase tracking-wider text-emerald-700">Portal {{ $portalTitle }}</p>
-            <h1 class="mt-1 text-2xl font-extrabold text-navy-900">{{ $page === 'kamad.teachers' ? 'Supervisi Kinerja Guru' : ($page === 'kamad.reports' ? 'Arsip Laporan & Analisis Ujian' : 'Dashboard Utama') }}</h1>
+            <h1 class="mt-1 text-2xl font-extrabold text-navy-900">{{ $page === 'kamad.teachers' || $page === 'pengawas.teachers' ? 'Rapor Kinerja Guru' : (in_array($page, ['kamad.reports', 'pengawas.reports'], true) ? 'Bukti Fisik & Laporan' : 'Dashboard Supervisi & Kesiapan PKKM') }}</h1>
             <p class="mt-1 text-sm text-textSecondary">Pemantauan read-only data evaluasi pada instalasi madrasah ini.</p></div>
         <form method="POST" action="{{ route('logout') }}">@csrf<button class="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-semibold text-red-700">Logout</button></form>
     </header>
 
-    @if($page === 'kamad.dashboard')
+    @if(in_array($page, ['kamad.dashboard', 'pengawas.dashboard'], true))
         <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5" aria-label="Ringkasan eksekutif">
             @foreach([['Siswa Aktif',$totalStudents],['Guru Aktif',$totalTeachers],['Ujian Berlangsung',$activeExams],['Kehadiran',$attendanceRate === null ? '—' : number_format($attendanceRate,1).'%'],['Rata-rata Hasil Ujian',$averageExamResult === null ? '—' : number_format($averageExamResult,2)]] as [$label,$value])
                 <article class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm"><p class="text-xs font-bold uppercase text-textSecondary">{{ $label }}</p><p class="mt-2 text-3xl font-extrabold text-navy-900">{{ is_numeric($value) ? number_format($value) : $value }}</p></article>
             @endforeach
         </section>
         <section class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm">
-            <h2 class="text-lg font-bold text-navy-900">Kesiapan Evaluasi Guru</h2>
+            <h2 class="text-lg font-bold text-navy-900">Indikator Kesiapan Bukti Fisik PKKM</h2>
             <div class="mt-4 grid gap-4 sm:grid-cols-3">
-                <div><p class="text-sm text-textSecondary">Guru dengan bank soal</p><p class="text-2xl font-bold">{{ $readiness['teachers_with_questions'] }}</p></div>
-                <div><p class="text-sm text-textSecondary">Ujian terlaksana</p><p class="text-2xl font-bold">{{ $readiness['completed_exams'] }}</p></div>
-                <div><p class="text-sm text-textSecondary">Ketuntasan rata-rata</p><p class="text-2xl font-bold">{{ $readiness['completion_rate'] === null ? '—' : $readiness['completion_rate'].'%' }}</p></div>
+                <div><p class="text-sm text-textSecondary">Guru dengan bank soal terpetakan CP/TP/ATP</p><p class="text-2xl font-bold">{{ $readiness['mapped_teacher_count'] }} / {{ $totalTeachers }} ({{ $readiness['mapped_teacher_percent'] }}%)</p></div>
+                <div><p class="text-sm text-textSecondary">Ujian terlaksana · berita acara terkunci</p><p class="text-2xl font-bold">{{ $readiness['completed_exams'] }} · {{ $readiness['minutes_available'] }}</p></div>
+                <div><p class="text-sm text-textSecondary">Analisis butir · ketuntasan siswa</p><p class="text-lg font-bold">{{ $readiness['analysis_available'] ? 'Tersedia' : 'Belum tersedia' }} · {{ $readiness['completion_rate'] === null ? '—' : $readiness['completion_rate'].'%' }}</p></div>
             </div>
-            <div class="mt-5 flex flex-wrap gap-3"><a class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white" href="{{ route('kamad.teachers') }}">Supervisi Kinerja Guru</a><a class="rounded-lg border border-cardBorder px-4 py-2 text-sm font-bold" href="{{ route('kamad.reports') }}">Arsip Laporan Ujian</a></div>
+            <div class="mt-5 flex flex-wrap gap-3"><a class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white" href="{{ route($isPengawasPortal ? 'pengawas.teachers' : 'kamad.teachers') }}">Rapor Kinerja Guru</a><a class="rounded-lg border border-cardBorder px-4 py-2 text-sm font-bold" href="{{ route($isPengawasPortal ? 'pengawas.reports' : 'kamad.reports') }}">Bukti Fisik & Laporan</a></div>
         </section>
         <section class="rounded-2xl border border-cardBorder bg-white p-5"><h2 class="font-bold">Ringkasan Pelaksanaan Ujian</h2><div class="mt-3 divide-y">@forelse($exams as $exam)<div class="flex flex-wrap justify-between gap-2 py-3"><strong>{{ $exam->title }}</strong><span class="text-sm text-textSecondary">{{ $exam->subject?->name ?? '—' }} · {{ $exam->status }}</span></div>@empty<p class="py-4 text-sm text-textSecondary">Belum ada ujian.</p>@endforelse</div></section>
 
-    @elseif($page === 'kamad.teachers')
+    @elseif(in_array($page, ['kamad.teachers', 'pengawas.teachers'], true))
         @if(session('supervision-status'))<p role="status" class="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{{ session('supervision-status') }}</p>@endif
         <section class="space-y-4">
             @forelse($teachers as $row)
@@ -49,8 +50,8 @@
             <section class="rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm">
                 <div class="flex items-center justify-between gap-3"><h2 class="text-lg font-bold">Riwayat Pembinaan — {{ $selectedTeacher->full_name ?: $selectedTeacher->user?->name }}</h2><button wire:click="$set('noteTeacherId','')" class="text-sm text-textSecondary">Tutup</button></div>
                 <div class="mt-4 space-y-3">@forelse($selectedNotes as $entry)<article class="rounded-lg bg-gray-50 p-3"><p class="text-xs text-textSecondary">{{ $entry['author_name'] ?? '—' }} · {{ $entry['author_role'] ?? '—' }} · {{ $entry['created_at'] ?? '—' }}</p><p class="mt-2 text-sm">{{ $entry['note'] ?? '' }}</p>@if(!empty($entry['follow_up']))<p class="mt-2 text-sm"><strong>Tindak lanjut:</strong> {{ $entry['follow_up'] }}</p>@endif</article>@empty<p class="text-sm text-textSecondary">Belum ada catatan pembinaan.</p>@endforelse</div>
-                @if(auth()->user()->hasExactRole('KAMAD'))
-                    <form wire:submit="saveSupervisionNote" class="mt-5 space-y-3"><label class="block text-sm font-semibold">Catatan Pembinaan<textarea wire:model="note" required maxlength="5000" rows="3" class="mt-1 w-full rounded-lg border border-cardBorder p-3"></textarea></label><label class="block text-sm font-semibold">Rencana Tindak Lanjut<textarea wire:model="followUp" maxlength="5000" rows="2" class="mt-1 w-full rounded-lg border border-cardBorder p-3"></textarea></label><button class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Simpan Catatan</button></form>
+                @if(auth()->user()->hasExactlyOneOfRoles(['KAMAD', 'PENGAWAS_MADRASAH']))
+                    <form wire:submit="saveSupervisionNote" class="mt-5 space-y-3"><label class="block text-sm font-semibold">{{ $isPengawasPortal ? 'Catatan / Rekomendasi Supervisi Pengawas' : 'Catatan Pembinaan' }}<textarea wire:model="note" required maxlength="5000" rows="3" class="mt-1 w-full rounded-lg border border-cardBorder p-3"></textarea></label><label class="block text-sm font-semibold">Rencana Tindak Lanjut<textarea wire:model="followUp" maxlength="5000" rows="2" class="mt-1 w-full rounded-lg border border-cardBorder p-3"></textarea></label><button class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">{{ $isPengawasPortal ? 'Simpan Rekomendasi Pengawas' : 'Simpan Catatan' }}</button></form>
                 @endif
             </section>
         @endif
@@ -58,7 +59,7 @@
     @else
         <section class="rounded-2xl border border-cardBorder bg-white p-5">
             <h2 class="font-bold">Filter Arsip Ujian</h2>
-            <div class="mt-3 grid gap-3 md:grid-cols-3"><input wire:model.live="teacherFilter" placeholder="ID pengguna guru" class="rounded-lg border p-2"><input wire:model.live="subjectFilter" placeholder="ID mata pelajaran" class="rounded-lg border p-2"><select wire:model.live="statusFilter" class="rounded-lg border p-2"><option value="">Semua status</option>@foreach(['DRAFT','PUBLISHED','CLOSED','CANCELLED','ARCHIVED'] as $status)<option value="{{ $status }}">{{ $status }}</option>@endforeach</select></div>
+            <div class="mt-3 grid gap-3 md:grid-cols-3"><select wire:model.live="teacherFilter" class="rounded-lg border p-2"><option value="">Semua guru</option>@foreach($teacherOptions as $option)<option value="{{ $option->user_id }}">{{ $option->full_name ?: $option->user?->name }}</option>@endforeach</select><select wire:model.live="subjectFilter" class="rounded-lg border p-2"><option value="">Semua mata pelajaran</option>@foreach($subjectOptions as $subject)<option value="{{ $subject->id }}">{{ $subject->name }}</option>@endforeach</select><select wire:model.live="statusFilter" class="rounded-lg border p-2"><option value="">Semua status</option>@foreach(['DRAFT','PUBLISHED','CLOSED','CANCELLED','ARCHIVED'] as $status)<option value="{{ $status }}">{{ $status }}</option>@endforeach</select></div>
         </section>
         <section class="overflow-x-auto rounded-2xl border border-cardBorder bg-white">
             <table class="w-full min-w-[760px] text-left text-sm"><thead class="bg-gray-50 text-xs uppercase text-textSecondary"><tr><th class="p-4">Ujian</th><th class="p-4">Guru</th><th class="p-4">Mapel</th><th class="p-4">Status</th><th class="p-4">Laporan</th></tr></thead><tbody class="divide-y">
@@ -68,5 +69,5 @@
             <p class="p-4 text-xs text-textSecondary">PDF berita acara memuat QR verifikasi TTE Kepala Madrasah dan Pengawas/Proktor. Akses Kamad/Pengawas dibatasi pada ujian terkunci di instalasi madrasah yang sama.</p>
         </section>
     @endif
-    <p class="text-center text-xs text-textSecondary">CBT Madrasah · {{ $portalTitle }} · Akses read-only untuk data ujian</p>
+    <p class="text-center text-xs text-textSecondary">CBT Madrasah · {{ $portalTitle }} · Peninjauan bukti fisik dan catatan supervisi</p>
 </div>
