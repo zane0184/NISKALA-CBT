@@ -39,6 +39,20 @@
 
     @elseif(in_array($page, ['kamad.teachers', 'pengawas.teachers'], true))
         @if(session('supervision-status'))<p role="status" class="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{{ session('supervision-status') }}</p>@endif
+        @if($isPengawasPortal)
+            <section class="rounded-xl border border-cardBorder bg-white p-4 space-y-3">
+                <h2 class="font-bold">Filter Rapor PKG</h2>
+                <div class="grid gap-3 md:grid-cols-3">
+                    <input wire:model.live.debounce.300ms="teacherSearch" class="rounded-lg border p-2" placeholder="Cari nama / NIP guru">
+                    <select wire:model.live="teacherSubjectFilter" class="rounded-lg border p-2"><option value="">Semua mata pelajaran</option>@foreach($subjectOptions as $subject)<option value="{{ $subject->name }}">{{ $subject->name }}</option>@endforeach</select>
+                    <select wire:model.live="performanceFilter" class="rounded-lg border p-2"><option value="">Semua predikat</option>@foreach(['Amat Baik','Baik','Cukup','Perlu Pembinaan'] as $predicate)<option value="{{ $predicate }}">{{ $predicate }}</option>@endforeach</select>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button wire:click="downloadTeacherPerformancePdf" class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Unduh Rekap Rapor Kinerja Seluruh Guru (PDF)</button>
+                    <button wire:click="downloadTeacherPerformanceExcel" class="rounded-lg border border-emerald-700 px-4 py-2 text-sm font-bold text-emerald-800">Ekspor Rekap PKG Evaluasi (.xlsx)</button>
+                </div>
+            </section>
+        @endif
         <section class="space-y-4">
             @forelse($teachers as $row)
                 @php($teacher = $row['profile']) @php($metric = $row['metrics'])
@@ -55,6 +69,7 @@
                         <div class="rounded-lg bg-gray-50 p-3"><p class="text-xs text-textSecondary">Ujian selesai / aktif</p><p class="font-bold">{{ $metric['completed_exams'] }} / {{ $metric['active_exams'] }}</p></div>
                         <div class="rounded-lg bg-gray-50 p-3"><p class="text-xs text-textSecondary">Analisis butir</p><p class="font-bold">{{ $metric['analysis_available'] ? 'Tersedia' : 'Belum tersedia' }}</p></div>
                         <div class="rounded-lg bg-gray-50 p-3"><p class="text-xs text-textSecondary">Rata-rata / ketuntasan</p><p class="font-bold">{{ $metric['average_score'] ?? '—' }} / {{ $metric['completion_percent'] === null ? '—' : $metric['completion_percent'].'%' }}</p></div>
+                        <div class="rounded-lg bg-gray-50 p-3"><p class="text-xs text-textSecondary">Predikat Kinerja</p><p class="font-bold">{{ $metric['predicate'] }} · {{ $metric['performance_score'] }}%</p></div>
                         <div class="rounded-lg bg-gray-50 p-3"><p class="text-xs text-textSecondary">Catatan Pembinaan Kamad</p><p class="font-bold">{{ collect($metric['notes'])->where('author_role', 'KAMAD')->count() }} catatan</p></div>
                     </div>
                 </article>
@@ -65,12 +80,24 @@
                 <div class="flex items-center justify-between gap-3"><h2 class="text-lg font-bold">Riwayat Pembinaan — {{ $selectedTeacher->full_name ?: $selectedTeacher->user?->name }}</h2><button wire:click="$set('noteTeacherId','')" class="text-sm text-textSecondary">Tutup</button></div>
                 <div class="mt-4 space-y-3">@forelse($selectedNotes as $entry)<article class="rounded-lg bg-gray-50 p-3"><p class="text-xs text-textSecondary">{{ $entry['author_name'] ?? '—' }} · {{ $entry['author_role'] ?? '—' }} · {{ $entry['created_at'] ?? '—' }}</p><p class="mt-2 text-sm">{{ $entry['note'] ?? '' }}</p>@if(!empty($entry['follow_up']))<p class="mt-2 text-sm"><strong>Tindak lanjut:</strong> {{ $entry['follow_up'] }}</p>@endif</article>@empty<p class="text-sm text-textSecondary">Belum ada catatan pembinaan.</p>@endforelse</div>
                 @if(auth()->user()->hasExactlyOneOfRoles(['KAMAD', 'PENGAWAS_MADRASAH']))
-                    <form wire:submit="saveSupervisionNote" class="mt-5 space-y-3"><label class="block text-sm font-semibold">{{ $isPengawasPortal ? 'Catatan / Rekomendasi Supervisi Pengawas' : 'Catatan Pembinaan' }}<textarea wire:model="note" required maxlength="5000" rows="3" class="mt-1 w-full rounded-lg border border-cardBorder p-3"></textarea></label><label class="block text-sm font-semibold">Rencana Tindak Lanjut<textarea wire:model="followUp" maxlength="5000" rows="2" class="mt-1 w-full rounded-lg border border-cardBorder p-3"></textarea></label><button class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">{{ $isPengawasPortal ? 'Simpan Rekomendasi Pengawas' : 'Simpan Catatan' }}</button></form>
+                    <form wire:submit="saveSupervisionNote" class="mt-5 space-y-3">@if($isPengawasPortal)<label class="block text-sm font-semibold">Status Supervisi<select wire:model="supervisionStatus" class="mt-1 w-full rounded-lg border border-cardBorder p-3"><option>Memenuhi Standar</option><option>Perlu Pembinaan</option><option>Tindak Lanjut PKB</option></select></label>@endif<label class="block text-sm font-semibold">{{ $isPengawasPortal ? 'Catatan / Rekomendasi Supervisi Pengawas' : 'Catatan Pembinaan' }}<textarea wire:model="note" required maxlength="5000" rows="3" class="mt-1 w-full rounded-lg border border-cardBorder p-3"></textarea></label><label class="block text-sm font-semibold">Rencana Tindak Lanjut<textarea wire:model="followUp" maxlength="5000" rows="2" class="mt-1 w-full rounded-lg border border-cardBorder p-3"></textarea></label><button class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">{{ $isPengawasPortal ? 'Simpan Rekomendasi Pengawas' : 'Simpan Catatan' }}</button></form>
                 @endif
             </section>
         @endif
 
     @else
+        @if($isPengawasPortal)
+            <section class="rounded-2xl border border-cardBorder bg-white p-5">
+                <h2 class="font-bold text-lg">Checklist Kesiapan Bukti Fisik PKKM & 8 SNP</h2>
+                <div class="mt-4 grid gap-3 md:grid-cols-2">
+                    <div class="rounded-lg bg-gray-50 p-3"><strong>1. Standar Isi & Perangkat</strong><p class="text-sm">Bank soal terpetakan CP/TP/ATP: {{ $readiness['mapped_teacher_count'] }} / {{ $totalTeachers }} guru ({{ $readiness['mapped_teacher_percent'] }}%).</p></div>
+                    <div class="rounded-lg bg-gray-50 p-3"><strong>2. Standar Proses & Pelaksanaan</strong><p class="text-sm">Ujian terlaksana: {{ $readiness['completed_exams'] }} · Berita acara terkunci: {{ $readiness['minutes_available'] }}.</p></div>
+                    <div class="rounded-lg bg-gray-50 p-3"><strong>3. Standar Instrumen Penilaian</strong><p class="text-sm">Analisis butir: {{ $readiness['instrument_analysis'] ? 'Tersedia' : 'Belum tersedia' }}.</p></div>
+                    <div class="rounded-lg bg-gray-50 p-3"><strong>4. Standar Hasil & Tindak Lanjut</strong><p class="text-sm">Ketuntasan nilai: {{ $readiness['completion_rate'] === null ? 'Belum tersedia' : $readiness['completion_rate'].'%' }} · Remedial/pengayaan ditinjau.</p></div>
+                </div>
+                <button wire:click="downloadPkkmEvidenceZip" class="mt-4 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Unduh Bundel Bukti Fisik PKKM (ZIP)</button>
+            </section>
+        @endif
         <section class="rounded-2xl border border-cardBorder bg-white p-5">
             <h2 class="font-bold">Filter Arsip Ujian</h2>
             <div class="mt-3 grid gap-3 md:grid-cols-3"><select wire:model.live="teacherFilter" class="rounded-lg border p-2"><option value="">Semua guru</option>@foreach($teacherOptions as $option)<option value="{{ $option->user_id }}">{{ $option->full_name ?: $option->user?->name }}</option>@endforeach</select><select wire:model.live="subjectFilter" class="rounded-lg border p-2"><option value="">Semua mata pelajaran</option>@foreach($subjectOptions as $subject)<option value="{{ $subject->id }}">{{ $subject->name }}</option>@endforeach</select><select wire:model.live="statusFilter" class="rounded-lg border p-2"><option value="">Semua status</option>@foreach(['DRAFT','PUBLISHED','CLOSED','CANCELLED','ARCHIVED'] as $status)<option value="{{ $status }}">{{ $status }}</option>@endforeach</select></div>

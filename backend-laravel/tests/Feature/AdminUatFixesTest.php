@@ -14,6 +14,8 @@ use App\Models\StudentProfile;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Models\TeacherProfile;
+use App\Services\RolePermissionBootstrapper;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -166,6 +168,10 @@ class AdminUatFixesTest extends TestCase
                 $component
                     ->set('employmentStatus', 'PNS')
                     ->set('nip', '198801012345678'.str_pad((string) ($index + 1), 3, '0', STR_PAD_LEFT));
+            }
+
+            if ($account['role'] === 'PENGAWAS_MADRASAH') {
+                $component->set('nip', '198801012010011205');
             }
 
             if ($account['role'] === 'SISWA') {
@@ -873,6 +879,39 @@ class AdminUatFixesTest extends TestCase
     }
 
 
+    public function test_pengawas_can_download_combined_pkg_pdf_excel_and_pkkm_zip(): void
+    {
+        $school = SchoolProfile::create([
+            'name' => 'Madrasah Pengujian Ekspor',
+            'nsm' => '918273645121',
+            'npsn' => '91827365',
+            'status' => 'ACTIVE',
+            'migration_source_id' => (string) \Illuminate\Support\Str::uuid(),
+        ]);
+        app(RolePermissionBootstrapper::class)->bootstrap();
+        $pengawasRole = Role::query()->where('name', 'PENGAWAS_MADRASAH')->firstOrFail();
+        $pengawas = User::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'is_active' => true,
+            'name' => 'Pengawas Ekspor Uji',
+        ]);
+        $pengawas->roles()->sync([$pengawasRole->id]);
+        $school->setSupervisorProfile((string) $pengawas->id, '198801012010011205', 'ASN');
+        $school->save();
+
+        $this->actingAs($pengawas)->get('/account/profile')->assertOk()
+            ->assertSee('ASN (PNS)')->assertSee('NIP Pengawas (ASN)')
+            ->assertDontSee('Non-ASN');
+        $dashboard = app(\App\Livewire\Kamad\KamadDashboard::class);
+        $dashboard->mount();
+        $pdf = $dashboard->downloadTeacherPerformancePdf();
+        $this->assertStringContainsString('rapor-kinerja-seluruh-guru.pdf', (string) $pdf->headers->get('content-disposition'));
+        $excel = $dashboard->downloadTeacherPerformanceExcel();
+        $this->assertStringContainsString('rekap-pkg-evaluasi.xlsx', (string) $excel->headers->get('content-disposition'));
+        $zip = $dashboard->downloadPkkmEvidenceZip();
+        $this->assertStringContainsString('bundel-bukti-fisik-pkkm.zip', (string) $zip->headers->get('content-disposition'));
+    }
+
     public function test_all_portal_browser_titles_use_madrasah_identity_without_laravel_fallback(): void
     {
         foreach (['app', 'teacher', 'student'] as $portal) {
@@ -897,20 +936,31 @@ class AdminUatFixesTest extends TestCase
             ]);
             $user->roles()->sync([$role->id]);
 
-            $this->actingAs($user)->get('/account/profile')
+            $profileResponse = $this->actingAs($user)->get('/account/profile')
                 ->assertOk()
                 ->assertSee('Profil Akun Saya')
                 ->assertSee('Nama Lengkap')
                 ->assertSee('Status Singkat')
                 ->assertSee('Ubah Password');
+            if ($roleName === 'PENGAWAS_MADRASAH') {
+                $profileResponse->assertSee('ASN (PNS)')->assertSee('NIP Pengawas (ASN)')
+                    ->assertDontSee('Non-ASN')->assertDontSee('Opsional — isi jika ASN');
+            } elseif ($roleName === 'KAMAD') {
+                $profileResponse->assertSee('ASN')->assertSee('Non-ASN')
+                    ->assertSee('NIP (Opsional — isi jika ASN)');
+            }
 
             $newName = 'Operator Profil '.$roleName;
             $newEmail = strtolower($roleName).'.profile@example.test';
-            $this->put('/account/profile', [
+            $profileUpdate = [
                 'name' => $newName,
                 'email' => $newEmail,
                 'bio_status' => 'Siap melayani madrasah.',
-            ])->assertRedirect(route('account.profile'));
+            ];
+            if ($roleName === 'PENGAWAS_MADRASAH') {
+                $profileUpdate['nip'] = '198801012010011205';
+            }
+            $this->put('/account/profile', $profileUpdate)->assertRedirect(route('account.profile'));
 
             $user->refresh();
             $this->assertSame($newName, $user->name);

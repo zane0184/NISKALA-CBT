@@ -100,6 +100,8 @@ class PengawasMadrasahRolePortalTest extends TestCase
             ->set('email', 'pengawas-uji@example.test')
             ->set('password', 'Password123!')
             ->set('selectedRole', 'PENGAWAS_MADRASAH')
+            ->set('employmentStatus', 'ASN')
+            ->set('nip', '198801012010011205')
             ->call('createUser')
             ->assertHasNoErrors();
 

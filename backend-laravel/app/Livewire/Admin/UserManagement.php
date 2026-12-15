@@ -114,6 +114,14 @@ class UserManagement extends Component
             'nisn' => ['nullable', 'digits:10'],
         ];
 
+        if ($this->selectedRole === 'PENGAWAS_MADRASAH') {
+            $rules['employmentStatus'] = ['required', Rule::in(['ASN'])];
+            $rules['nip'] = ['required', 'digits:18'];
+            $rules['nik'] = ['prohibited'];
+            $rules['nuptk'] = ['prohibited'];
+            $rules['nisn'] = ['prohibited'];
+        }
+
         if ($this->selectedRole === 'GURU') {
             $rules['employmentStatus'] = ['required', Rule::in(['PNS', 'PPPK', 'HONORER'])];
             $rules['nisn'] = ['prohibited'];
@@ -141,8 +149,10 @@ class UserManagement extends Component
         }
 
         if (in_array($this->selectedRole, ['KAMAD', 'PENGAWAS_MADRASAH'], true)) {
-            $rules['employmentStatus'] = ['nullable', Rule::in(['ASN', 'Non-ASN'])];
-            $rules['nip'] = ['nullable', 'digits:18'];
+            if ($this->selectedRole === 'KAMAD') {
+                $rules['employmentStatus'] = ['nullable', Rule::in(['ASN', 'Non-ASN'])];
+                $rules['nip'] = ['nullable', 'digits:18'];
+            }
             $rules['nik'] = ['prohibited'];
             $rules['nuptk'] = ['prohibited'];
             $rules['nisn'] = ['prohibited'];
@@ -175,6 +185,9 @@ class UserManagement extends Component
     {
         $this->authorizeUserManagement();
         $this->normalizeAccountIdentityInputs();
+        if ($this->selectedRole === 'PENGAWAS_MADRASAH') {
+            $this->employmentStatus = 'ASN';
+        }
         $this->validate();
         $tenantId = auth()->user()->tenant_id;
 
@@ -235,8 +248,8 @@ class UserManagement extends Component
                     } elseif ($schoolProfile && $this->selectedRole === 'PENGAWAS_MADRASAH') {
                         $schoolProfile->setSupervisorProfile(
                             $user->id,
-                            $nip !== '' ? $nip : null,
-                            $this->employmentStatus ?: null
+                            $nip,
+                            'ASN'
                         );
                         $schoolProfile->save();
                     }
