@@ -275,7 +275,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
         );
         $proctorQrDataUri = \App\Support\DocumentVerificationQr::dataUri(
             \App\Support\DocumentVerificationQr::signUrl($signatureBase + [
-                'role' => 'Pengawas / Proktor',
+                'role' => 'Pengawas Ujian',
                 'signer_name' => $proctorName,
                 'signer_nip' => data_get($proctorSigner?->teacherProfile, 'nip', '-'),
             ]),
