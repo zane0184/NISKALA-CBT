@@ -139,6 +139,88 @@ class TenantProfileDualWriteTest extends TestCase
         $this->assertStringNotContainsString('ALT="LOGO MADRASAH"', $html);
     }
 
+    public function test_saving_empty_phone_keeps_additional_info_plain_text_across_repeated_saves(): void
+    {
+        $tenant = $this->createTenant();
+        $profile = SchoolProfile::create([
+            'name' => 'Madrasah Uji Informasi Tambahan',
+            'nsm' => '111122223334',
+            'npsn' => '12344322',
+            'level' => 'MI',
+            'ownership_status' => 'NEGERI',
+            'address' => 'Jalan Pengujian',
+            'phone' => '021123456',
+            'status' => 'ACTIVE',
+            'migration_source_id' => $tenant->id,
+        ]);
+        $this->createIdentity($tenant);
+        $this->actingAs($this->createAdmin($tenant));
+
+        $component = Livewire::test(TenantProfileManagement::class)
+            ->set('phone', '')
+            ->set('additionalInfo', 'Catatan informasi tambahan biasa')
+            ->set('letterheadInstitution', 'KEMENTERIAN UJI')
+            ->set('letterheadUnit', 'MADRASAH IBTIDAIYAH UJI')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame('Catatan informasi tambahan biasa', $component->get('additionalInfo'));
+        $this->assertNull($profile->fresh()->phone);
+        $this->assertSame('Catatan informasi tambahan biasa', $profile->fresh()->additional_info);
+
+        $component->call('save')->assertHasNoErrors();
+
+        $this->assertSame('Catatan informasi tambahan biasa', $component->get('additionalInfo'));
+        $raw = $profile->fresh()->getRawOriginal('additional_info');
+        $payload = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+
+        $this->assertSame(1, $payload['__niskala_school_profile']);
+        $this->assertSame('Catatan informasi tambahan biasa', $payload['text']);
+        $this->assertIsArray($payload['letterhead']);
+        $this->assertStringNotContainsString('__niskala_school_profile', $payload['text']);
+        $this->assertIsArray(json_decode($raw, true));
+        $this->assertSame('KEMENTERIAN UJI', $profile->fresh()->letterhead_settings['institution']);
+    }
+
+    public function test_nested_profile_envelope_is_unwrapped_before_persisting_additional_info(): void
+    {
+        $tenant = $this->createTenant();
+        $profile = SchoolProfile::create([
+            'name' => 'Madrasah Uji Envelope',
+            'nsm' => '111122223334',
+            'npsn' => '12344322',
+            'level' => 'MI',
+            'ownership_status' => 'NEGERI',
+            'address' => 'Jalan Pengujian',
+            'status' => 'ACTIVE',
+            'migration_source_id' => $tenant->id,
+        ]);
+        $this->createIdentity($tenant);
+        $this->actingAs($this->createAdmin($tenant));
+
+        $nested = json_encode([
+            '__niskala_school_profile' => 1,
+            'text' => json_encode([
+                '__niskala_school_profile' => 1,
+                'text' => 'Teks terdalam',
+            ], JSON_THROW_ON_ERROR),
+        ], JSON_THROW_ON_ERROR);
+
+        $component = Livewire::test(TenantProfileManagement::class)
+            ->set('additionalInfo', $nested)
+            ->set('letterheadInstitution', 'KEMENTERIAN UJI')
+            ->call('save')
+            ->assertHasNoErrors()
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame('Teks terdalam', $component->get('additionalInfo'));
+        $raw = $profile->fresh()->getRawOriginal('additional_info');
+        $payload = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('Teks terdalam', $payload['text']);
+        $this->assertStringNotContainsString('__niskala_school_profile', $payload['text']);
+    }
+
     public function test_admin_profile_update_writes_only_the_local_school_profile(): void
     {
         $tenant = $this->createTenant();

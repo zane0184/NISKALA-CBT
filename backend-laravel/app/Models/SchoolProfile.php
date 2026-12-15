@@ -55,18 +55,18 @@ class SchoolProfile extends Model
      */
     public function getAdditionalInfoAttribute($value): ?string
     {
-        $metadata = is_string($value) ? json_decode($value, true) : null;
-
-        return is_array($metadata) && ($metadata['__niskala_school_profile'] ?? null) === 1
-            ? ($metadata['text'] ?? null)
-            : $value;
+        return $this->extractPlainText($value);
     }
 
     public function setAdditionalInfoAttribute($value): void
     {
         $current = $this->profileMetadata($this->attributes['additional_info'] ?? null);
         $nip = $current['principal_nip'] ?? null;
-        $this->attributes['additional_info'] = $this->encodeProfileMetadata($value, $nip, $current['letterhead'] ?? null);
+        $this->attributes['additional_info'] = $this->encodeProfileMetadata(
+            $this->extractPlainText($value),
+            $nip,
+            $current['letterhead'] ?? null
+        );
     }
 
     public function getLetterheadSettingsAttribute(): array
@@ -112,14 +112,42 @@ class SchoolProfile extends Model
     {
         $metadata = is_string($value) ? json_decode($value, true) : null;
 
-        return is_array($metadata) && ($metadata['__niskala_school_profile'] ?? null) === 1
-            ? $metadata
-            : ['text' => $value, 'principal_nip' => null, 'letterhead' => null];
+        if (is_array($metadata) && ($metadata['__niskala_school_profile'] ?? null) === 1) {
+            $metadata['text'] = $this->extractPlainText($metadata['text'] ?? null);
+
+            return $metadata;
+        }
+
+        return ['text' => $this->extractPlainText($value), 'principal_nip' => null, 'letterhead' => null];
+    }
+
+    /**
+     * Unwrap legacy or accidentally nested profile envelopes without treating
+     * arbitrary JSON text as internal metadata.
+     */
+    private function extractPlainText($value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        while (true) {
+            $decoded = json_decode($value, true);
+
+            if (! is_array($decoded) || ($decoded['__niskala_school_profile'] ?? null) !== 1) {
+                return $value;
+            }
+
+            $value = $decoded['text'] ?? '';
+            if (! is_string($value)) {
+                return null;
+            }
+        }
     }
 
     private function encodeProfileMetadata($text, $nip, ?array $letterhead = null): ?string
     {
-        $text = is_string($text) ? $text : null;
+        $text = $this->extractPlainText($text);
         $nip = is_string($nip) ? trim($nip) : null;
 
         if ($nip === '') {
