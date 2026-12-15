@@ -175,7 +175,10 @@ class AuthWebController extends Controller
         if ($user->hasExactRole('SISWA')) {
             return redirect('/student/exams');
         }
-        if ($user->hasExactRole('KAMAD') || $user->hasExactRole('PENGAWAS_MADRASAH')) {
+        if ($user->hasExactRole('PENGAWAS_MADRASAH')) {
+            return redirect()->route('pengawas.dashboard');
+        }
+        if ($user->hasExactRole('KAMAD')) {
             return redirect()->route('kamad.dashboard');
         }
 
