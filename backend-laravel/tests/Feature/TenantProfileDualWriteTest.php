@@ -67,7 +67,7 @@ class TenantProfileDualWriteTest extends TestCase
         $this->assertStringContainsString('font-size:12.5pt', $html);
         $this->assertStringContainsString('font-size:11.5pt', $html);
         $this->assertStringContainsString('color:#000000', $html);
-        $this->assertStringContainsString('--kop-line-color: #000000', $html);
+        $this->assertStringContainsString('border-top:2.5px solid #000000', $html);
     }
 
     public function test_letterhead_settings_render_private_foundation_without_ministry_header(): void
@@ -100,8 +100,8 @@ class TenantProfileDualWriteTest extends TestCase
         $this->assertStringContainsString('MADRASAH SWASTA UJI', $html);
         $this->assertStringContainsString('BADAN PENYELENGGARA', $html);
         $this->assertStringNotContainsString('KEMENTERIAN AGAMA REPUBLIK INDONESIA', $html);
-        $this->assertStringContainsString('--kop-title-color: #1d4ed8', $html);
-        $this->assertStringContainsString('--kop-line-color: #1d4ed8', $html);
+        $this->assertStringContainsString('style="color:#1d4ed8"', $html);
+        $this->assertStringContainsString('border-top:2.5px solid #1d4ed8', $html);
         $this->assertStringContainsString('font-size:12pt', $html);
         $this->assertStringContainsString('font-size:15.5pt', $html);
         $this->assertStringContainsString('font-size:9pt', $html);
