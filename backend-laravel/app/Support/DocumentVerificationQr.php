@@ -16,7 +16,10 @@ final class DocumentVerificationQr
         $metadata = [
             'role' => in_array($role, ['P', 'Pengawas / Proktor'], true) ? 'Pengawas / Proktor' : (in_array($role, ['G', 'Guru Mata Pelajaran'], true) ? 'Guru Mata Pelajaran' : 'Kepala Madrasah'),
             'signer_name' => self::clean($payload['s'] ?? $payload['signer_name'] ?? $payload['n'] ?? $payload['signer'] ?? '-'),
-            'signer_nip' => self::clean($payload['i'] ?? $payload['signer_nip'] ?? '-'),\n            'school_name' => self::clean($payload['school_name'] ?? $payload['school'] ?? '-'),\n            'timezone' => self::clean($payload['timezone'] ?? 'Asia/Jakarta'),\n            'timezone_label' => self::clean($payload['timezone_label'] ?? 'WIB'),
+            'signer_nip' => self::clean($payload['i'] ?? $payload['signer_nip'] ?? '-'),
+            'school_name' => self::clean($payload['school_name'] ?? $payload['school'] ?? '-'),
+            'timezone' => self::clean($payload['timezone'] ?? 'Asia/Jakarta'),
+            'timezone_label' => self::clean($payload['timezone_label'] ?? 'WIB'),
             'document_type' => self::clean($payload['d'] ?? $payload['document_type'] ?? $payload['type'] ?? 'Laporan Penilaian'),
             'exam_title' => self::clean($payload['u'] ?? $payload['exam_title'] ?? '-'),
             'subject_name' => self::clean($payload['m'] ?? $payload['subject_name'] ?? '-'),
