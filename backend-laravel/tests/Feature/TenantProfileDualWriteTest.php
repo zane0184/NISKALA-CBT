@@ -116,7 +116,7 @@ class TenantProfileDualWriteTest extends TestCase
 
         $html = mb_strtoupper(view('reports.pdf.header', ['tenant' => null, 'logoDataUri' => null])->render());
         $this->assertStringContainsString('KOP-BLANK', $html);
-        $this->assertStringNotContainsString('Madrasah Tanpa Kop', $html);
+        $this->assertStringNotContainsString('MADRASAH TANPA KOP', $html);
         $this->assertStringNotContainsString('KEMENTERIAN AGAMA REPUBLIK INDONESIA', $html);
         $this->assertStringNotContainsString('CLASS="KOP-RULE"', $html);
         $this->assertStringNotContainsString('ALT="LOGO MADRASAH"', $html);
