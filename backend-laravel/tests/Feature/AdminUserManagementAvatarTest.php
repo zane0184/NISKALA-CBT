@@ -75,6 +75,14 @@ class AdminUserManagementAvatarTest extends TestCase
         $role = Role::firstOrCreate(['name' => 'SISWA'], ['label' => 'Siswa']);
         $user->roles()->attach($role->id);
 
+        // A separate account with a photo URL exercises the broken-image fallback.
+        $userWithPhoto = User::factory()->create([
+            'name' => 'Rina Putri',
+            'email' => null,
+            'avatar_path' => 'broken-avatar.jpg',
+        ]);
+        $userWithPhoto->roles()->attach($role->id);
+
         $this->actingAs($admin);
 
         Livewire::test(UserManagement::class)
