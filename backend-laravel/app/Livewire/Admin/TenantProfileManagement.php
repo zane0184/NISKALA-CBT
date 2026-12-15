@@ -146,7 +146,7 @@ class TenantProfileManagement extends Component
                 'foundation' => trim((string) ($data['letterheadFoundation'] ?? '')),
                 'subtitle' => trim((string) ($data['letterheadSubtitle'] ?? '')),
                 'extra' => trim((string) ($data['letterheadExtra'] ?? '')),
-                'title_color' => strtoupper($data['ownershipStatus']) === 'SWASTA' ? $data['letterheadTitleColor'] : '#000000',
+                'title_color' => $data['letterheadTitleColor'],
                 'color_rule' => (bool) $data['letterheadColorRule'],
             ],
         ];
