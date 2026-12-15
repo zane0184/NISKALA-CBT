@@ -112,6 +112,48 @@ class KamadSupervisionNotesTest extends TestCase
         );
     }
 
+    public function test_kamad_pkg_assessment_is_saved_and_visible_to_pengawas(): void
+    {
+        Storage::fake('local');
+        $kamad = $this->userWithRole('KAMAD', true);
+        $pengawas = $this->userWithRole('PENGAWAS_MADRASAH', true);
+        $teacherUser = $this->userWithRole('GURU');
+        $teacher = TeacherProfile::query()->create([
+            'user_id' => $teacherUser->id,
+            'employee_identifier' => '3201010101010198',
+            'employment_status' => 'HONORER',
+            'nik' => '3201010101010198',
+            'full_name' => 'Guru PKG Uji',
+        ]);
+
+        Livewire::actingAs($kamad)
+            ->test(\App\Livewire\Kamad\KamadDashboard::class)
+            ->call('selectTeacher', (string) $teacher->user_id)
+            ->set('pkgPedagogical', 4)
+            ->set('pkgPersonality', 3)
+            ->set('pkgSocial', 4)
+            ->set('pkgProfessional', 3)
+            ->set('pkgPriority', 'Penguatan asesmen formatif')
+            ->set('pkgCoachingNote', 'Lakukan refleksi pembelajaran berkala')
+            ->call('savePkgAssessment')
+            ->assertHasNoErrors();
+
+        $saved = SupervisionNotesStore::forTeacher((string) $teacher->user_id);
+        $pkg = collect($saved)->last();
+        $this->assertSame('KAMAD', $pkg['author_role']);
+        $this->assertSame('PKG', $pkg['entry_type']);
+        $this->assertSame(4, $pkg['pkg_assessment']['pedagogical']);
+        $this->assertSame(3, $pkg['pkg_assessment']['professional']);
+        $this->assertSame('Penguatan asesmen formatif', $pkg['pkg_assessment']['priority_pkb']);
+        $this->assertContains($pkg['pkg_assessment']['predicate'], ['Amat Baik', 'Baik', 'Cukup', 'Sedang', 'Kurang']);
+
+        $this->actingAs($pengawas)->get('/pengawas/teachers')
+            ->assertOk()
+            ->assertSee('Hasil PKG dari Kepala Madrasah')
+            ->assertSee('Penguatan asesmen formatif')
+            ->assertSee((string) $pkg['pkg_assessment']['predicate']);
+    }
+
     public function test_teacher_and_student_are_forbidden_from_kamad_supervision_and_report_pages(): void
     {
         foreach (['GURU', 'SISWA'] as $role) {

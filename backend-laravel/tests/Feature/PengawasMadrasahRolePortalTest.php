@@ -152,7 +152,8 @@ class PengawasMadrasahRolePortalTest extends TestCase
             ->assertOk()
             ->assertSee('Filter Arsip Ujian')
             ->assertSee('Semua guru')
-            ->assertSee('Semua mata pelajaran');
+            ->assertSee('Semua mata pelajaran')
+            ->assertDontSee('bg-red-50 px-4 py-2 text-sm font-semibold text-red-700');
 
         Livewire::actingAs($pengawas)
             ->test(\App\Livewire\Kamad\KamadDashboard::class)
