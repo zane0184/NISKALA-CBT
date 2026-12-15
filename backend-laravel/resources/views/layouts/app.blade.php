@@ -148,7 +148,11 @@
                         <summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Sistem & Lisensi</summary>
                         <div class="mt-1 pl-2"><a href="{{ route('license.status') }}" class="flex items-center gap-3 rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">◉</span><span class="sidebar-link-label">Status Lisensi</span></a></div>
                     </details>
-                @elseif($isKamad || $isPengawas)
+                @elseif($isPengawas)
+                    <a href="/pengawas/dashboard" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">▦</span><span class="sidebar-link-label">Dashboard Supervisi</span></a>
+                    <a href="/pengawas/teachers" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">◉</span><span class="sidebar-link-label">Rapor Kinerja Guru</span></a>
+                    <a href="/pengawas/reports" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">▤</span><span class="sidebar-link-label">Bukti Fisik & Laporan</span></a>
+                @elseif($isKamad)
                     <a href="/kamad/dashboard" class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">▦</span><span class="sidebar-link-label">Dashboard Utama</span></a>
                     <details class="sidebar-accordion rounded-lg" open><summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Monitoring & Supervisi Ujian</summary><div class="mt-1 pl-2"><a href="/kamad/teachers" class="flex items-center gap-3 rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">◉</span><span class="sidebar-link-label">Supervisi Kinerja Guru</span></a></div></details>
                     <details class="sidebar-accordion rounded-lg" open><summary class="cursor-pointer rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-gray-400 hover:bg-navy-800">Laporan & Analisis Hasil</summary><div class="mt-1 pl-2"><a href="/kamad/reports" class="flex items-center gap-3 rounded-lg px-4 py-2 text-gray-300 hover:bg-navy-800"><span aria-hidden="true">▤</span><span class="sidebar-link-label">Arsip Laporan Ujian</span></a></div></details>
@@ -217,8 +221,12 @@
                         <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/admin/proctor-assignments">Penugasan Guru Pengawas</a>
                     @endif
                     <a class="block rounded-lg px-3 py-2 hover:bg-contentBg {{ request()->routeIs('license.*') ? 'bg-contentBg font-bold text-navy-900' : '' }}" href="{{ route('license.status') }}">Status Lisensi</a>
-                @elseif($isKamad || $isPengawas)
-                    <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/kamad/dashboard">{{ $isPengawas ? 'Dashboard Pengawas Madrasah' : 'Dashboard Kepala Madrasah' }}</a>
+                @elseif($isPengawas)
+                    <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/pengawas/dashboard">Dashboard Supervisi</a>
+                    <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/pengawas/teachers">Rapor Kinerja Guru</a>
+                    <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/pengawas/reports">Bukti Fisik & Laporan</a>
+                @elseif($isKamad)
+                    <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/kamad/dashboard">Dashboard Kepala Madrasah</a>
                     <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/kamad/announcements">Pengumuman Running Text</a>
                 @elseif($isGuru)
                     <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/guru/dashboard">Dashboard Guru</a>
