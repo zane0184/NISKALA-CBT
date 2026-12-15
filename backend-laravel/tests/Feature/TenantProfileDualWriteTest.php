@@ -165,7 +165,7 @@ class TenantProfileDualWriteTest extends TestCase
             ->assertHasNoErrors();
 
         $this->assertSame('Catatan informasi tambahan biasa', $component->get('additionalInfo'));
-        $this->assertSame('', $profile->fresh()->phone);
+        $this->assertNull($profile->fresh()->phone);
         $this->assertSame('Catatan informasi tambahan biasa', $profile->fresh()->additional_info);
 
         $component->call('save')->assertHasNoErrors();
