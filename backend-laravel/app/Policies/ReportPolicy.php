@@ -10,7 +10,14 @@ class ReportPolicy
 {
     public function viewExamResults(User $user, Exam $exam): bool
     {
-        if (!$exam || $user->tenant_id !== $exam->tenant_id) return false;
+        if ((string) $user->tenant_id !== (string) $exam->tenant_id) {
+            return false;
+        }
+
+        if ($user->hasExactlyOneOfRoles(['KAMAD', 'PENGAWAS_MADRASAH'])) {
+            return $exam->locked_at !== null
+                && in_array($exam->status, ['PUBLISHED', 'CLOSED'], true);
+        }
 
         return $user->hasExactRole('GURU')
             && $user->hasPermission('report.view')
@@ -27,7 +34,7 @@ class ReportPolicy
             && TeacherAccess::profileIds($user) !== [];
     }
 
-    public function viewSubjectResults(User $user, \App\Models\Subject $subject): bool
+    public function viewSubjectResults(User $user, \\App\Models\Subject $subject): bool
     {
         if ($user->tenant_id !== $subject->tenant_id) return false;
 
