@@ -1,7 +1,9 @@
 @php
     $school = app(\App\Services\SchoolProfileResolver::class)->resolve();
     $principal = \App\Models\SchoolProfile::query()->first() ?? \App\Models\Tenant::query()->first() ?? null;
-    $firstAttempt = isset($results) && is_object($results) && method_exists($results, 'first') ? $results->first() : null;
+    $firstAttempt = isset($results) && is_object($results)
+        ? (method_exists($results, 'getCollection') ? $results->getCollection()->first() : (method_exists($results, 'first') ? $results->first() : null))
+        : null;
     $reportExam = $exam ?? data_get($firstAttempt, 'exam');
     $teacher = null;
     if ($reportExam && filled(data_get($reportExam, 'created_by'))) {
@@ -15,7 +17,7 @@
     $principalName = data_get($principal ?? null, 'principal_name') ?? '-';
     $principalNip = data_get($principal ?? null, 'principal_nip') ?? '-';
     $teacherName = data_get($teacher?->teacherProfile, 'full_name') ?: data_get($teacher, 'name', '-');
-    $teacherNip = data_get($teacher ?? null, 'nip') ?? '-';
+    $teacherNip = data_get($teacher?->teacherProfile, 'nip') ?? '-';
 
     $schoolProfile = $schoolProfile ?? $school ?? null;
     $tenant = $tenant ?? null;
