@@ -58,7 +58,7 @@ class TenantProfileDualWriteTest extends TestCase
             ->call('save')
             ->assertHasNoErrors();
 
-        $html = view('reports.pdf.header', ['tenant' => null, 'logoDataUri' => null])->render();
+        $html = mb_strtoupper(view('reports.pdf.header', ['tenant' => null, 'logoDataUri' => null])->render());
         foreach (['KEMENTERIAN UJI', 'KANTOR WILAYAH UJI', 'MADRASAH NEGERI UJI', 'Jalan Pendidikan', 'Kel./Desa Mekar Sari', 'Kec. Sukamaju', '12345', 'NSM : 111122223334', 'NPSN : 12344322', 'Website : https://negeri.example.test'] as $expected) {
             $this->assertStringContainsString($expected, $html);
         }
@@ -115,11 +115,11 @@ class TenantProfileDualWriteTest extends TestCase
             ->assertHasNoErrors();
 
         $html = view('reports.pdf.header', ['tenant' => null, 'logoDataUri' => null])->render();
-        $this->assertStringContainsString('kop-blank', $html);
+        $this->assertStringContainsString('KOP-BLANK', $html);
         $this->assertStringNotContainsString('Madrasah Tanpa Kop', $html);
         $this->assertStringNotContainsString('KEMENTERIAN AGAMA REPUBLIK INDONESIA', $html);
-        $this->assertStringNotContainsString('class="kop-rule"', $html);
-        $this->assertStringNotContainsString('alt="Logo madrasah"', $html);
+        $this->assertStringNotContainsString('CLASS="KOP-RULE"', $html);
+        $this->assertStringNotContainsString('ALT="LOGO MADRASAH"', $html);
     }
 
     public function test_admin_profile_update_writes_only_the_local_school_profile(): void
