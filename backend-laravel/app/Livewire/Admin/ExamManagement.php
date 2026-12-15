@@ -40,6 +40,7 @@ class ExamManagement extends Component
 
     public $search = '';
     public $statusFilter = '';
+    public string $pageMode = 'schedule';
     public string $activeStatusTab = 'ALL';
     public ?string $detailExamId = null;
     public ?string $participantsExamId = null;
@@ -55,8 +56,9 @@ class ExamManagement extends Component
         $this->assertCanAccess();
     }
 
-    public function mount(): void
+    public function mount(?string $mode = null): void
     {
+        $this->pageMode = in_array($mode, ['results', 'analytics'], true) ? $mode : 'schedule';
         $this->assertCanAccess();
     }
 
@@ -1248,6 +1250,15 @@ class ExamManagement extends Component
             ->select('id');
         $baseQuery->whereHas('assessment', fn ($assessment) => $assessment
             ->whereIn('teacher_subject_assignment_id', $activeAssignmentIds));
+
+        // Results include published (including currently running) and closed exams.
+        // Item analytics are actionable only after an exam has been closed.
+        if ($this->pageMode === 'results') {
+            $baseQuery->whereIn('status', ['PUBLISHED', 'CLOSED']);
+        } elseif ($this->pageMode === 'analytics') {
+            $baseQuery->where('status', 'CLOSED');
+        }
+
         if (trim((string) $this->search) !== '') {
             $term = trim((string) $this->search);
             $baseQuery->where(function ($q) use ($term) {
@@ -1259,7 +1270,7 @@ class ExamManagement extends Component
         foreach (['DRAFT', 'PUBLISHED', 'ONGOING', 'COMPLETED', 'CANCELLED'] as $cardStatus) {
             $statusCounts[$cardStatus] = (clone $baseQuery)->forCardStatus($cardStatus)->count();
         }
-        if ($this->activeStatusTab !== 'ALL') {
+        if ($this->pageMode === 'schedule' && $this->activeStatusTab !== 'ALL') {
             $baseQuery->forCardStatus($this->activeStatusTab);
         }
         $exams = $baseQuery->latest()->paginate(10);
@@ -1270,6 +1281,7 @@ class ExamManagement extends Component
             : collect();
 
         return view('livewire.admin.exam-management', [
+            'pageMode' => $this->pageMode,
             'exams' => $exams ?? Exam::query()->whereRaw('1 = 0')->paginate(10),
             'statusCounts' => $statusCounts ?? ['ALL' => 0, 'DRAFT' => 0, 'PUBLISHED' => 0, 'ONGOING' => 0, 'COMPLETED' => 0, 'CANCELLED' => 0],
             'detailExam' => $this->detailExamId ? $this->authorizedCardExam($this->detailExamId) : null,

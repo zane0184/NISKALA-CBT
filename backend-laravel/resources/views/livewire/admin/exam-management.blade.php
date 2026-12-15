@@ -1,17 +1,34 @@
 <div class="exam-management-component-root">
 <div class="space-y-6">
     <div class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div><h1 class="text-2xl font-bold text-navy-900">Jadwal Ujian</h1><p class="mt-1 text-sm text-textSecondary">Kelola asesmen dan pantau pelaksanaan ujian kelas.</p></div>
-        @can('create', App\Models\Exam::class)
-            <button wire:click="openCreateModal" class="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white">+ Buat Jadwal Ujian</button>
-        @endcan
+        <div>
+            @if($pageMode === 'results')
+                <h1 class="text-2xl font-bold text-navy-900">Penilaian &amp; Hasil Ujian</h1>
+                <p class="mt-1 text-sm text-textSecondary">Pilih jadwal ujian untuk melihat rekap nilai siswa, koreksi esai, dan ketercapaian CP/TP.</p>
+            @elseif($pageMode === 'analytics')
+                <h1 class="text-2xl font-bold text-navy-900">Analisis Butir Soal &amp; Ekspor Laporan</h1>
+                <p class="mt-1 text-sm text-textSecondary">Pilih ujian untuk meninjau analisis tingkat kesukaran/daya pembeda soal serta mengunduh laporan PDF &amp; Excel resmi.</p>
+            @else
+                <h1 class="text-2xl font-bold text-navy-900">Jadwal Ujian</h1>
+                <p class="mt-1 text-sm text-textSecondary">Kelola asesmen dan pantau pelaksanaan ujian kelas.</p>
+            @endif
+        </div>
+        @if($pageMode === 'schedule')
+            @can('create', App\Models\Exam::class)
+                <button wire:click="openCreateModal" class="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white">+ Buat Jadwal Ujian</button>
+            @endcan
+        @endif
     </div>
     <div class="rounded-2xl border border-cardBorder bg-white p-4 space-y-4">
-        <div class="flex flex-wrap gap-2">
-            @foreach(['ALL'=>'Semua','DRAFT'=>'Draft','PUBLISHED'=>'Terjadwal','ONGOING'=>'Berlangsung','COMPLETED'=>'Selesai','CANCELLED'=>'Dibatalkan'] as $key=>$label)
-                <button wire:click="$set('activeStatusTab','{{ $key }}')" class="rounded-full border px-4 py-2 text-xs font-bold {{ $activeStatusTab === $key ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-cardBorder text-textSecondary' }}">{{ $label }} <span class="ml-1 rounded-full bg-gray-100 px-2 py-0.5">{{ $statusCounts[$key] ?? 0 }}</span></button>
-            @endforeach
-        </div>
+        @if($pageMode === 'schedule')
+            <div class="flex flex-wrap gap-2">
+                @foreach(['ALL'=>'Semua','DRAFT'=>'Draft','PUBLISHED'=>'Terjadwal','ONGOING'=>'Berlangsung','COMPLETED'=>'Selesai','CANCELLED'=>'Dibatalkan'] as $key=>$label)
+                    <button wire:click="$set('activeStatusTab','{{ $key }}')" class="rounded-full border px-4 py-2 text-xs font-bold {{ $activeStatusTab === $key ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-cardBorder text-textSecondary' }}">{{ $label }} <span class="ml-1 rounded-full bg-gray-100 px-2 py-0.5">{{ $statusCounts[$key] ?? 0 }}</span></button>
+                @endforeach
+            </div>
+        @else
+            <p class="text-sm font-semibold text-textSecondary">{{ $pageMode === 'results' ? 'Daftar ujian terbit dan selesai' : 'Daftar ujian yang telah selesai' }}</p>
+        @endif
         <input wire:model.live.debounce.300ms="search" type="search" placeholder="Cari nama ujian atau mata pelajaran..." class="w-full rounded-xl border border-cardBorder px-4 py-3 text-sm">
     </div>
     @if (session()->has('message'))<div class="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">{{ session('message') }}</div>@endif
@@ -30,13 +47,28 @@
                         <div><b class="block text-navy-900">Waktu (WIB)</b>{{ $exam->start_at?->format('H:i') ?? '-' }}–{{ $exam->end_at?->format('H:i') ?? '-' }} · {{ (int) floor($exam->duration_seconds/60) }} menit</div>
                         <div><b class="block text-navy-900">Soal</b>{{ $exam->snapshots->count() }}</div>
                         <div><b class="block text-navy-900">Peserta</b>{{ $totalParticipants }} siswa</div>
+                        @if($pageMode !== 'schedule')
+                            <div><b class="block text-navy-900">Peserta selesai</b>{{ $finishedAttempts }} / {{ $totalParticipants }}</div>
+                        @endif
                     </div>
-                    @if($cardStatus === 'ONGOING' || $cardStatus === 'COMPLETED')
+                    @if($pageMode !== 'schedule' || $cardStatus === 'ONGOING' || $cardStatus === 'COMPLETED')
                         <div class="space-y-1"><div class="flex justify-between text-xs"><span>{{ $cardStatus === 'ONGOING' ? 'Progres pengerjaan' : 'Penyelesaian' }}</span><b>{{ $totalParticipants ? round(($finishedAttempts/$totalParticipants)*100) : 0 }}%</b></div><div class="h-2 overflow-hidden rounded-full bg-gray-100"><div class="h-full rounded-full bg-emerald-600" style="width: {{ $totalParticipants ? min(100, ($finishedAttempts/$totalParticipants)*100) : 0 }}%"></div></div></div>
                     @endif
                 </div>
                 <div class="mt-5 flex flex-wrap gap-2 border-t border-cardBorder pt-4 text-xs">
-                    @if($cardStatus === 'DRAFT')
+                    @if($pageMode === 'results')
+                        @can('viewExamResults', $exam)
+                            <a href="{{ route('teacher.exams.results',['exam'=>$exam->id]) }}" class="rounded-lg bg-emerald-600 px-3 py-2 font-bold text-white">Lihat Hasil</a>
+                            <button wire:click="openParticipantsModal('{{ $exam->id }}')" class="rounded-lg border border-slate-400 bg-white px-3 py-2 font-semibold text-slate-900 hover:bg-slate-100">Detail Peserta</button>
+                        @endcan
+                    @elseif($pageMode === 'analytics')
+                        @can('viewExamResults', $exam)
+                            <a href="{{ route('teacher.exams.analytics',['exam'=>$exam->id]) }}" class="rounded-lg bg-blue-600 px-3 py-2 font-bold text-white">Analisis Soal</a>
+                            <a href="{{ route('teacher.exams.export.excel',['exam'=>$exam->id]) }}" class="rounded-lg bg-teal-700 px-3 py-2 font-bold text-white">Rekap Excel (.xlsx)</a>
+                            <a href="{{ route('teacher.exams.export.pdf',['exam'=>$exam->id]) }}" class="rounded-lg bg-slate-700 px-3 py-2 font-bold text-white">Rekap PDF</a>
+                            <button wire:click="openDetailModal('{{ $exam->id }}')" class="rounded-lg border border-slate-400 bg-white px-3 py-2 font-semibold text-slate-900 hover:bg-slate-100">Ringkasan Ujian</button>
+                        @endcan
+                    @elseif($cardStatus === 'DRAFT')
                         @can('update', $exam)<button wire:click="openEditModal('{{ $exam->id }}')" class="rounded-lg bg-blue-600 px-3 py-2 font-bold text-white">Edit</button>@endcan
                         @if($exam->snapshots->isNotEmpty())<a href="{{ route('teacher.exams.preview',['exam'=>$exam->id]) }}" class="rounded-lg bg-indigo-600 px-3 py-2 font-bold text-white">Soal</a>@endif
                         <button wire:click="openParticipantsModal('{{ $exam->id }}')" class="rounded-lg border border-slate-400 bg-white px-3 py-2 font-semibold text-slate-900 hover:bg-slate-100">Peserta</button>

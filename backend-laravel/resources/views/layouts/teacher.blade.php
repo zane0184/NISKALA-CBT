@@ -156,8 +156,8 @@
                     @endif
                 </div></details>
                 <details class="teacher-sidebar-group" open><summary>Hasil dan Analitik</summary><div class="space-y-1">
-                    <a href="{{ route('teacher.exams.index') }}" class="portal-nav-link"><span>📊</span> Penilaian & Hasil · Pilih ujian</a>
-                    <a href="{{ route('teacher.exams.index') }}" class="portal-nav-link"><span>📈</span> Analytics & Ekspor · Pilih ujian</a>
+                    <a href="{{ route('teacher.results.index') }}" class="portal-nav-link {{ request()->routeIs('teacher.results.index') ? 'active' : '' }}"><span>📊</span> Penilaian &amp; Hasil</a>
+                    <a href="{{ route('teacher.analytics.index') }}" class="portal-nav-link {{ request()->routeIs('teacher.analytics.index') ? 'active' : '' }}"><span>📈</span> Analytics &amp; Ekspor</a>
                 </div></details>
                 <details class="teacher-sidebar-group" open><summary>Akun</summary><div class="space-y-1">
                     <a href="{{ route('teacher.profile') }}" class="portal-nav-link {{ request()->routeIs('teacher.profile') ? 'active' : '' }}"><span>♙</span> Profil Guru</a>

@@ -56,8 +56,11 @@ class TeacherExamCardsTest extends TestCase
 
         $this->teacher = User::factory()->create(['is_active' => true]);
         $guru = Role::create(['name' => 'GURU', 'label' => 'Guru']);
-        $permission = Permission::create(['name' => 'exam.manage', 'label' => 'Kelola Ujian']);
-        $guru->permissions()->attach($permission->id);
+        $permissions = [
+            Permission::create(['name' => 'exam.manage', 'label' => 'Kelola Ujian']),
+            Permission::create(['name' => 'report.view', 'label' => 'Lihat Laporan']),
+        ];
+        $guru->permissions()->attach(array_map(fn (Permission $permission) => $permission->id, $permissions));
         $this->teacher->roles()->attach($guru->id);
         $this->profile = TeacherProfile::create([
             'user_id' => $this->teacher->id,
@@ -164,6 +167,54 @@ class TeacherExamCardsTest extends TestCase
         ]);
 
         return $student;
+    }
+
+    public function test_results_menu_renders_results_context_and_active_sidebar_item(): void
+    {
+        $exam = $this->makeExam('Ujian Hasil Selesai', 'CLOSED', now()->subDay(), now()->subHours(23), true);
+        $student = $this->enrollStudent('Siswa Hasil Ujian');
+        ExamParticipant::create([
+            'exam_id' => $exam->id,
+            'user_id' => $student->id,
+            'status' => 'ELIGIBLE',
+        ]);
+
+        $response = $this->get(route('teacher.results.index'));
+
+        $response->assertOk()
+            ->assertSee('Penilaian &amp; Hasil Ujian', false)
+            ->assertSee('Pilih jadwal ujian untuk melihat rekap nilai siswa, koreksi esai, dan ketercapaian CP/TP.')
+            ->assertSee('Ujian Hasil Selesai')
+            ->assertSee('Lihat Hasil')
+            ->assertSee('Detail Peserta')
+            ->assertDontSee('+ Buat Jadwal Ujian')
+            ->assertSee('href="' . route('teacher.results.index') . '" class="portal-nav-link active"', false)
+            ->assertDontSee('href="' . route('teacher.exams.index') . '" class="portal-nav-link active"', false);
+    }
+
+    public function test_analytics_menu_renders_analytics_context_and_active_sidebar_item(): void
+    {
+        $exam = $this->makeExam('Ujian Analitik Selesai', 'CLOSED', now()->subDay(), now()->subHours(23), true);
+        $student = $this->enrollStudent('Siswa Analitik Ujian');
+        ExamParticipant::create([
+            'exam_id' => $exam->id,
+            'user_id' => $student->id,
+            'status' => 'ELIGIBLE',
+        ]);
+
+        $response = $this->get(route('teacher.analytics.index'));
+
+        $response->assertOk()
+            ->assertSee('Analisis Butir Soal &amp; Ekspor Laporan', false)
+            ->assertSee('Pilih ujian untuk meninjau analisis tingkat kesukaran/daya pembeda soal serta mengunduh laporan PDF & Excel resmi.')
+            ->assertSee('Ujian Analitik Selesai')
+            ->assertSee('Analisis Soal')
+            ->assertSee('Rekap Excel (.xlsx)')
+            ->assertSee('Rekap PDF')
+            ->assertSee('Ringkasan Ujian')
+            ->assertDontSee('+ Buat Jadwal Ujian')
+            ->assertSee('href="' . route('teacher.analytics.index') . '" class="portal-nav-link active"', false)
+            ->assertDontSee('href="' . route('teacher.exams.index') . '" class="portal-nav-link active"', false);
     }
 
     public function test_livewire_status_tabs_and_search_filter_exam_title_and_subject(): void
