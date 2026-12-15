@@ -34,7 +34,7 @@ class ReportPolicy
             && TeacherAccess::profileIds($user) !== [];
     }
 
-    public function viewSubjectResults(User $user, \\App\Models\Subject $subject): bool
+    public function viewSubjectResults(User $user, \App\Models\Subject $subject): bool
     {
         if ($user->tenant_id !== $subject->tenant_id) return false;
 
