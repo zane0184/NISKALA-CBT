@@ -5,8 +5,8 @@ h1 { text-align:center; font-size:14px; margin:8px 0 16px; }
 .meta,.stats,.attendance,.signatures{width:100%;border-collapse:collapse}.meta td{padding:3px 5px;vertical-align:top}
 .stats{margin:12px 0}.stats td{border:1px solid #555;padding:6px;text-align:center}
 .attendance th,.attendance td{border:1px solid #555;padding:5px 4px}.attendance th{background:#eee;text-align:center}
-.notes{border:1px solid #777;min-height:45px;padding:7px;margin:8px 0 14px}.signatures{margin-top:28px;page-break-inside:avoid}
-.signatures td{width:50%;text-align:center;vertical-align:top;padding:5px 12px}.signature-space{height:58px}
+.notes{border:1px solid #777;min-height:45px;padding:7px;margin:8px 0 14px}.signatures{margin-top:28px;page-break-inside:avoid;break-inside:avoid}
+.signatures tr,.signatures td{page-break-inside:avoid;break-inside:avoid}.signatures td{width:50%;text-align:center;vertical-align:top;padding:5px 12px}.signature-space{height:8px}.signature-qr{width:95px;height:95px;display:block;margin:0 auto 6px}.signature-name{width:180px;display:inline-block;text-align:left;font-weight:bold;text-decoration:underline}.signature-nip{width:180px;display:inline-block;text-align:left}
 </style></head><body>
 @include('reports.pdf.header')
 <h1>BERITA ACARA PELAKSANAAN UJIAN</h1>
