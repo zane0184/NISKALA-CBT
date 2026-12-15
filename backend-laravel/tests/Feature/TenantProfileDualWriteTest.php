@@ -91,7 +91,7 @@ class TenantProfileDualWriteTest extends TestCase
         $html = mb_strtoupper(view('reports.pdf.header', ['tenant' => null, 'logoDataUri' => null])->render());
         $this->assertStringContainsString('YAYASAN PENDIDIKAN UJI', $html);
         $this->assertStringContainsString('MADRASAH SWASTA UJI', $html);
-        $this->assertStringContainsString('Badan Penyelenggara', $html);
+        $this->assertStringContainsString('BADAN PENYELENGGARA', $html);
         $this->assertStringNotContainsString('KEMENTERIAN AGAMA REPUBLIK INDONESIA', $html);
     }
 
@@ -114,7 +114,7 @@ class TenantProfileDualWriteTest extends TestCase
             ->call('save')
             ->assertHasNoErrors();
 
-        $html = view('reports.pdf.header', ['tenant' => null, 'logoDataUri' => null])->render();
+        $html = mb_strtoupper(view('reports.pdf.header', ['tenant' => null, 'logoDataUri' => null])->render());
         $this->assertStringContainsString('KOP-BLANK', $html);
         $this->assertStringNotContainsString('Madrasah Tanpa Kop', $html);
         $this->assertStringNotContainsString('KEMENTERIAN AGAMA REPUBLIK INDONESIA', $html);
