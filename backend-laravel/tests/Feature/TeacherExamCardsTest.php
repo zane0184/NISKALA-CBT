@@ -171,7 +171,13 @@ class TeacherExamCardsTest extends TestCase
 
     public function test_results_menu_renders_results_context_and_active_sidebar_item(): void
     {
-        $this->makeExam('Ujian Hasil Selesai', 'CLOSED', now()->subDay(), now()->subHours(23), true);
+        $exam = $this->makeExam('Ujian Hasil Selesai', 'CLOSED', now()->subDay(), now()->subHours(23), true);
+        $student = $this->enrollStudent('Siswa Hasil Ujian');
+        ExamParticipant::create([
+            'exam_id' => $exam->id,
+            'user_id' => $student->id,
+            'status' => 'ELIGIBLE',
+        ]);
 
         $response = $this->get(route('teacher.results.index'));
 
@@ -188,7 +194,13 @@ class TeacherExamCardsTest extends TestCase
 
     public function test_analytics_menu_renders_analytics_context_and_active_sidebar_item(): void
     {
-        $this->makeExam('Ujian Analitik Selesai', 'CLOSED', now()->subDay(), now()->subHours(23), true);
+        $exam = $this->makeExam('Ujian Analitik Selesai', 'CLOSED', now()->subDay(), now()->subHours(23), true);
+        $student = $this->enrollStudent('Siswa Analitik Ujian');
+        ExamParticipant::create([
+            'exam_id' => $exam->id,
+            'user_id' => $student->id,
+            'status' => 'ELIGIBLE',
+        ]);
 
         $response = $this->get(route('teacher.analytics.index'));
 
