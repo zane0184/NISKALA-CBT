@@ -1,0 +1,177 @@
+name: Build Full Release ZIP
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-full-release:
+    name: Build full Laravel release ZIP
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo_mysql, tokenizer, xml, zip
+          coverage: none
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install production Composer dependencies
+        working-directory: backend-laravel
+        run: composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
+
+      - name: Publish Livewire v3 static assets
+        working-directory: backend-laravel
+        run: |
+          php artisan livewire:publish --assets
+          test -s public/vendor/livewire/livewire.min.js
+          test -s public/vendor/livewire/manifest.json
+
+      - name: Build frontend assets when configured
+        working-directory: backend-laravel
+        shell: bash
+        run: |
+          if [[ -f package-lock.json ]] && node -e "const p = require('./package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
+            npm ci
+            npm run build
+          else
+            echo "::notice::Frontend build skipped: package-lock.json and/or package.json scripts.build is absent. This repository currently serves its frontend assets directly without an NPM bundler."
+          fi
+
+      - name: Prepare writable Laravel storage directories
+        working-directory: backend-laravel
+        shell: bash
+        run: |
+          mkdir -p storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
+          for file in \
+            storage/app/public/.gitignore \
+            storage/framework/cache/.gitignore \
+            storage/framework/cache/data/.gitignore \
+            storage/framework/sessions/.gitignore \
+            storage/framework/views/.gitignore \
+            storage/logs/.gitignore \
+            bootstrap/cache/.gitignore; do
+            : > "$file"
+          done
+
+      - name: Remove non-production files
+        working-directory: backend-laravel
+        shell: bash
+        run: |
+          rm -f .env bootstrap/cache/config.php
+          rm -rf tests node_modules .git
+          find . -type d \( -name node_modules -o -name .git \) -prune -exec rm -rf {} +
+
+      - name: Stage and verify Laravel release package
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          rm -rf release-package
+          mkdir -p release-package
+          cp -a backend-laravel/. release-package/
+
+          rm -f release-package/.env release-package/bootstrap/cache/config.php
+          rm -rf release-package/tests release-package/node_modules release-package/.git
+
+          cat > release-package/.htaccess <<'HTACCESS'
+          Options -Indexes
+          <IfModule mod_rewrite.c>
+              RewriteEngine On
+              RewriteRule "(^|/)\.(?!well-known(?:/|$))" - [F,L,NC]
+          </IfModule>
+          <IfModule mod_authz_core.c>
+              <FilesMatch "^\.env(?:\..*)?$">
+                  Require all denied
+              </FilesMatch>
+          </IfModule>
+          <IfModule !mod_authz_core.c>
+              <FilesMatch "^\.env(?:\..*)?$">
+                  Order allow,deny
+                  Deny from all
+              </FilesMatch>
+          </IfModule>
+          HTACCESS
+
+          mkdir -p \
+            release-package/storage/app/private \
+            release-package/storage/app/public \
+            release-package/storage/framework/cache/data \
+            release-package/storage/framework/sessions \
+            release-package/storage/framework/views \
+            release-package/storage/logs \
+            release-package/bootstrap/cache
+
+          find \
+            release-package/storage/framework/sessions \
+            release-package/storage/framework/views \
+            release-package/storage/framework/cache/data \
+            release-package/storage/logs \
+            -mindepth 1 -delete
+
+          touch \
+            release-package/storage/app/private/.gitkeep \
+            release-package/storage/app/public/.gitkeep \
+            release-package/storage/framework/cache/data/.gitkeep \
+            release-package/storage/framework/sessions/.gitkeep \
+            release-package/storage/framework/views/.gitkeep \
+            release-package/storage/logs/.gitkeep \
+            release-package/bootstrap/cache/.gitkeep
+
+          cd release-package
+
+          test -f vendor/autoload.php
+          test -f artisan
+          test -f .env.example
+          test -f config/view.php
+          test -d storage/framework/views
+          test -f public/index.php
+          test -f .htaccess
+          grep -Fq 'RewriteRule' .htaccess
+          grep -Fq 'FilesMatch "^\.env' .htaccess
+
+          if [[ -e .env || -e bootstrap/cache/config.php || -e tests || -e node_modules || -e .git ]]; then
+            echo "::error::Release staging contains a forbidden environment, config cache, test, dependency, or Git directory."
+            exit 1
+          fi
+
+          forbidden_dir=$(find . -type d \( -name node_modules -o -name .git \) -print -quit)
+          if [[ -n "$forbidden_dir" ]]; then
+            echo "::error::Release staging contains forbidden directory: $forbidden_dir"
+            exit 1
+          fi
+
+          migration_count=$(find database/migrations -maxdepth 1 -type f -name '*.php' | wc -l)
+          if (( migration_count < 95 )); then
+            echo "::error::Expected at least 95 migration files in release staging; found ${migration_count}."
+            exit 1
+          fi
+
+          echo "Verified release-package root: ${migration_count} migrations."
+          printf 'Staged root entries:\n'
+          find . -mindepth 1 -maxdepth 1 -printf '%f\n' | sort
+
+      - name: Upload single-layer full release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NISKALA-CBT-RELEASE-FULL
+          path: release-package/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30

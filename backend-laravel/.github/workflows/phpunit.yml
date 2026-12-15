@@ -1,0 +1,119 @@
+name: PHP and HTTP Tests
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  phpunit:
+    name: PHP 8.4 · MySQL 8.0 · PHPUnit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: cbt_madrasah_test
+          MYSQL_USER: cbt_test
+          MYSQL_PASSWORD: cbt_test_password
+          MYSQL_ROOT_PASSWORD: root_test_password
+          TZ: Asia/Jakarta
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot_test_password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+
+    env:
+      APP_ENV: testing
+      APP_DEBUG: true
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: cbt_madrasah_test
+      DB_USERNAME: cbt_test
+      DB_PASSWORD: cbt_test_password
+      DB_TIMEZONE: "+07:00"
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      BCRYPT_ROUNDS: 4
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.4 and required extensions
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: dom, xml, pdo, pdo_mysql, mbstring, fileinfo, zip, bcmath
+          coverage: none
+          tools: composer:v2
+
+      - name: Validate Composer configuration
+        run: composer validate --no-check-publish
+
+      - name: Install locked dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Prepare Laravel application
+        run: |
+          cp .env.example .env
+          php artisan key:generate --force
+          php artisan config:clear
+
+      - name: Wait for MySQL 8.0
+        run: |
+          for attempt in $(seq 1 30); do
+            if mysqladmin ping -h 127.0.0.1 -P 3306 -u cbt_test -pcbt_test_password --silent; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "MySQL did not become ready in time."
+          exit 1
+
+      - name: Import project SQL schema when present
+        id: schema
+        shell: bash
+        run: |
+          mapfile -t schema_files < <(find . -type f -iname '*.sql' \\
+            -not -path './vendor/*' \\
+            -not -path './storage/*' \\
+            -not -path './.git/*' | sort)
+          if ((${#schema_files[@]})); then
+            echo "Found SQL schema files:"
+            printf '%s\\n' "${schema_files[@]}"
+            for schema in "${schema_files[@]}"; do
+              mysql -h 127.0.0.1 -P 3306 -u cbt_test -pcbt_test_password cbt_madrasah_test < "$schema"
+            done
+            echo "schema_imported=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No standalone .sql schema found; using the project's Laravel migrations."
+            echo "schema_imported=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run isolated Laravel migrations when no SQL dump exists
+        if: steps.schema.outputs.schema_imported == 'false'
+        run: php artisan migrate:fresh --force
+
+      - name: Run full PHPUnit suite (includes HTTP feature tests)
+        run: ./vendor/bin/phpunit
+
+      - name: Verify HTTP route registration
+        run: |
+          php artisan route:list --name=teacher.questions.index
+          php artisan route:list --name=teacher.exams.preview
+          php artisan route:list --name=teacher.exams.media.show

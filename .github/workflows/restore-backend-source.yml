@@ -1,0 +1,158 @@
+name: Restore backend source from audited handoff
+
+on:
+  push:
+    branches:
+      - recovery/backend-source-2026-11-29
+    paths:
+      - ".recovery-upload/CBT_BACKEND_SOURCE_HANDOFF_2026-11-29.zip"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backend-source-recovery
+  cancel-in-progress: false
+
+jobs:
+  restore:
+    if: github.ref == 'refs/heads/recovery/backend-source-2026-11-29'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout recovery branch
+        uses: actions/checkout@v4
+        with:
+          ref: recovery/backend-source-2026-11-29
+          fetch-depth: 0
+
+      - name: Confirm handoff archive exists
+        id: archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f .recovery-upload/CBT_BACKEND_SOURCE_HANDOFF_2026-11-29.zip
+          sha256sum .recovery-upload/CBT_BACKEND_SOURCE_HANDOFF_2026-11-29.zip
+          echo "found=true" >> "$GITHUB_OUTPUT"
+
+      - name: Audit archive, verify manifest, and restore clean source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, os, pathlib, re, shutil, zipfile
+          from collections import Counter
+
+          archive = pathlib.Path(".recovery-upload/CBT_BACKEND_SOURCE_HANDOFF_2026-11-29.zip")
+          expected_zip_sha = "72d9766c96c1f7db837ac46e2f35f603cd491b5492d22a32fdcaa3ada50bf88c"
+          actual_zip_sha = hashlib.sha256(archive.read_bytes()).hexdigest()
+          if actual_zip_sha != expected_zip_sha:
+              raise SystemExit(f"ZIP SHA-256 mismatch: {actual_zip_sha}")
+
+          with zipfile.ZipFile(archive) as z:
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit(f"ZIP CRC error: {bad}")
+              names = z.namelist()
+              if len(names) != len(set(names)):
+                  raise SystemExit("Duplicate ZIP paths found")
+              if any(pathlib.PurePosixPath(n).is_absolute() or ".." in pathlib.PurePosixPath(n).parts for n in names):
+                  raise SystemExit("Unsafe ZIP path found")
+              manifest_name = "HANDOFF_SHA256SUMS.txt"
+              if manifest_name not in names:
+                  raise SystemExit("SHA256 manifest missing")
+              manifest = z.read(manifest_name).decode("utf-8")
+              expected = {}
+              for line in manifest.splitlines():
+                  if not line.strip():
+                      continue
+                  digest, rel = line.split(None, 1)
+                  rel = rel.strip()
+                  if rel in expected:
+                      raise SystemExit(f"Duplicate manifest entry: {rel}")
+                  expected[rel] = digest.lower()
+
+              payload = [n for n in names if not n.endswith("/") and n != manifest_name]
+              if set(payload) != set(expected):
+                  missing = sorted(set(payload) - set(expected))
+                  absent = sorted(set(expected) - set(payload))
+                  raise SystemExit(f"Manifest coverage mismatch; unlisted={missing[:5]}, absent={absent[:5]}")
+              for rel, digest in expected.items():
+                  if hashlib.sha256(z.read(rel)).hexdigest() != digest:
+                      raise SystemExit(f"SHA256 mismatch: {rel}")
+
+              if not any(n.startswith("backend-laravel/") for n in payload):
+                  raise SystemExit("backend-laravel directory missing")
+
+              forbidden_names = re.compile(
+                  r"(^|/)(\.env(?!\.example)|id_rsa|id_ed25519|.*\.pem|.*\.p12|.*\.pfx|"
+                  r".*\.sql(\.gz)?|.*\.log|.*\.bak|.*\.backup|.*\.tmp)$", re.I)
+              forbidden_dirs = {".git", "vendor", "node_modules", "storage/logs", "storage/framework/cache"}
+              for rel in payload:
+                  p = pathlib.PurePosixPath(rel)
+                  if forbidden_names.search(rel):
+                      raise SystemExit(f"Sensitive/runtime filename blocked: {rel}")
+                  if any(part in forbidden_dirs for part in p.parts):
+                      raise SystemExit(f"Runtime/dependency directory blocked: {rel}")
+
+              # Inspect text files for common private-key and cloud-token signatures.
+              suspicious = re.compile(
+                  rb"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|"
+                  rb"AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}", re.I)
+              for rel in payload:
+                  data = z.read(rel)
+                  if b"\x00" not in data and suspicious.search(data):
+                      raise SystemExit(f"Potential credential material detected: {rel}")
+
+              # Extract only after all checks; omit generated Laravel bootstrap caches.
+              stage = pathlib.Path("/tmp/cbt-handoff-extract")
+              shutil.rmtree(stage, ignore_errors=True)
+              stage.mkdir(parents=True)
+              z.extractall(stage)
+
+          src = stage / "backend-laravel"
+          if not (src / "composer.json").is_file() or not (src / "composer.lock").is_file() or not (src / "artisan").is_file():
+              raise SystemExit("Required Laravel root files missing")
+          for required in ("app", "bootstrap", "config", "database", "routes", "resources", "tests"):
+              if not (src / required).is_dir():
+                  raise SystemExit(f"Required directory missing: {required}")
+
+          for cache in (src / "bootstrap/cache/services.php", src / "bootstrap/cache/packages.php"):
+              if cache.exists():
+                  cache.unlink()
+
+          dest = pathlib.Path("backend-laravel")
+          if dest.exists():
+              shutil.rmtree(dest)
+          shutil.copytree(src, dest)
+
+          files = sorted(p for p in dest.rglob("*") if p.is_file())
+          manifest_lines = [
+              f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.as_posix()}"
+              for p in files
+          ]
+          pathlib.Path("BACKEND_SOURCE_SHA256SUMS.txt").write_text(
+              "\n".join(manifest_lines) + "\n", encoding="utf-8")
+          print(f"Restored {len(files)} source files; generated independent Git source manifest.")
+          PY
+
+      - name: Remove temporary archive from repository working tree
+        shell: bash
+        run: |
+          rm -f .recovery-upload/CBT_BACKEND_SOURCE_HANDOFF_2026-11-29.zip
+          rmdir .recovery-upload 2>/dev/null || true
+
+      - name: Commit restored backend source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backend-laravel BACKEND_SOURCE_SHA256SUMS.txt
+          git add -u .recovery-upload 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "No source changes to commit."
+            exit 1
+          fi
+          git commit -m "restore: import audited Laravel backend source"
+          git push origin HEAD:recovery/backend-source-2026-11-29
