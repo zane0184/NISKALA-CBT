@@ -1050,6 +1050,7 @@ class MonitoringController extends Controller
         }
         $issuedAt = now($timezone);
         $issuedAtText = $issuedAt->locale('id')->translatedFormat('d F Y H:i:s').' '.SchoolProfile::timezoneShortLabel($timezone);
+        $issuedDateText = $issuedAt->locale('id')->translatedFormat('d F Y');
         $signatureClassName = $roomName !== 'Semua Ruang'
             ? $roomName
             : ($rombelNames->isNotEmpty() ? $rombelNames->implode(', ') : '-');
@@ -1063,16 +1064,16 @@ class MonitoringController extends Controller
             'timezone' => $timezone,
             'timezone_label' => SchoolProfile::timezoneShortLabel($timezone),
         ];
-        $principalQrDataUri = \App\\Support\\DocumentVerificationQr::dataUri(
-            \App\\Support\\DocumentVerificationQr::signUrl($signatureBase + [
+        $principalQrDataUri = \App\Support\DocumentVerificationQr::dataUri(
+            \App\Support\DocumentVerificationQr::signUrl($signatureBase + [
                 'role' => 'Kepala Madrasah',
                 'signer_name' => $schoolProfile?->principal_name ?? '-',
                 'signer_nip' => $schoolProfile?->principal_nip ?? '-',
             ]),
             95
         );
-        $proctorQrDataUri = \App\\Support\\DocumentVerificationQr::dataUri(
-            \App\\Support\\DocumentVerificationQr::signUrl($signatureBase + [
+        $proctorQrDataUri = \App\Support\DocumentVerificationQr::dataUri(
+            \App\Support\DocumentVerificationQr::signUrl($signatureBase + [
                 'role' => 'Pengawas / Proktor',
                 'signer_name' => $proctorName,
                 'signer_nip' => data_get($proctorSigner?->teacherProfile, 'nip', '-'),
@@ -1094,7 +1095,7 @@ class MonitoringController extends Controller
             'roomFilter' => $roomFilter,
             'notes' => $notes,
             'printedAt' => $issuedAt,
-            'issuedAtText' => $issuedAtText,
+            'issuedAtText' => $issuedDateText,
             'principalQrDataUri' => $principalQrDataUri,
             'proctorQrDataUri' => $proctorQrDataUri,
             'proctorNip' => data_get($proctorSigner?->teacherProfile, 'nip'),
