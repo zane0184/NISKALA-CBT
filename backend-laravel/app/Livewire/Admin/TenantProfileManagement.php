@@ -37,6 +37,8 @@ class TenantProfileManagement extends Component
     public string $letterheadFoundation = '';
     public string $letterheadSubtitle = '';
     public string $letterheadExtra = '';
+    public string $letterheadTitleColor = '#15803d';
+    public bool $letterheadColorRule = true;
 
     public function mount(): void
     {
@@ -69,6 +71,8 @@ class TenantProfileManagement extends Component
         $this->letterheadFoundation = (string) ($letterhead['foundation'] ?? '');
         $this->letterheadSubtitle = (string) ($letterhead['subtitle'] ?? '');
         $this->letterheadExtra = (string) ($letterhead['extra'] ?? '');
+        $this->letterheadTitleColor = (string) ($letterhead['title_color'] ?? '#15803d');
+        $this->letterheadColorRule = (bool) ($letterhead['color_rule'] ?? true);
     }
 
     public function save(): void
@@ -105,6 +109,8 @@ class TenantProfileManagement extends Component
             'letterheadFoundation' => ['nullable', 'string', 'max:255'],
             'letterheadSubtitle' => ['nullable', 'string', 'max:255'],
             'letterheadExtra' => ['nullable', 'string', 'max:1000'],
+            'letterheadTitleColor' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'letterheadColorRule' => ['required', 'boolean'],
         ], [
             'nsm.digits' => 'NSM harus tepat 12 digit.',
             'npsn.digits' => 'NPSN harus tepat 8 digit.',
@@ -140,6 +146,8 @@ class TenantProfileManagement extends Component
                 'foundation' => trim((string) ($data['letterheadFoundation'] ?? '')),
                 'subtitle' => trim((string) ($data['letterheadSubtitle'] ?? '')),
                 'extra' => trim((string) ($data['letterheadExtra'] ?? '')),
+                'title_color' => strtoupper($data['ownershipStatus']) === 'SWASTA' ? $data['letterheadTitleColor'] : '#000000',
+                'color_rule' => (bool) $data['letterheadColorRule'],
             ],
         ];
 
