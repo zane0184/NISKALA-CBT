@@ -56,12 +56,15 @@ class TenantProfileDualWriteTest extends TestCase
             ->set('letterheadInstitution', 'KEMENTERIAN UJI')
             ->set('letterheadUnit', 'KANTOR WILAYAH UJI')
             ->call('save')
-            ->assertHasNoErrors();
+            ->assertHasNoErrors()
+            ->assertSee('Kel. Mekar Sari')
+            ->assertDontSee('Kel./Desa');
 
         $html = mb_strtoupper(view('reports.pdf.header', ['tenant' => null, 'logoDataUri' => null])->render());
-        foreach (['KEMENTERIAN UJI', 'KANTOR WILAYAH UJI', 'MADRASAH NEGERI UJI', 'JALAN PENDIDIKAN', 'KEL./DESA MEKAR SARI', 'KEC. SUKAMAJU', '12345', 'NSM : 111122223334', 'NPSN : 12344322', 'WEBSITE : HTTPS://NEGERI.EXAMPLE.TEST'] as $expected) {
+        foreach (['KEMENTERIAN UJI', 'KANTOR WILAYAH UJI', 'MADRASAH NEGERI UJI', 'JALAN PENDIDIKAN', 'KEL. MEKAR SARI', 'KEC. SUKAMAJU', '12345', 'NSM : 111122223334', 'NPSN : 12344322', 'WEBSITE : HTTPS://NEGERI.EXAMPLE.TEST'] as $expected) {
             $this->assertStringContainsString($expected, $html);
         }
+        $this->assertStringNotContainsString('KEL./DESA', $html);
         $this->assertSame('KEMENTERIAN UJI', $profile->fresh()->letterhead_settings['institution']);
         $this->assertStringContainsString('FONT-SIZE:14PT', $html);
         $this->assertStringContainsString('FONT-SIZE:12.5PT', $html);
