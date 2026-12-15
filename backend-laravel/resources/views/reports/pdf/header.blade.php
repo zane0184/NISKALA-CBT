@@ -41,16 +41,16 @@
     .kop-meta, .kop-extra { margin:2px 0 0; font-size:8.5pt; line-height:1.3; font-weight:400; color:#000000; }
     .kop-government .kop-institution:first-child { font-size:14pt; letter-spacing:.3px; }
     .kop-government .kop-institution + .kop-institution { font-size:12.5pt; }
-    .kop-private .kop-institution { font-size:12pt; line-height:1.2; color:var(--kop-title-color); }
-    .kop-private .kop-name { font-size:15.5pt; line-height:1.18; font-weight:800; letter-spacing:.2px; color:var(--kop-title-color); }
-    .kop-private .kop-subtitle { font-size:10pt; font-weight:600; color:var(--kop-title-color); }
-    .kop-rule { width:100%; margin-top:6px; border-top:2.5px solid var(--kop-line-color); padding-top:1.5px; border-bottom:.8px solid var(--kop-line-color); height:0; }
+    .kop-private .kop-institution { font-size:12pt; line-height:1.2; }
+    .kop-private .kop-name { font-size:15.5pt; line-height:1.18; font-weight:800; letter-spacing:.2px; }
+    .kop-private .kop-subtitle { font-size:10pt; font-weight:600; }
+    .kop-rule { width:100%; margin-top:6px; padding-top:1.5px; height:0; }
     .kop-blank { height:28mm; }
 </style>
 @if(!$showLetterhead)
     <div class="kop-blank"></div>
 @else
-    <div class="kop-container {{ $ownership === 'SWASTA' ? 'kop-private' : 'kop-government' }}" style="--kop-title-color: {{ $titleColor }}; --kop-line-color: {{ $lineColor }};">
+    <div class="kop-container {{ $ownership === 'SWASTA' ? 'kop-private' : 'kop-government' }}">
         <table class="kop-table">
             <tr>
                 <td class="kop-logo">
@@ -63,11 +63,11 @@
                 <td class="kop-text">
                     @if($ownership === 'SWASTA')
                         @if(filled($letterheadSettings['foundation'] ?? null))
-                            <div class="kop-institution">{{ $letterheadSettings['foundation'] }}</div>
+                            <div class="kop-institution" style="color:{{ $titleColor }}">{{ $letterheadSettings['foundation'] }}</div>
                         @endif
-                        <div class="kop-name">{{ $schoolName }}</div>
+                        <div class="kop-name" style="color:{{ $titleColor }}">{{ $schoolName }}</div>
                         @if(filled($letterheadSettings['subtitle'] ?? null))
-                            <div class="kop-subtitle">{{ $letterheadSettings['subtitle'] }}</div>
+                            <div class="kop-subtitle" style="color:{{ $titleColor }}">{{ $letterheadSettings['subtitle'] }}</div>
                         @endif
                     @else
                         <div class="kop-institution">{{ filled($letterheadSettings['institution'] ?? null) ? $letterheadSettings['institution'] : 'KEMENTERIAN AGAMA REPUBLIK INDONESIA' }}</div>
@@ -88,6 +88,6 @@
                 </td>
             </tr>
         </table>
-        <div class="kop-rule"></div>
+        <div class="kop-rule" style="border-top:2.5px solid {{ $lineColor }};border-bottom:.8px solid {{ $lineColor }}"></div>
     </div>
 @endif
