@@ -159,6 +159,16 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
     // Dedicated dashboards. Each Livewire component enforces its own exact-role boundary.
     Route::get('/admin/dashboard', Dashboard::class)->name('admin.dashboard');
     Route::get('/kamad/dashboard', KamadDashboard::class)->name('kamad.dashboard');
+    Route::get('/kamad/teachers', KamadDashboard::class)->name('kamad.teachers');
+    Route::get('/kamad/reports', KamadDashboard::class)->name('kamad.reports');
+    Route::middleware(function (\\Illuminate\\Http\\Request $request, \\Closure $next) {
+        abort_unless($request->user() && $request->user()->hasExactlyOneOfRoles(['KAMAD', 'PENGAWAS_MADRASAH']), 403);
+        return $next($request);
+    })->group(function (): void {
+        Route::get('/kamad/exams/{exam}/export/pdf', [\\App\\Http\\Controllers\\Api\\V1\\ReportController::class, 'exportPdf'])->name('kamad.exams.export.pdf');
+        Route::get('/kamad/exams/{exam}/summary.pdf', [\\App\\Http\\Controllers\\Api\\V1\\ReportController::class, 'exportSummaryPdf'])->name('kamad.exams.summary.pdf');
+        Route::get('/kamad/exams/{exam}/analysis', \\App\\Livewire\\Teacher\\ItemAnalysis::class)->name('kamad.exams.analysis');
+    });
     Route::get('/admin/student-attempt-recovery', StudentAttemptRecovery::class)->name('admin.student-attempt-recovery');
     Route::get('/admin/student-lifecycle', StudentLifecycleManager::class)->name('admin.student-lifecycle');
     Route::get('/admin/school-profile', TenantProfileManagement::class)->name('admin.school-profile');
