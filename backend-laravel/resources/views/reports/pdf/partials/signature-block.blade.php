@@ -7,7 +7,7 @@
     $reportExam = $exam ?? data_get($firstAttempt, 'exam');
     $teacher = null;
     if ($reportExam && filled(data_get($reportExam, 'created_by'))) {
-        $teacher = \\App\\Models\\User::query()
+        $teacher = \App\Models\User::query()
             ->with('teacherProfile')
             ->whereKey(data_get($reportExam, 'created_by'))
             ->first();

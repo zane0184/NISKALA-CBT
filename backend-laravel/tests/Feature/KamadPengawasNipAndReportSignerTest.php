@@ -43,6 +43,7 @@ class KamadPengawasNipAndReportSignerTest extends TestCase
             'employee_identifier' => '198801012010011201',
         ]);
 
+        Storage::disk('local')->deleteDirectory('qr-verifications');
         auth()->login($kamad);
         $exam = new Exam(['title' => 'Ujian UAT', 'created_by' => $teacher->id]);
         $html = view('reports.pdf.partials.signature-block', ['exam' => $exam])->render();
