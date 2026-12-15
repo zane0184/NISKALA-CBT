@@ -164,13 +164,13 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
     Route::get('/kamad/exams/{exam}/export/pdf', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportPdf'])->name('kamad.exams.export.pdf');
     Route::get('/kamad/exams/{exam}/summary.pdf', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportSummaryPdf'])->name('kamad.exams.summary.pdf');
     Route::get('/kamad/exams/{exam}/analysis', \App\Livewire\Teacher\ItemAnalysis::class)->name('kamad.exams.analysis');
-    Route::get('/kamad/exams/{exam}/analysis.pdf', function (\\App\\Models\\Exam $exam) {
-        $component = app(\\App\\Livewire\\Teacher\\ItemAnalysis::class);
+    Route::get('/kamad/exams/{exam}/analysis.pdf', function (\App\Models\Exam $exam) {
+        $component = app(\App\Livewire\Teacher\ItemAnalysis::class);
         $component->mount($exam);
 
         return $component->exportPdf();
     })->name('kamad.exams.analysis.pdf');
-    Route::get('/kamad/exams/{exam}/minutes.pdf', function (\\Illuminate\\Http\\Request $request, \\App\\Models\\Exam $exam) {
+    Route::get('/kamad/exams/{exam}/minutes.pdf', function (\Illuminate\Http\Request $request, \App\Models\Exam $exam) {
         $actor = $request->user();
         abort_unless(
             $actor
@@ -184,12 +184,12 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
         $exam->loadMissing(['assessment.subject']);
         $validated = $request->validate(['room_name' => ['nullable', 'string', 'max:64']]);
         $roomFilter = trim((string) ($validated['room_name'] ?? ''));
-        $schoolProfile = \\App\\Models\\SchoolProfile::query()->first();
-        $tenant = app(\\App\\Services\\SchoolProfileResolver::class)->resolve();
-        $logoDataUri = app(\\App\\Services\\Reporting\\ReportHeaderService::class)->getLocalLogoDataUri($tenant);
-        $creator = \\App\\Models\\User::query()->whereKey($exam->created_by)->first();
+        $schoolProfile = \App\Models\SchoolProfile::query()->first();
+        $tenant = app(\App\Services\SchoolProfileResolver::class)->resolve();
+        $logoDataUri = app(\App\Services\Reporting\ReportHeaderService::class)->getLocalLogoDataUri($tenant);
+        $creator = \App\Models\User::query()->whereKey($exam->created_by)->first();
 
-        $participantQuery = \\App\\Models\\ExamParticipant::query()->where('exam_id', $exam->id);
+        $participantQuery = \App\Models\ExamParticipant::query()->where('exam_id', $exam->id);
         if ($roomFilter === '__UNASSIGNED__') {
             $participantQuery->whereNull('room_name');
         } elseif ($roomFilter !== '') {
@@ -199,14 +199,14 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
         $participants = $participantQuery
             ->with(['user', 'attempts' => fn ($query) => $query->orderByDesc('created_at')->orderByDesc('id')])
             ->orderBy('id')->get()
-            ->map(function (\\App\\Models\\ExamParticipant $participant) use ($exam) {
+            ->map(function (\App\Models\ExamParticipant $participant) use ($exam) {
                 $attempt = $participant->attempts->first();
                 $snapshot = $participant->roster_snapshot ?? [];
                 $attemptStatus = $attempt?->status ?? 'NOT_STARTED';
-                $attendance = $participant->attendance_status ?: \\App\\Models\\ExamParticipant::ATTENDANCE_UNMARKED;
-                if ($attendance === \\App\\Models\\ExamParticipant::ATTENDANCE_UNMARKED
+                $attendance = $participant->attendance_status ?: \App\Models\ExamParticipant::ATTENDANCE_UNMARKED;
+                if ($attendance === \App\Models\ExamParticipant::ATTENDANCE_UNMARKED
                     && in_array($attemptStatus, ['IN_PROGRESS', 'SUBMITTED', 'EXPIRED', 'LOCKED'], true)) {
-                    $attendance = \\App\\Models\\ExamParticipant::ATTENDANCE_PRESENT;
+                    $attendance = \App\Models\ExamParticipant::ATTENDANCE_PRESENT;
                 }
 
                 return [
@@ -235,7 +235,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
             'excused' => $participants->where('attendance_status', 'EXCUSED')->count(),
             'unmarked' => $participants->where('attendance_status', 'UNMARKED')->count(),
         ];
-        $proctorSigners = \\App\\Models\\ExamProctorAssignment::query()
+        $proctorSigners = \App\Models\ExamProctorAssignment::query()
             ->where('exam_id', $exam->id)->activeNow()->with('proctor.teacherProfile')->get()
             ->map(fn ($assignment) => $assignment->proctor)->filter()->unique('id')->values();
         $proctorSigner = $proctorSigners->first();
@@ -249,9 +249,9 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
         $roomName = $roomFilter === '__UNASSIGNED__' ? 'Belum Diatur Ruang' : ($roomFilter !== '' ? $roomFilter : 'Semua Ruang');
         $notes = mb_substr(trim(strip_tags((string) $request->query('notes', ''))), 0, 2000);
         $timezone = $schoolProfile?->timezone ?: 'Asia/Jakarta';
-        if (! in_array($timezone, \\App\\Models\\SchoolProfile::ALLOWED_TIMEZONES, true)) $timezone = 'Asia/Jakarta';
+        if (! in_array($timezone, \App\Models\SchoolProfile::ALLOWED_TIMEZONES, true)) $timezone = 'Asia/Jakarta';
         $issuedAt = now($timezone);
-        $issuedAtText = $issuedAt->locale('id')->translatedFormat('d F Y H:i:s').' '.\\App\\Models\\SchoolProfile::timezoneShortLabel($timezone);
+        $issuedAtText = $issuedAt->locale('id')->translatedFormat('d F Y H:i:s').' '.\App\Models\SchoolProfile::timezoneShortLabel($timezone);
         $issuedDateText = $issuedAt->locale('id')->translatedFormat('d F Y');
         $signatureClassName = $roomName !== 'Semua Ruang' ? $roomName : ($rombelNames->isNotEmpty() ? $rombelNames->implode(', ') : '-');
         $signatureBase = [
@@ -262,10 +262,10 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
             'class_name' => $signatureClassName,
             'issued_at' => $issuedAtText,
             'timezone' => $timezone,
-            'timezone_label' => \\App\\Models\\SchoolProfile::timezoneShortLabel($timezone),
+            'timezone_label' => \App\Models\SchoolProfile::timezoneShortLabel($timezone),
         ];
-        $principalQrDataUri = \\App\\Support\\DocumentVerificationQr::dataUri(
-            \\App\\Support\\DocumentVerificationQr::signUrl($signatureBase + [
+        $principalQrDataUri = \App\Support\DocumentVerificationQr::dataUri(
+            \App\Support\DocumentVerificationQr::signUrl($signatureBase + [
                 'role' => 'Kepala Madrasah',
                 'signer_name' => $schoolProfile?->principal_name ?? '-',
                 'signer_nip' => $schoolProfile?->principal_nip ?? '-',
@@ -273,8 +273,8 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
             95,
             95
         );
-        $proctorQrDataUri = \\App\\Support\\DocumentVerificationQr::dataUri(
-            \\App\\Support\\DocumentVerificationQr::signUrl($signatureBase + [
+        $proctorQrDataUri = \App\Support\DocumentVerificationQr::dataUri(
+            \App\Support\DocumentVerificationQr::signUrl($signatureBase + [
                 'role' => 'Pengawas / Proktor',
                 'signer_name' => $proctorName,
                 'signer_nip' => data_get($proctorSigner?->teacherProfile, 'nip', '-'),
@@ -283,7 +283,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
             95
         );
 
-        return \\Barryvdh\\DomPDF\\Facade\\Pdf::loadView('reports.pdf.berita-acara', [
+        return \Barryvdh\DomPDF\Facade\Pdf::loadView('reports.pdf.berita-acara', [
             'exam' => $exam,
             'tenant' => $tenant,
             'logoDataUri' => $logoDataUri,
@@ -301,7 +301,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
             'principalQrDataUri' => $principalQrDataUri,
             'proctorQrDataUri' => $proctorQrDataUri,
             'proctorNip' => data_get($proctorSigner?->teacherProfile, 'nip'),
-        ])->setPaper('a4', 'portrait')->stream('berita-acara-'.\\Illuminate\\Support\\Str::slug($exam->title).'.pdf');
+        ])->setPaper('a4', 'portrait')->stream('berita-acara-'.\Illuminate\Support\Str::slug($exam->title).'.pdf');
     })->name('kamad.exams.minutes.pdf');
     Route::get('/admin/student-attempt-recovery', StudentAttemptRecovery::class)->name('admin.student-attempt-recovery');
     Route::get('/admin/student-lifecycle', StudentLifecycleManager::class)->name('admin.student-lifecycle');
