@@ -1030,18 +1030,55 @@ class MonitoringController extends Controller
             'unmarked' => $participants->where('attendance_status', 'UNMARKED')->count(),
         ];
 
-        $proctors = ExamProctorAssignment::query()
-            ->where('exam_id', $exam->id)->activeNow()->with('proctor')->get()
-            ->map(fn (ExamProctorAssignment $assignment) => $assignment->proctor?->name)
-            ->filter()->unique()->values();
-        if ($proctors->isEmpty()) {
-            $fallback = $creator?->name ?? $request->user()?->name;
-            if ($fallback) $proctors = collect([$fallback]);
+        $proctorSigners = ExamProctorAssignment::query()
+            ->where('exam_id', $exam->id)->activeNow()->with('proctor.teacherProfile')->get()
+            ->map(fn (ExamProctorAssignment $assignment) => $assignment->proctor)
+            ->filter()->unique('id')->values();
+        $proctorSigner = $proctorSigners->first();
+        $proctorName = $proctorSigners->pluck('name')->filter()->unique()->implode(', ');
+        if ($proctorName === '') {
+            $proctorSigner = $creator ?? $request->user();
+            $proctorName = $proctorSigner?->name ?? '-';
         }
 
         $rombelNames = $participants->pluck('rombel_name')->filter(fn ($name) => $name !== '-')->unique()->sort()->values();
         $roomName = $roomFilter === '__UNASSIGNED__' ? 'Belum Diatur Ruang' : ($roomFilter !== '' ? $roomFilter : 'Semua Ruang');
         $notes = mb_substr(trim(strip_tags((string) $request->query('notes', ''))), 0, 2000);
+        $timezone = $schoolProfile?->timezone ?: 'Asia/Jakarta';
+        if (! in_array($timezone, SchoolProfile::ALLOWED_TIMEZONES, true)) {
+            $timezone = 'Asia/Jakarta';
+        }
+        $issuedAt = now($timezone);
+        $issuedAtText = $issuedAt->locale('id')->translatedFormat('d F Y H:i:s').' '.SchoolProfile::timezoneShortLabel($timezone);
+        $signatureClassName = $roomName !== 'Semua Ruang'
+            ? $roomName
+            : ($rombelNames->isNotEmpty() ? $rombelNames->implode(', ') : '-');
+        $signatureBase = [
+            'school_name' => $schoolProfile?->name ?? data_get($tenant, 'name', '-'),
+            'document_type' => 'Berita Acara Pelaksanaan Ujian',
+            'exam_title' => $exam->title,
+            'subject_name' => $exam->assessment?->subject?->name ?? '-',
+            'class_name' => $signatureClassName,
+            'issued_at' => $issuedAtText,
+            'timezone' => $timezone,
+            'timezone_label' => SchoolProfile::timezoneShortLabel($timezone),
+        ];
+        $principalQrDataUri = \\App\\Support\\DocumentVerificationQr::dataUri(
+            \\App\\Support\\DocumentVerificationQr::signUrl($signatureBase + [
+                'role' => 'Kepala Madrasah',
+                'signer_name' => $schoolProfile?->principal_name ?? '-',
+                'signer_nip' => $schoolProfile?->principal_nip ?? '-',
+            ]),
+            95
+        );
+        $proctorQrDataUri = \\App\\Support\\DocumentVerificationQr::dataUri(
+            \\App\\Support\\DocumentVerificationQr::signUrl($signatureBase + [
+                'role' => 'Pengawas / Proktor',
+                'signer_name' => $proctorName,
+                'signer_nip' => data_get($proctorSigner?->teacherProfile, 'nip', '-'),
+            ]),
+            95
+        );
 
         return Pdf::loadView('reports.pdf.berita-acara', [
             'exam' => $exam,
@@ -1051,12 +1088,12 @@ class MonitoringController extends Controller
             'subjectName' => $exam->assessment?->subject?->name ?? '-',
             'participants' => $participants,
             'attendanceStats' => $attendanceStats,
-            'proctorName' => $proctors->implode(', ') ?: '...........................',
+            'proctorName' => $proctorName,
             'rombelNames' => $rombelNames,
             'roomName' => $roomName,
             'roomFilter' => $roomFilter,
             'notes' => $notes,
-            'printedAt' => now('Asia/Jakarta'),
+            'printedAt' => $issuedAt,\n            'issuedAtText' => $issuedAtText,\n            'principalQrDataUri' => $principalQrDataUri,\n            'proctorQrDataUri' => $proctorQrDataUri,\n            'proctorNip' => data_get($proctorSigner?->teacherProfile, 'nip'),
         ])->setPaper('a4', 'portrait')
             ->stream('berita-acara-' . \Illuminate\Support\Str::slug($exam->title) . '.pdf');
     }
