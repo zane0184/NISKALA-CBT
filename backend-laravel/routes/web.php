@@ -161,6 +161,13 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
     Route::get('/kamad/dashboard', KamadDashboard::class)->name('kamad.dashboard');
     Route::get('/kamad/teachers', KamadDashboard::class)->name('kamad.teachers');
     Route::get('/kamad/reports', KamadDashboard::class)->name('kamad.reports');
+    Route::prefix('pengawas')->name('pengawas.')
+        ->middleware(\App\Http\Middleware\EnsurePengawasMadrasah::class)
+        ->group(function () {
+        Route::get('/dashboard', KamadDashboard::class)->name('dashboard');
+        Route::get('/teachers', KamadDashboard::class)->name('teachers');
+        Route::get('/reports', KamadDashboard::class)->name('reports');
+    });
     Route::get('/kamad/exams/{exam}/export/pdf', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportPdf'])->name('kamad.exams.export.pdf');
     Route::get('/kamad/exams/{exam}/summary.pdf', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportSummaryPdf'])->name('kamad.exams.summary.pdf');
     Route::get('/kamad/exams/{exam}/analysis', \App\Livewire\Teacher\ItemAnalysis::class)->name('kamad.exams.analysis');

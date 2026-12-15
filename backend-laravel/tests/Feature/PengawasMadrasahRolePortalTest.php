@@ -9,11 +9,14 @@ use App\Models\LocalInstallationIdentity;
 use App\Models\Role;
 use App\Models\SchoolProfile;
 use App\Models\Tenant;
+use App\Models\TeacherProfile;
 use App\Models\User;
+use App\Support\SupervisionNotesStore;
 use App\Services\LoginIdentityResolver;
 use App\Services\RolePermissionBootstrapper;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Mockery;
@@ -37,6 +40,7 @@ class PengawasMadrasahRolePortalTest extends TestCase
     public function test_admin_can_create_pengawas_account_and_pengawas_can_use_executive_portal_only(): void
     {
         config(['license.testing_bypass' => true]);
+        Storage::fake('local');
 
         $tenant = Tenant::factory()->create();
         $context = new TenantContext();
@@ -114,12 +118,68 @@ class PengawasMadrasahRolePortalTest extends TestCase
         $this->post('/login', [
             'identifier' => 'pengawas-uji',
             'password' => 'Password123!',
-        ])->assertRedirect(route('kamad.dashboard'));
+        ])->assertRedirect(route('pengawas.dashboard'));
 
-        $this->get('/kamad/dashboard')
+        $this->get('/pengawas/dashboard')
             ->assertOk()
-            ->assertSee('Pengawas Madrasah');
+            ->assertSee('Dashboard Supervisi')
+            ->assertSee('Indikator Kesiapan Bukti Fisik PKKM');
 
+        $teacherUser = User::create([
+            'tenant_id' => $tenant->id,
+            'is_active' => true,
+            'name' => 'Guru Rapor Uji',
+            'username' => 'guru-rapor-uji',
+            'email' => 'guru-rapor-uji@example.test',
+            'password' => Hash::make('Password123!'),
+        ]);
+        $teacherUser->roles()->sync([Role::query()->where('name', 'GURU')->value('id')]);
+        $teacher = TeacherProfile::query()->create([
+            'user_id' => $teacherUser->id,
+            'employee_identifier' => '3201010101010199',
+            'employment_status' => 'HONORER',
+            'nik' => '3201010101010199',
+            'full_name' => 'Guru Rapor Uji',
+        ]);
+
+        $this->get('/pengawas/teachers')
+            ->assertOk()
+            ->assertSee('Guru Rapor Uji')
+            ->assertSee('Catatan Pembinaan');
+        $this->get('/pengawas/reports')
+            ->assertOk()
+            ->assertSee('Filter Arsip Ujian')
+            ->assertSee('Semua guru')
+            ->assertSee('Semua mata pelajaran');
+
+        Livewire::actingAs($pengawas)
+            ->test(\App\Livewire\Kamad\KamadDashboard::class)
+            ->call('selectTeacher', (string) $teacher->user_id)
+            ->set('note', 'Rekomendasi supervisi: perkuat asesmen formatif.')
+            ->set('followUp', 'Tinjau tindak lanjut pada supervisi berikutnya.')
+            ->call('saveSupervisionNote')
+            ->assertHasNoErrors();
+
+        $savedNotes = SupervisionNotesStore::forTeacher((string) $teacher->user_id);
+        $this->assertCount(1, $savedNotes);
+        $this->assertSame('PENGAWAS_MADRASAH', $savedNotes[0]['author_role']);
+        $this->assertSame('Rekomendasi supervisi: perkuat asesmen formatif.', $savedNotes[0]['note']);
+
+        foreach (['KAMAD', 'GURU', 'SISWA'] as $deniedRole) {
+            $deniedUser = User::create([
+                'tenant_id' => $tenant->id,
+                'is_active' => true,
+                'name' => 'Akun '.$deniedRole,
+                'username' => 'akun-'.strtolower($deniedRole),
+                'email' => strtolower($deniedRole).'@example.test',
+                'password' => Hash::make('Password123!'),
+            ]);
+            $deniedUser->roles()->sync([Role::query()->where('name', $deniedRole)->value('id')]);
+            $this->actingAs($deniedUser)->get('/pengawas/teachers')->assertForbidden();
+            $this->actingAs($deniedUser)->get('/pengawas/reports')->assertForbidden();
+        }
+
+        $this->actingAs($pengawas);
         $this->post('/kamad/announcements', [
             'message' => 'Informasi running text dari Pengawas Madrasah',
             'target_audience' => Announcement::AUDIENCE_ALL,
