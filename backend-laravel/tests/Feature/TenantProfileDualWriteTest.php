@@ -21,6 +21,107 @@ class TenantProfileDualWriteTest extends TestCase
 {
     use RefreshDatabase;
 
+
+    protected function tearDown(): void
+    {
+        TenantContext::resetInstance();
+        parent::tearDown();
+    }
+
+    public function test_letterhead_settings_render_government_header_and_full_profile_contact_data(): void
+    {
+        $tenant = $this->createTenant();
+        $profile = SchoolProfile::create([
+            'name' => 'Madrasah Negeri Uji',
+            'nsm' => '111122223334',
+            'npsn' => '12344322',
+            'level' => 'MI',
+            'ownership_status' => 'NEGERI',
+            'address' => 'Jalan Pendidikan',
+            'village' => 'Mekar Sari',
+            'district' => 'Sukamaju',
+            'city' => 'Kota Contoh',
+            'province' => 'Jawa Barat',
+            'postal_code' => '12345',
+            'phone' => '021123456',
+            'email' => 'negeri@example.test',
+            'website' => 'https://negeri.example.test',
+            'status' => 'ACTIVE',
+            'migration_source_id' => $tenant->id,
+        ]);
+        $this->createIdentity($tenant);
+        $this->actingAs($this->createAdmin($tenant));
+
+        Livewire::test(TenantProfileManagement::class)
+            ->set('letterheadInstitution', 'KEMENTERIAN UJI')
+            ->set('letterheadUnit', 'KANTOR WILAYAH UJI')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $html = mb_strtoupper(view('reports.pdf.header', ['tenant' => null, 'logoDataUri' => null])->render());
+        foreach (['KEMENTERIAN UJI', 'KANTOR WILAYAH UJI', 'MADRASAH NEGERI UJI', 'JALAN PENDIDIKAN', 'KEL./DESA MEKAR SARI', 'KEC. SUKAMAJU', '12345', 'NSM : 111122223334', 'NPSN : 12344322', 'WEBSITE : HTTPS://NEGERI.EXAMPLE.TEST'] as $expected) {
+            $this->assertStringContainsString($expected, $html);
+        }
+        $this->assertSame('KEMENTERIAN UJI', $profile->fresh()->letterhead_settings['institution']);
+    }
+
+    public function test_letterhead_settings_render_private_foundation_without_ministry_header(): void
+    {
+        $tenant = $this->createTenant();
+        SchoolProfile::create([
+            'name' => 'Madrasah Swasta Uji',
+            'nsm' => '111122223334',
+            'npsn' => '12344322',
+            'level' => 'MI',
+            'ownership_status' => 'SWASTA',
+            'address' => 'Jalan Swasta',
+            'status' => 'ACTIVE',
+            'migration_source_id' => $tenant->id,
+        ]);
+        $this->createIdentity($tenant);
+        $this->actingAs($this->createAdmin($tenant));
+
+        Livewire::test(TenantProfileManagement::class)
+            ->set('ownershipStatus', 'SWASTA')
+            ->set('letterheadFoundation', 'YAYASAN PENDIDIKAN UJI')
+            ->set('letterheadSubtitle', 'BADAN PENYELENGGARA')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $html = mb_strtoupper(view('reports.pdf.header', ['tenant' => null, 'logoDataUri' => null])->render());
+        $this->assertStringContainsString('YAYASAN PENDIDIKAN UJI', $html);
+        $this->assertStringContainsString('MADRASAH SWASTA UJI', $html);
+        $this->assertStringContainsString('BADAN PENYELENGGARA', $html);
+        $this->assertStringNotContainsString('KEMENTERIAN AGAMA REPUBLIK INDONESIA', $html);
+    }
+
+    public function test_unchecked_letterhead_hides_all_header_markup_and_keeps_preprinted_space(): void
+    {
+        $tenant = $this->createTenant();
+        SchoolProfile::create([
+            'name' => 'MADRASAH TANPA KOP',
+            'level' => 'MI',
+            'ownership_status' => 'NEGERI',
+            'address' => 'Alamat Uji',
+            'status' => 'ACTIVE',
+            'migration_source_id' => $tenant->id,
+        ]);
+        $this->createIdentity($tenant);
+        $this->actingAs($this->createAdmin($tenant));
+
+        Livewire::test(TenantProfileManagement::class)
+            ->set('showLetterhead', false)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $html = mb_strtoupper(view('reports.pdf.header', ['tenant' => null, 'logoDataUri' => null])->render());
+        $this->assertStringContainsString('KOP-BLANK', $html);
+        $this->assertStringNotContainsString('MADRASAH TANPA KOP', $html);
+        $this->assertStringNotContainsString('KEMENTERIAN AGAMA REPUBLIK INDONESIA', $html);
+        $this->assertStringNotContainsString('CLASS="KOP-RULE"', $html);
+        $this->assertStringNotContainsString('ALT="LOGO MADRASAH"', $html);
+    }
+
     public function test_admin_profile_update_writes_only_the_local_school_profile(): void
     {
         $tenant = $this->createTenant();
@@ -76,8 +177,8 @@ class TenantProfileDualWriteTest extends TestCase
             'email' => 'admin@example.test',
             'website' => 'https://madrasah.example.test',
             'principal_name' => 'Kepala Madrasah Baru',
-            'additional_info' => 'Profil diperbarui',
         ]);
+        $this->assertSame('Profil diperbarui', $profile->fresh()->additional_info);
 
         // The legacy Tenant row remains untouched; SchoolProfile is authoritative.
         $this->assertDatabaseHas('tenants', [

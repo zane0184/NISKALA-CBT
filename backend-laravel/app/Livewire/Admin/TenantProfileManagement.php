@@ -31,6 +31,12 @@ class TenantProfileManagement extends Component
     public string $principalNip = '';
     public string $additionalInfo = '';
     public string $timezone = SchoolProfile::TIMEZONE_WIB;
+    public bool $showLetterhead = true;
+    public string $letterheadInstitution = '';
+    public string $letterheadUnit = '';
+    public string $letterheadFoundation = '';
+    public string $letterheadSubtitle = '';
+    public string $letterheadExtra = '';
 
     public function mount(): void
     {
@@ -56,6 +62,13 @@ class TenantProfileManagement extends Component
         $this->principalNip = $profile->principal_nip ?? '';
         $this->additionalInfo = $profile->additional_info ?? '';
         $this->timezone = $profile->timezone ?: SchoolProfile::TIMEZONE_WIB;
+        $letterhead = $profile->letterhead_settings;
+        $this->showLetterhead = (bool) ($letterhead['show_letterhead'] ?? true);
+        $this->letterheadInstitution = (string) ($letterhead['institution'] ?? '');
+        $this->letterheadUnit = (string) ($letterhead['unit'] ?? '');
+        $this->letterheadFoundation = (string) ($letterhead['foundation'] ?? '');
+        $this->letterheadSubtitle = (string) ($letterhead['subtitle'] ?? '');
+        $this->letterheadExtra = (string) ($letterhead['extra'] ?? '');
     }
 
     public function save(): void
@@ -86,6 +99,12 @@ class TenantProfileManagement extends Component
             'principalNip' => 'nullable|string|max:30',
             'additionalInfo' => 'nullable|string|max:5000',
             'timezone' => ['required', 'string', Rule::in(SchoolProfile::ALLOWED_TIMEZONES)],
+            'showLetterhead' => ['required', 'boolean'],
+            'letterheadInstitution' => ['nullable', 'string', 'max:255'],
+            'letterheadUnit' => ['nullable', 'string', 'max:255'],
+            'letterheadFoundation' => ['nullable', 'string', 'max:255'],
+            'letterheadSubtitle' => ['nullable', 'string', 'max:255'],
+            'letterheadExtra' => ['nullable', 'string', 'max:1000'],
         ], [
             'nsm.digits' => 'NSM harus tepat 12 digit.',
             'npsn.digits' => 'NPSN harus tepat 8 digit.',
@@ -114,6 +133,14 @@ class TenantProfileManagement extends Component
             'additional_info' => $data['additionalInfo'] ?: null,
             'principal_nip' => $data['principalNip'] ?: null,
             'timezone' => $data['timezone'],
+            'letterhead_settings' => [
+                'show_letterhead' => (bool) $data['showLetterhead'],
+                'institution' => trim((string) ($data['letterheadInstitution'] ?? '')),
+                'unit' => trim((string) ($data['letterheadUnit'] ?? '')),
+                'foundation' => trim((string) ($data['letterheadFoundation'] ?? '')),
+                'subtitle' => trim((string) ($data['letterheadSubtitle'] ?? '')),
+                'extra' => trim((string) ($data['letterheadExtra'] ?? '')),
+            ],
         ];
 
         DB::transaction(function () use ($attributes): void {

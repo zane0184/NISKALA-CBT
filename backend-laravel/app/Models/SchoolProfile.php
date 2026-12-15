@@ -66,7 +66,30 @@ class SchoolProfile extends Model
     {
         $current = $this->profileMetadata($this->attributes['additional_info'] ?? null);
         $nip = $current['principal_nip'] ?? null;
-        $this->attributes['additional_info'] = $this->encodeProfileMetadata($value, $nip);
+        $this->attributes['additional_info'] = $this->encodeProfileMetadata($value, $nip, $current['letterhead'] ?? null);
+    }
+
+    public function getLetterheadSettingsAttribute(): array
+    {
+        return $this->profileMetadata($this->attributes['additional_info'] ?? null)['letterhead'] ?? [
+            'show_letterhead' => true,
+            'institution' => '',
+            'unit' => '',
+            'foundation' => '',
+            'subtitle' => '',
+            'extra' => '',
+        ];
+    }
+
+    public function setLetterheadSettingsAttribute($value): void
+    {
+        $current = $this->profileMetadata($this->attributes['additional_info'] ?? null);
+        $current['letterhead'] = is_array($value) ? $value : [];
+        $this->attributes['additional_info'] = $this->encodeProfileMetadata(
+            $current['text'] ?? null,
+            $current['principal_nip'] ?? null,
+            $current['letterhead']
+        );
     }
 
     public function getPrincipalNipAttribute(): ?string
@@ -80,7 +103,8 @@ class SchoolProfile extends Model
 
         $this->attributes['additional_info'] = $this->encodeProfileMetadata(
             $current['text'] ?? ($this->attributes['additional_info'] ?? null),
-            $value
+            $value,
+            $current['letterhead'] ?? null
         );
     }
 
@@ -90,10 +114,10 @@ class SchoolProfile extends Model
 
         return is_array($metadata) && ($metadata['__niskala_school_profile'] ?? null) === 1
             ? $metadata
-            : ['text' => $value, 'principal_nip' => null];
+            : ['text' => $value, 'principal_nip' => null, 'letterhead' => null];
     }
 
-    private function encodeProfileMetadata($text, $nip): ?string
+    private function encodeProfileMetadata($text, $nip, ?array $letterhead = null): ?string
     {
         $text = is_string($text) ? $text : null;
         $nip = is_string($nip) ? trim($nip) : null;
@@ -102,7 +126,7 @@ class SchoolProfile extends Model
             $nip = null;
         }
 
-        if ($nip === null) {
+        if ($nip === null && $letterhead === null) {
             return $text;
         }
 
@@ -110,6 +134,7 @@ class SchoolProfile extends Model
             '__niskala_school_profile' => 1,
             'text' => $text,
             'principal_nip' => $nip,
+            'letterhead' => $letterhead,
         ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     }
 

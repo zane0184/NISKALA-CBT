@@ -49,7 +49,7 @@
                 </div>
                 <div>
                     <label for="ownershipStatus" class="mb-1 block text-xs font-bold text-textSecondary">Status madrasah *</label>
-                    <select id="ownershipStatus" wire:model="ownershipStatus" class="w-full rounded-xl border border-cardBorder px-3.5 py-2.5 text-sm">
+                    <select id="ownershipStatus" wire:model.live="ownershipStatus" class="w-full rounded-xl border border-cardBorder px-3.5 py-2.5 text-sm">
                         <option value="">Pilih status</option><option value="NEGERI">Negeri</option><option value="SWASTA">Swasta</option>
                     </select>
                     @error('ownershipStatus')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
@@ -84,6 +84,56 @@
                 <div><label for="phone" class="mb-1 block text-xs font-bold text-textSecondary">Telepon</label><input id="phone" wire:model.blur="phone" class="w-full rounded-xl border border-cardBorder px-3.5 py-2.5 text-sm" maxlength="25">@error('phone')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror</div>
                 <div><label for="email" class="mb-1 block text-xs font-bold text-textSecondary">Email</label><input id="email" type="email" wire:model.blur="email" class="w-full rounded-xl border border-cardBorder px-3.5 py-2.5 text-sm" maxlength="255">@error('email')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror</div>
                 <div><label for="website" class="mb-1 block text-xs font-bold text-textSecondary">Website</label><input id="website" type="url" wire:model.blur="website" placeholder="https://" class="w-full rounded-xl border border-cardBorder px-3.5 py-2.5 text-sm" maxlength="255">@error('website')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror</div>
+            </div>
+        </section>
+
+        <section class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm space-y-5">
+            <div>
+                <h2 class="text-base font-bold text-navy-900">Pengaturan Kop Surat Laporan (PDF)</h2>
+                <label class="mt-3 flex items-start gap-3 text-sm font-semibold text-navy-900">
+                    <input type="checkbox" wire:model.live="showLetterhead" class="mt-1 rounded border-cardBorder">
+                    <span>Tampilkan kop surat otomatis pada dokumen laporan PDF
+                        <span class="mt-1 block text-xs font-normal text-textSecondary">Hilangkan centang jika madrasah/sekolah mencetak laporan di atas kertas berkop resmi fisik yang sudah tercetak.</span>
+                    </span>
+                </label>
+            </div>
+            @if($ownershipStatus === 'NEGERI')
+                <div class="grid gap-4 md:grid-cols-2">
+                    <div><label class="mb-1 block text-xs font-bold">Instansi Induk / Kementerian</label><input wire:model.live="letterheadInstitution" placeholder="KEMENTERIAN AGAMA REPUBLIK INDONESIA" class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm"></div>
+                    <div><label class="mb-1 block text-xs font-bold">Unit Kerja / Kantor Wilayah / Kab-Kota</label><input wire:model.live="letterheadUnit" placeholder="KANTOR KEMENTERIAN AGAMA KOTA/KABUPATEN ..." class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm"></div>
+                </div>
+            @elseif($ownershipStatus === 'SWASTA')
+                <div class="grid gap-4 md:grid-cols-2">
+                    <div><label class="mb-1 block text-xs font-bold">Nama Yayasan / Badan Penyelenggara</label><input wire:model.live="letterheadFoundation" placeholder="YAYASAN ..." class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm"></div>
+                    <div><label class="mb-1 block text-xs font-bold">Sub-judul / Keterangan Naungan (Opsional)</label><input wire:model.live="letterheadSubtitle" placeholder="Keterangan naungan atau badan penyelenggara" class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm"></div>
+                </div>
+            @endif
+            <div><label class="mb-1 block text-xs font-bold">Catatan / Baris Tambahan Kop (Opsional)</label><textarea wire:model.live="letterheadExtra" rows="2" placeholder="Akreditasi, nomor rekening/SK, atau keterangan tambahan" class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm"></textarea></div>
+            <div>
+                <h3 class="mb-2 text-xs font-bold uppercase tracking-wide text-textSecondary">Pratinjau Langsung Kop Surat</h3>
+                <div class="min-h-32 rounded-lg border border-dashed border-gray-300 bg-white p-4 text-center text-gray-900">
+                    @if(!$showLetterhead)
+                        <div class="py-8 text-sm text-gray-500">Mode tanpa kop surat — ruang kosong untuk kertas berkop resmi fisik.</div>
+                    @else
+                        <div class="flex items-center gap-3">
+                            <div class="flex h-16 w-16 shrink-0 items-center justify-center border border-gray-300 text-xs font-bold">{{ $level ?: 'LOGO' }}</div>
+                            <div class="flex-1 text-center">
+                                @if($ownershipStatus === 'NEGERI')
+                                    <div class="text-xs font-bold uppercase">{{ $letterheadInstitution ?: 'KEMENTERIAN AGAMA REPUBLIK INDONESIA' }}</div>
+                                    @if($letterheadUnit)<div class="text-xs font-bold uppercase">{{ $letterheadUnit }}</div>@endif
+                                @elseif($ownershipStatus === 'SWASTA')
+                                    @if($letterheadFoundation)<div class="text-xs font-bold uppercase">{{ $letterheadFoundation }}</div>@endif
+                                @endif
+                                <div class="text-sm font-black uppercase">{{ $name ?: 'NAMA RESMI MADRASAH/SEKOLAH' }}</div>
+                                @if($ownershipStatus === 'SWASTA' && $letterheadSubtitle)<div class="text-xs font-semibold">{{ $letterheadSubtitle }}</div>@endif
+                                <div class="mt-1 text-xs">{{ collect([$address, $village ? 'Kel./Desa '.$village : null, $district ? 'Kec. '.$district : null, $city, $province, $postalCode])->filter()->implode(', ') }}</div>
+                                <div class="text-xs">{{ collect([$npsn ? 'NPSN: '.$npsn : null, $nsm ? 'NSM: '.$nsm : null, $phone ? 'Telp: '.$phone : null, $email, $website])->filter()->implode(' | ') }}</div>
+                                @if($letterheadExtra)<div class="text-xs">{{ $letterheadExtra }}</div>@endif
+                            </div>
+                        </div>
+                        <div class="mt-3 border-t-2 border-black pt-px"><div class="border-t border-black"></div></div>
+                    @endif
+                </div>
             </div>
         </section>
 
