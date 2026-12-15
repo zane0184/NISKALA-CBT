@@ -179,6 +179,7 @@ class PengawasMadrasahRolePortalTest extends TestCase
             $this->actingAs($deniedUser)->get('/pengawas/reports')->assertForbidden();
         }
 
+        $this->actingAs($pengawas);
         $this->post('/kamad/announcements', [
             'message' => 'Informasi running text dari Pengawas Madrasah',
             'target_audience' => Announcement::AUDIENCE_ALL,
