@@ -311,10 +311,19 @@ class AdminUatFixesTest extends TestCase
             'email' => 'madrasah@example.test',
             'website' => 'https://madrasah.example.test',
             'principal_name' => 'Kepala Madrasah UAT',
-            'additional_info' => 'Catatan UAT',
             'timezone' => SchoolProfile::TIMEZONE_WITA,
             'status' => 'ACTIVE',
         ]);
+
+        $additionalInfo = json_decode(
+            (string) DB::table('school_profiles')->value('additional_info'),
+            true,
+            512,
+            JSON_THROW_ON_ERROR
+        );
+        $this->assertSame('Catatan UAT', $additionalInfo['text'] ?? null);
+        $this->assertArrayHasKey('principal_nip', $additionalInfo);
+        $this->assertArrayHasKey('letterhead', $additionalInfo);
 
         Livewire::test(TenantProfileManagement::class)
             ->assertSet('name', 'MI UAT Persisten')
