@@ -59,7 +59,7 @@ class TenantProfileDualWriteTest extends TestCase
             ->assertHasNoErrors();
 
         $html = mb_strtoupper(view('reports.pdf.header', ['tenant' => null, 'logoDataUri' => null])->render());
-        foreach (['KEMENTERIAN UJI', 'KANTOR WILAYAH UJI', 'MADRASAH NEGERI UJI', 'Jalan Pendidikan', 'Kel./Desa Mekar Sari', 'Kec. Sukamaju', '12345', 'NSM : 111122223334', 'NPSN : 12344322', 'WEBSITE : HTTPS://NEGERI.EXAMPLE.TEST'] as $expected) {
+        foreach (['KEMENTERIAN UJI', 'KANTOR WILAYAH UJI', 'MADRASAH NEGERI UJI', 'JALAN PENDIDIKAN', 'KEL./DESA MEKAR SARI', 'KEC. SUKAMAJU', '12345', 'NSM : 111122223334', 'NPSN : 12344322', 'WEBSITE : HTTPS://NEGERI.EXAMPLE.TEST'] as $expected) {
             $this->assertStringContainsString($expected, $html);
         }
         $this->assertSame('KEMENTERIAN UJI', $profile->fresh()->letterhead_settings['institution']);
@@ -84,11 +84,11 @@ class TenantProfileDualWriteTest extends TestCase
         Livewire::test(TenantProfileManagement::class)
             ->set('ownershipStatus', 'SWASTA')
             ->set('letterheadFoundation', 'YAYASAN PENDIDIKAN UJI')
-            ->set('letterheadSubtitle', 'Badan Penyelenggara')
+            ->set('letterheadSubtitle', 'BADAN PENYELENGGARA')
             ->call('save')
             ->assertHasNoErrors();
 
-        $html = view('reports.pdf.header', ['tenant' => null, 'logoDataUri' => null])->render();
+        $html = mb_strtoupper(view('reports.pdf.header', ['tenant' => null, 'logoDataUri' => null])->render());
         $this->assertStringContainsString('YAYASAN PENDIDIKAN UJI', $html);
         $this->assertStringContainsString('MADRASAH SWASTA UJI', $html);
         $this->assertStringContainsString('Badan Penyelenggara', $html);
@@ -99,7 +99,7 @@ class TenantProfileDualWriteTest extends TestCase
     {
         $tenant = $this->createTenant();
         SchoolProfile::create([
-            'name' => 'Madrasah Tanpa Kop',
+            'name' => 'MADRASAH TANPA KOP',
             'level' => 'MI',
             'ownership_status' => 'NEGERI',
             'address' => 'Alamat Uji',
