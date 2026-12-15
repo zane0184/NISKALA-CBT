@@ -1,15 +1,15 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="UTF-8"><style>
 @page { margin: 24mm 18mm 20mm; } body { font-family: DejaVu Sans, sans-serif; font-size: 9px; color: #111; }
-h1 { text-align:center; font-size:14px; margin:8px 0 3px; } .subtitle{text-align:center;margin-bottom:16px}
+h1 { text-align:center; font-size:14px; margin:8px 0 16px; }
 .meta,.stats,.attendance,.signatures{width:100%;border-collapse:collapse}.meta td{padding:3px 5px;vertical-align:top}
 .stats{margin:12px 0}.stats td{border:1px solid #555;padding:6px;text-align:center}
 .attendance th,.attendance td{border:1px solid #555;padding:5px 4px}.attendance th{background:#eee;text-align:center}
-.notes{border:1px solid #777;min-height:45px;padding:7px;margin:8px 0 14px}.signatures{margin-top:28px;page-break-inside:avoid}
-.signatures td{width:50%;text-align:center;vertical-align:top;padding:5px 12px}.signature-space{height:58px}
+.notes{border:1px solid #777;min-height:45px;padding:7px;margin:8px 0 14px}.signatures{margin-top:28px;page-break-inside:avoid;break-inside:avoid}
+.signatures tr,.signatures td{page-break-inside:avoid;break-inside:avoid}.signatures td{width:50%;text-align:center;vertical-align:top;padding:5px 12px}.signature-space{height:8px}.signature-qr{width:95px;height:95px;display:block;margin:0 auto 6px}.signature-name{width:180px;display:inline-block;text-align:left;font-weight:bold;text-decoration:underline}.signature-nip{width:180px;display:inline-block;text-align:left}
 </style></head><body>
 @include('reports.pdf.header')
-<h1>BERITA ACARA PELAKSANAAN ASESMEN / UJIAN BERBASIS KOMPUTER</h1><div class="subtitle">MADRASAH IBTIDAIYAH</div>
+<h1>BERITA ACARA PELAKSANAAN UJIAN</h1>
 <table class="meta">
 <tr><td width="22%">Nama asesmen / ujian</td><td width="2%">:</td><td>{{ $exam->title }}</td></tr>
 <tr><td>Mata pelajaran</td><td>:</td><td>{{ $subjectName }}</td></tr>
@@ -30,6 +30,6 @@ h1 { text-align:center; font-size:14px; margin:8px 0 3px; } .subtitle{text-align
 </tbody></table>
 <p><strong>Catatan pelaksanaan:</strong></p><div class="notes">{{ $notes !== '' ? $notes : ' ' }}</div>
 <table class="signatures"><tr>
-<td>Mengetahui,<br>Kepala Madrasah<div class="signature-space"></div><strong>{{ $schoolProfile?->principal_name ?: '........................................' }}</strong><br>NIP. ........................................</td>
-<td>{{ $schoolProfile?->city ?: '...........................' }}, {{ $printedAt->locale('id')->translatedFormat('d F Y') }}<br>Pengawas / Proktor<div class="signature-space"></div><strong>{{ $proctorName }}</strong><br>NIP. ........................................</td>
+<td>Mengetahui,<br>Kepala Madrasah<div class="signature-space"></div><img class="signature-qr" src="{{ $principalQrDataUri }}" width="95" height="95" alt="QR TTE Kepala Madrasah"><div class="signature-name">{{ $schoolProfile?->principal_name ?: '-' }}</div><br><div class="signature-nip">NIP. {{ $schoolProfile?->principal_nip ?: '-' }}</div></td>
+<td>{{ $schoolProfile?->city ?: '-' }}, {{ $issuedAtText ?? $printedAt->locale('id')->translatedFormat('d F Y') }}<br>Pengawas / Proktor<div class="signature-space"></div><img class="signature-qr" src="{{ $proctorQrDataUri }}" width="95" height="95" alt="QR TTE Pengawas atau Proktor"><div class="signature-name">{{ $proctorName ?: '-' }}</div><br><div class="signature-nip">NIP. {{ $proctorNip ?: '-' }}</div></td>
 </tr></table></body></html>

@@ -14,9 +14,12 @@ final class DocumentVerificationQr
     {
         $role = (string) ($payload['r'] ?? $payload['role'] ?? 'K');
         $metadata = [
-            'role' => in_array($role, ['G', 'Guru Mata Pelajaran'], true) ? 'Guru Mata Pelajaran' : 'Kepala Madrasah',
+            'role' => in_array($role, ['P', 'Pengawas / Proktor'], true) ? 'Pengawas / Proktor' : (in_array($role, ['G', 'Guru Mata Pelajaran'], true) ? 'Guru Mata Pelajaran' : 'Kepala Madrasah'),
             'signer_name' => self::clean($payload['s'] ?? $payload['signer_name'] ?? $payload['n'] ?? $payload['signer'] ?? '-'),
             'signer_nip' => self::clean($payload['i'] ?? $payload['signer_nip'] ?? '-'),
+            'school_name' => self::clean($payload['school_name'] ?? $payload['school'] ?? '-'),
+            'timezone' => self::clean($payload['timezone'] ?? 'Asia/Jakarta'),
+            'timezone_label' => self::clean($payload['timezone_label'] ?? 'WIB'),
             'document_type' => self::clean($payload['d'] ?? $payload['document_type'] ?? $payload['type'] ?? 'Laporan Penilaian'),
             'exam_title' => self::clean($payload['u'] ?? $payload['exam_title'] ?? '-'),
             'subject_name' => self::clean($payload['m'] ?? $payload['subject_name'] ?? '-'),
@@ -142,7 +145,7 @@ final class DocumentVerificationQr
         return '<svg xmlns="http://www.w3.org/2000/svg" width="'.$points.'pt" height="'.$points.'pt" viewBox="0 0 '.$size.' '.$size.'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="'.$path.'" fill="#000"/></svg>';
     }
 
-    public static function dataUri(string $text, int $points = 88): string
+    public static function dataUri(string $text, int $points = 88, int $pixels = 240): string
     {
         if (! extension_loaded('gd') || ! function_exists('imagecreatetruecolor')) {
             return 'data:image/svg+xml;base64,'.base64_encode(self::svg($text, $points));
@@ -155,7 +158,7 @@ final class DocumentVerificationQr
 
         $matrix = self::encode($text);
         $modules = count($matrix) + 8;
-        $pixels = 240;
+        $pixels = max(1, $pixels);
         $image = imagecreatetruecolor($pixels, $pixels);
         $white = imagecolorallocate($image, 255, 255, 255);
         $black = imagecolorallocate($image, 0, 0, 0);
