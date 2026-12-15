@@ -15,6 +15,7 @@ use App\Models\Subject;
 use App\Models\TeacherProfile;
 use App\Support\SupervisionNotesStore;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
 
 class KamadDashboard extends Component
@@ -62,9 +63,17 @@ class KamadDashboard extends Component
             $actor->hasExactRole('PENGAWAS_MADRASAH') ? 'PENGAWAS_MADRASAH' : 'KAMAD',
             (string) $actor->name,
             $data['note'],
-            $data['follow_up'] ?? null,
-            $data['supervision_status']
+            $data['follow_up'] ?? null
         );
+        $notes = SupervisionNotesStore::forTeacher((string) $teacher->user_id);
+        $lastNoteIndex = array_key_last($notes);
+        if ($lastNoteIndex !== null) {
+            $notes[$lastNoteIndex]['supervision_status'] = $data['supervision_status'];
+            Storage::disk('local')->put(
+                'supervision/teacher-'.$teacher->user_id.'.json',
+                json_encode($notes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)
+            );
+        }
 
         $this->reset(['note', 'followUp']);
         session()->flash('supervision-status', 'Catatan pembinaan berhasil disimpan.');
