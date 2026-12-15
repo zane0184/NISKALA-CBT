@@ -74,7 +74,9 @@ class KamadDashboard extends Component
         $notes = SupervisionNotesStore::forTeacher((string) $teacher->user_id);
         $lastNoteIndex = array_key_last($notes);
         if ($lastNoteIndex !== null) {
-            $notes[$lastNoteIndex]['supervision_status'] = $data['supervision_status'];
+            if ($actor->hasExactRole('PENGAWAS_MADRASAH')) {
+                $notes[$lastNoteIndex]['supervision_status'] = $data['supervision_status'];
+            }
             Storage::disk('local')->put(
                 'supervision/teacher-'.$teacher->user_id.'.json',
                 json_encode($notes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)
@@ -231,7 +233,15 @@ class KamadDashboard extends Component
                     'average' => $m['average_score'] === null ? '-' : (float) $m['average_score'],
                     'completion' => $m['completion_percent'] === null ? '-' : (float) $m['completion_percent'],
                     'predicate' => $m['predicate'],
-                    'supervision' => collect($m['notes'])->last()['supervision_status'] ?? 'Belum dinilai',
+                    'pkg_pedagogical' => data_get($m, 'pkg_assessment.pedagogical', '-'),
+                    'pkg_personality' => data_get($m, 'pkg_assessment.personality', '-'),
+                    'pkg_social' => data_get($m, 'pkg_assessment.social', '-'),
+                    'pkg_professional' => data_get($m, 'pkg_assessment.professional', '-'),
+                    'pkg_competency_7' => data_get($m, 'pkg_assessment.competency_7_automatic', '-'),
+                    'pkg_final_score' => data_get($m, 'pkg_assessment.final_score', '-'),
+                    'pkg_predicate' => data_get($m, 'pkg_assessment.predicate', 'Belum dinilai Kamad'),
+                    'priority_pkb' => data_get($m, 'pkg_assessment.priority_pkb', '-'),
+                    'supervision' => collect($m['notes'])->last()['supervision_status'] ?? 'Belum diverifikasi',
                 ];
             })->all();
     }
@@ -292,7 +302,7 @@ class KamadDashboard extends Component
         $this->authorizePengawasReports();
         $rows = $this->reportRows();
         $signatures = $this->reportSignatures('Rekap Rapor Kinerja Guru');
-        $headings = ['Nama Guru','NIP/NUPTK','Mata Pelajaran','Paket Soal','CP/TP (%)','Ujian Terlaksana','Analisis Butir','Rata-Rata Nilai','Ketuntasan (%)','Predikat','Catatan Supervisi'];
+        $headings = ['Nama Guru','NIP/NUPTK','Mata Pelajaran','Paket Soal','CP/TP (%)','Ujian Terlaksana','Analisis Butir','Rata-Rata Nilai','Ketuntasan (%)','Predikat CBT','Pedagogik','Kepribadian','Sosial','Profesional','Kompetensi 7 CBT','Nilai Akhir PKG','Predikat PKG','Prioritas PKB Kamad','Verifikasi Pengawas'];
         $data = array_map(fn ($row) => array_values($row), $rows);
         $html = $this->signedReportHtml('Rapor Kinerja Guru — Rekap PKG', array_map(fn ($row) => array_combine($headings, $row), $data), $signatures);
         return Pdf::loadHTML($html)->setPaper('a4', 'landscape')->download('rapor-kinerja-seluruh-guru.pdf');
@@ -305,7 +315,7 @@ class KamadDashboard extends Component
         $export = new class($rows) implements \Maatwebsite\Excel\Concerns\FromArray, \Maatwebsite\Excel\Concerns\WithHeadings, \Maatwebsite\Excel\Concerns\ShouldAutoSize {
             public function __construct(private array $rows) {}
             public function array(): array { return $this->rows; }
-            public function headings(): array { return ['Nama','NIP/NUPTK','Mapel','Paket Soal','Persentase CP/TP','Ujian Terlaksana','Analisis Butir','Rata-Rata Nilai','Ketuntasan','Predikat','Catatan Supervisi']; }
+            public function headings(): array { return ['Nama','NIP/NUPTK','Mapel','Paket Soal','Persentase CP/TP','Ujian Terlaksana','Analisis Butir','Rata-Rata Nilai','Ketuntasan','Predikat CBT','Pedagogik','Kepribadian','Sosial','Profesional','Kompetensi 7 CBT','Nilai Akhir PKG','Predikat PKG','Prioritas PKB Kamad','Verifikasi Pengawas']; }
         };
         return Excel::download($export, 'rekap-pkg-evaluasi.xlsx');
     }
@@ -316,7 +326,7 @@ class KamadDashboard extends Component
         $exams = Exam::query()->with(['assessment.subject','assessment.teacherSubjectAssignment.teacher', 'participants'])
             ->where(function ($query) {
                 $query->whereHas('participants')
-                    ->orWhereIn('status', ['PUBLISHED', 'CLOSED'])
+                    ->orWhere('status', 'CLOSED')
                     ->orWhereNotNull('locked_at');
             })
             ->when($this->teacherFilter !== '', fn ($q) => $q->where(function ($sub) {
@@ -441,7 +451,7 @@ class KamadDashboard extends Component
             ['name' => 'Pengembangan Madrasah', 'value' => $readiness['mapped_teacher_percent'], 'detail' => 'Guru dengan perangkat CP/TP terpetakan'],
             ['name' => 'Tugas Manajerial', 'value' => $readiness['minutes_available'] > 0 ? 100 : 0, 'detail' => $readiness['minutes_available'].' dokumen ujian terkunci'],
             ['name' => 'Kewirausahaan', 'value' => null, 'detail' => 'Memerlukan asesmen eviden manual madrasah'],
-            ['name' => 'Supervisi Akademik Guru & Tendik', 'value' => $totalTeachers > 0 ? round($pkgTeacherCount / $totalTeachers * 100, 1) : 0, 'detail' => $pkgTeacherCount.' dari '.$totalTeachers.' guru telah dinilai PKG'],
+            ['name' => 'Supervisi Akademik Guru & Tendik', 'value' => $totalTeachers > 0 ? round((($pkgTeacherCount / $totalTeachers * 100) + $readiness['mapped_teacher_percent']) / 2, 1) : 0, 'detail' => $pkgTeacherCount.' dari '.$totalTeachers.' guru telah dinilai PKG; perangkat CP/TP: '.$readiness['mapped_teacher_percent'].'%'],
             ['name' => 'Hasil Kinerja Madrasah', 'value' => $readiness['completion_rate'], 'detail' => 'Rata-rata ketuntasan hasil ujian siswa'],
         ];
 
