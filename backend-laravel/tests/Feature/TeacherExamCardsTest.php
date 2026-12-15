@@ -166,6 +166,42 @@ class TeacherExamCardsTest extends TestCase
         return $student;
     }
 
+    public function test_results_menu_renders_results_context_and_active_sidebar_item(): void
+    {
+        $this->makeExam('Ujian Hasil Selesai', 'CLOSED', now()->subDay(), now()->subHours(23), true);
+
+        $response = $this->get(route('teacher.results.index'));
+
+        $response->assertOk()
+            ->assertSee('Penilaian &amp; Hasil Ujian', false)
+            ->assertSee('Pilih jadwal ujian untuk melihat rekap nilai siswa, koreksi esai, dan ketercapaian CP/TP.')
+            ->assertSee('Ujian Hasil Selesai')
+            ->assertSee('Lihat Hasil')
+            ->assertSee('Detail Peserta')
+            ->assertDontSee('+ Buat Jadwal Ujian')
+            ->assertSee('href="' . route('teacher.results.index') . '" class="portal-nav-link active"', false)
+            ->assertDontSee('href="' . route('teacher.exams.index') . '" class="portal-nav-link active"', false);
+    }
+
+    public function test_analytics_menu_renders_analytics_context_and_active_sidebar_item(): void
+    {
+        $this->makeExam('Ujian Analitik Selesai', 'CLOSED', now()->subDay(), now()->subHours(23), true);
+
+        $response = $this->get(route('teacher.analytics.index'));
+
+        $response->assertOk()
+            ->assertSee('Analisis Butir Soal &amp; Ekspor Laporan', false)
+            ->assertSee('Pilih ujian untuk meninjau analisis tingkat kesukaran/daya pembeda soal serta mengunduh laporan PDF &amp; Excel resmi.')
+            ->assertSee('Ujian Analitik Selesai')
+            ->assertSee('Analisis Soal')
+            ->assertSee('Rekap Excel (.xlsx)')
+            ->assertSee('Rekap PDF')
+            ->assertSee('Ringkasan Ujian')
+            ->assertDontSee('+ Buat Jadwal Ujian')
+            ->assertSee('href="' . route('teacher.analytics.index') . '" class="portal-nav-link active"', false)
+            ->assertDontSee('href="' . route('teacher.exams.index') . '" class="portal-nav-link active"', false);
+    }
+
     public function test_livewire_status_tabs_and_search_filter_exam_title_and_subject(): void
     {
         $draft = $this->makeExam('Draft Matematika');
