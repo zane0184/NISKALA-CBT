@@ -402,6 +402,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () use ($a
             'nip' => [$user->hasExactRole('KAMAD') || $user->hasExactRole('PENGAWAS_MADRASAH') ? 'nullable' : 'prohibited', 'digits:18', 'prohibited_if:employment_status,Non-ASN'],
             'employment_status' => [$user->hasExactRole('KAMAD') || $user->hasExactRole('PENGAWAS_MADRASAH') ? 'nullable' : 'prohibited', \Illuminate\Validation\Rule::in(['ASN', 'Non-ASN'])],
         ]);
+        $originalName = (string) $user->name;
         $user->forceFill([
             'name' => trim($data['name']),
             'email' => strtolower(trim($data['email'])),
@@ -414,7 +415,8 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () use ($a
 
             if ($schoolProfile && $user->hasExactRole('KAMAD')
                 && (blank($schoolProfile->principal_nip)
-                    || trim((string) $schoolProfile->principal_name) === trim($data['name']))) {
+                    || trim((string) $schoolProfile->principal_name) === trim($originalName))) {
+                $schoolProfile->principal_name = trim($data['name']);
                 $schoolProfile->setPrincipalProfile($nip, $data['employment_status'] ?? null);
                 $schoolProfile->save();
             } elseif ($schoolProfile && $user->hasExactRole('PENGAWAS_MADRASAH')) {

@@ -133,6 +133,7 @@ class KamadPengawasNipAndReportSignerTest extends TestCase
         $schoolProfile = SchoolProfile::query()->firstOrFail();
         $this->assertSame('198801012010011204', $schoolProfile->principal_nip);
         $this->assertSame('ASN', $schoolProfile->principalEmploymentStatus());
+        $this->assertSame('Kepala Profil Diperbarui', $schoolProfile->principal_name);
     }
 
     private function setLocalTenant(Tenant $tenant): void
