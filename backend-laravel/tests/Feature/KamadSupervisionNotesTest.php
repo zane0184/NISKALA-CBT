@@ -84,6 +84,7 @@ class KamadSupervisionNotesTest extends TestCase
         $teacherUser = $this->userWithRole('GURU');
         $teacher = TeacherProfile::query()->create([
             'user_id' => $teacherUser->id,
+            'employee_identifier' => (string) $teacherUser->id,
             'full_name' => 'Guru Pengujian',
         ]);
 
