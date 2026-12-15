@@ -127,7 +127,7 @@ class KamadSupervisionNotesTest extends TestCase
         ]);
 
         Livewire::actingAs($kamad)
-            ->test(\\App\\Livewire\\Kamad\\KamadDashboard::class)
+            ->test(\App\Livewire\Kamad\KamadDashboard::class)
             ->call('selectTeacher', (string) $teacher->user_id)
             ->set('pkgPedagogical', 4)
             ->set('pkgPersonality', 3)
