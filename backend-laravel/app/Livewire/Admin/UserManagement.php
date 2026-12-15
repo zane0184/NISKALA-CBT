@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin;
 
 use App\Models\Role;
+use App\Models\SchoolProfile;
 use App\Models\StudentProfile;
 use App\Models\TeacherProfile;
 use App\Models\User;
@@ -76,9 +77,9 @@ class UserManagement extends Component
 
     public function updatedEmploymentStatus($value): void
     {
-        if (in_array($value, ['PNS', 'PPPK'], true)) {
+        if (in_array($value, ['PNS', 'PPPK', 'ASN'], true)) {
             $this->nik = '';
-        } elseif ($value === 'HONORER') {
+        } elseif (in_array($value, ['HONORER', 'Non-ASN'], true)) {
             $this->nip = '';
         } else {
             $this->nip = '';
@@ -137,6 +138,17 @@ class UserManagement extends Component
             if (trim((string) $this->nuptk) !== '') {
                 $rules['nuptk'][] = Rule::unique('teacher_profiles', 'nuptk');
             }
+        }
+
+        if (in_array($this->selectedRole, ['KAMAD', 'PENGAWAS_MADRASAH'], true)) {
+            $rules['employmentStatus'] = ['nullable', Rule::in(['ASN', 'Non-ASN'])];
+            $rules['nip'] = ['nullable', 'digits:18'];
+            if (trim((string) $this->nip) !== '') {
+                $rules['nip'][] = Rule::unique('teacher_profiles', 'nip');
+            }
+            $rules['nik'] = ['prohibited'];
+            $rules['nuptk'] = ['prohibited'];
+            $rules['nisn'] = ['prohibited'];
         }
 
         if ($this->selectedRole === 'SISWA') {
@@ -209,6 +221,24 @@ class UserManagement extends Component
                             'has_nuptk' => $nuptk !== '',
                         ]
                     );
+                } elseif (in_array($this->selectedRole, ['KAMAD', 'PENGAWAS_MADRASAH'], true)) {
+                    $nip = trim((string) $this->nip);
+                    $profile = TeacherProfile::query()->create([
+                        'user_id' => $user->id,
+                        'full_name' => trim($this->name),
+                        'employment_status' => $this->employmentStatus ?: null,
+                        'nip' => $nip !== '' ? $nip : null,
+                        'employee_identifier' => $nip !== '' ? $nip : null,
+                    ]);
+
+                    if ($this->selectedRole === 'KAMAD') {
+                        $schoolProfile = SchoolProfile::query()->first();
+                        if ($schoolProfile && (blank($schoolProfile->principal_nip)
+                            || trim((string) $schoolProfile->principal_name) === trim($this->name))) {
+                            $schoolProfile->principal_nip = $nip !== '' ? $nip : null;
+                            $schoolProfile->save();
+                        }
+                    }
                 } elseif ($this->selectedRole === 'SISWA') {
                     $profile = StudentProfile::query()->create([
                         'user_id' => $user->id,
@@ -232,7 +262,7 @@ class UserManagement extends Component
                     null,
                     [
                         'role' => $role->name,
-                        'profile_type' => isset($profile) ? ($this->selectedRole === 'GURU' ? 'TeacherProfile' : 'StudentProfile') : null,
+                        'profile_type' => isset($profile) ? (in_array($this->selectedRole, ['GURU', 'KAMAD', 'PENGAWAS_MADRASAH'], true) ? 'TeacherProfile' : 'StudentProfile') : null,
                         'profile_id' => $profile->id ?? null,
                     ]
                 );

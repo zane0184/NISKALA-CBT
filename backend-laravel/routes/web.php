@@ -194,7 +194,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
         $schoolProfile = \App\Models\SchoolProfile::query()->first();
         $tenant = app(\App\Services\SchoolProfileResolver::class)->resolve();
         $logoDataUri = app(\App\Services\Reporting\ReportHeaderService::class)->getLocalLogoDataUri($tenant);
-        $creator = \App\Models\User::query()->whereKey($exam->created_by)->first();
+        $creator = \App\Models\User::query()->with('teacherProfile')->whereKey($exam->created_by)->first();
 
         $participantQuery = \App\Models\ExamParticipant::query()->where('exam_id', $exam->id);
         if ($roomFilter === '__UNASSIGNED__') {
@@ -248,7 +248,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
         $proctorSigner = $proctorSigners->first();
         $proctorName = $proctorSigners->pluck('name')->filter()->unique()->implode(', ');
         if ($proctorName === '') {
-            $proctorSigner = $creator ?? $actor;
+            $proctorSigner = $creator;
             $proctorName = $proctorSigner?->name ?? '-';
         }
 
@@ -282,7 +282,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
         );
         $proctorQrDataUri = \App\Support\DocumentVerificationQr::dataUri(
             \App\Support\DocumentVerificationQr::signUrl($signatureBase + [
-                'role' => 'Pengawas Ujian',
+                'role' => 'P',
                 'signer_name' => $proctorName,
                 'signer_nip' => data_get($proctorSigner?->teacherProfile, 'nip', '-'),
             ]),
@@ -365,6 +365,11 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () use ($a
     Route::get('/account/profile', function () use ($accountProfileUser) {
         $user = $accountProfileUser();
         $avatarUrl = $user->avatar_url;
+        $teacherProfile = $user->teacherProfile;
+        $isProfessionalRole = $user->hasExactRole('KAMAD') || $user->hasExactRole('PENGAWAS_MADRASAH');
+        $employmentStatus = in_array($teacherProfile?->employment_status, ['PNS', 'PPPK', 'ASN'], true)
+            ? 'ASN'
+            : (in_array($teacherProfile?->employment_status, ['HONORER', 'Non-ASN'], true) ? 'Non-ASN' : '');
         $notice = session('status');
         $content = '<div class="mx-auto max-w-4xl space-y-6">'
             .($notice ? '<div role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-800">'.e($notice).'</div>' : '')
@@ -391,12 +396,32 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () use ($a
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', \Illuminate\Validation\Rule::unique('users', 'email')->ignore($user->id)],
             'bio_status' => ['nullable', 'string', 'max:160'],
+            'nip' => [$user->hasExactRole('KAMAD') || $user->hasExactRole('PENGAWAS_MADRASAH') ? 'nullable' : 'prohibited', 'digits:18', \\Illuminate\\Validation\\Rule::unique('teacher_profiles', 'nip')->ignore($user->teacherProfile?->id)],
+            'employment_status' => [$user->hasExactRole('KAMAD') || $user->hasExactRole('PENGAWAS_MADRASAH') ? 'nullable' : 'prohibited', \\Illuminate\\Validation\\Rule::in(['ASN', 'Non-ASN'])],
         ]);
         $user->forceFill([
             'name' => trim($data['name']),
             'email' => strtolower(trim($data['email'])),
             'bio_status' => $data['bio_status'] ?? null,
         ])->save();
+
+        if ($user->hasExactRole('KAMAD') || $user->hasExactRole('PENGAWAS_MADRASAH')) {
+            $profile = $user->teacherProfile()->firstOrNew([]);
+            $profile->full_name = trim($data['name']);
+            $profile->employment_status = $data['employment_status'] ?? null;
+            $profile->nip = filled($data['nip'] ?? null) ? trim($data['nip']) : null;
+            $profile->employee_identifier = $profile->nip;
+            $profile->save();
+
+            if ($user->hasExactRole('KAMAD')) {
+                $schoolProfile = \\App\\Models\\SchoolProfile::query()->first();
+                if ($schoolProfile && (blank($schoolProfile->principal_nip)
+                    || trim((string) $schoolProfile->principal_name) === trim($data['name']))) {
+                    $schoolProfile->principal_nip = $profile->nip;
+                    $schoolProfile->save();
+                }
+            }
+        }
 
         return redirect()->route('account.profile')->with('status', 'Identitas akun berhasil diperbarui.');
     })->name('account.profile.update');

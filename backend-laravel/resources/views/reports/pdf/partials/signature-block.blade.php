@@ -1,13 +1,20 @@
 @php
     $school = app(\App\Services\SchoolProfileResolver::class)->resolve();
     $principal = \App\Models\SchoolProfile::query()->first() ?? \App\Models\Tenant::query()->first() ?? null;
-    $user = auth()->user();
-    $teacher = $user?->teacherProfile ?? null;
+    $firstAttempt = isset($results) && is_object($results) && method_exists($results, 'first') ? $results->first() : null;
+    $reportExam = $exam ?? data_get($firstAttempt, 'exam');
+    $teacher = null;
+    if ($reportExam && filled(data_get($reportExam, 'created_by'))) {
+        $teacher = \\App\\Models\\User::query()
+            ->with('teacherProfile')
+            ->whereKey(data_get($reportExam, 'created_by'))
+            ->first();
+    }
 
     $city = data_get($principal ?? null, 'city') ?? config('app.name') ?? '-';
     $principalName = data_get($principal ?? null, 'principal_name') ?? '-';
     $principalNip = data_get($principal ?? null, 'principal_nip') ?? '-';
-    $teacherName = data_get($teacher ?? null, 'full_name') ?? data_get($user ?? null, 'name') ?? '-';
+    $teacherName = data_get($teacher?->teacherProfile, 'full_name') ?: data_get($teacher, 'name', '-');
     $teacherNip = data_get($teacher ?? null, 'nip') ?? '-';
 
     $schoolProfile = $schoolProfile ?? $school ?? null;
@@ -27,7 +34,6 @@
     };
     $issuedAtText = $issuedAt->locale('id')->translatedFormat('d F Y H:i:s').' '.$timezoneAbbreviation;
     $printedAt = $issuedAtText;
-    $firstAttempt = isset($results) && is_object($results) && method_exists($results, 'first') ? $results->first() : null;
     $examTitle = $examTitle ?? (isset($exam) ? data_get($exam, 'title') : null) ?? (isset($summary) ? data_get($summary, 'exam_title') : null) ?? data_get($firstAttempt, 'exam.title', '-');
     $subjectName = $subjectName ?? (isset($exam) ? data_get($exam, 'assessment.subject.name') : null) ?? data_get($firstAttempt, 'exam.assessment.subject.name', '-');
     $className = $className
