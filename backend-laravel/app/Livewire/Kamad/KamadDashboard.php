@@ -258,6 +258,16 @@ class KamadDashboard extends Component
         $temp = tempnam(sys_get_temp_dir(), 'niskala-pkkm-');
         $zip = new \ZipArchive();
         abort_unless($temp !== false && $zip->open($temp, \ZipArchive::OVERWRITE) === true, 500, 'Arsip ZIP gagal dibuat.');
+        if ($exams->isEmpty()) {
+            $readinessRows = [[
+                'Standar Isi & Perangkat' => 'Bank soal terpetakan CP/TP/ATP: '.(int) TeacherProfile::query()->count().' guru terdaftar',
+                'Standar Proses & Pelaksanaan' => 'Ujian terkunci: 0',
+                'Standar Instrumen Penilaian' => 'Analisis butir: menunggu ujian terkunci',
+                'Standar Hasil & Tindak Lanjut' => 'Ketuntasan: menunggu hasil ujian',
+            ]];
+            $zip->addFromString('Bukti-Fisik/Ringkasan-Kesiapan-PKKM.pdf',
+                Pdf::loadHTML($this->signedReportHtml('Ringkasan Kesiapan Bukti Fisik PKKM', $readinessRows, $signatures))->output());
+        }
         foreach ($exams as $exam) {
             $teacher = $exam->assessment?->teacherSubjectAssignment?->teacher;
             $folder = \Illuminate\Support\Str::slug((string) ($teacher?->full_name ?: 'Guru')) . '/' . \Illuminate\Support\Str::slug((string) $exam->title);
