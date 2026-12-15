@@ -1,5 +1,5 @@
 @php
-    $letterheadProfile = \\App\\Models\\SchoolProfile::query()->first();
+    $letterheadProfile = \App\Models\SchoolProfile::query()->first();
     $letterheadSettings = $letterheadProfile?->letterhead_settings ?? [];
     $showLetterhead = (bool) ($letterheadSettings['show_letterhead'] ?? true);
     $schoolName = $letterheadProfile?->name ?? data_get($tenant ?? null, 'name', '');
