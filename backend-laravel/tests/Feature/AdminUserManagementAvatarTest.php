@@ -1,17 +1,17 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Contexts\\TenantContext;
-use App\\Livewire\\Admin\\UserManagement;
-use App\\Models\\Permission;
-use App\\Models\\Role;
-use App\\Models\\Tenant;
-use App\\Models\\User;
-use App\\Services\\UserAvatarService;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Livewire\\Livewire;
-use Tests\\TestCase;
+use App\Contexts\TenantContext;
+use App\Livewire\Admin\UserManagement;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\UserAvatarService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
 
 class AdminUserManagementAvatarTest extends TestCase
 {
@@ -69,6 +69,7 @@ class AdminUserManagementAvatarTest extends TestCase
 
         $user = User::factory()->create([
             'name' => 'Siti Aminah',
+            'email' => null,
             'avatar_path' => null,
         ]);
         $role = Role::firstOrCreate(['name' => 'SISWA'], ['label' => 'Siswa']);
@@ -113,7 +114,7 @@ class AdminUserManagementAvatarTest extends TestCase
 
     private function mockAvatarUrls(): void
     {
-        $resolver = \\Mockery::mock(UserAvatarService::class);
+        $resolver = \Mockery::mock(UserAvatarService::class);
         $resolver->shouldReceive('publicUrl')
             ->andReturnUsing(fn (?string $path): ?string => $path
                 ? 'https://avatars.test/' . basename($path)
