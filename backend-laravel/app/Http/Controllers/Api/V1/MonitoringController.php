@@ -1063,16 +1063,16 @@ class MonitoringController extends Controller
             'timezone' => $timezone,
             'timezone_label' => SchoolProfile::timezoneShortLabel($timezone),
         ];
-        $principalQrDataUri = \\App\\Support\\DocumentVerificationQr::dataUri(
-            \\App\\Support\\DocumentVerificationQr::signUrl($signatureBase + [
+        $principalQrDataUri = \App\\Support\\DocumentVerificationQr::dataUri(
+            \App\\Support\\DocumentVerificationQr::signUrl($signatureBase + [
                 'role' => 'Kepala Madrasah',
                 'signer_name' => $schoolProfile?->principal_name ?? '-',
                 'signer_nip' => $schoolProfile?->principal_nip ?? '-',
             ]),
             95
         );
-        $proctorQrDataUri = \\App\\Support\\DocumentVerificationQr::dataUri(
-            \\App\\Support\\DocumentVerificationQr::signUrl($signatureBase + [
+        $proctorQrDataUri = \App\\Support\\DocumentVerificationQr::dataUri(
+            \App\\Support\\DocumentVerificationQr::signUrl($signatureBase + [
                 'role' => 'Pengawas / Proktor',
                 'signer_name' => $proctorName,
                 'signer_nip' => data_get($proctorSigner?->teacherProfile, 'nip', '-'),
@@ -1093,7 +1093,11 @@ class MonitoringController extends Controller
             'roomName' => $roomName,
             'roomFilter' => $roomFilter,
             'notes' => $notes,
-            'printedAt' => $issuedAt,\n            'issuedAtText' => $issuedAtText,\n            'principalQrDataUri' => $principalQrDataUri,\n            'proctorQrDataUri' => $proctorQrDataUri,\n            'proctorNip' => data_get($proctorSigner?->teacherProfile, 'nip'),
+            'printedAt' => $issuedAt,
+            'issuedAtText' => $issuedAtText,
+            'principalQrDataUri' => $principalQrDataUri,
+            'proctorQrDataUri' => $proctorQrDataUri,
+            'proctorNip' => data_get($proctorSigner?->teacherProfile, 'nip'),
         ])->setPaper('a4', 'portrait')
             ->stream('berita-acara-' . \Illuminate\Support\Str::slug($exam->title) . '.pdf');
     }
