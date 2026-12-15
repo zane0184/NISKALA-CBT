@@ -56,8 +56,11 @@ class TeacherExamCardsTest extends TestCase
 
         $this->teacher = User::factory()->create(['is_active' => true]);
         $guru = Role::create(['name' => 'GURU', 'label' => 'Guru']);
-        $permission = Permission::create(['name' => 'exam.manage', 'label' => 'Kelola Ujian']);
-        $guru->permissions()->attach($permission->id);
+        $permissions = [
+            Permission::create(['name' => 'exam.manage', 'label' => 'Kelola Ujian']),
+            Permission::create(['name' => 'report.view', 'label' => 'Lihat Laporan']),
+        ];
+        $guru->permissions()->attach(array_map(fn (Permission $permission) => $permission->id, $permissions));
         $this->teacher->roles()->attach($guru->id);
         $this->profile = TeacherProfile::create([
             'user_id' => $this->teacher->id,
@@ -191,7 +194,7 @@ class TeacherExamCardsTest extends TestCase
 
         $response->assertOk()
             ->assertSee('Analisis Butir Soal &amp; Ekspor Laporan', false)
-            ->assertSee('Pilih ujian untuk meninjau analisis tingkat kesukaran/daya pembeda soal serta mengunduh laporan PDF &amp; Excel resmi.')
+            ->assertSee('Pilih ujian untuk meninjau analisis tingkat kesukaran/daya pembeda soal serta mengunduh laporan PDF & Excel resmi.')
             ->assertSee('Ujian Analitik Selesai')
             ->assertSee('Analisis Soal')
             ->assertSee('Rekap Excel (.xlsx)')
