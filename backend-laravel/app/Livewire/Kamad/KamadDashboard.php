@@ -191,7 +191,9 @@ class KamadDashboard extends Component
             ->orderBy('full_name')->get(['user_id', 'full_name']);
         $subjectOptions = \\App\\Models\\Subject::query()->orderBy('name')->get(['id', 'name']);
         $recentSupervisionNotes = $activeTeacherIds->flatMap(function ($teacherUserId) use ($teacherOptions) {
-            return collect(SupervisionNotesStore::forTeacher((string) $teacherUserId))->map(function (array $entry) use ($teacherOptions, $teacherUserId) {
+            return collect(SupervisionNotesStore::forTeacher((string) $teacherUserId))
+                ->filter(fn (array $entry) => ($entry['author_role'] ?? null) === 'PENGAWAS_MADRASAH')
+                ->map(function (array $entry) use ($teacherOptions, $teacherUserId) {
                 $teacher = $teacherOptions->firstWhere('user_id', $teacherUserId);
                 $entry['teacher_name'] = $teacher?->full_name ?: $teacher?->user?->name ?: 'Guru';
                 return $entry;
