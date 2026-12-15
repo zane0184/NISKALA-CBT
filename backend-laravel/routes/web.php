@@ -194,7 +194,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
         $schoolProfile = \App\Models\SchoolProfile::query()->first();
         $tenant = app(\App\Services\SchoolProfileResolver::class)->resolve();
         $logoDataUri = app(\App\Services\Reporting\ReportHeaderService::class)->getLocalLogoDataUri($tenant);
-        $creator = \App\Models\User::query()->whereKey($exam->created_by)->first();
+        $creator = \App\Models\User::query()->with('teacherProfile')->whereKey($exam->created_by)->first();
 
         $participantQuery = \App\Models\ExamParticipant::query()->where('exam_id', $exam->id);
         if ($roomFilter === '__UNASSIGNED__') {
@@ -248,7 +248,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
         $proctorSigner = $proctorSigners->first();
         $proctorName = $proctorSigners->pluck('name')->filter()->unique()->implode(', ');
         if ($proctorName === '') {
-            $proctorSigner = $creator ?? $actor;
+            $proctorSigner = $creator;
             $proctorName = $proctorSigner?->name ?? '-';
         }
 
@@ -282,7 +282,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
         );
         $proctorQrDataUri = \App\Support\DocumentVerificationQr::dataUri(
             \App\Support\DocumentVerificationQr::signUrl($signatureBase + [
-                'role' => 'Pengawas Ujian',
+                'role' => 'P',
                 'signer_name' => $proctorName,
                 'signer_nip' => data_get($proctorSigner?->teacherProfile, 'nip', '-'),
             ]),
@@ -365,6 +365,14 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () use ($a
     Route::get('/account/profile', function () use ($accountProfileUser) {
         $user = $accountProfileUser();
         $avatarUrl = $user->avatar_url;
+        $schoolProfile = \App\Models\SchoolProfile::query()->first();
+        $isKamad = $user->hasExactRole('KAMAD');
+        $isPengawas = $user->hasExactRole('PENGAWAS_MADRASAH');
+        $isProfessionalRole = $isKamad || $isPengawas;
+        $professionalProfile = $isKamad
+            ? ['nip' => $schoolProfile?->principal_nip, 'employment_status' => $schoolProfile?->principalEmploymentStatus()]
+            : ($isPengawas ? ($schoolProfile?->supervisorProfileData($user->id) ?? []) : []);
+        $employmentStatus = $professionalProfile['employment_status'] ?? '';
         $notice = session('status');
         $content = '<div class="mx-auto max-w-4xl space-y-6">'
             .($notice ? '<div role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-800">'.e($notice).'</div>' : '')
@@ -375,7 +383,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () use ($a
             .'<form method="POST" enctype="multipart/form-data" action="'.e(route('account.profile.avatar')).'" class="mt-5 flex flex-wrap items-center gap-3">'.csrf_field().'<input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required class="min-w-0 flex-1 rounded-lg border border-cardBorder p-2 text-sm"><button class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Unggah Foto</button></form>'
             .($avatarUrl ? '<form method="POST" action="'.e(route('account.profile.avatar.delete')).'" class="mt-2">'.csrf_field().'<input type="hidden" name="_method" value="DELETE"><button class="text-sm font-semibold text-red-700">Hapus Foto Profil</button></form>' : '')
             .'</section>'
-            .'<section class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm"><h2 class="font-bold text-navy-900">Identitas Pribadi</h2><form method="POST" action="'.e(route('account.profile.update')).'" class="mt-4 grid gap-4">'.csrf_field().'<input type="hidden" name="_method" value="PUT"><label class="grid gap-1 text-sm font-semibold text-navy-900">Nama Lengkap<input name="name" value="'.e($user->name).'" required maxlength="255" class="rounded-lg border border-cardBorder px-3 py-2 font-normal"></label><label class="grid gap-1 text-sm font-semibold text-navy-900">Email<input type="email" name="email" value="'.e($user->email).'" required maxlength="255" class="rounded-lg border border-cardBorder px-3 py-2 font-normal"></label><label class="grid gap-1 text-sm font-semibold text-navy-900">Status Singkat<textarea name="bio_status" maxlength="160" rows="3" class="rounded-lg border border-cardBorder px-3 py-2 font-normal">'.e($user->bio_status).'</textarea></label><button class="justify-self-start rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Simpan Identitas</button></form></section>'
+            .'<section class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm"><h2 class="font-bold text-navy-900">Identitas Pribadi</h2><form method="POST" action="'.e(route('account.profile.update')).'" class="mt-4 grid gap-4">'.csrf_field().'<input type="hidden" name="_method" value="PUT"><label class="grid gap-1 text-sm font-semibold text-navy-900">Gelar / Nama Lengkap<input name="name" value="'.e($user->name).'" required maxlength="255" class="rounded-lg border border-cardBorder px-3 py-2 font-normal"></label>'.($isProfessionalRole ? '<label class="grid gap-1 text-sm font-semibold text-navy-900">Status Kepegawaian (opsional)<select name="employment_status" class="rounded-lg border border-cardBorder px-3 py-2 font-normal"><option value="">Belum ditentukan</option><option value="ASN" '.($employmentStatus === 'ASN' ? 'selected' : '').'>ASN</option><option value="Non-ASN" '.($employmentStatus === 'Non-ASN' ? 'selected' : '').'>Non-ASN</option></select></label><label class="grid gap-1 text-sm font-semibold text-navy-900">NIP (Opsional — isi jika ASN)<input name="nip" value="'.e($professionalProfile['nip'] ?? '').'" inputmode="numeric" maxlength="18" class="rounded-lg border border-cardBorder px-3 py-2 font-normal"></label>' : '').'<label class="grid gap-1 text-sm font-semibold text-navy-900">Email<input type="email" name="email" value="'.e($user->email).'" required maxlength="255" class="rounded-lg border border-cardBorder px-3 py-2 font-normal"></label><label class="grid gap-1 text-sm font-semibold text-navy-900">Status Singkat<textarea name="bio_status" maxlength="160" rows="3" class="rounded-lg border border-cardBorder px-3 py-2 font-normal">'.e($user->bio_status).'</textarea></label><button class="justify-self-start rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Simpan Identitas</button></form></section>'
             .'<section class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm"><h2 class="font-bold text-navy-900">Ubah Password</h2><form method="POST" action="'.e(route('account.profile.password')).'" class="mt-4 grid gap-4">'.csrf_field().'<input type="hidden" name="_method" value="PUT"><label class="grid gap-1 text-sm font-semibold text-navy-900">Password Saat Ini<input type="password" name="current_password" required autocomplete="current-password" class="rounded-lg border border-cardBorder px-3 py-2 font-normal"></label><label class="grid gap-1 text-sm font-semibold text-navy-900">Password Baru<input type="password" name="password" required minlength="8" autocomplete="new-password" class="rounded-lg border border-cardBorder px-3 py-2 font-normal"></label><label class="grid gap-1 text-sm font-semibold text-navy-900">Konfirmasi Password Baru<input type="password" name="password_confirmation" required minlength="8" autocomplete="new-password" class="rounded-lg border border-cardBorder px-3 py-2 font-normal"></label><button class="justify-self-start rounded-lg bg-navy-900 px-4 py-2 text-sm font-bold text-white">Perbarui Password</button></form></section></div>';
 
         return view('layouts.app', [
@@ -391,12 +399,31 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () use ($a
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', \Illuminate\Validation\Rule::unique('users', 'email')->ignore($user->id)],
             'bio_status' => ['nullable', 'string', 'max:160'],
+            'nip' => [$user->hasExactRole('KAMAD') || $user->hasExactRole('PENGAWAS_MADRASAH') ? 'nullable' : 'prohibited', 'digits:18', 'prohibited_if:employment_status,Non-ASN'],
+            'employment_status' => [$user->hasExactRole('KAMAD') || $user->hasExactRole('PENGAWAS_MADRASAH') ? 'nullable' : 'prohibited', \Illuminate\Validation\Rule::in(['ASN', 'Non-ASN'])],
         ]);
+        $originalName = (string) $user->name;
         $user->forceFill([
             'name' => trim($data['name']),
             'email' => strtolower(trim($data['email'])),
             'bio_status' => $data['bio_status'] ?? null,
         ])->save();
+
+        if ($user->hasExactRole('KAMAD') || $user->hasExactRole('PENGAWAS_MADRASAH')) {
+            $schoolProfile = \App\Models\SchoolProfile::query()->first();
+            $nip = filled($data['nip'] ?? null) ? trim($data['nip']) : null;
+
+            if ($schoolProfile && $user->hasExactRole('KAMAD')
+                && (blank($schoolProfile->principal_nip)
+                    || trim((string) $schoolProfile->principal_name) === trim($originalName))) {
+                $schoolProfile->principal_name = trim($data['name']);
+                $schoolProfile->setPrincipalProfile($nip, $data['employment_status'] ?? null);
+                $schoolProfile->save();
+            } elseif ($schoolProfile && $user->hasExactRole('PENGAWAS_MADRASAH')) {
+                $schoolProfile->setSupervisorProfile($user->id, $nip, $data['employment_status'] ?? null);
+                $schoolProfile->save();
+            }
+        }
 
         return redirect()->route('account.profile')->with('status', 'Identitas akun berhasil diperbarui.');
     })->name('account.profile.update');

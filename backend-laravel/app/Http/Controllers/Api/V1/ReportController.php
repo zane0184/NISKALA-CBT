@@ -446,6 +446,7 @@ class ReportController extends Controller
 
         $pdf = Pdf::loadView('reports.pdf.exam-summary', [
             'summary' => $summary,
+            'exam' => $exam,
             'tenant' => $tenant,
             'logoDataUri' => $logoDataUri,
         ]);

@@ -65,7 +65,9 @@ class SchoolProfile extends Model
         $this->attributes['additional_info'] = $this->encodeProfileMetadata(
             $this->extractPlainText($value),
             $nip,
-            $current['letterhead'] ?? null
+            $current['letterhead'] ?? null,
+            $current['supervisor_profiles'] ?? [],
+            $current['principal_employment_status'] ?? null
         );
     }
 
@@ -88,7 +90,9 @@ class SchoolProfile extends Model
         $this->attributes['additional_info'] = $this->encodeProfileMetadata(
             $current['text'] ?? null,
             $current['principal_nip'] ?? null,
-            $current['letterhead']
+            $current['letterhead'],
+            $current['supervisor_profiles'] ?? [],
+            $current['principal_employment_status'] ?? null
         );
     }
 
@@ -104,7 +108,53 @@ class SchoolProfile extends Model
         $this->attributes['additional_info'] = $this->encodeProfileMetadata(
             $current['text'] ?? ($this->attributes['additional_info'] ?? null),
             $value,
-            $current['letterhead'] ?? null
+            $current['letterhead'] ?? null,
+            $current['supervisor_profiles'] ?? [],
+            $current['principal_employment_status'] ?? null
+        );
+    }
+
+    public function principalEmploymentStatus(): ?string
+    {
+        return $this->profileMetadata($this->attributes['additional_info'] ?? null)['principal_employment_status'] ?? null;
+    }
+
+    public function setPrincipalProfile(?string $nip, ?string $employmentStatus): void
+    {
+        $current = $this->profileMetadata($this->attributes['additional_info'] ?? null);
+        $this->attributes['additional_info'] = $this->encodeProfileMetadata(
+            $current['text'] ?? null,
+            $nip,
+            $current['letterhead'] ?? null,
+            $current['supervisor_profiles'] ?? [],
+            $employmentStatus
+        );
+    }
+
+    public function supervisorProfileData(string $userId): array
+    {
+        return $this->profileMetadata($this->attributes['additional_info'] ?? null)['supervisor_profiles'][$userId] ?? [];
+    }
+
+    public function setSupervisorProfile(string $userId, ?string $nip, ?string $employmentStatus): void
+    {
+        $current = $this->profileMetadata($this->attributes['additional_info'] ?? null);
+        $supervisors = $current['supervisor_profiles'] ?? [];
+        if ($nip === null && $employmentStatus === null) {
+            unset($supervisors[$userId]);
+        } else {
+            $supervisors[$userId] = [
+                'nip' => $nip,
+                'employment_status' => $employmentStatus,
+            ];
+        }
+
+        $this->attributes['additional_info'] = $this->encodeProfileMetadata(
+            $current['text'] ?? null,
+            $current['principal_nip'] ?? null,
+            $current['letterhead'] ?? null,
+            $supervisors,
+            $current['principal_employment_status'] ?? null
         );
     }
 
@@ -118,7 +168,13 @@ class SchoolProfile extends Model
             return $metadata;
         }
 
-        return ['text' => $this->extractPlainText($value), 'principal_nip' => null, 'letterhead' => null];
+        return [
+            'text' => $this->extractPlainText($value),
+            'principal_nip' => null,
+            'principal_employment_status' => null,
+            'supervisor_profiles' => [],
+            'letterhead' => null,
+        ];
     }
 
     /**
@@ -145,7 +201,13 @@ class SchoolProfile extends Model
         }
     }
 
-    private function encodeProfileMetadata($text, $nip, ?array $letterhead = null): ?string
+    private function encodeProfileMetadata(
+        $text,
+        $nip,
+        ?array $letterhead = null,
+        array $supervisorProfiles = [],
+        ?string $principalEmploymentStatus = null
+    ): ?string
     {
         $text = $this->extractPlainText($text);
         $nip = is_string($nip) ? trim($nip) : null;
@@ -154,7 +216,7 @@ class SchoolProfile extends Model
             $nip = null;
         }
 
-        if ($nip === null && $letterhead === null) {
+        if ($nip === null && $letterhead === null && $supervisorProfiles === [] && $principalEmploymentStatus === null) {
             return $text;
         }
 
@@ -162,6 +224,8 @@ class SchoolProfile extends Model
             '__niskala_school_profile' => 1,
             'text' => $text,
             'principal_nip' => $nip,
+            'principal_employment_status' => $principalEmploymentStatus,
+            'supervisor_profiles' => $supervisorProfiles,
             'letterhead' => $letterhead,
         ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     }
