@@ -30,6 +30,9 @@ use App\Support\DocumentVerificationQr;
 
 $documentVerificationHandler = function (\Illuminate\Http\Request $request) {
     $token = $request->route('token');
+    // Opaque path tokens are emitted in lowercase hexadecimal; reject non-canonical
+    // casing rather than accepting alternate URLs for the same signed identifier.
+    abort_if(is_string($token) && $token !== strtolower($token), 403, 'Tanda tangan digital tidak valid.');
     $verified = is_string($token)
         ? DocumentVerificationQr::verify($token)
         : DocumentVerificationQr::verify((string) $request->query('payload'), (string) $request->query('sig'));
