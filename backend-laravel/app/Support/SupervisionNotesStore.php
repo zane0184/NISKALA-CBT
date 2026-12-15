@@ -31,8 +31,7 @@ final class SupervisionNotesStore
         string $authorRole,
         string $authorName,
         string $note,
-        ?string $followUp = null,
-        string $supervisionStatus = 'Memenuhi Standar'
+        ?string $followUp = null
     ): array {
         if (! in_array($authorRole, ['KAMAD', 'PENGAWAS_MADRASAH'], true)) {
             throw new InvalidArgumentException('Peran pencatat supervisi tidak valid.');
@@ -43,10 +42,6 @@ final class SupervisionNotesStore
             throw new InvalidArgumentException('Guru dan catatan pembinaan wajib diisi.');
         }
 
-        if (! in_array($supervisionStatus, ['Memenuhi Standar', 'Perlu Pembinaan', 'Tindak Lanjut PKB'], true)) {
-            throw new InvalidArgumentException('Status supervisi tidak valid.');
-        }
-
         $entry = [
             'id' => (string) Str::uuid(),
             'author_role' => $authorRole,
@@ -54,7 +49,6 @@ final class SupervisionNotesStore
             'teacher_user_id' => $teacherUserId,
             'note' => mb_substr($note, 0, 5000),
             'follow_up' => mb_substr(trim(strip_tags((string) $followUp)), 0, 5000),
-            'supervision_status' => $supervisionStatus,
             'created_at' => now(self::TIMEZONE)->toIso8601String(),
         ];
 
