@@ -22,6 +22,19 @@
             </div>
             <div class="mt-5 flex flex-wrap gap-3"><a class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white" href="{{ route($isPengawasPortal ? 'pengawas.teachers' : 'kamad.teachers') }}">Rapor Kinerja Guru</a><a class="rounded-lg border border-cardBorder px-4 py-2 text-sm font-bold" href="{{ route($isPengawasPortal ? 'pengawas.reports' : 'kamad.reports') }}">Bukti Fisik & Laporan</a></div>
         </section>
+        @if($isPengawasPortal)
+            <section class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm">
+                <h2 class="text-lg font-bold text-navy-900">Catatan Supervisi Pengawas Terbaru</h2>
+                <div class="mt-3 divide-y">
+                    @forelse($recentSupervisionNotes as $entry)
+                        <article class="py-3"><p class="text-xs text-textSecondary">{{ $entry['teacher_name'] ?? 'Guru' }} · {{ $entry['author_name'] ?? 'Pengawas' }} · {{ $entry['created_at'] ?? '—' }}</p><p class="mt-1 text-sm">{{ $entry['note'] ?? '' }}</p>@if(!empty($entry['follow_up']))<p class="mt-1 text-xs text-textSecondary">Tindak lanjut: {{ $entry['follow_up'] }}</p>@endif</article>
+                    @empty
+                        <p class="py-4 text-sm text-textSecondary">Belum ada catatan supervisi pengawas.</p>
+                    @endforelse
+                </div>
+                <div class="mt-4 flex flex-wrap gap-3"><a class="text-sm font-bold text-emerald-700 underline" href="{{ route('pengawas.teachers') }}">Buka Rapor Kinerja Guru</a><a class="text-sm font-bold text-emerald-700 underline" href="{{ route('pengawas.reports') }}">Buka Bukti Fisik & Laporan</a></div>
+            </section>
+        @endif
         <section class="rounded-2xl border border-cardBorder bg-white p-5"><h2 class="font-bold">Ringkasan Pelaksanaan Ujian</h2><div class="mt-3 divide-y">@forelse($exams as $exam)<div class="flex flex-wrap justify-between gap-2 py-3"><strong>{{ $exam->title }}</strong><span class="text-sm text-textSecondary">{{ $exam->subject?->name ?? '—' }} · {{ $exam->status }}</span></div>@empty<p class="py-4 text-sm text-textSecondary">Belum ada ujian.</p>@endforelse</div></section>
 
     @elseif(in_array($page, ['kamad.teachers', 'pengawas.teachers'], true))
@@ -42,6 +55,7 @@
                         <div class="rounded-lg bg-gray-50 p-3"><p class="text-xs text-textSecondary">Ujian selesai / aktif</p><p class="font-bold">{{ $metric['completed_exams'] }} / {{ $metric['active_exams'] }}</p></div>
                         <div class="rounded-lg bg-gray-50 p-3"><p class="text-xs text-textSecondary">Analisis butir</p><p class="font-bold">{{ $metric['analysis_available'] ? 'Tersedia' : 'Belum tersedia' }}</p></div>
                         <div class="rounded-lg bg-gray-50 p-3"><p class="text-xs text-textSecondary">Rata-rata / ketuntasan</p><p class="font-bold">{{ $metric['average_score'] ?? '—' }} / {{ $metric['completion_percent'] === null ? '—' : $metric['completion_percent'].'%' }}</p></div>
+                        <div class="rounded-lg bg-gray-50 p-3"><p class="text-xs text-textSecondary">Catatan Pembinaan Kamad</p><p class="font-bold">{{ collect($metric['notes'])->where('author_role', 'KAMAD')->count() }} catatan</p></div>
                     </div>
                 </article>
             @empty <p class="rounded-xl bg-white p-6 text-sm text-textSecondary">Belum ada guru aktif.</p> @endforelse
