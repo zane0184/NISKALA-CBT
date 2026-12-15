@@ -7,6 +7,10 @@ use App\Models\ExamAttemptScoreCurrent;
 use App\Models\ExamParticipant;
 use App\Models\Question;
 use App\Models\StudentProfile;
+use App\Models\SchoolProfile;
+use App\Support\DocumentVerificationQr;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Maatwebsite\Excel\Facades\Excel;
 use App\Models\Subject;
 use App\Models\TeacherProfile;
 use App\Support\SupervisionNotesStore;
@@ -22,6 +26,10 @@ class KamadDashboard extends Component
     public string $teacherFilter = '';
     public string $subjectFilter = '';
     public string $statusFilter = '';
+    public string $teacherSearch = '';
+    public string $teacherSubjectFilter = '';
+    public string $performanceFilter = '';
+    public string $supervisionStatus = 'Memenuhi Standar';
 
     public function mount(): void
     {
@@ -45,8 +53,8 @@ class KamadDashboard extends Component
         abort_unless($actor && $actor->hasExactlyOneOfRoles(['KAMAD', 'PENGAWAS_MADRASAH']), 403);
         $teacher = $this->teacherProfile($this->noteTeacherId);
         $data = Validator::make(
-            ['note' => $this->note, 'follow_up' => $this->followUp],
-            ['note' => ['required', 'string', 'max:5000'], 'follow_up' => ['nullable', 'string', 'max:5000']]
+            ['note' => $this->note, 'follow_up' => $this->followUp, 'supervision_status' => $this->supervisionStatus],
+            ['note' => ['required', 'string', 'max:5000'], 'follow_up' => ['nullable', 'string', 'max:5000'], 'supervision_status' => ['required', 'in:Memenuhi Standar,Perlu Pembinaan,Tindak Lanjut PKB']]
         )->validate();
 
         SupervisionNotesStore::append(
@@ -54,7 +62,8 @@ class KamadDashboard extends Component
             $actor->hasExactRole('PENGAWAS_MADRASAH') ? 'PENGAWAS_MADRASAH' : 'KAMAD',
             (string) $actor->name,
             $data['note'],
-            $data['follow_up'] ?? null
+            $data['follow_up'] ?? null,
+            $data['supervision_status']
         );
 
         $this->reset(['note', 'followUp']);
@@ -124,7 +133,143 @@ class KamadDashboard extends Component
             'completion_percent' => $scores->isNotEmpty() ? round($passCount / $scores->count() * 100, 1) : null,
             'subjects' => $teacher->subjectAssignments->pluck('subject.name')->filter()->unique()->values()->all(),
             'notes' => SupervisionNotesStore::forTeacher($userId),
+            'performance_score' => round((($questionCount > 0 ? ($mappedCount / $questionCount * 100) : 0) + ($examCount > 0 ? ($completedExams / $examCount * 100) : 0) + ($examCount > 0 && $scores->isNotEmpty() ? 100 : 0) + ($scores->isNotEmpty() ? ($passCount / $scores->count() * 100) : 0)) / 4, 1),
+            'predicate' => (($score = (($questionCount > 0 ? ($mappedCount / $questionCount * 100) : 0) + ($examCount > 0 ? ($completedExams / $examCount * 100) : 0) + ($examCount > 0 && $scores->isNotEmpty() ? 100 : 0) + ($scores->isNotEmpty() ? ($passCount / $scores->count() * 100) : 0)) / 4)) >= 90 ? 'Amat Baik' : ($score >= 75 ? 'Baik' : ($score >= 60 ? 'Cukup' : 'Perlu Pembinaan')),
         ];
+    }
+
+
+    private function authorizePengawasReports(): \App\Models\User
+    {
+        $actor = auth()->user();
+        abort_unless($actor && $actor->hasExactlyOneOfRoles(['PENGAWAS_MADRASAH']) && $actor->hasPermission('report.view'), 403);
+        return $actor;
+    }
+
+    private function reportRows(): array
+    {
+        return TeacherProfile::query()->with(['user', 'subjectAssignments.subject'])
+            ->whereHas('user', fn ($query) => $query->where('is_active', true))
+            ->orderBy('full_name')->get()->map(function (TeacherProfile $teacher): array {
+                $m = $this->teacherMetrics($teacher);
+                return [
+                    'name' => (string) ($teacher->full_name ?: $teacher->user?->name ?: '-'),
+                    'nip' => (string) ($teacher->nip ?: $teacher->nuptk ?: '-'),
+                    'subject' => implode(', ', $m['subjects']) ?: '-',
+                    'packages' => (int) $m['question_count'],
+                    'curriculum' => (float) $m['mapped_percent'],
+                    'completed' => (int) $m['completed_exams'],
+                    'analysis' => $m['analysis_available'] ? 'Tersedia' : 'Belum tersedia',
+                    'average' => $m['average_score'] === null ? '-' : (float) $m['average_score'],
+                    'completion' => $m['completion_percent'] === null ? '-' : (float) $m['completion_percent'],
+                    'predicate' => $m['predicate'],
+                    'supervision' => collect($m['notes'])->last()['supervision_status'] ?? 'Belum dinilai',
+                ];
+            })->all();
+    }
+
+    private function reportSignatures(string $documentType): array
+    {
+        $actor = $this->authorizePengawasReports();
+        $school = SchoolProfile::query()->first();
+        abort_unless($school, 422, 'Profil madrasah belum dilengkapi.');
+        $supervisor = $school->supervisorProfileData((string) $actor->id);
+        abort_unless(preg_match('/^\d{18}$/', (string) ($supervisor['nip'] ?? '')), 422, 'NIP Pengawas ASN wajib diisi pada profil akun.');
+        $base = [
+            'school_name' => $school->name,
+            'document_type' => $documentType,
+            'exam_title' => '-',
+            'subject_name' => '-',
+            'class_name' => 'Seluruh Guru',
+            'issued_at' => now($school->timezone ?: 'Asia/Jakarta')->toIso8601String(),
+            'timezone' => $school->timezone ?: 'Asia/Jakarta',
+            'timezone_label' => SchoolProfile::timezoneShortLabel($school->timezone ?: 'Asia/Jakarta'),
+        ];
+        return [
+            'school' => $school,
+            'principalQr' => DocumentVerificationQr::dataUri(DocumentVerificationQr::signUrl($base + [
+                'role' => 'K', 'signer_name' => $school->principal_name ?: '-', 'signer_nip' => $school->principal_nip ?: '-',
+            ])),
+            'supervisorQr' => DocumentVerificationQr::dataUri(DocumentVerificationQr::signUrl($base + [
+                'role' => 'P', 'signer_name' => $actor->name, 'signer_nip' => $supervisor['nip'],
+            ])),
+            'supervisorNip' => $supervisor['nip'],
+        ];
+    }
+
+    private function signedReportHtml(string $title, array $rows, array $signatures): string
+    {
+        $school = $signatures['school'];
+        $header = config('reports.pdf.header', []);
+        $schoolName = e((string) ($school->name ?: data_get($header, 'institution', config('app.name'))));
+        $tableRows = '';
+        foreach ($rows as $index => $row) {
+            $cells = array_map(fn ($value) => '<td>'.e((string) $value).'</td>', array_values($row));
+            $tableRows .= '<tr><td>'.($index + 1).'</td>'.implode('', $cells).'</tr>';
+        }
+        return '<!doctype html><html><head><meta charset="utf-8"><style>
+            body{font-family:DejaVu Sans,sans-serif;font-size:9px;color:#172033}h1{text-align:center;font-size:16px;margin:0}
+            .kop{text-align:center;border-bottom:3px double #111;padding-bottom:8px;margin-bottom:14px}.kop p{margin:3px}
+            table{width:100%;border-collapse:collapse}th,td{border:1px solid #555;padding:4px;text-align:left}th{background:#e9eef5}
+            .sign{width:100%;margin-top:26px}.sign td{border:0;text-align:center;width:50%;vertical-align:top}.qr{height:95px}
+        </style></head><body><div class="kop"><h1>'.$schoolName.'</h1><p>'.e((string) ($school->address ?: '-')).'</p><p>NSM: '.e((string) ($school->nsm ?: '-')).' · NPSN: '.e((string) ($school->npsn ?: '-')).'</p></div>
+        <h1>'.e($title).'</h1><p>Dicetak: '.e(now()->locale('id')->translatedFormat('d F Y H:i')).'</p>
+        <table><thead><tr><th>No.</th>'.implode('', array_map(fn ($v) => '<th>'.e((string) $v).'</th>', array_keys($rows[0] ?? []))).'</tr></thead><tbody>'.$tableRows.'</tbody></table>
+        <table class="sign"><tr><td>Kepala Madrasah<br><img class="qr" src="'.$signatures['principalQr'].'"><br><strong>'.e((string) ($school->principal_name ?: '-')).'</strong><br>NIP: '.e((string) ($school->principal_nip ?: '-')).'</td>
+        <td>Pengawas Madrasah<br><img class="qr" src="'.$signatures['supervisorQr'].'"><br><strong>'.e((string) auth()->user()->name).'</strong><br>NIP: '.e((string) $signatures['supervisorNip']).'</td></tr></table></body></html>';
+    }
+
+    public function downloadTeacherPerformancePdf()
+    {
+        $this->authorizePengawasReports();
+        $rows = $this->reportRows();
+        $signatures = $this->reportSignatures('Rekap Rapor Kinerja Guru');
+        $headings = ['Nama Guru','NIP/NUPTK','Mata Pelajaran','Paket Soal','CP/TP (%)','Ujian Terlaksana','Analisis Butir','Rata-Rata Nilai','Ketuntasan (%)','Predikat','Catatan Supervisi'];
+        $data = array_map(fn ($row) => array_values($row), $rows);
+        $html = $this->signedReportHtml('Rapor Kinerja Guru — Rekap PKG', array_map(fn ($row) => array_combine($headings, $row), $data), $signatures);
+        return Pdf::loadHTML($html)->setPaper('a4', 'landscape')->download('rapor-kinerja-seluruh-guru.pdf');
+    }
+
+    public function downloadTeacherPerformanceExcel()
+    {
+        $this->authorizePengawasReports();
+        $rows = array_map(fn ($row) => array_values($row), $this->reportRows());
+        $export = new class($rows) implements \Maatwebsite\Excel\Concerns\FromArray, \Maatwebsite\Excel\Concerns\WithHeadings, \Maatwebsite\Excel\Concerns\ShouldAutoSize {
+            public function __construct(private array $rows) {}
+            public function array(): array { return $this->rows; }
+            public function headings(): array { return ['Nama','NIP/NUPTK','Mapel','Paket Soal','Persentase CP/TP','Ujian Terlaksana','Analisis Butir','Rata-Rata Nilai','Ketuntasan','Predikat','Catatan Supervisi']; }
+        };
+        return Excel::download($export, 'rekap-pkg-evaluasi.xlsx');
+    }
+
+    public function downloadPkkmEvidenceZip()
+    {
+        $this->authorizePengawasReports();
+        abort_unless(class_exists(\ZipArchive::class), 500, 'Ekstensi ZipArchive tidak tersedia.');
+        $school = SchoolProfile::query()->first();
+        $signatures = $this->reportSignatures('Bundel Bukti Fisik PKKM');
+        $exams = Exam::query()->with(['assessment.subject','assessment.teacherSubjectAssignment.teacher'])
+            ->whereIn('status', ['PUBLISHED','CLOSED'])->whereNotNull('locked_at')
+            ->when($this->teacherFilter !== '', fn ($q) => $q->where(function ($sub) {
+                $sub->where('created_by', $this->teacherFilter)->orWhereHas('assessment.teacherSubjectAssignment.teacher', fn ($teacher) => $teacher->where('user_id', $this->teacherFilter));
+            }))
+            ->when($this->subjectFilter !== '', fn ($q) => $q->whereHas('assessment', fn ($sub) => $sub->where('subject_id', $this->subjectFilter)))
+            ->latest()->get();
+        $temp = tempnam(sys_get_temp_dir(), 'niskala-pkkm-');
+        $zip = new \ZipArchive();
+        abort_unless($temp !== false && $zip->open($temp, \ZipArchive::OVERWRITE) === true, 500, 'Arsip ZIP gagal dibuat.');
+        foreach ($exams as $exam) {
+            $teacher = $exam->assessment?->teacherSubjectAssignment?->teacher;
+            $folder = \Illuminate\Support\Str::slug((string) ($teacher?->full_name ?: 'Guru')) . '/' . \Illuminate\Support\Str::slug((string) $exam->title);
+            $summary = [['Ujian' => $exam->title, 'Guru' => $teacher?->full_name ?: '-', 'Mapel' => $exam->assessment?->subject?->name ?: '-', 'Status' => $exam->status]];
+            foreach (['Rekap-Hasil','Analisis-Butir','Ringkasan-Ujian','Berita-Acara'] as $kind) {
+                $html = $this->signedReportHtml($kind.' — '.$exam->title, $summary, $signatures);
+                $binary = Pdf::loadHTML($html)->setPaper('a4', 'landscape')->output();
+                $zip->addFromString($folder.'/'.$kind.'.pdf', $binary);
+            }
+        }
+        $zip->close();
+        return response()->download($temp, 'bundel-bukti-fisik-pkkm.zip', ['Content-Type' => 'application/zip'])->deleteFileAfterSend(true);
     }
 
     public function render()
@@ -150,7 +295,17 @@ class KamadDashboard extends Component
         if (in_array($page, ['kamad.teachers', 'pengawas.teachers'], true)) {
             $teachers = TeacherProfile::query()->with(['user', 'subjectAssignments.subject'])
                 ->whereHas('user', fn ($q) => $q->where('is_active', true))->orderBy('full_name')->get()
-                ->map(fn ($teacher) => ['profile' => $teacher, 'metrics' => $this->teacherMetrics($teacher)]);
+                ->map(fn ($teacher) => ['profile' => $teacher, 'metrics' => $this->teacherMetrics($teacher)])
+                ->filter(function (array $row): bool {
+                    $teacher = $row['profile'];
+                    $metric = $row['metrics'];
+                    $needle = mb_strtolower(trim($this->teacherSearch));
+                    $matchesSearch = $needle === '' || str_contains(mb_strtolower((string) ($teacher->full_name ?: $teacher->user?->name)), $needle)
+                        || str_contains(mb_strtolower((string) ($teacher->nip ?: $teacher->nuptk)), $needle);
+                    $matchesSubject = $this->teacherSubjectFilter === '' || in_array($this->teacherSubjectFilter, $metric['subjects'], true);
+                    $matchesPredicate = $this->performanceFilter === '' || $metric['predicate'] === $this->performanceFilter;
+                    return $matchesSearch && $matchesSubject && $matchesPredicate;
+                })->values();
         }
 
         $examsQuery = Exam::query()->with(['assessment.subject', 'assessment.teacherSubjectAssignment.teacher.user', 'participants']);
@@ -203,6 +358,9 @@ class KamadDashboard extends Component
 
         $selectedTeacher = $this->noteTeacherId !== '' ? $this->teacherProfile($this->noteTeacherId) : null;
         $selectedNotes = $selectedTeacher ? SupervisionNotesStore::forTeacher((string) $selectedTeacher->user_id) : [];
+
+        $readiness['instrument_analysis'] = $readiness['analysis_available'];
+        $readiness['follow_up'] = $readiness['completion_rate'] !== null;
 
         return view('livewire.kamad.kamad-dashboard', compact(
             'page', 'totalStudents', 'totalTeachers', 'activeExams', 'attendancePresent',

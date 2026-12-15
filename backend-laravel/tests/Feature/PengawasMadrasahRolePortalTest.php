@@ -145,7 +145,7 @@ class PengawasMadrasahRolePortalTest extends TestCase
         $this->get('/pengawas/teachers')
             ->assertOk()
             ->assertSee('Guru Rapor Uji')
-            ->assertSee('Catatan Pembinaan');
+            ->assertSee('Catatan Pembinaan')->assertSee('Unduh Rekap Rapor Kinerja Seluruh Guru (PDF)')->assertSee('Ekspor Rekap PKG Evaluasi (.xlsx)');
         $this->get('/pengawas/reports')
             ->assertOk()
             ->assertSee('Filter Arsip Ujian')
@@ -164,6 +164,17 @@ class PengawasMadrasahRolePortalTest extends TestCase
         $this->assertCount(1, $savedNotes);
         $this->assertSame('PENGAWAS_MADRASAH', $savedNotes[0]['author_role']);
         $this->assertSame('Rekomendasi supervisi: perkuat asesmen formatif.', $savedNotes[0]['note']);
+
+        $this->assertSame('Memenuhi Standar', $savedNotes[0]['supervision_status']);
+        $this->actingAs($pengawas)->get('/account/profile')->assertOk()
+            ->assertSee('ASN (PNS)')->assertSee('NIP Pengawas (ASN)')
+            ->assertDontSee('Non-ASN')->assertDontSee('Opsional — isi jika ASN');
+        Livewire::actingAs($pengawas)->test(\App\Livewire\Kamad\KamadDashboard::class)
+            ->call('downloadTeacherPerformancePdf')->assertFileDownloaded('rapor-kinerja-seluruh-guru.pdf');
+        Livewire::actingAs($pengawas)->test(\App\Livewire\Kamad\KamadDashboard::class)
+            ->call('downloadTeacherPerformanceExcel')->assertFileDownloaded('rekap-pkg-evaluasi.xlsx');
+        Livewire::actingAs($pengawas)->test(\App\Livewire\Kamad\KamadDashboard::class)
+            ->call('downloadPkkmEvidenceZip')->assertFileDownloaded('bundel-bukti-fisik-pkkm.zip');
 
         foreach (['KAMAD', 'GURU', 'SISWA'] as $deniedRole) {
             $deniedUser = User::create([
