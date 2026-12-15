@@ -49,7 +49,7 @@
                 </div>
                 <div>
                     <label for="ownershipStatus" class="mb-1 block text-xs font-bold text-textSecondary">Status madrasah *</label>
-                    <select id="ownershipStatus" wire:model="ownershipStatus" class="w-full rounded-xl border border-cardBorder px-3.5 py-2.5 text-sm">
+                    <select id="ownershipStatus" wire:model.live="ownershipStatus" class="w-full rounded-xl border border-cardBorder px-3.5 py-2.5 text-sm">
                         <option value="">Pilih status</option><option value="NEGERI">Negeri</option><option value="SWASTA">Swasta</option>
                     </select>
                     @error('ownershipStatus')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
