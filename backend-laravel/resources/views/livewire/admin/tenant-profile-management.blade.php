@@ -108,30 +108,67 @@
                     <div><label class="mb-1 block text-xs font-bold">Sub-judul / Keterangan Naungan (Opsional)</label><input wire:model.live="letterheadSubtitle" placeholder="Keterangan naungan atau badan penyelenggara" class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm"></div>
                 </div>
             @endif
+            @if($ownershipStatus === 'SWASTA')
+                <div class="space-y-3 rounded-xl border border-emerald-100 bg-emerald-50/40 p-4">
+                    <div>
+                        <label for="letterheadTitleColor" class="mb-1 block text-xs font-bold">Warna Judul Kop (Yayasan & Nama Madrasah)</label>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <input id="letterheadTitleColorPicker" type="color" value="{{ preg_match('/^#[0-9A-Fa-f]{6}$/', $letterheadTitleColor) ? $letterheadTitleColor : '#15803d' }}" wire:change="$set('letterheadTitleColor', $event.target.value)" class="h-10 w-14 cursor-pointer rounded border border-cardBorder">
+                            <input id="letterheadTitleColor" type="text" wire:model.live="letterheadTitleColor" maxlength="7" pattern="^#[0-9A-Fa-f]{6}$" placeholder="#15803d" class="w-32 rounded-xl border border-cardBorder px-3 py-2 text-sm uppercase">
+                        </div>
+                        @error('letterheadTitleColor')<p class="mt-1 text-xs text-red-600">Gunakan format warna hex #RRGGBB.</p>@enderror
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" wire:click="$set('letterheadTitleColor', '#15803d')" class="rounded-lg border px-3 py-1.5 text-xs font-semibold" style="color:#15803d">Hijau Madrasah</button>
+                        <button type="button" wire:click="$set('letterheadTitleColor', '#1d4ed8')" class="rounded-lg border px-3 py-1.5 text-xs font-semibold" style="color:#1d4ed8">Biru</button>
+                        <button type="button" wire:click="$set('letterheadTitleColor', '#991b1b')" class="rounded-lg border px-3 py-1.5 text-xs font-semibold" style="color:#991b1b">Merah Marun</button>
+                        <button type="button" wire:click="$set('letterheadTitleColor', '#000000')" class="rounded-lg border px-3 py-1.5 text-xs font-semibold text-black">Hitam</button>
+                    </div>
+                    <label class="flex items-center gap-2 text-xs font-semibold text-navy-900">
+                        <input type="checkbox" wire:model="letterheadColorRule" class="rounded border-cardBorder">
+                        Gunakan warna judul untuk garis pembatas kop
+                    </label>
+                </div>
+            @elseif($ownershipStatus === 'NEGERI')
+                <p class="rounded-lg bg-gray-50 p-3 text-xs text-gray-700">Kop status Negeri otomatis menggunakan tulisan dan garis hitam standar dinas.</p>
+            @endif
             <div><label class="mb-1 block text-xs font-bold">Catatan / Baris Tambahan Kop (Opsional)</label><textarea wire:model.live="letterheadExtra" rows="2" placeholder="Akreditasi, nomor rekening/SK, atau keterangan tambahan" class="w-full rounded-xl border border-cardBorder px-3 py-2 text-sm"></textarea></div>
             <div>
                 <h3 class="mb-2 text-xs font-bold uppercase tracking-wide text-textSecondary">Pratinjau Langsung Kop Surat</h3>
+                @php
+                    $previewTitleColor = $ownershipStatus === 'SWASTA' && preg_match('/^#[0-9A-Fa-f]{6}$/', $letterheadTitleColor) ? $letterheadTitleColor : '#000000';
+                    $previewLineColor = $ownershipStatus === 'SWASTA' && $letterheadColorRule ? $previewTitleColor : '#000000';
+                    $previewLogoPath = \App\Models\SchoolProfile::query()->value('logo_path');
+                    $previewLogoUrl = filled($previewLogoPath) ? \Illuminate\Support\Facades\Storage::disk('public')->url($previewLogoPath) : null;
+                @endphp
                 <div class="min-h-32 rounded-lg border border-dashed border-gray-300 bg-white p-4 text-center text-gray-900">
                     @if(!$showLetterhead)
                         <div class="py-8 text-sm text-gray-500">Mode tanpa kop surat — ruang kosong untuk kertas berkop resmi fisik.</div>
                     @else
                         <div class="flex items-center gap-3">
-                            <div class="flex h-16 w-16 shrink-0 items-center justify-center border border-gray-300 text-xs font-bold">{{ $level ?: 'LOGO' }}</div>
-                            <div class="flex-1 text-center">
-                                @if($ownershipStatus === 'NEGERI')
-                                    <div class="text-xs font-bold uppercase">{{ $letterheadInstitution ?: 'KEMENTERIAN AGAMA REPUBLIK INDONESIA' }}</div>
-                                    @if($letterheadUnit)<div class="text-xs font-bold uppercase">{{ $letterheadUnit }}</div>@endif
-                                @elseif($ownershipStatus === 'SWASTA')
-                                    @if($letterheadFoundation)<div class="text-xs font-bold uppercase">{{ $letterheadFoundation }}</div>@endif
+                            <div class="flex h-[82px] w-[92px] shrink-0 items-center justify-center">
+                                @if($previewLogoUrl)
+                                    <img src="{{ $previewLogoUrl }}" alt="Logo madrasah" class="h-[82px] w-[82px] object-contain">
+                                @else
+                                    <div class="flex h-16 w-16 items-center justify-center border border-gray-300 text-xs font-bold">{{ $level ?: 'LOGO' }}</div>
                                 @endif
-                                <div class="text-sm font-black uppercase">{{ $name ?: 'NAMA RESMI MADRASAH/SEKOLAH' }}</div>
-                                @if($ownershipStatus === 'SWASTA' && $letterheadSubtitle)<div class="text-xs font-semibold">{{ $letterheadSubtitle }}</div>@endif
-                                <div class="mt-1 text-xs">{{ collect([$address, $village ? 'Kel./Desa '.$village : null, $district ? 'Kec. '.$district : null, $city, $province, $postalCode])->filter()->implode(', ') }}</div>
-                                <div class="text-xs">{{ collect([$npsn ? 'NPSN: '.$npsn : null, $nsm ? 'NSM: '.$nsm : null, $phone ? 'Telp: '.$phone : null, $email, $website])->filter()->implode(' | ') }}</div>
-                                @if($letterheadExtra)<div class="text-xs">{{ $letterheadExtra }}</div>@endif
+                            </div>
+                            <div class="flex-1 text-center" style="color:#000000">
+                                @if($ownershipStatus === 'NEGERI')
+                                    <div class="font-bold uppercase" style="font-size:14pt;line-height:1.2;letter-spacing:.3px">{{ $letterheadInstitution ?: 'KEMENTERIAN AGAMA REPUBLIK INDONESIA' }}</div>
+                                    @if($letterheadUnit)<div class="font-bold uppercase" style="font-size:12.5pt;line-height:1.2">{{ $letterheadUnit }}</div>@endif
+                                    <div class="font-bold uppercase" style="font-size:11.5pt;line-height:1.2">{{ $name ?: 'NAMA RESMI MADRASAH/SEKOLAH' }}</div>
+                                @elseif($ownershipStatus === 'SWASTA')
+                                    @if($letterheadFoundation)<div class="font-bold uppercase" style="font-size:12pt;line-height:1.2;color:{{ $previewTitleColor }}">{{ $letterheadFoundation }}</div>@endif
+                                    <div class="font-extrabold uppercase" style="font-size:15.5pt;line-height:1.18;letter-spacing:.2px;color:{{ $previewTitleColor }}">{{ $name ?: 'NAMA RESMI MADRASAH/SEKOLAH' }}</div>
+                                    @if($letterheadSubtitle)<div class="font-semibold" style="font-size:10pt;color:{{ $previewTitleColor }}">{{ $letterheadSubtitle }}</div>@endif
+                                @endif
+                                <div class="mt-1" style="font-size:9pt;line-height:1.3;color:#000000">{{ collect([$address, $village ? 'Kel./Desa '.$village : null, $district ? 'Kec. '.$district : null, $city, $province, $postalCode])->filter()->implode(', ') }}</div>
+                                <div style="font-size:8.5pt;line-height:1.3;color:#000000">{{ collect([$npsn ? 'NPSN: '.$npsn : null, $nsm ? 'NSM: '.$nsm : null, $phone ? 'Telp: '.$phone : null, $email, $website])->filter()->implode(' | ') }}</div>
+                                @if($letterheadExtra)<div style="font-size:8.5pt;color:#000000">{{ $letterheadExtra }}</div>@endif
                             </div>
                         </div>
-                        <div class="mt-3 border-t-2 border-black pt-px"><div class="border-t border-black"></div></div>
+                        <div class="mt-3 w-full pt-[1.5px]" style="margin-top:6px;border-top:2.5px solid {{ $previewLineColor }};border-bottom:.8px solid {{ $previewLineColor }}"></div>
                     @endif
                 </div>
             </div>

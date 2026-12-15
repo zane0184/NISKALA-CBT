@@ -63,6 +63,11 @@ class TenantProfileDualWriteTest extends TestCase
             $this->assertStringContainsString($expected, $html);
         }
         $this->assertSame('KEMENTERIAN UJI', $profile->fresh()->letterhead_settings['institution']);
+        $this->assertStringContainsString('FONT-SIZE:14PT', $html);
+        $this->assertStringContainsString('FONT-SIZE:12.5PT', $html);
+        $this->assertStringContainsString('FONT-SIZE:11.5PT', $html);
+        $this->assertStringContainsString('COLOR:#000000', $html);
+        $this->assertStringContainsString('BORDER-TOP:2.5PX SOLID #000000', $html);
     }
 
     public function test_letterhead_settings_render_private_foundation_without_ministry_header(): void
@@ -85,6 +90,8 @@ class TenantProfileDualWriteTest extends TestCase
             ->set('ownershipStatus', 'SWASTA')
             ->set('letterheadFoundation', 'YAYASAN PENDIDIKAN UJI')
             ->set('letterheadSubtitle', 'BADAN PENYELENGGARA')
+            ->set('letterheadTitleColor', '#1d4ed8')
+            ->set('letterheadColorRule', true)
             ->call('save')
             ->assertHasNoErrors();
 
@@ -93,6 +100,13 @@ class TenantProfileDualWriteTest extends TestCase
         $this->assertStringContainsString('MADRASAH SWASTA UJI', $html);
         $this->assertStringContainsString('BADAN PENYELENGGARA', $html);
         $this->assertStringNotContainsString('KEMENTERIAN AGAMA REPUBLIK INDONESIA', $html);
+        $this->assertStringContainsString('STYLE="COLOR:#1D4ED8"', $html);
+        $this->assertStringContainsString('BORDER-TOP:2.5PX SOLID #1D4ED8', $html);
+        $this->assertStringContainsString('FONT-SIZE:12PT', $html);
+        $this->assertStringContainsString('FONT-SIZE:15.5PT', $html);
+        $this->assertStringContainsString('FONT-SIZE:9PT', $html);
+        $this->assertSame('#1d4ed8', SchoolProfile::query()->first()->letterhead_settings['title_color']);
+        $this->assertTrue(SchoolProfile::query()->first()->letterhead_settings['color_rule']);
     }
 
     public function test_unchecked_letterhead_hides_all_header_markup_and_keeps_preprinted_space(): void
@@ -215,8 +229,9 @@ class TenantProfileDualWriteTest extends TestCase
             ->set('address', '')
             ->set('email', 'bukan-email')
             ->set('website', 'bukan-url')
+            ->set('letterheadTitleColor', 'red')
             ->call('save')
-            ->assertHasErrors(['name', 'nsm', 'npsn', 'level', 'ownershipStatus', 'address', 'email', 'website'])
+            ->assertHasErrors(['name', 'nsm', 'npsn', 'level', 'ownershipStatus', 'address', 'email', 'website', 'letterheadTitleColor'])
             ->assertSee('NSM harus tepat 12 digit.')
             ->assertSee('NPSN harus tepat 8 digit.');
 

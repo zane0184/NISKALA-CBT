@@ -20,26 +20,37 @@
         filled($letterheadProfile?->website) ? 'Website : '.$letterheadProfile->website : null,
     ]);
 @endphp
+@php
+    $titleColor = strtoupper($ownership) === 'SWASTA' ? ($letterheadSettings['title_color'] ?? '#15803d') : '#000000';
+    $titleColor = is_string($titleColor) && preg_match('/^#[0-9A-Fa-f]{6}$/', $titleColor) ? $titleColor : '#15803d';
+    $lineColor = strtoupper($ownership) === 'SWASTA' && (bool) ($letterheadSettings['color_rule'] ?? true) ? $titleColor : '#000000';
+@endphp
 <style>
-    .kop-container { width:100%; margin:0 0 16px; padding:0 0 7px; }
+    .kop-container { width:100%; margin:0 0 16px; padding:0 0 7px; color:#000000; }
     .kop-table { width:100%; border-collapse:collapse; border:0; }
     .kop-table td { border:0; padding:0; vertical-align:middle; }
-    .kop-logo { width:15%; text-align:center; }
-    .kop-logo img { max-height:76px; max-width:76px; object-fit:contain; }
+    .kop-logo { width:92px; min-width:92px; text-align:center; }
+    .kop-logo img { width:82px; height:82px; object-fit:contain; vertical-align:middle; }
     .kop-fallback { width:64px; height:64px; margin:auto; border:1px solid #333; display:table; text-align:center; }
     .kop-fallback span { display:table-cell; vertical-align:middle; font-size:12px; font-weight:bold; }
-    .kop-text { width:85%; text-align:center; }
-    .kop-institution { margin:0; font-size:11.5px; line-height:1.2; font-weight:bold; text-transform:uppercase; }
-    .kop-name { margin:2px 0; font-size:14px; line-height:1.2; font-weight:900; letter-spacing:-.25px; text-transform:uppercase; }
-    .kop-subtitle { margin:1px 0; font-size:10px; font-weight:bold; }
-    .kop-address, .kop-meta, .kop-extra { margin:2px 0 0; font-size:8.5px; line-height:1.25; }
-    .kop-rule { width:100%; margin-top:7px; border-top:2.5px solid #000; padding-top:1.5px; border-bottom:.8px solid #000; height:0; }
+    .kop-text { width:auto; text-align:center; color:#000000; }
+    .kop-institution { margin:0; font-size:12.5pt; line-height:1.2; font-weight:700; text-transform:uppercase; color:#000000; }
+    .kop-name { margin:2px 0; font-size:11.5pt; line-height:1.2; font-weight:700; letter-spacing:0; text-transform:uppercase; color:#000000; }
+    .kop-subtitle { margin:1px 0; font-size:10pt; line-height:1.2; font-weight:600; }
+    .kop-address { margin:2px 0 0; font-size:9pt; line-height:1.3; font-weight:400; color:#000000; }
+    .kop-meta, .kop-extra { margin:2px 0 0; font-size:8.5pt; line-height:1.3; font-weight:400; color:#000000; }
+    .kop-government .kop-institution:first-child { font-size:14pt; letter-spacing:.3px; }
+    .kop-government .kop-institution + .kop-institution { font-size:12.5pt; }
+    .kop-private .kop-institution { font-size:12pt; line-height:1.2; }
+    .kop-private .kop-name { font-size:15.5pt; line-height:1.18; font-weight:800; letter-spacing:.2px; }
+    .kop-private .kop-subtitle { font-size:10pt; font-weight:600; }
+    .kop-rule { width:100%; margin-top:6px; padding-top:1.5px; height:0; }
     .kop-blank { height:28mm; }
 </style>
 @if(!$showLetterhead)
     <div class="kop-blank"></div>
 @else
-    <div class="kop-container">
+    <div class="kop-container {{ $ownership === 'SWASTA' ? 'kop-private' : 'kop-government' }}">
         <table class="kop-table">
             <tr>
                 <td class="kop-logo">
@@ -52,11 +63,11 @@
                 <td class="kop-text">
                     @if($ownership === 'SWASTA')
                         @if(filled($letterheadSettings['foundation'] ?? null))
-                            <div class="kop-institution">{{ $letterheadSettings['foundation'] }}</div>
+                            <div class="kop-institution" style="color:{{ $titleColor }}">{{ $letterheadSettings['foundation'] }}</div>
                         @endif
-                        <div class="kop-name">{{ $schoolName }}</div>
+                        <div class="kop-name" style="color:{{ $titleColor }}">{{ $schoolName }}</div>
                         @if(filled($letterheadSettings['subtitle'] ?? null))
-                            <div class="kop-subtitle">{{ $letterheadSettings['subtitle'] }}</div>
+                            <div class="kop-subtitle" style="color:{{ $titleColor }}">{{ $letterheadSettings['subtitle'] }}</div>
                         @endif
                     @else
                         <div class="kop-institution">{{ filled($letterheadSettings['institution'] ?? null) ? $letterheadSettings['institution'] : 'KEMENTERIAN AGAMA REPUBLIK INDONESIA' }}</div>
@@ -77,6 +88,6 @@
                 </td>
             </tr>
         </table>
-        <div class="kop-rule"></div>
+        <div class="kop-rule" style="border-top:2.5px solid {{ $lineColor }};border-bottom:.8px solid {{ $lineColor }}"></div>
     </div>
 @endif
