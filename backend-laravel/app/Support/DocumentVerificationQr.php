@@ -145,7 +145,7 @@ final class DocumentVerificationQr
         return '<svg xmlns="http://www.w3.org/2000/svg" width="'.$points.'pt" height="'.$points.'pt" viewBox="0 0 '.$size.' '.$size.'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="'.$path.'" fill="#000"/></svg>';
     }
 
-    public static function dataUri(string $text, int $points = 88): string
+    public static function dataUri(string $text, int $points = 88, int $pixels = 240): string
     {
         if (! extension_loaded('gd') || ! function_exists('imagecreatetruecolor')) {
             return 'data:image/svg+xml;base64,'.base64_encode(self::svg($text, $points));
@@ -158,7 +158,7 @@ final class DocumentVerificationQr
 
         $matrix = self::encode($text);
         $modules = count($matrix) + 8;
-        $pixels = 240;
+        $pixels = max(1, $pixels);
         $image = imagecreatetruecolor($pixels, $pixels);
         $white = imagecolorallocate($image, 255, 255, 255);
         $black = imagecolorallocate($image, 0, 0, 0);
