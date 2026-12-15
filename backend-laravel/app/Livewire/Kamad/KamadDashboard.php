@@ -5,92 +5,179 @@ namespace App\Livewire\Kamad;
 use App\Models\Exam;
 use App\Models\ExamAttemptScoreCurrent;
 use App\Models\ExamParticipant;
+use App\Models\Question;
 use App\Models\StudentProfile;
 use App\Models\TeacherProfile;
+use App\Support\SupervisionNotesStore;
+use Illuminate\Support\Facades\Validator;
 use Livewire\Component;
 
 class KamadDashboard extends Component
 {
     public string $portalTitle = 'Kepala Madrasah';
+    public string $noteTeacherId = '';
+    public string $note = '';
+    public string $followUp = '';
+    public string $teacherFilter = '';
+    public string $subjectFilter = '';
+    public string $statusFilter = '';
 
     public function mount(): void
     {
         $user = auth()->user();
-        abort_unless(
-            $user && ($user->hasExactRole('KAMAD') || $user->hasExactRole('PENGAWAS_MADRASAH')),
-            403,
-            'Akses ditolak. Portal ini khusus Kepala Madrasah dan Pengawas Madrasah.'
+        abort_unless($user && $user->hasExactlyOneOfRoles(['KAMAD', 'PENGAWAS_MADRASAH']), 403);
+        $this->portalTitle = $user->hasExactRole('PENGAWAS_MADRASAH') ? 'Pengawas Madrasah' : 'Kepala Madrasah';
+        abort_unless($user->hasPermission('executive.dashboard'), 403);
+    }
+
+    public function selectTeacher(string $teacherUserId): void
+    {
+        $this->teacherProfile($teacherUserId);
+        $this->noteTeacherId = $teacherUserId;
+        $this->note = '';
+        $this->followUp = '';
+    }
+
+    public function saveSupervisionNote(): void
+    {
+        abort_unless(auth()->user()->hasExactRole('KAMAD'), 403);
+        $teacher = $this->teacherProfile($this->noteTeacherId);
+        $data = Validator::make(
+            ['note' => $this->note, 'follow_up' => $this->followUp],
+            ['note' => ['required', 'string', 'max:5000'], 'follow_up' => ['nullable', 'string', 'max:5000']]
+        )->validate();
+
+        SupervisionNotesStore::append(
+            (string) $teacher->user_id,
+            'KAMAD',
+            (string) auth()->user()->name,
+            $data['note'],
+            $data['follow_up'] ?? null
         );
 
-        $this->portalTitle = $user->hasExactRole('PENGAWAS_MADRASAH')
-            ? 'Pengawas Madrasah'
-            : 'Kepala Madrasah';
+        $this->reset(['note', 'followUp']);
+        session()->flash('supervision-status', 'Catatan pembinaan berhasil disimpan.');
+    }
 
-        abort_unless(auth()->user()->hasPermission('executive.dashboard'), 403);
+    private function teacherProfile(string $teacherUserId): TeacherProfile
+    {
+        abort_unless($teacherUserId !== '', 404);
+
+        return TeacherProfile::query()
+            ->with(['user', 'subjectAssignments.subject'])
+            ->whereHas('user', fn ($query) => $query->where('is_active', true))
+            ->where('user_id', $teacherUserId)
+            ->firstOrFail();
+    }
+
+    private function teacherMetrics(TeacherProfile $teacher): array
+    {
+        $userId = (string) $teacher->user_id;
+        $questions = Question::query()->where('owner_user_id', $userId);
+        $questionCount = (clone $questions)->count();
+        $mappedCount = (clone $questions)->whereHas('currentVersion', function ($query) {
+            $query->where(function ($mapped) {
+                $mapped->whereNotNull('learning_outcome_id')
+                    ->orWhereNotNull('learning_objective_id')
+                    ->orWhereHas('curriculumMappings')
+                    ->orWhereHas('structureMappings');
+            });
+        })->count();
+
+        $assignmentIds = $teacher->subjectAssignments->pluck('id');
+        $exams = Exam::query()->where(function ($query) use ($userId, $assignmentIds) {
+            $query->where('created_by', $userId);
+            if ($assignmentIds->isNotEmpty()) {
+                $query->orWhereHas('assessment', fn ($assessment) => $assessment->whereIn('teacher_subject_assignment_id', $assignmentIds));
+            }
+        });
+        $examCount = (clone $exams)->count();
+        $completedExams = (clone $exams)->where(function ($query) {
+            $query->where('status', 'CLOSED')
+                ->orWhere(function ($published) {
+                    $published->where('status', 'PUBLISHED')->whereNotNull('end_at')->where('end_at', '<=', now('Asia/Jakarta'));
+                });
+        })->count();
+        $activeExams = (clone $exams)->where('status', 'PUBLISHED')->whereNotNull('start_at')
+            ->where('start_at', '<=', now('Asia/Jakarta'))->where('end_at', '>', now('Asia/Jakarta'))->count();
+
+        $examIds = (clone $exams)->pluck('id');
+        $scores = ExamAttemptScoreCurrent::query()->with(['currentScore', 'attempt'])
+            ->whereHas('attempt', fn ($query) => $query->whereIn('exam_id', $examIds))
+            ->get()->map(fn ($pointer) => $pointer->currentScore)
+            ->filter(fn ($score) => $score && is_numeric($score->percentage));
+        $average = $scores->isNotEmpty() ? round((float) $scores->avg('percentage'), 2) : null;
+        $passCount = $scores->filter(fn ($score) => in_array(strtoupper((string) $score->grading_status), ['PASS', 'PASSED', 'TUNTAS'], true)
+            || (float) $score->percentage >= 75)->count();
+
+        return [
+            'question_count' => $questionCount,
+            'mapped_percent' => $questionCount > 0 ? round($mappedCount / $questionCount * 100, 1) : 0,
+            'mapped_count' => $mappedCount,
+            'exam_count' => $examCount,
+            'completed_exams' => $completedExams,
+            'active_exams' => $activeExams,
+            'analysis_available' => $examCount > 0 && $scores->isNotEmpty(),
+            'average_score' => $average,
+            'completion_percent' => $scores->isNotEmpty() ? round($passCount / $scores->count() * 100, 1) : null,
+            'subjects' => $teacher->subjectAssignments->pluck('subject.name')->filter()->unique()->values()->all(),
+            'notes' => SupervisionNotesStore::forTeacher($userId),
+        ];
     }
 
     public function render()
     {
-        $now = now();
+        $page = request()->route()?->getName() ?? 'kamad.dashboard';
+        $now = now('Asia/Jakarta');
 
-        $totalStudents = StudentProfile::query()
-            ->active()
-            ->whereHas('user', fn ($query) => $query->where('is_active', true))
-            ->count();
-
-        $totalTeachers = TeacherProfile::query()
-            ->whereHas('user', fn ($query) => $query->where('is_active', true))
-            ->count();
-
-        $activeExams = Exam::query()
-            ->where('status', 'PUBLISHED')
-            ->whereNotNull('start_at')
-            ->whereNotNull('end_at')
-            ->where('start_at', '<=', $now)
-            ->where('end_at', '>', $now)
-            ->count();
-
-        $attendanceBase = ExamParticipant::query()
-            ->whereIn('attendance_status', [
-                ExamParticipant::ATTENDANCE_PRESENT,
-                ExamParticipant::ATTENDANCE_ABSENT,
-                ExamParticipant::ATTENDANCE_EXCUSED,
-            ]);
-
+        $totalStudents = StudentProfile::query()->active()->whereHas('user', fn ($q) => $q->where('is_active', true))->count();
+        $totalTeachers = TeacherProfile::query()->whereHas('user', fn ($q) => $q->where('is_active', true))->count();
+        $activeExams = Exam::query()->where('status', 'PUBLISHED')->whereNotNull('start_at')
+            ->whereNotNull('end_at')->where('start_at', '<=', $now)->where('end_at', '>', $now)->count();
+        $attendanceBase = ExamParticipant::query()->whereIn('attendance_status', [
+            ExamParticipant::ATTENDANCE_PRESENT, ExamParticipant::ATTENDANCE_ABSENT, ExamParticipant::ATTENDANCE_EXCUSED,
+        ]);
         $attendanceMarked = (clone $attendanceBase)->count();
-        $attendancePresent = (clone $attendanceBase)
-            ->where('attendance_status', ExamParticipant::ATTENDANCE_PRESENT)
-            ->count();
-        $attendanceRate = $attendanceMarked > 0
-            ? round(($attendancePresent / $attendanceMarked) * 100, 1)
-            : null;
+        $attendancePresent = (clone $attendanceBase)->where('attendance_status', ExamParticipant::ATTENDANCE_PRESENT)->count();
+        $attendanceRate = $attendanceMarked > 0 ? round($attendancePresent / $attendanceMarked * 100, 1) : null;
+        $currentScores = ExamAttemptScoreCurrent::query()->with('currentScore')->get()
+            ->map(fn ($pointer) => $pointer->currentScore?->percentage)->filter(fn ($score) => is_numeric($score));
+        $averageExamResult = $currentScores->isNotEmpty() ? round((float) $currentScores->avg(), 2) : null;
 
-        $currentScores = ExamAttemptScoreCurrent::query()
-            ->with('currentScore')
-            ->get()
-            ->map(fn (ExamAttemptScoreCurrent $pointer) => $pointer->currentScore?->percentage)
-            ->filter(fn ($percentage) => is_numeric($percentage));
+        $teachers = collect();
+        if ($page === 'kamad.teachers') {
+            $teachers = TeacherProfile::query()->with(['user', 'subjectAssignments.subject'])
+                ->whereHas('user', fn ($q) => $q->where('is_active', true))->orderBy('full_name')->get()
+                ->map(fn ($teacher) => ['profile' => $teacher, 'metrics' => $this->teacherMetrics($teacher)]);
+        }
 
-        $averageExamResult = $currentScores->isNotEmpty()
-            ? round((float) $currentScores->avg(), 2)
-            : null;
+        $examsQuery = Exam::query()->with(['assessment.subject', 'assessment.teacherSubjectAssignment.teacher.user', 'participants']);
+        if ($this->teacherFilter !== '') {
+            $examsQuery->where(function ($q) {
+                $q->where('created_by', $this->teacherFilter)->orWhereHas('assessment.teacherSubjectAssignment.teacher', fn ($teacher) => $teacher->where('user_id', $this->teacherFilter));
+            });
+        }
+        if ($this->subjectFilter !== '') {
+            $examsQuery->whereHas('assessment', fn ($q) => $q->where('subject_id', $this->subjectFilter));
+        }
+        if ($this->statusFilter !== '') {
+            $examsQuery->where('status', $this->statusFilter);
+        }
+        $exams = $page === 'kamad.reports' ? $examsQuery->latest()->get() : Exam::query()->with('subject')->latest()->take(10)->get();
 
-        $exams = Exam::query()
-            ->with('subject')
-            ->latest()
-            ->take(10)
-            ->get();
+        $readiness = [
+            'teachers_with_questions' => Question::query()->whereIn('owner_user_id', TeacherProfile::query()->whereHas('user', fn ($q) => $q->where('is_active', true))->pluck('user_id'))->distinct('owner_user_id')->count('owner_user_id'),
+            'completed_exams' => Exam::query()->where('status', 'CLOSED')->count(),
+            'completion_rate' => $currentScores->isNotEmpty() ? round($currentScores->filter(fn ($score) => (float) $score >= 75)->count() / $currentScores->count() * 100, 1) : null,
+        ];
 
-        return view('livewire.kamad.kamad-dashboard', [
-            'portalTitle' => $this->portalTitle,
-            'totalStudents' => $totalStudents,
-            'totalTeachers' => $totalTeachers,
-            'activeExams' => $activeExams,
-            'attendancePresent' => $attendancePresent,
-            'attendanceMarked' => $attendanceMarked,
-            'attendanceRate' => $attendanceRate,
-            'averageExamResult' => $averageExamResult,
-            'exams' => $exams,
-        ])->layout('layouts.app');
+        $selectedTeacher = $this->noteTeacherId !== '' ? $this->teacherProfile($this->noteTeacherId) : null;
+        $selectedNotes = $selectedTeacher ? SupervisionNotesStore::forTeacher((string) $selectedTeacher->user_id) : [];
+
+        return view('livewire.kamad.kamad-dashboard', compact(
+            'page', 'totalStudents', 'totalTeachers', 'activeExams', 'attendancePresent',
+            'attendanceMarked', 'attendanceRate', 'averageExamResult', 'exams', 'teachers',
+            'readiness', 'selectedTeacher', 'selectedNotes'
+        ))->with('portalTitle', $this->portalTitle)->layout('layouts.app');
     }
 }
