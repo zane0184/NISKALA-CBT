@@ -399,7 +399,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () use ($a
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', \Illuminate\Validation\Rule::unique('users', 'email')->ignore($user->id)],
             'bio_status' => ['nullable', 'string', 'max:160'],
-            'nip' => [$user->hasExactRole('KAMAD') || $user->hasExactRole('PENGAWAS_MADRASAH') ? 'nullable' : 'prohibited', 'digits:18', \Illuminate\Validation\Rule::unique('teacher_profiles', 'nip')->ignore($user->teacherProfile?->id)],
+            'nip' => [$user->hasExactRole('KAMAD') || $user->hasExactRole('PENGAWAS_MADRASAH') ? 'nullable' : 'prohibited', 'digits:18', 'prohibited_if:employment_status,Non-ASN'],
             'employment_status' => [$user->hasExactRole('KAMAD') || $user->hasExactRole('PENGAWAS_MADRASAH') ? 'nullable' : 'prohibited', \Illuminate\Validation\Rule::in(['ASN', 'Non-ASN'])],
         ]);
         $user->forceFill([
@@ -409,20 +409,17 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () use ($a
         ])->save();
 
         if ($user->hasExactRole('KAMAD') || $user->hasExactRole('PENGAWAS_MADRASAH')) {
-            $profile = $user->teacherProfile()->firstOrNew([]);
-            $profile->full_name = trim($data['name']);
-            $profile->employment_status = $data['employment_status'] ?? null;
-            $profile->nip = filled($data['nip'] ?? null) ? trim($data['nip']) : null;
-            $profile->employee_identifier = $profile->nip;
-            $profile->save();
+            $schoolProfile = \App\Models\SchoolProfile::query()->first();
+            $nip = filled($data['nip'] ?? null) ? trim($data['nip']) : null;
 
-            if ($user->hasExactRole('KAMAD')) {
-                $schoolProfile = \App\Models\SchoolProfile::query()->first();
-                if ($schoolProfile && (blank($schoolProfile->principal_nip)
+            if ($schoolProfile && $user->hasExactRole('KAMAD')
+                && (blank($schoolProfile->principal_nip)
                     || trim((string) $schoolProfile->principal_name) === trim($data['name']))) {
-                    $schoolProfile->principal_nip = $profile->nip;
-                    $schoolProfile->save();
-                }
+                $schoolProfile->setPrincipalProfile($nip, $data['employment_status'] ?? null);
+                $schoolProfile->save();
+            } elseif ($schoolProfile && $user->hasExactRole('PENGAWAS_MADRASAH')) {
+                $schoolProfile->setSupervisorProfile($user->id, $nip, $data['employment_status'] ?? null);
+                $schoolProfile->save();
             }
         }
 

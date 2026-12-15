@@ -108,7 +108,9 @@ class SchoolProfile extends Model
         $this->attributes['additional_info'] = $this->encodeProfileMetadata(
             $current['text'] ?? ($this->attributes['additional_info'] ?? null),
             $value,
-            $current['letterhead'] ?? null
+            $current['letterhead'] ?? null,
+            $current['supervisor_profiles'] ?? [],
+            $current['principal_employment_status'] ?? null
         );
     }
 
@@ -166,7 +168,13 @@ class SchoolProfile extends Model
             return $metadata;
         }
 
-        return ['text' => $this->extractPlainText($value), 'principal_nip' => null, 'letterhead' => null];
+        return [
+            'text' => $this->extractPlainText($value),
+            'principal_nip' => null,
+            'principal_employment_status' => null,
+            'supervisor_profiles' => [],
+            'letterhead' => null,
+        ];
     }
 
     /**
