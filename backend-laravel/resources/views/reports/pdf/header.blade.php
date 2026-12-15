@@ -6,7 +6,7 @@
     $ownership = strtoupper((string) ($letterheadProfile?->ownership_status ?? 'NEGERI'));
     $addressParts = array_filter([
         $letterheadProfile?->address,
-        filled($letterheadProfile?->village) ? (preg_match('/^(kel\\.?|desa)\\s/i', $letterheadProfile->village) ? $letterheadProfile->village : 'Kel./Desa '.$letterheadProfile->village) : null,
+        filled($letterheadProfile?->village) ? (preg_match('/^(?:kel\\.?|kelurahan|desa)(?:\\s|$)/i', trim($letterheadProfile->village)) ? trim($letterheadProfile->village) : 'Kel. '.trim($letterheadProfile->village)) : null,
         filled($letterheadProfile?->district) ? (preg_match('/^kec\\.?\\s/i', $letterheadProfile->district) ? $letterheadProfile->district : 'Kec. '.$letterheadProfile->district) : null,
         $letterheadProfile?->city,
         $letterheadProfile?->province,
@@ -35,9 +35,9 @@
     .kop-fallback span { display:table-cell; vertical-align:middle; font-size:12px; font-weight:bold; }
     .kop-text { width:auto; text-align:center; color:#000000; }
     .kop-institution { margin:0; font-size:12.5pt; line-height:1.2; font-weight:700; text-transform:uppercase; color:#000000; }
-    .kop-name { margin:2px 0; font-size:11.5pt; line-height:1.2; font-weight:700; letter-spacing:0; text-transform:uppercase; color:#000000; }
-    .kop-subtitle { margin:1px 0; font-size:10pt; line-height:1.2; font-weight:600; }
-    .kop-address { margin:2px 0 0; font-size:9pt; line-height:1.3; font-weight:400; color:#000000; }
+    .kop-name { margin:0; font-size:11.5pt; line-height:1.2; font-weight:700; letter-spacing:0; text-transform:uppercase; color:#000000; }
+    .kop-subtitle { margin:0; font-size:10pt; line-height:1.2; font-weight:600; }
+    .kop-address { margin:0; font-size:9pt; line-height:1.3; font-weight:400; color:#000000; }
     .kop-meta, .kop-extra { margin:2px 0 0; font-size:8.5pt; line-height:1.3; font-weight:400; color:#000000; }
     .kop-government .kop-institution:first-child { font-size:14pt; letter-spacing:.3px; }
     .kop-government .kop-institution + .kop-institution { font-size:12.5pt; }

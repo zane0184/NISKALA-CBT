@@ -155,15 +155,15 @@
                             </div>
                             <div class="flex-1 text-center" style="color:#000000">
                                 @if($ownershipStatus === 'NEGERI')
-                                    <div class="font-bold uppercase" style="font-size:14pt;line-height:1.2;letter-spacing:.3px">{{ $letterheadInstitution ?: 'KEMENTERIAN AGAMA REPUBLIK INDONESIA' }}</div>
-                                    @if($letterheadUnit)<div class="font-bold uppercase" style="font-size:12.5pt;line-height:1.2">{{ $letterheadUnit }}</div>@endif
-                                    <div class="font-bold uppercase" style="font-size:11.5pt;line-height:1.2">{{ $name ?: 'NAMA RESMI MADRASAH/SEKOLAH' }}</div>
+                                    <div class="font-bold uppercase" style="font-size:14pt;line-height:1.2;letter-spacing:.3px;margin:0">{{ $letterheadInstitution ?: 'KEMENTERIAN AGAMA REPUBLIK INDONESIA' }}</div>
+                                    @if($letterheadUnit)<div class="font-bold uppercase" style="font-size:12.5pt;line-height:1.2;margin:0">{{ $letterheadUnit }}</div>@endif
+                                    <div class="font-bold uppercase" style="font-size:11.5pt;line-height:1.2;margin:0">{{ $name ?: 'NAMA RESMI MADRASAH/SEKOLAH' }}</div>
                                 @elseif($ownershipStatus === 'SWASTA')
-                                    @if($letterheadFoundation)<div class="font-bold uppercase" style="font-size:12pt;line-height:1.2;color:{{ $previewTitleColor }}">{{ $letterheadFoundation }}</div>@endif
-                                    <div class="font-extrabold uppercase" style="font-size:15.5pt;line-height:1.18;letter-spacing:.2px;color:{{ $previewTitleColor }}">{{ $name ?: 'NAMA RESMI MADRASAH/SEKOLAH' }}</div>
-                                    @if($letterheadSubtitle)<div class="font-semibold" style="font-size:10pt;color:{{ $previewTitleColor }}">{{ $letterheadSubtitle }}</div>@endif
+                                    @if($letterheadFoundation)<div class="font-bold uppercase" style="font-size:12pt;line-height:1.2;margin:0;color:{{ $previewTitleColor }}">{{ $letterheadFoundation }}</div>@endif
+                                    <div class="font-extrabold uppercase" style="font-size:15.5pt;line-height:1.18;letter-spacing:.2px;margin:0;color:{{ $previewTitleColor }}">{{ $name ?: 'NAMA RESMI MADRASAH/SEKOLAH' }}</div>
+                                    @if($letterheadSubtitle)<div class="font-semibold" style="font-size:10pt;line-height:1.2;margin:0;color:{{ $previewTitleColor }}">{{ $letterheadSubtitle }}</div>@endif
                                 @endif
-                                <div class="mt-1" style="font-size:9pt;line-height:1.3;color:#000000">{{ collect([$address, $village ? 'Kel./Desa '.$village : null, $district ? 'Kec. '.$district : null, $city, $province, $postalCode])->filter()->implode(', ') }}</div>
+                                <div style="font-size:9pt;line-height:1.3;margin:0;color:#000000">{{ collect([$address, $village ? (preg_match('/^(?:kel\\.?|kelurahan|desa)(?:\\s|$)/i', trim($village)) ? trim($village) : 'Kel. '.trim($village)) : null, $district ? 'Kec. '.$district : null, $city, $province, $postalCode])->filter()->implode(', ') }}</div>
                                 <div style="font-size:8.5pt;line-height:1.3;color:#000000">{{ collect([$npsn ? 'NPSN: '.$npsn : null, $nsm ? 'NSM: '.$nsm : null, $phone ? 'Telp: '.$phone : null, $email, $website])->filter()->implode(' | ') }}</div>
                                 @if($letterheadExtra)<div style="font-size:8.5pt;color:#000000">{{ $letterheadExtra }}</div>@endif
                             </div>
