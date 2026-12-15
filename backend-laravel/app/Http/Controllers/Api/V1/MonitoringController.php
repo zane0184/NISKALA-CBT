@@ -1070,6 +1070,7 @@ class MonitoringController extends Controller
                 'signer_name' => $schoolProfile?->principal_name ?? '-',
                 'signer_nip' => $schoolProfile?->principal_nip ?? '-',
             ]),
+            95,
             95
         );
         $proctorQrDataUri = \App\Support\DocumentVerificationQr::dataUri(
