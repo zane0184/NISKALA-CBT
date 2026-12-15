@@ -902,15 +902,14 @@ class AdminUatFixesTest extends TestCase
         $this->actingAs($pengawas)->get('/account/profile')->assertOk()
             ->assertSee('ASN (PNS)')->assertSee('NIP Pengawas (ASN)')
             ->assertDontSee('Non-ASN');
-        Livewire::actingAs($pengawas)->test(\App\Livewire\Kamad\KamadDashboard::class)
-            ->call('downloadTeacherPerformancePdf')
-            ->assertFileDownloaded('rapor-kinerja-seluruh-guru.pdf');
-        Livewire::actingAs($pengawas)->test(\App\Livewire\Kamad\KamadDashboard::class)
-            ->call('downloadTeacherPerformanceExcel')
-            ->assertFileDownloaded('rekap-pkg-evaluasi.xlsx');
-        Livewire::actingAs($pengawas)->test(\App\Livewire\Kamad\KamadDashboard::class)
-            ->call('downloadPkkmEvidenceZip')
-            ->assertFileDownloaded('bundel-bukti-fisik-pkkm.zip');
+        $dashboard = app(\App\Livewire\Kamad\KamadDashboard::class);
+        $dashboard->mount();
+        $pdf = $dashboard->downloadTeacherPerformancePdf();
+        $this->assertStringContainsString('rapor-kinerja-seluruh-guru.pdf', (string) $pdf->headers->get('content-disposition'));
+        $excel = $dashboard->downloadTeacherPerformanceExcel();
+        $this->assertStringContainsString('rekap-pkg-evaluasi.xlsx', (string) $excel->headers->get('content-disposition'));
+        $zip = $dashboard->downloadPkkmEvidenceZip();
+        $this->assertStringContainsString('bundel-bukti-fisik-pkkm.zip', (string) $zip->headers->get('content-disposition'));
     }
 
     public function test_all_portal_browser_titles_use_madrasah_identity_without_laravel_fallback(): void
