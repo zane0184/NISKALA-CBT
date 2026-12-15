@@ -42,7 +42,7 @@ class KamadSupervisionNotesTest extends TestCase
     {
         Storage::fake('local');
 
-        $this->expectException(\\InvalidArgumentException::class);
+        $this->expectException(\InvalidArgumentException::class);
 
         SupervisionNotesStore::append('teacher-user-123', 'GURU', 'Guru', 'Catatan tidak diizinkan.');
     }
