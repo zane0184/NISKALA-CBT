@@ -36,11 +36,13 @@ class KamadSupervisionNotesTest extends TestCase
         $role->users()->syncWithoutDetaching([$user->id]);
 
         if ($dashboardPermission) {
-            $permission = Permission::query()->firstOrCreate(
-                ['name' => 'executive.dashboard'],
-                ['label' => 'Executive dashboard']
-            );
-            $role->permissions()->syncWithoutDetaching([$permission->id]);
+            foreach (['executive.dashboard', 'report.view'] as $permissionName) {
+                $permission = Permission::query()->firstOrCreate(
+                    ['name' => $permissionName],
+                    ['label' => $permissionName]
+                );
+                $role->permissions()->syncWithoutDetaching([$permission->id]);
+            }
         }
 
         return $user->fresh();
@@ -117,26 +119,35 @@ class KamadSupervisionNotesTest extends TestCase
         }
     }
 
-    public function test_kamad_can_download_locked_exam_results_and_summary_pdfs_read_only(): void
+    public function test_kamad_and_pengawas_can_download_all_official_locked_exam_pdfs_read_only(): void
     {
-        $kamad = $this->userWithRole('KAMAD', true);
         $exam = Exam::factory()->create([
             'status' => 'CLOSED',
             'locked_at' => now(),
         ]);
 
-        $this->actingAs($kamad)
-            ->get(route('kamad.exams.export.pdf', $exam))
-            ->assertOk()
-            ->assertHeader('content-type', 'application/pdf');
+        foreach (['KAMAD', 'PENGAWAS_MADRASAH'] as $role) {
+            $leader = $this->userWithRole($role, true);
 
-        $this->actingAs($kamad)
-            ->get(route('kamad.exams.summary.pdf', $exam))
-            ->assertOk()
-            ->assertHeader('content-type', 'application/pdf');
+            $this->actingAs($leader)
+                ->get(route('kamad.exams.export.pdf', $exam))
+                ->assertOk()
+                ->assertHeader('content-type', 'application/pdf');
 
-        $this->actingAs($kamad)
-            ->get(route('kamad.exams.analysis', $exam))
-            ->assertOk();
+            $this->actingAs($leader)
+                ->get(route('kamad.exams.summary.pdf', $exam))
+                ->assertOk()
+                ->assertHeader('content-type', 'application/pdf');
+
+            $this->actingAs($leader)
+                ->get(route('kamad.exams.analysis.pdf', $exam))
+                ->assertOk()
+                ->assertHeader('content-type', 'application/pdf');
+
+            $this->actingAs($leader)
+                ->get(route('kamad.exams.minutes.pdf', $exam))
+                ->assertOk()
+                ->assertHeader('content-type', 'application/pdf');
+        }
     }
 }
