@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\AccountIdentityUniqueViolationMapper;
 use App\Services\AuditService;
 use App\Services\UserAccountService;
+use App\Services\UserAvatarService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -383,7 +384,19 @@ class UserManagement extends Component
             })
             ->when($this->roleFilter, fn ($query) => $query->whereHas('roles', fn ($roleQuery) => $roleQuery->where('name', $this->roleFilter)))
             ->latest()->paginate(15);
+
+        // Reuse one resolver for the whole page so installation metadata is
+        // resolved once, not once per row. Profiles currently have no avatar
+        // column, but retain a safe fallback if one is introduced later.
+        $avatarService = app(UserAvatarService::class);
+        $avatarUrls = $users->getCollection()->mapWithKeys(function (User $user) use ($avatarService): array {
+            $profilePath = data_get($user->teacherProfile, 'avatar_path')
+                ?: data_get($user->studentProfile, 'avatar_path');
+            $path = $user->avatar_path ?: $profilePath;
+
+            return [$user->id => $avatarService->publicUrl($path)];
+        });
         $roles = Role::query()->whereIn('name', ['ADMIN_MADRASAH','KAMAD','PENGAWAS_MADRASAH','GURU','SISWA'])->orderBy('label')->get();
-        return view('livewire.admin.user-management', ['users' => $users, 'roles' => $roles])->layout('layouts.app');
+        return view('livewire.admin.user-management', ['users' => $users, 'roles' => $roles, 'avatarUrls' => $avatarUrls])->layout('layouts.app');
     }
 }

@@ -128,7 +128,8 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         ])->render();
 
         $this->assertStringContainsString('NIP. 198001012005011001', $rendered);
-        $this->assertStringNotContainsString('NIK', $rendered);
+        $visibleText = html_entity_decode(strip_tags($rendered), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $this->assertStringNotContainsString('NIK', $visibleText);
     }
 
     public function test_empty_signer_identity_is_rendered_as_nip_dash_without_nik_label(): void

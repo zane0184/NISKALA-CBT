@@ -13,6 +13,7 @@ use RuntimeException;
 
 class UserAvatarService
 {
+    private ?string $cachedLocalNamespace = null;
     private const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
     private const MAX_STORED_BYTES = 2 * 1024 * 1024;
     private const MAX_IMAGE_PIXELS = 20_000_000;
@@ -239,6 +240,10 @@ class UserAvatarService
 
     private function localNamespace(): string
     {
+        if ($this->cachedLocalNamespace !== null) {
+            return $this->cachedLocalNamespace;
+        }
+
         if (!Schema::hasTable('local_installation_identities')) {
             throw new RuntimeException('Identitas instalasi lokal tidak tersedia untuk penyimpanan avatar.');
         }
@@ -263,6 +268,8 @@ class UserAvatarService
         ) {
             throw new RuntimeException('Identitas instalasi lokal tidak valid untuk penyimpanan avatar.');
         }
+
+        $this->cachedLocalNamespace = $namespace;
 
         return $namespace;
     }
