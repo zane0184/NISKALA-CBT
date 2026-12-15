@@ -87,12 +87,10 @@ class KamadPengawasNipAndReportSignerTest extends TestCase
             ->assertHasNoErrors();
 
         $kamad = User::query()->where('username', 'kamad.baru')->firstOrFail();
-        $this->assertDatabaseHas('teacher_profiles', [
-            'user_id' => $kamad->id,
-            'nip' => '198801012010011202',
-            'employment_status' => 'ASN',
-        ]);
-        $this->assertSame('198801012010011202', SchoolProfile::query()->firstOrFail()->principal_nip);
+        $this->assertDatabaseMissing('teacher_profiles', ['user_id' => $kamad->id]);
+        $schoolProfile = SchoolProfile::query()->firstOrFail();
+        $this->assertSame('198801012010011202', $schoolProfile->principal_nip);
+        $this->assertSame('ASN', $schoolProfile->principalEmploymentStatus());
 
         Livewire::actingAs($admin)->test(\App\Livewire\Admin\UserManagement::class)
             ->set('name', 'Pengawas Baru')
@@ -106,11 +104,11 @@ class KamadPengawasNipAndReportSignerTest extends TestCase
             ->assertHasNoErrors();
 
         $pengawas = User::query()->where('username', 'pengawas.baru')->firstOrFail();
-        $this->assertDatabaseHas('teacher_profiles', [
-            'user_id' => $pengawas->id,
+        $this->assertDatabaseMissing('teacher_profiles', ['user_id' => $pengawas->id]);
+        $this->assertSame([
             'nip' => '198801012010011203',
             'employment_status' => 'ASN',
-        ]);
+        ], SchoolProfile::query()->firstOrFail()->supervisorProfileData($pengawas->id));
     }
 
     public function test_kamad_can_update_own_nip_from_account_profile_without_schema_change(): void
@@ -119,6 +117,9 @@ class KamadPengawasNipAndReportSignerTest extends TestCase
         $this->setLocalTenant($tenant);
         $this->createLocalSchoolProfile($tenant);
         $kamad = $this->userWithRole($tenant, 'KAMAD', 'Kepala Profil');
+        $schoolProfile = SchoolProfile::query()->firstOrFail();
+        $schoolProfile->principal_name = $kamad->name;
+        $schoolProfile->save();
 
         $this->withoutMiddleware()->actingAs($kamad)->put('/account/profile', [
             'name' => 'Kepala Profil Diperbarui',
@@ -128,13 +129,10 @@ class KamadPengawasNipAndReportSignerTest extends TestCase
             'employment_status' => 'ASN',
         ])->assertRedirect('/account/profile');
 
-        $this->assertDatabaseHas('teacher_profiles', [
-            'user_id' => $kamad->id,
-            'full_name' => 'Kepala Profil Diperbarui',
-            'nip' => '198801012010011204',
-            'employment_status' => 'ASN',
-        ]);
-        $this->assertSame('198801012010011204', SchoolProfile::query()->firstOrFail()->principal_nip);
+        $this->assertDatabaseMissing('teacher_profiles', ['user_id' => $kamad->id]);
+        $schoolProfile = SchoolProfile::query()->firstOrFail();
+        $this->assertSame('198801012010011204', $schoolProfile->principal_nip);
+        $this->assertSame('ASN', $schoolProfile->principalEmploymentStatus());
     }
 
     private function setLocalTenant(Tenant $tenant): void
@@ -169,7 +167,7 @@ class KamadPengawasNipAndReportSignerTest extends TestCase
     private function userWithRole(Tenant $tenant, string $roleName, string $name): User
     {
         $this->setLocalTenant($tenant);
-        $user = User::factory()->create(['name' => $name, 'tenant_id' => $tenant->id]);
+        $user = User::factory()->create(['name' => $name, 'tenant_id' => $tenant->id, 'is_active' => true]);
         $role = Role::firstOrCreate(['name' => $roleName], ['label' => $roleName]);
         $user->roles()->attach($role->id);
 

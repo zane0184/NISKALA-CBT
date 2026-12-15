@@ -143,9 +143,6 @@ class UserManagement extends Component
         if (in_array($this->selectedRole, ['KAMAD', 'PENGAWAS_MADRASAH'], true)) {
             $rules['employmentStatus'] = ['nullable', Rule::in(['ASN', 'Non-ASN'])];
             $rules['nip'] = ['nullable', 'digits:18'];
-            if (trim((string) $this->nip) !== '') {
-                $rules['nip'][] = Rule::unique('teacher_profiles', 'nip');
-            }
             $rules['nik'] = ['prohibited'];
             $rules['nuptk'] = ['prohibited'];
             $rules['nisn'] = ['prohibited'];
@@ -223,21 +220,25 @@ class UserManagement extends Component
                     );
                 } elseif (in_array($this->selectedRole, ['KAMAD', 'PENGAWAS_MADRASAH'], true)) {
                     $nip = trim((string) $this->nip);
-                    $profile = TeacherProfile::query()->create([
-                        'user_id' => $user->id,
-                        'full_name' => trim($this->name),
-                        'employment_status' => $this->employmentStatus ?: null,
-                        'nip' => $nip !== '' ? $nip : null,
-                        'employee_identifier' => $nip !== '' ? $nip : null,
-                    ]);
+                    $schoolProfile = SchoolProfile::query()->first();
 
-                    if ($this->selectedRole === 'KAMAD') {
-                        $schoolProfile = SchoolProfile::query()->first();
-                        if ($schoolProfile && (blank($schoolProfile->principal_nip)
+                    // Executive identities belong in existing SchoolProfile metadata.
+                    // teacher_profiles CHECK constraints only permit actual teacher identities.
+                    if ($schoolProfile && $this->selectedRole === 'KAMAD'
+                        && (blank($schoolProfile->principal_nip)
                             || trim((string) $schoolProfile->principal_name) === trim($this->name))) {
-                            $schoolProfile->principal_nip = $nip !== '' ? $nip : null;
-                            $schoolProfile->save();
-                        }
+                        $schoolProfile->setPrincipalProfile(
+                            $nip !== '' ? $nip : null,
+                            $this->employmentStatus ?: null
+                        );
+                        $schoolProfile->save();
+                    } elseif ($schoolProfile && $this->selectedRole === 'PENGAWAS_MADRASAH') {
+                        $schoolProfile->setSupervisorProfile(
+                            $user->id,
+                            $nip !== '' ? $nip : null,
+                            $this->employmentStatus ?: null
+                        );
+                        $schoolProfile->save();
                     }
                 } elseif ($this->selectedRole === 'SISWA') {
                     $profile = StudentProfile::query()->create([
