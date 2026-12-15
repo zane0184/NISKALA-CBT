@@ -33,6 +33,8 @@ Route::middleware(['auth', 'active.user', 'license', EnsureTeacherPortalAccess::
         Route::get('/bank-soal/import-docx/perbaikan', QuestionDocxImportRepair::class)->name('questions.import-docx.repair');
         Route::get('/bank-soal/import-docx/preview/{token}/{file}', [DocxImagePreviewController::class, 'show'])->where(['token' => '[A-Za-z0-9]{64}', 'file' => '[a-z0-9]{32}\\.(jpg|png)'])->name('questions.import-docx.media-preview');
         Route::get('/asesmen', ExamManagement::class)->name('exams.index');
+        Route::get('/hasil', ExamManagement::class)->defaults('mode', 'results')->name('results.index');
+        Route::get('/analitik', ExamManagement::class)->defaults('mode', 'analytics')->name('analytics.index');
         Route::get('/proktor', ProktorDashboard::class)->name('proctor');
         Route::post('/bank-soal/{question}/versions/{version}/media', [TeacherQuestionMediaController::class, 'storeAndAttach'])->name('questions.media.store');
         Route::delete('/bank-soal/{question}/versions/{version}/media/{media}', [TeacherQuestionMediaController::class, 'detach'])->name('questions.media.detach');
