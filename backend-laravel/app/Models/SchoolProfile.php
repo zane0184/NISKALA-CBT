@@ -131,11 +131,11 @@ class SchoolProfile extends Model
             return null;
         }
 
-        for ($depth = 0; $depth < 32; $depth++) {
+        while (true) {
             $decoded = json_decode($value, true);
 
             if (! is_array($decoded) || ($decoded['__niskala_school_profile'] ?? null) !== 1) {
-                break;
+                return $value;
             }
 
             $value = $decoded['text'] ?? '';
@@ -143,8 +143,6 @@ class SchoolProfile extends Model
                 return null;
             }
         }
-
-        return $value;
     }
 
     private function encodeProfileMetadata($text, $nip, ?array $letterhead = null): ?string
