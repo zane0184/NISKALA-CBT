@@ -25,14 +25,20 @@ class MonitoringBeritaAcaraTest extends TestCase
         $exam=Exam::factory()->create(['created_by'=>$admin->id,'status'=>'PUBLISHED','locked_at'=>now()->subMinute(),'start_at'=>now()->subHour(),'end_at'=>now()->addHour()]);
         $participant=ExamParticipant::factory()->create(['exam_id'=>$exam->id,'user_id'=>$student->id,'attendance_status'=>'UNMARKED']);
         $this->actingAs($admin,'sanctum');
+        \Illuminate\Support\Facades\Storage::disk('local')->deleteDirectory('qr-verifications');
         $this->get('/api/v1/exams/'.$exam->id.'/monitoring/berita-acara/pdf')->assertOk()->assertHeader('content-type','application/pdf');
-        $certificates = \Illuminate\\Support\\Facades\\Storage::disk('local')->files('qr-verifications');
+        $certificates = \Illuminate\Support\Facades\Storage::disk('local')->files('qr-verifications');
         $this->assertCount(2, $certificates);
-        $verified = collect($certificates)->map(fn ($path) => json_decode(\Illuminate\\Support\\Facades\\Storage::disk('local')->get($path), true))->values();
+        $verified = collect($certificates)->map(fn ($path) => json_decode(\Illuminate\Support\Facades\Storage::disk('local')->get($path), true))->values();
         $this->assertEqualsCanonicalizing(['Kepala Madrasah', 'Pengawas / Proktor'], $verified->pluck('role')->all());
         $this->assertSame(['Berita Acara Pelaksanaan Ujian'], $verified->pluck('document_type')->unique()->values()->all());
         $this->assertSame([$exam->title], $verified->pluck('exam_title')->unique()->values()->all());
         $this->assertTrue($verified->every(fn ($certificate) => filled($certificate['school_name'] ?? null) && filled($certificate['timezone_label'] ?? null)));
+        foreach ($certificates as $path) {
+            $id = basename($path, '.json');
+            $certificate = json_decode(\Illuminate\Support\Facades\Storage::disk('local')->get($path), true);
+            $this->assertNotNull(\App\Support\DocumentVerificationQr::verify($id.'.'.strtolower($certificate['verification_code'])));
+        }
         $this->postJson('/api/v1/exams/'.$exam->id.'/monitoring/participants/'.$participant->id.'/delivery-mode',['delivery_mode_override'=>'ONLINE'])
             ->assertOk()->assertJsonPath('success',true)->assertJsonPath('data.effective_delivery_mode','ONLINE');
         $this->postJson('/api/v1/exams/'.$exam->id.'/monitoring/participants/'.$participant->id.'/attendance',['attendance_status'=>'PRESENT'])
