@@ -161,10 +161,9 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
     Route::get('/kamad/dashboard', KamadDashboard::class)->name('kamad.dashboard');
     Route::get('/kamad/teachers', KamadDashboard::class)->name('kamad.teachers');
     Route::get('/kamad/reports', KamadDashboard::class)->name('kamad.reports');
-    Route::prefix('pengawas')->name('pengawas.')->middleware(function (\Illuminate\Http\Request $request, $next) {
-        abort_unless($request->user()?->hasExactRole('PENGAWAS_MADRASAH'), 403);
-        return $next($request);
-    })->group(function () {
+    Route::prefix('pengawas')->name('pengawas.')
+        ->middleware(\App\Http\Middleware\EnsurePengawasMadrasah::class)
+        ->group(function () {
         Route::get('/dashboard', KamadDashboard::class)->name('dashboard');
         Route::get('/teachers', KamadDashboard::class)->name('teachers');
         Route::get('/reports', KamadDashboard::class)->name('reports');
