@@ -59,7 +59,7 @@ class TenantProfileDualWriteTest extends TestCase
             ->assertHasNoErrors();
 
         $html = mb_strtoupper(view('reports.pdf.header', ['tenant' => null, 'logoDataUri' => null])->render());
-        foreach (['KEMENTERIAN UJI', 'KANTOR WILAYAH UJI', 'MADRASAH NEGERI UJI', 'Jalan Pendidikan', 'Kel./Desa Mekar Sari', 'Kec. Sukamaju', '12345', 'NSM : 111122223334', 'NPSN : 12344322', 'Website : https://negeri.example.test'] as $expected) {
+        foreach (['KEMENTERIAN UJI', 'KANTOR WILAYAH UJI', 'MADRASAH NEGERI UJI', 'Jalan Pendidikan', 'Kel./Desa Mekar Sari', 'Kec. Sukamaju', '12345', 'NSM : 111122223334', 'NPSN : 12344322', 'WEBSITE : HTTPS://NEGERI.EXAMPLE.TEST'] as $expected) {
             $this->assertStringContainsString($expected, $html);
         }
         $this->assertSame('KEMENTERIAN UJI', $profile->fresh()->letterhead_settings['institution']);
