@@ -196,6 +196,10 @@ class TenantProfileManagement extends Component
             // Runtime PHP timezone is authoritative if the MySQL session cannot be synchronized.
         }
 
+        // Re-read through the model accessor so the textarea always receives plain text,
+        // never the internal JSON envelope used to persist profile metadata.
+        $this->additionalInfo = (string) ($this->currentLocalProfile()->additional_info ?? '');
+
         session()->flash('message', 'Profil madrasah berhasil diperbarui.');
         $this->dispatch('notify', ['type' => 'success', 'message' => 'Profil madrasah berhasil diperbarui.']);
     }
