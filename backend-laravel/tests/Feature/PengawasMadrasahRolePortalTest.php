@@ -231,6 +231,18 @@ class PengawasMadrasahRolePortalTest extends TestCase
             }
             $this->assertSame(1, substr_count($layoutHtml, 'width: 95px; height: 95px'));
 
+            // The official PKG layout places the supervising authority on the left.
+            $supervisorHeadingPosition = strpos($layoutHtml, '<div class="signature-label">Pengawas Madrasah</div>');
+            $principalHeadingPosition = strpos($layoutHtml, '<div class="signature-label">Kepala Madrasah</div>');
+            $supervisorQrPosition = strpos($layoutHtml, 'alt="QR TTE Pengawas Madrasah"');
+            $principalQrPosition = strpos($layoutHtml, 'alt="QR TTE Kepala Madrasah"');
+            $this->assertNotFalse($supervisorHeadingPosition);
+            $this->assertNotFalse($principalHeadingPosition);
+            $this->assertNotFalse($supervisorQrPosition);
+            $this->assertNotFalse($principalQrPosition);
+            $this->assertLessThan($principalHeadingPosition, $supervisorHeadingPosition);
+            $this->assertLessThan($principalQrPosition, $supervisorQrPosition);
+
             $excelResponse = $this->get(route('pengawas.teachers.performance.excel', ['search' => '', 'subject' => '', 'predicate' => '']));
             $excelResponse->assertOk();
             $this->assertStringContainsString('attachment', (string) $excelResponse->headers->get('content-disposition'));
