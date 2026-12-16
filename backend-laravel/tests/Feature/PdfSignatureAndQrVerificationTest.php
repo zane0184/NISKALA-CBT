@@ -209,7 +209,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
             $this->assertStringContainsString('Dicetak secara elektronik: '.$expectedIssuedAt, $rendered);
             $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
-            $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 0;'));
+            $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 6px 0;'));
         } finally {
             \Illuminate\Support\Carbon::setTestNow();
         }
@@ -310,6 +310,43 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertSame(2, substr_count($rendered, 'NIP. -'));
         $this->assertStringNotContainsString('NIK', $rendered);
     }
+    public function test_item_analysis_and_minutes_share_the_left_aligned_signature_partial(): void
+    {
+        $itemAnalysis = file_get_contents(resource_path('views/reports/pdf/item-analysis.blade.php'));
+        $minutes = file_get_contents(resource_path('views/reports/pdf/berita-acara.blade.php'));
+
+        $this->assertStringContainsString("@include('reports.pdf.partials.signature-block'", $itemAnalysis);
+        $this->assertStringContainsString("@include('reports.pdf.partials.signature-block'", $minutes);
+        $this->assertStringNotContainsString('Dicetak pada:', $itemAnalysis);
+        $this->assertStringNotContainsString('class="signatures"', $minutes);
+
+        $rendered = view('reports.pdf.partials.signature-block', [
+            'documentType' => 'Berita Acara Pelaksanaan Ujian',
+            'signaturePrincipalName' => 'Kepala Uji',
+            'signaturePrincipalNip' => '198001012005011001',
+            'signatureTeacherName' => 'Proktor Uji',
+            'signatureTeacherNip' => '198101012010011001',
+            'signatureLeftHeading' => 'Mengetahui,',
+            'signatureLeftRole' => 'Kepala Madrasah',
+            'signatureRightHeading' => 'Jakarta, 17 Desember 2026',
+            'signatureRightRole' => 'Pengawas / Proktor',
+            'signaturePrincipalQrDataUri' => 'data:image/png;base64,LEFT',
+            'signatureTeacherQrDataUri' => 'data:image/png;base64,RIGHT',
+        ])->render();
+
+        $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
+        $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 6px 0;'));
+        $this->assertSame(2, substr_count($rendered, 'width: 245px; display: inline-block; text-align: left;'));
+        $this->assertSame(4, substr_count($rendered, 'width: 245px; display: inline-block; text-align: left; white-space: nowrap;'));
+        $this->assertStringContainsString('>Mengetahui,</div>', $rendered);
+        $this->assertStringContainsString('>Kepala Madrasah</div>', $rendered);
+        $this->assertStringContainsString('>Pengawas / Proktor</div>', $rendered);
+        $this->assertStringContainsString('>Kepala Uji</div>', $rendered);
+        $this->assertStringContainsString('>Proktor Uji</div>', $rendered);
+        $this->assertStringContainsString('NIP. 198001012005011001', $rendered);
+        $this->assertStringContainsString('NIP. 198101012010011001', $rendered);
+    }
+
     public function test_report_export_filename_builders_are_descriptive_and_do_not_embed_record_uuids(): void
     {
         $controller = file_get_contents(app_path('Http/Controllers/Api/V1/ReportController.php'));
