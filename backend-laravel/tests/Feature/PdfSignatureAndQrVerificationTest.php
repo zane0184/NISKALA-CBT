@@ -539,6 +539,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
     public function test_public_pdf_authenticity_validation_matches_original_bytes_and_rejects_modified_or_forged_uploads(): void
     {
+        $this->withoutMiddleware(\\Illuminate\\Routing\\Middleware\\ThrottleRequests::class);
         Storage::fake('local');
         $url = DocumentVerificationQr::signUrl(['document_type' => 'Laporan Uji']);
         $token = basename((string) parse_url($url, PHP_URL_PATH));
