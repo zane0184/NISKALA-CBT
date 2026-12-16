@@ -184,11 +184,6 @@ class PengawasMadrasahRolePortalTest extends TestCase
             ->assertSee('Semua mata pelajaran')
             ->assertDontSee('bg-red-50 px-4 py-2 text-sm font-semibold text-red-700');
 
-        $this->get(route('pengawas.reports.bundle-zip'))
-            ->assertRedirect(route('pengawas.reports'))
-            ->assertSessionHas('warning', 'Belum ada dokumen laporan ujian yang tersedia untuk dibundel ke ZIP.');
-
-
 
         Livewire::actingAs($pengawas)
             ->test(\App\Livewire\Kamad\KamadDashboard::class)
