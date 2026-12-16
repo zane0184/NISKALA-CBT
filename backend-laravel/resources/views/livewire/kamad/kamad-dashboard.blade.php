@@ -97,14 +97,14 @@
                         <div class="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm">
                             <h3 class="font-bold text-emerald-900">Hasil PKG dari Kepala Madrasah</h3>
                             <div class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                                <p>Pedagogik: <strong>{{ $metric['pkg_assessment']['pedagogical'] }}/4</strong></p>
-                                <p>Kepribadian: <strong>{{ $metric['pkg_assessment']['personality'] }}/4</strong></p>
-                                <p>Sosial: <strong>{{ $metric['pkg_assessment']['social'] }}/4</strong></p>
-                                <p>Profesional: <strong>{{ $metric['pkg_assessment']['professional'] }}/4</strong></p>
-                                <p>Kompetensi 7 (CBT): <strong>{{ $metric['pkg_assessment']['competency_7_automatic'] }}/100</strong></p>
+                                <p>Perencanaan &amp; Pemetaan CP/TP: <strong>{{ $metric['pkg_assessment']['pedagogical'] }}/4</strong></p>
+                                <p>Kedisiplinan &amp; Ketertiban Evaluasi: <strong>{{ $metric['pkg_assessment']['personality'] }}/4</strong></p>
+                                <p>Komunikasi &amp; Umpan Balik Hasil Belajar: <strong>{{ $metric['pkg_assessment']['social'] }}/4</strong></p>
+                                <p>Kualitas Konstruksi Butir Soal &amp; PKB: <strong>{{ $metric['pkg_assessment']['professional'] }}/4</strong></p>
+                                <p>4 Indikator Otomatis Bukti Digital CBT: <strong>{{ $metric['pkg_assessment']['competency_7_automatic'] }}/100</strong></p>
                                 <p>Nilai Akhir: <strong>{{ $metric['pkg_assessment']['final_score'] }}/100 · {{ $metric['pkg_assessment']['predicate'] }}</strong></p>
                             </div>
-                            <p class="mt-2">Prioritas PKB Kamad: {{ $metric['pkg_assessment']['priority_pkb'] ?: '—' }}</p>
+                            <p class="mt-2">Skor Observasi Perangkat Asesmen oleh Kamad: {{ $metric['pkg_assessment']['observed_score'] }}/100.</p><p>Nilai akhir = 50% skor observasi + 50% rata-rata empat indikator otomatis CBT: pemetaan CP/TP, keterlaksanaan ujian, ketersediaan analisis butir, dan persentase ketuntasan siswa.</p><p>Prioritas PKB Kamad: {{ $metric['pkg_assessment']['priority_pkb'] ?: '—' }}</p>
                             <p>Catatan Pembinaan: {{ $metric['pkg_assessment']['kamad_coaching_note'] ?: '—' }}</p>
                             @if($isPengawasPortal)
                                 <p class="mt-2 font-semibold text-emerald-900">Status: {{ $metric['verification_status'] }}</p>
@@ -125,10 +125,10 @@
                 <div class="mt-4 space-y-3">@forelse($selectedNotes as $entry)<article class="rounded-lg bg-gray-50 p-3"><p class="text-xs text-textSecondary">{{ $entry['author_name'] ?? '—' }} · {{ $entry['author_role'] ?? '—' }} · {{ $entry['created_at'] ?? '—' }}</p><p class="mt-2 text-sm">{{ $entry['note'] ?? '' }}</p>@if(!empty($entry['follow_up']))<p class="mt-2 text-sm"><strong>Tindak lanjut:</strong> {{ $entry['follow_up'] }}</p>@endif</article>@empty<p class="text-sm text-textSecondary">Belum ada catatan pembinaan.</p>@endforelse</div>
                 @if(auth()->user()->hasExactlyOneOfRoles(['KAMAD']) && !$isPengawasPortal)
                     <form wire:submit="savePkgAssessment" class="mt-5 space-y-3 rounded-xl border border-emerald-200 p-4">
-                        <h3 class="font-bold">Form Penilaian Kinerja Guru (PKG) — Kamad</h3>
-                        <p class="text-xs text-textSecondary">Skor observasi 1–4 per ranah. Kompetensi 7 dihitung otomatis dari perangkat CP/TP, pelaksanaan ujian, analisis butir, dan ketuntasan CBT.</p>
+                        <h3 class="font-bold">Form Penilaian Kinerja Guru (PKG) Berbasis CBT — Kamad</h3>
+                        <p class="text-xs text-textSecondary">Skor observasi 1–4 pada empat ranah PKG CBT. Nilai akhir menggabungkan Skor Observasi Perangkat Asesmen oleh Kamad dan 4 Indikator Otomatis Bukti Digital CBT (pemetaan CP/TP, keterlaksanaan ujian, ketersediaan analisis butir, dan persentase ketuntasan siswa), masing-masing berbobot 50%.</p>
                         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                            @foreach([['Pedagogik','pkgPedagogical'],['Kepribadian','pkgPersonality'],['Sosial','pkgSocial'],['Profesional','pkgProfessional']] as [$label,$field])
+                            @foreach([['Perencanaan & Pemetaan CP/TP','pkgPedagogical'],['Kedisiplinan & Ketertiban Evaluasi','pkgPersonality'],['Komunikasi & Umpan Balik Hasil Belajar','pkgSocial'],['Kualitas Konstruksi Butir Soal & PKB','pkgProfessional']] as [$label,$field])
                                 <label class="text-sm font-semibold">{{ $label }}<select wire:model="{{ $field }}" class="mt-1 w-full rounded-lg border p-2">@foreach([1,2,3,4] as $score)<option value="{{ $score }}">{{ $score }}</option>@endforeach</select></label>
                             @endforeach
                         </div>
