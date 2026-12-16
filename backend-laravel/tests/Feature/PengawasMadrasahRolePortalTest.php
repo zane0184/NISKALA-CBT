@@ -210,6 +210,10 @@ class PengawasMadrasahRolePortalTest extends TestCase
             $this->assertStringContainsString('table-layout: fixed', $layoutHtml);
             $this->assertStringContainsString('font-size: 7.5pt', $layoutHtml);
             $this->assertStringContainsString('.signature-label { width: 245px; display: inline-block; text-align: left; }', $layoutHtml);
+            $this->assertStringContainsString('.signature-qr-container { width: 245px; display: inline-block; text-align: left; margin: 6px 0; }', $layoutHtml);
+            $this->assertStringContainsString('.signature-qr { display: block; width: 95px; height: 95px; }', $layoutHtml);
+            $this->assertStringNotContainsString('margin: 5px auto 4px', $layoutHtml);
+            $this->assertSame(2, substr_count($layoutHtml, 'class="signature-qr-container"'));
             $this->assertStringContainsString('.signature-name, .signature-nip { width: 245px; display: inline-block; text-align: left; }', $layoutHtml);
             $this->assertStringContainsString('.signature-name { font-weight: bold; text-decoration: underline; white-space: nowrap; }', $layoutHtml);
             $this->assertSame(2, substr_count($layoutHtml, 'class="signature-name"'));

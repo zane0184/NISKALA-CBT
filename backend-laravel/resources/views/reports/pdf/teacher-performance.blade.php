@@ -19,7 +19,8 @@
         .signature-block tr, .signature-block td { page-break-inside: avoid; break-inside: avoid; }
         .signature-block td { width: 50%; padding: 2px 12px; border: 0; text-align: center; vertical-align: top; }
         .signature-label { width: 245px; display: inline-block; text-align: left; }
-        .signature-qr { display: block; width: 95px; height: 95px; margin: 5px auto 4px; }
+        .signature-qr-container { width: 245px; display: inline-block; text-align: left; margin: 6px 0; }
+        .signature-qr { display: block; width: 95px; height: 95px; }
         .signature-name, .signature-nip { width: 245px; display: inline-block; text-align: left; }
         .signature-name { font-weight: bold; text-decoration: underline; white-space: nowrap; }
         .signature-nip { margin-top: 2px; }
@@ -98,8 +99,8 @@
             <td><div class="signature-label">Pengawas Madrasah</div></td>
         </tr>
         <tr>
-            <td><img class="signature-qr" src="{{ $signatures['principalQr'] }}" width="95" height="95" alt="QR TTE Kepala Madrasah"></td>
-            <td><img class="signature-qr" src="{{ $signatures['supervisorQr'] }}" width="95" height="95" alt="QR TTE Pengawas Madrasah"></td>
+            <td><div class="signature-qr-container"><img class="signature-qr" src="{{ $signatures['principalQr'] }}" width="95" height="95" alt="QR TTE Kepala Madrasah"></div></td>
+            <td><div class="signature-qr-container"><img class="signature-qr" src="{{ $signatures['supervisorQr'] }}" width="95" height="95" alt="QR TTE Pengawas Madrasah"></div></td>
         </tr>
         <tr>
             <td>
