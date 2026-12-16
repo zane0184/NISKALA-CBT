@@ -414,6 +414,10 @@ class PdfSignatureAndQrVerificationTest extends TestCase
             $formatBits |= ((int) $matrix[8][8]) << 7;
             $formatBits |= ((int) $matrix[8][7]) << 8;
             for ($i = 9; $i < 15; $i++) $formatBits |= ((int) $matrix[8][14 - $i]) << $i;
+            $secondFormatBits = 0;
+            for ($i = 0; $i < 8; $i++) $secondFormatBits |= ((int) $matrix[8][$size - 1 - $i]) << $i;
+            for ($i = 8; $i < 15; $i++) $secondFormatBits |= ((int) $matrix[$size - 15 + $i][8]) << $i;
+            $this->assertSame($formatBits, $secondFormatBits, 'Duplicated format information version '.$version);
             $formatData = (($formatBits ^ 0x5412) >> 10) & 0x1F;
             $this->assertSame(2, $formatData >> 3, 'QR version '.$version.' must encode ECC H');
 
