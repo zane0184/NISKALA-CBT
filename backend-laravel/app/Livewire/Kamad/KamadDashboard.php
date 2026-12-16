@@ -7,6 +7,7 @@ use App\Models\ExamAttemptScoreCurrent;
 use App\Models\ExamParticipant;
 use App\Models\Question;
 use App\Models\StudentProfile;
+use App\Models\Tenant;
 use App\Models\SchoolProfile;
 use App\Support\DocumentVerificationQr;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -336,7 +337,7 @@ class KamadDashboard extends Component
 
         // SchoolProfile is the local operational source of truth. Tenant is
         // supplied only as the legacy header fallback when no profile exists.
-        $tenant = $school->exists ? null : \\App\\Models\\Tenant::query()->first();
+        $tenant = $school->exists ? null : Tenant::query()->first();
 
         $pdfRows = array_map(static function (array $row): array {
             $formatNumber = static fn ($value, int $precision = 1): string => is_numeric($value)
