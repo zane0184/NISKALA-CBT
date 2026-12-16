@@ -6,6 +6,19 @@
             <p class="mt-1 text-sm text-textSecondary">Pemantauan read-only data evaluasi pada instalasi madrasah ini.</p></div>
     </header>
 
+    @if(in_array($page, ['kamad.teachers', 'pengawas.teachers', 'kamad.reports', 'pengawas.reports'], true))
+        <section class="rounded-xl border border-cardBorder bg-white p-4">
+            <label class="block text-sm font-semibold text-navy-900">Tahun Ajaran / Periode Akademik
+                <select wire:model.live="selectedAcademicYearId" class="mt-2 w-full rounded-lg border border-cardBorder p-3 md:max-w-md">
+                    <option value="">Semua periode akademik</option>
+                    @foreach($academicYears as $academicYear)
+                        <option value="{{ $academicYear->id }}">{{ $academicYear->name }}{{ $academicYear->is_active ? ' (Aktif)' : '' }}</option>
+                    @endforeach
+                </select>
+            </label>
+        </section>
+    @endif
+
     @if(in_array($page, ['kamad.dashboard', 'pengawas.dashboard'], true))
         <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5" aria-label="Ringkasan eksekutif">
             @foreach([['Siswa Aktif',$totalStudents],['Guru Aktif',$totalTeachers],['Ujian Berlangsung',$activeExams],['Kehadiran',$attendanceRate === null ? '—' : number_format($attendanceRate,1).'%'],['Rata-rata Hasil Ujian',$averageExamResult === null ? '—' : number_format($averageExamResult,2)]] as [$label,$value])
@@ -61,7 +74,16 @@
                             @if($teacher->user?->avatar_url)<img src="{{ $teacher->user->avatar_url }}" alt="Foto {{ $teacher->user->name }}" class="h-12 w-12 rounded-full object-cover">@else<div class="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 font-bold text-emerald-800">{{ mb_strtoupper(mb_substr($teacher->full_name ?: $teacher->user?->name ?: '?',0,1)) }}</div>@endif
                             <div><h2 class="font-bold text-navy-900">{{ $teacher->full_name ?: $teacher->user?->name }}</h2><p class="text-xs text-textSecondary">NIP/NUPTK: {{ $teacher->nip ?: $teacher->nuptk ?: '—' }} · {{ implode(', ', $metric['subjects']) ?: 'Mapel belum ditetapkan' }}</p></div>
                         </div>
-                        <button wire:click="selectTeacher('{{ $teacher->user_id }}')" class="rounded-lg border border-emerald-700 px-3 py-2 text-sm font-bold text-emerald-800">Detail & Catatan</button>
+                        <div class="flex flex-wrap items-center gap-2">
+                            @if($metric['verification_status'] === 'Terverifikasi Pengawas')
+                                <span class="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">Terverifikasi Pengawas</span>
+                            @elseif($metric['pkg_assessment'])
+                                <span class="rounded-full bg-sky-100 px-3 py-1 text-xs font-bold text-sky-800">Sudah Dinilai Kamad</span>
+                            @else
+                                <span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">Belum Dinilai PKG</span>
+                            @endif
+                            <button wire:click="selectTeacher('{{ $teacher->user_id }}')" class="rounded-lg border border-emerald-700 px-3 py-2 text-sm font-bold text-emerald-800">{{ $isPengawasPortal ? 'Detail & Catatan' : 'Nilai PKG & Pembinaan' }}</button>
+                        </div>
                     </div>
                     <div class="mt-4 grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
                         <div class="rounded-lg bg-gray-50 p-3"><p class="text-xs text-textSecondary">Bank soal / CP-TP</p><p class="font-bold">{{ $metric['question_count'] }} paket/butir · {{ $metric['mapped_percent'] }}%</p></div>
@@ -84,6 +106,14 @@
                             </div>
                             <p class="mt-2">Prioritas PKB Kamad: {{ $metric['pkg_assessment']['priority_pkb'] ?: '—' }}</p>
                             <p>Catatan Pembinaan: {{ $metric['pkg_assessment']['kamad_coaching_note'] ?: '—' }}</p>
+                            @if($isPengawasPortal)
+                                <p class="mt-2 font-semibold text-emerald-900">Status: {{ $metric['verification_status'] }}</p>
+                                @if($metric['verification_status'] === 'Terverifikasi Pengawas')
+                                    <p class="text-xs text-emerald-900">Diverifikasi oleh {{ $metric['verified_by'] ?: 'Pengawas' }} · {{ $metric['verified_at'] ?: '—' }}</p>
+                                @else
+                                    <p class="text-xs text-textSecondary">Penilaian ini menunggu verifikasi Pengawas.</p>
+                                @endif
+                            @endif
                         </div>
                     @endif
                 </article>
@@ -108,7 +138,7 @@
                     </form>
                 @endif
                 @if(auth()->user()->hasExactlyOneOfRoles(['KAMAD', 'PENGAWAS_MADRASAH']))
-                    <form wire:submit="saveSupervisionNote" class="mt-5 space-y-3">@if($isPengawasPortal)<label class="block text-sm font-semibold">Status Supervisi<select wire:model="supervisionStatus" class="mt-1 w-full rounded-lg border border-cardBorder p-3"><option>Terverifikasi Pengawas</option><option>Perlu Pembinaan</option></select></label>@endif<label class="block text-sm font-semibold">{{ $isPengawasPortal ? 'Catatan / Rekomendasi Supervisi Pengawas' : 'Catatan Pembinaan' }}<textarea wire:model="note" required maxlength="5000" rows="3" class="mt-1 w-full rounded-lg border border-cardBorder p-3"></textarea></label><label class="block text-sm font-semibold">Rencana Tindak Lanjut<textarea wire:model="followUp" maxlength="5000" rows="2" class="mt-1 w-full rounded-lg border border-cardBorder p-3"></textarea></label><button class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">{{ $isPengawasPortal ? 'Simpan Rekomendasi Pengawas' : 'Simpan Catatan' }}</button></form>
+                    <form wire:submit="saveSupervisionNote" class="mt-5 space-y-3">@if($isPengawasPortal)<label class="block text-sm font-semibold">Status Supervisi<select wire:model="supervisionStatus" class="mt-1 w-full rounded-lg border border-cardBorder p-3"><option value="Perlu Pembinaan">Perlu Pembinaan (catatan supervisi umum)</option><option value="Memenuhi Standar">Memenuhi Standar</option><option value="Tindak Lanjut PKB">Tindak Lanjut PKB</option><option value="Terverifikasi Pengawas" @disabled(!$selectedPkgEntry)>Terverifikasi Pengawas (verifikasi PKG)</option></select></label>@if(!$selectedPkgEntry)<p class="text-xs text-amber-700">Verifikasi PKG belum tersedia karena Kamad belum menyimpan penilaian pada periode yang dipilih. Catatan supervisi umum tetap dapat disimpan.</p>@endif @error('supervisionStatus')<p class="text-sm text-red-700">{{ $message }}</p>@enderror @endif<label class="block text-sm font-semibold">{{ $isPengawasPortal ? 'Catatan / Rekomendasi Supervisi Pengawas' : 'Catatan Pembinaan' }}<textarea wire:model="note" required maxlength="5000" rows="3" class="mt-1 w-full rounded-lg border border-cardBorder p-3"></textarea></label><label class="block text-sm font-semibold">Rencana Tindak Lanjut<textarea wire:model="followUp" maxlength="5000" rows="2" class="mt-1 w-full rounded-lg border border-cardBorder p-3"></textarea></label><button class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">{{ $isPengawasPortal ? 'Simpan Rekomendasi Pengawas' : 'Simpan Catatan' }}</button></form>
                 @endif
             </section>
         @endif
