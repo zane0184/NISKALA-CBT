@@ -226,8 +226,10 @@
                     <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/pengawas/teachers">Rapor Kinerja Guru</a>
                     <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/pengawas/reports">Bukti Fisik & Laporan</a>
                 @elseif($isKamad)
-                    <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/kamad/dashboard">Dashboard Kepala Madrasah</a>
-                    <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/kamad/announcements">Pengumuman Running Text</a>
+                    <a class="block rounded-lg px-3 py-2 hover:bg-contentBg {{ request()->routeIs('kamad.dashboard') ? 'bg-contentBg font-bold text-navy-900' : '' }}" href="{{ route('kamad.dashboard') }}">Dashboard Kepala Madrasah</a>
+                    <a class="block rounded-lg px-3 py-2 hover:bg-contentBg {{ request()->routeIs('kamad.teachers') ? 'bg-contentBg font-bold text-navy-900' : '' }}" href="{{ route('kamad.teachers') }}">Supervisi Kinerja Guru</a>
+                    <a class="block rounded-lg px-3 py-2 hover:bg-contentBg {{ request()->routeIs('kamad.reports') ? 'bg-contentBg font-bold text-navy-900' : '' }}" href="{{ route('kamad.reports') }}">Arsip Laporan Ujian</a>
+                    <a class="block rounded-lg px-3 py-2 hover:bg-contentBg {{ request()->routeIs('kamad.announcements') ? 'bg-contentBg font-bold text-navy-900' : '' }}" href="{{ route('kamad.announcements') }}">Pengumuman Running Text</a>
                 @elseif($isGuru)
                     <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/guru/dashboard">Dashboard Guru</a>
                     <a class="block rounded-lg px-3 py-2 hover:bg-contentBg" href="/guru/penugasan">Penugasan Mengajar</a>
