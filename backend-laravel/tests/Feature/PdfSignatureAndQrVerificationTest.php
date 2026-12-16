@@ -539,7 +539,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
     public function test_public_verification_pages_render_madrasah_logo_when_available_and_fail_safely_without_it(): void
     {
-        $this->withoutMiddleware(\\Illuminate\\Routing\\Middleware\\ThrottleRequests::class);
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
         Storage::fake('local');
         Storage::fake('public');
         $logoBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p3sAAAAASUVORK5CYII=', true);
