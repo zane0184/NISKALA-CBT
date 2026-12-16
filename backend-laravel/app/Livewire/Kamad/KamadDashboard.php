@@ -664,18 +664,15 @@ class KamadDashboard extends Component
             return redirect()->route('pengawas.reports')->with('warning', $warning);
         }
 
-        $zipBinary = file_get_contents($temp);
-        @unlink($temp);
-        if (! is_string($zipBinary) || $zipBinary === '') {
+        if (! is_file($temp) || filesize($temp) === 0) {
+            @unlink($temp);
             throw new \RuntimeException('Bundel bukti fisik PKKM gagal dibaca setelah dibuat.');
         }
 
-        return response($zipBinary, 200, [
+        return response()->download($temp, 'bundel-bukti-fisik-pkkm.zip', [
             'Content-Type' => 'application/zip',
-            'Content-Disposition' => 'attachment; filename="bundel-bukti-fisik-pkkm.zip"',
-            'Content-Length' => (string) strlen($zipBinary),
             'X-Content-Type-Options' => 'nosniff',
-        ]);
+        ])->deleteFileAfterSend(true);
     }
 
     private function pdfResponseContents(\Symfony\Component\HttpFoundation\Response $response): string
