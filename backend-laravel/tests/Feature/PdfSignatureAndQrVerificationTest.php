@@ -168,7 +168,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
         $this->get('/v/'.$id.'.'.$signature)->assertOk()
             ->assertSee('DOKUMEN SAH &amp; TERVERIFIKASI', false);
-        $this->get('/v/'.$id.'.'.strtoupper($signature))->assertNotFound();
+        $this->get('/v/'.$id.'.'.strtoupper($signature))->assertForbidden();
     }
 
     public function test_legacy_query_verification_url_remains_supported(): void
