@@ -163,6 +163,14 @@ class PengawasMadrasahRolePortalTest extends TestCase
                 'locked_at' => now(),
             ]);
 
+            $pdfResponse = $this->get(route('pengawas.teachers.performance.pdf'));
+            $pdfResponse->assertOk();
+            $this->assertStringContainsString('attachment', (string) $pdfResponse->headers->get('content-disposition'));
+
+            $excelResponse = $this->get(route('pengawas.teachers.performance.excel'));
+            $excelResponse->assertOk();
+            $this->assertStringContainsString('attachment', (string) $excelResponse->headers->get('content-disposition'));
+
             $zipResponse = $this->get(route('pengawas.reports.bundle-zip'));
             $zipResponse->assertOk()->assertHeader('content-type', 'application/zip');
             $zipPath = $zipResponse->baseResponse->getFile()->getPathname();
@@ -210,6 +218,8 @@ class PengawasMadrasahRolePortalTest extends TestCase
             $deniedUser->roles()->sync([Role::query()->where('name', $deniedRole)->value('id')]);
             $this->actingAs($deniedUser)->get('/pengawas/teachers')->assertForbidden();
             $this->actingAs($deniedUser)->get('/pengawas/reports')->assertForbidden();
+            $this->actingAs($deniedUser)->get('/pengawas/teachers/performance.pdf')->assertForbidden();
+            $this->actingAs($deniedUser)->get('/pengawas/teachers/performance.xlsx')->assertForbidden();
             $this->actingAs($deniedUser)->get('/pengawas/reports/bundle-zip')->assertForbidden();
         }
 

@@ -47,8 +47,8 @@
                     <select wire:model.live="performanceFilter" class="rounded-lg border p-2"><option value="">Semua predikat</option>@foreach(['Amat Baik','Baik','Cukup','Perlu Pembinaan'] as $predicate)<option value="{{ $predicate }}">{{ $predicate }}</option>@endforeach</select>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <button wire:click="downloadTeacherPerformancePdf" class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Unduh Rekap Rapor Kinerja Seluruh Guru (PDF)</button>
-                    <button wire:click="downloadTeacherPerformanceExcel" class="rounded-lg border border-emerald-700 px-4 py-2 text-sm font-bold text-emerald-800">Ekspor Rekap PKG Evaluasi (.xlsx)</button>
+                    <a href="{{ route('pengawas.teachers.performance.pdf', ['search' => $teacherSearch ?: null, 'subject' => $teacherSubjectFilter ?: null, 'performance' => $performanceFilter ?: null]) }}" class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Unduh Rekap Rapor Kinerja Seluruh Guru (PDF)</a>
+                    <a href="{{ route('pengawas.teachers.performance.excel', ['search' => $teacherSearch ?: null, 'subject' => $teacherSubjectFilter ?: null, 'performance' => $performanceFilter ?: null]) }}" class="rounded-lg border border-emerald-700 px-4 py-2 text-sm font-bold text-emerald-800">Ekspor Rekap PKG Evaluasi (.xlsx)</a>
                 </div>
             </section>
         @endif
