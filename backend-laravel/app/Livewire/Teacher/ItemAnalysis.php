@@ -39,6 +39,49 @@ class ItemAnalysis extends Component
         );
     }
 
+    public function buildPdfForBundle(Exam $exam): string
+    {
+        $actor = auth()->user();
+        abort_unless(
+            $actor
+            && $actor->hasExactlyOneOfRoles(['KAMAD', 'PENGAWAS_MADRASAH'])
+            && $actor->hasPermission('report.view')
+            && (string) $actor->tenant_id === (string) $exam->tenant_id
+            && $exam->locked_at !== null
+            && in_array($exam->status, ['PUBLISHED', 'CLOSED', 'COMPLETED'], true),
+            403
+        );
+
+        $items = app(ItemAnalysisService::class)->getAnalysis($exam);
+        $branding = app(TenantBrandingService::class);
+        $school = $branding->currentSchoolProfile();
+        $logoDataUri = null;
+        $logoPath = $school?->logoPath ? $branding->localPath($school->logoPath) : null;
+
+        if (is_string($logoPath) && is_readable($logoPath)) {
+            $mime = mime_content_type($logoPath) ?: 'image/png';
+            $logoDataUri = 'data:'.$mime.';base64,'.base64_encode(file_get_contents($logoPath));
+        }
+
+        $participantQuery = ExamParticipant::query()
+            ->where('tenant_id', $exam->tenant_id)
+            ->where('exam_id', $exam->getKey());
+        $participantCount = (clone $participantQuery)->count();
+        $participantRombels = $participantQuery->get(['roster_snapshot'])
+            ->map(fn (ExamParticipant $participant) => data_get($participant->roster_snapshot, 'rombel_name'))
+            ->filter()->unique()->values();
+
+        return Pdf::loadView('reports.pdf.item-analysis', [
+            'exam' => $exam,
+            'items' => collect($items),
+            'school' => $school,
+            'logoDataUri' => $logoDataUri,
+            'participantCount' => $participantCount,
+            'participantRombels' => $participantRombels,
+            'printedAt' => now(),
+        ])->setPaper('a4', 'landscape')->output();
+    }
+
     public function exportPdf()
     {
         $this->authorize('viewExamResults', $this->exam);
