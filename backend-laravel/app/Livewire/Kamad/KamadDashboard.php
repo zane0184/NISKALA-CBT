@@ -580,6 +580,14 @@ class KamadDashboard extends Component
         }
 
         $signatures = $this->reportSignatures('Bundel Bukti Fisik PKKM');
+        // Generate the selected-period PKG report before creating the archive so
+        // a missing/invalid PDF fails closed instead of silently shipping an
+        // incomplete PKKM evidence bundle.
+        $pkgReportBinary = $this->pdfResponseContents($this->downloadTeacherPerformancePdf());
+        if (! str_starts_with($pkgReportBinary, '%PDF-')) {
+            throw new \RuntimeException('Rapor PKG Guru Berbasis CBT tidak menghasilkan PDF valid.');
+        }
+
         $temp = tempnam(sys_get_temp_dir(), 'niskala-pkkm-');
         if ($temp === false) {
             return redirect()->route('pengawas.reports')->with('warning', $warning);
@@ -593,6 +601,11 @@ class KamadDashboard extends Component
 
         $addedDocuments = 0;
         try {
+            if (! $zip->addFromString('Rapor-PKG-Guru-Berbasis-CBT.pdf', $pkgReportBinary)) {
+                throw new \RuntimeException('Rapor PKG Guru Berbasis CBT gagal ditambahkan ke bundel ZIP.');
+            }
+            $addedDocuments++;
+
             foreach ($exams as $exam) {
                 $teacher = $exam->assessment?->teacherSubjectAssignment?->teacher;
                 $folder = \Illuminate\Support\Str::slug((string) ($teacher?->full_name ?: 'Guru')) . '/' . \Illuminate\Support\Str::slug((string) $exam->title);
@@ -636,19 +649,6 @@ class KamadDashboard extends Component
                     }
                 }
             }
-            // The PKG report is generated from the same selected academic-year
-            // scope and report rows as the standalone PDF endpoint.
-            try {
-                $pkgReportResponse = $this->downloadTeacherPerformancePdf();
-                $pkgReportBinary = $this->pdfResponseContents($pkgReportResponse);
-                if (str_starts_with($pkgReportBinary, '%PDF-')
-                    && $zip->addFromString('Rapor-PKG-Guru-Berbasis-CBT.pdf', $pkgReportBinary)) {
-                    $addedDocuments++;
-                }
-            } catch (\Throwable $exception) {
-                report($exception);
-            }
-
             $closed = $zip->close();
         } catch (\Throwable $exception) {
             $zip->close();
