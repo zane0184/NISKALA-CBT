@@ -151,7 +151,7 @@ final class DocumentVerificationQr
     public static function dataUri(string $text, int $points = 88, int $pixels = 300, string $ecc = 'Q'): string
     {
         if (! extension_loaded('gd') || ! function_exists('imagecreatetruecolor')) {
-            return 'data:image/svg+xml;base64,'.base64_encode(self::svg($text, $points));
+            return 'data:image/svg+xml;base64,'.base64_encode(self::svg($text, $points, $ecc));
         }
 
         $matrix = self::encode($text, $ecc);
@@ -319,7 +319,7 @@ final class DocumentVerificationQr
                 if (isset($block['data'][$i])) $words[] = $block['data'][$i];
             }
         }
-        for ($i = 0; $i < self::ECC_PER_BLOCK[$version]; $i++) {
+        for ($i = 0; $i < $eccTable[$version]; $i++) {
             foreach ($blocks as $block) $words[] = $block['ecc'][$i];
         }
 
