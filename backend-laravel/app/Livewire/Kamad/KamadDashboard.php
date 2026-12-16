@@ -492,6 +492,22 @@ class KamadDashboard extends Component
         return response()->download($temp, 'bundel-bukti-fisik-pkkm.zip', ['Content-Type' => 'application/zip'])->deleteFileAfterSend(true);
     }
 
+    private function pdfResponseContents(\Symfony\Component\HttpFoundation\Response $response): string
+    {
+        $contents = $response->getContent();
+        if (is_string($contents) && $contents !== '') {
+            return $contents;
+        }
+
+        ob_start();
+        try {
+            $response->sendContent();
+            return (string) ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+    }
+
     public function render()
     {
         $page = request()->route()?->getName() ?? 'kamad.dashboard';
