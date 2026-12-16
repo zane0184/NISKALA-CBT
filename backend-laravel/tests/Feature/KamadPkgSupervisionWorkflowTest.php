@@ -1,22 +1,22 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Contexts\\TenantContext;
-use App\\Models\\Exam;
-use App\\Models\\LocalInstallationIdentity;
-use App\\Models\\Permission;
-use App\\Models\\Role;
-use App\\Models\\SchoolProfile;
-use App\\Models\\TeacherProfile;
-use App\\Models\\Tenant;
-use App\\Models\\User;
-use App\\Support\\SupervisionNotesStore;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\Storage;
-use Illuminate\\Support\\Str;
-use Livewire\\Livewire;
-use Tests\\TestCase;
+use App\Contexts\TenantContext;
+use App\Models\Exam;
+use App\Models\LocalInstallationIdentity;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\SchoolProfile;
+use App\Models\TeacherProfile;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Support\SupervisionNotesStore;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Livewire\Livewire;
+use Tests\TestCase;
 
 class KamadPkgSupervisionWorkflowTest extends TestCase
 {
@@ -107,7 +107,7 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
         $teacher = $this->teacher();
 
         Livewire::actingAs($kamad)
-            ->test(\\App\\Livewire\\Kamad\\KamadDashboard::class)
+            ->test(\App\Livewire\Kamad\KamadDashboard::class)
             ->call('selectTeacher', (string) $teacher->user_id)
             ->set('pkgPedagogical', 4)
             ->set('pkgPersonality', 3)
@@ -134,7 +134,7 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
         $teacher = $this->teacher();
 
         Livewire::actingAs($pengawas)
-            ->test(\\App\\Livewire\\Kamad\\KamadDashboard::class)
+            ->test(\App\Livewire\Kamad\KamadDashboard::class)
             ->call('selectTeacher', (string) $teacher->user_id)
             ->set('note', 'Verifikasi bukti PKG.')
             ->set('supervisionStatus', 'Terverifikasi Pengawas')
@@ -142,7 +142,7 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
             ->assertHasErrors(['supervisionStatus']);
 
         Livewire::actingAs($kamad)
-            ->test(\\App\\Livewire\\Kamad\\KamadDashboard::class)
+            ->test(\App\Livewire\Kamad\KamadDashboard::class)
             ->call('selectTeacher', (string) $teacher->user_id)
             ->call('savePkgAssessment')
             ->assertHasNoErrors();
@@ -152,7 +152,7 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
         $pkgId = $pkgBefore['pkg_id'];
 
         Livewire::actingAs($pengawas)
-            ->test(\\App\\Livewire\\Kamad\\KamadDashboard::class)
+            ->test(\App\Livewire\Kamad\KamadDashboard::class)
             ->call('selectTeacher', (string) $teacher->user_id)
             ->set('note', 'PKG telah diperiksa.')
             ->set('supervisionStatus', 'Terverifikasi Pengawas')
@@ -169,7 +169,7 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
 
     public function test_pengawas_bundle_zip_contains_cbt_pkg_teacher_report_pdf(): void
     {
-        if (! class_exists(\\ZipArchive::class)) {
+        if (! class_exists(\ZipArchive::class)) {
             $this->markTestSkipped('ZipArchive extension is required for PKKM bundle tests.');
         }
 
@@ -178,7 +178,7 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
 
         $kamad = $this->userWithRole('KAMAD', true);
         Livewire::actingAs($kamad)
-            ->test(\\App\\Livewire\\Kamad\\KamadDashboard::class)
+            ->test(\App\Livewire\Kamad\KamadDashboard::class)
             ->call('selectTeacher', (string) $teacher->user_id)
             ->set('pkgPedagogical', 4)
             ->set('pkgPersonality', 3)
@@ -205,7 +205,7 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
         file_put_contents($zipPath, $response->getContent());
 
         try {
-            $zip = new \\ZipArchive();
+            $zip = new \ZipArchive();
             $this->assertSame(true, $zip->open($zipPath));
             $index = $zip->locateName('Rapor-PKG-Guru-Berbasis-CBT.pdf');
             $this->assertNotFalse($index);
