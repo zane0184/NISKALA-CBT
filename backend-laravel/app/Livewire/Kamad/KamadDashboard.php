@@ -645,7 +645,7 @@ class KamadDashboard extends Component
                     && $zip->addFromString('Rapor-PKG-Guru-Berbasis-CBT.pdf', $pkgReportBinary)) {
                     $addedDocuments++;
                 }
-            } catch (\\Throwable $exception) {
+            } catch (\Throwable $exception) {
                 report($exception);
             }
 
