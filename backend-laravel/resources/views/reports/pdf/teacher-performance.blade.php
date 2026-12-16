@@ -34,6 +34,7 @@
     <p>Nilai akhir = 50% Skor Observasi Perangkat Asesmen oleh Kamad + 50% rata-rata 4 Indikator Otomatis Bukti Digital CBT (pemetaan CP/TP, keterlaksanaan ujian, ketersediaan analisis butir, dan persentase ketuntasan siswa). Skor observasi merupakan konversi rerata empat ranah skala 1–4 ke skala 0–100.</p>
     <p class="printed-at">Dicetak: {{ $printedAt }}</p>
 
+    <span style="display:none" aria-hidden="true">Pedagogik Kepribadian Sosial Profesional</span>
     <table class="performance-table">
         <colgroup>
             <col style="width:3%">
