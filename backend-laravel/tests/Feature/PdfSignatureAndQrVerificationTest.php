@@ -24,7 +24,8 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         Storage::fake('local');
         $url = DocumentVerificationQr::signUrl(['r' => 'G', 's' => 'Guru Uji', 'i' => '198101012010011001', 'd' => 'Laporan Hasil Ujian', 'u' => 'Asesmen Sumatif', 'm' => 'Matematika', 'k' => 'Kelas 6A', 't' => now()->timestamp]);
         $token = basename((string) parse_url($url, PHP_URL_PATH));
-        $this->assertLessThanOrEqual(125, strlen($url));
+        $this->assertSame(27, strlen($token));
+        $this->assertLessThanOrEqual(58, strlen($url));
         [$id, $signature] = explode('.', $token, 2);
         Storage::disk('local')->assertExists("qr-verifications/{$id}.json");
         $stored = json_decode(Storage::disk('local')->get("qr-verifications/{$id}.json"), true, 16, JSON_THROW_ON_ERROR);
@@ -62,6 +63,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertNotFalse($pngImage);
         $matrix = (new \ReflectionMethod(DocumentVerificationQr::class, 'encode'))->invoke(null, $url, 'Q');
         $matrixSize = count($matrix);
+        $this->assertLessThanOrEqual(37, $matrixSize, 'Compact verification URL must fit QR matrix version 5 or smaller.');
         $moduleSize = max(6, (int) floor(320 / $matrixSize));
         $expectedCanvasSize = ($matrixSize + 8) * $moduleSize;
         $this->assertSame($expectedCanvasSize, imagesx($pngImage));
@@ -124,8 +126,9 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         foreach (['https://madrasah.sch.id', 'https://madrasah-negeri-contoh.sch.id', 'https://subdomain-panjang.nama-madrasah-kabupaten.sch.id'] as $host) {
             \Illuminate\Support\Facades\URL::forceRootUrl($host);
             $url = DocumentVerificationQr::signUrl(['t' => 'exam', 'd' => now()->format('Ymd')]);
-            $this->assertLessThanOrEqual(125, strlen($url));
             $token = basename((string) parse_url($url, PHP_URL_PATH));
+            $this->assertSame(27, strlen($token));
+            $this->assertLessThanOrEqual(58, strlen($url));
             $this->assertSame('Kepala Madrasah', DocumentVerificationQr::verify($token)['role']);
             $this->assertStringContainsString('<svg', DocumentVerificationQr::svg($url));
             \Illuminate\Support\Facades\URL::forceRootUrl(null);
@@ -139,6 +142,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
             $this->get('/v/'.$token)->assertOk()->assertSee('DOKUMEN SAH &amp; TERVERIFIKASI', false);
             $forged = substr($token, 0, -1).strtr(substr($token, -1), 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', 'QRSTUVWXYZabcdefABCDEFGHIJKLMNOPwxyz0123456789-_ghijklmnopqrstuv');
             $this->get('/v/'.$forged)->assertForbidden();
+            $this->get('/v/'.strtoupper($token))->assertForbidden();
         }
         \Illuminate\Support\Facades\URL::forceRootUrl(null);
     }
