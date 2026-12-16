@@ -55,12 +55,34 @@ $documentVerificationHandler = function (\Illuminate\Http\Request $request) {
         .(($subjectName = trim((string) data_get($verified, 'subject_name', '-'))) !== '' && $subjectName !== '-' ? '<div><dt>Mata Pelajaran</dt><dd>'.e($subjectName).'</dd></div>' : '')
         .'<div><dt>'.($examTitle === '' || $examTitle === '-' ? (($subjectName === '' || $subjectName === '-') ? 'Cakupan Dokumen' : 'Kelas / Rombel') : 'Kelas / Rombel').'</dt><dd>'.e((string) data_get($verified, 'class_name', '-')).'</dd></div>'
         .'<div class="signer"><dt>Nama Penandatangan</dt><dd>'.e((string) data_get($verified, 'signer_name', '-')).'</dd><dt style="margin-top:12px">Jabatan</dt><dd>'.e((string) data_get($verified, 'role', '-')).'</dd><dt style="margin-top:12px">NIP Penandatangan</dt><dd>NIP. '.e((string) data_get($verified, 'signer_nip', '-')).'</dd></div>'
-        .'<div><dt>Nama Madrasah</dt><dd>'.e((string) $schoolName).'</dd></div><div><dt>Tanggal &amp; Waktu Pengesahan Elektronik</dt><dd>'.e($issuedAt).'</dd></div></div></dl></main></body></html>';
+        .'<div><dt>Nama Madrasah</dt><dd>'.e((string) $schoolName).'</dd></div><div><dt>Tanggal &amp; Waktu Pengesahan Elektronik</dt><dd>'.e($issuedAt).'</dd></div></div>'
+        .(is_string(data_get($verified, 'pdf_sha256')) ? '<section style="margin-top:24px;padding:16px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px"><strong>Nilai Hash Dokumen (SHA-256)</strong><p class="code">'.e(substr((string) $verified['pdf_sha256'], 0, 24)).'…</p></section>' : '')
+        .'<section style="margin-top:24px;padding:20px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px"><h2>Validasi Keaslian Naskah</h2><p>Unggah berkas naskah PDF yang Anda miliki untuk memeriksa keaslian dan keutuhan isinya terhadap arsip sistem.</p><form method="post" action="/v/'.e((string) $token).'/verify-pdf" enctype="multipart/form-data"><input type="hidden" name="_token" value="'.e(csrf_token()).'"><input type="file" name="document" accept="application/pdf,.pdf" required><button type="submit" style="margin-top:12px;padding:12px 18px;background:#1d4ed8;color:white;border:0;border-radius:8px;font-weight:700">VALIDASI NASKAH</button></form></section></dl></main></body></html>';
 
     return response($html, 200, ['Content-Type' => 'text/html; charset=UTF-8', 'X-Content-Type-Options' => 'nosniff']);
 };
 
 Route::get('/verify/document', $documentVerificationHandler)->middleware('throttle:30,1')->name('documents.verify');
+Route::post('/v/{token}/verify-pdf', function (\\Illuminate\\Http\\Request $request, string $token) {
+    abort_if($token !== strtolower($token), 403, 'Tanda tangan digital tidak valid.');
+    $verified = DocumentVerificationQr::verify($token);
+    abort_if($verified === null, 403, 'Tanda tangan digital tidak valid.');
+    $validated = $request->validate(['document' => ['required', 'file', 'mimes:pdf', 'max:20480']]);
+    $archiveHash = data_get($verified, 'pdf_sha256');
+    $message = 'Arsip dokumen lama belum merekam hash file biner PDF sehingga pencocokan sidik jari tidak tersedia.';
+    $tone = 'neutral';
+    if (is_string($archiveHash) && preg_match('/^[a-f0-9]{64}$/', $archiveHash)) {
+        $uploadedHash = hash_file('sha256', $validated['document']->getRealPath());
+        $matched = is_string($uploadedHash) && hash_equals($archiveHash, $uploadedHash);
+        $tone = $matched ? 'success' : 'danger';
+        $message = $matched
+            ? 'NASKAH ASLI & TERVERIFIKASI — Sidik jari SHA-256 berkas PDF yang diunggah 100% identik dengan dokumen asli yang diterbitkan sistem (tidak mengalami perubahan).'
+            : 'PERINGATAN: NASKAH TIDAK COCOK / TELAH DIMODIFIKASI — Sidik jari SHA-256 berkas PDF berbeda dengan dokumen asli yang diterbitkan sistem.';
+    }
+    $colors = ['success' => '#166534;background:#dcfce7', 'danger' => '#991b1b;background:#fee2e2', 'neutral' => '#334155;background:#f1f5f9'];
+    return response('<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Validasi Keaslian Naskah</title><body style="font-family:Arial,sans-serif;background:#f1f5f9;padding:24px"><main style="max-width:760px;margin:auto;background:white;padding:28px;border-radius:14px"><h1>Validasi Keaslian Naskah</h1><p style="padding:18px;border-radius:10px;font-weight:700;color:'.explode(';', $colors[$tone])[0].';'.explode(';', $colors[$tone])[1].'">'.e($message).'</p><a href="/v/'.e($token).'">Kembali ke Sertifikat Verifikasi</a></main></body></html>', 200, ['Content-Type' => 'text/html; charset=UTF-8', 'X-Content-Type-Options' => 'nosniff']);
+})->middleware('throttle:10,1')->name('documents.verify.pdf');
+
 Route::get('/v/{token}', $documentVerificationHandler)
     ->where('token', '(?:[A-Za-z0-9]{8,36}\\.[A-Za-z0-9]{16}|[A-Za-z0-9]{8,36}\\.[A-Za-z0-9]{64}|[A-Za-z0-9_-]{1,256}\\.[A-Za-z0-9_-]{14})')->middleware('throttle:30,1')->name('documents.verify.short');
 
