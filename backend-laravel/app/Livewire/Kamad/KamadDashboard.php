@@ -667,7 +667,7 @@ class KamadDashboard extends Component
         $zipBinary = file_get_contents($temp);
         @unlink($temp);
         if (! is_string($zipBinary) || $zipBinary === '') {
-            throw new \\RuntimeException('Bundel bukti fisik PKKM gagal dibaca setelah dibuat.');
+            throw new \RuntimeException('Bundel bukti fisik PKKM gagal dibaca setelah dibuat.');
         }
 
         return response($zipBinary, 200, [
