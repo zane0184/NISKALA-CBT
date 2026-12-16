@@ -18,10 +18,10 @@
         .signature-block { width: 100%; margin-top: 22px; border-collapse: collapse; page-break-inside: avoid; break-inside: avoid; }
         .signature-block tr, .signature-block td { page-break-inside: avoid; break-inside: avoid; }
         .signature-block td { width: 50%; padding: 2px 12px; border: 0; text-align: center; vertical-align: top; }
-        .signature-label { width: 180px; display: inline-block; text-align: left; }
+        .signature-label { width: 245px; display: inline-block; text-align: left; }
         .signature-qr { display: block; width: 95px; height: 95px; margin: 5px auto 4px; }
-        .signature-name, .signature-nip { width: 180px; display: inline-block; text-align: left; }
-        .signature-name { font-weight: bold; text-decoration: underline; }
+        .signature-name, .signature-nip { width: 245px; display: inline-block; text-align: left; }
+        .signature-name { font-weight: bold; text-decoration: underline; white-space: nowrap; }
         .signature-nip { margin-top: 2px; }
         .empty-row { text-align: center !important; padding: 10px !important; }
     </style>
