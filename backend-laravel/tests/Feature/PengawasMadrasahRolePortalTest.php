@@ -148,7 +148,9 @@ class PengawasMadrasahRolePortalTest extends TestCase
 
         if (class_exists(\ZipArchive::class)) {
             $profile = SchoolProfile::query()->firstOrFail();
-            $profile->setSupervisorProfile((string) $pengawas->id, '198801012010011205', 'ASN');
+            // Missing optional signer NIPs must not block report downloads.
+            $profile->setSupervisorProfile((string) $pengawas->id, null, null);
+            $profile->setPrincipalProfile(null, null);
             $profile->save();
 
             $assessment = Assessment::factory()->create([
@@ -163,11 +165,11 @@ class PengawasMadrasahRolePortalTest extends TestCase
                 'locked_at' => now(),
             ]);
 
-            $pdfResponse = $this->get(route('pengawas.teachers.performance.pdf'));
+            $pdfResponse = $this->get(route('pengawas.teachers.performance.pdf', ['search' => '', 'subject' => '', 'predicate' => '']));
             $pdfResponse->assertOk();
             $this->assertStringContainsString('attachment', (string) $pdfResponse->headers->get('content-disposition'));
 
-            $excelResponse = $this->get(route('pengawas.teachers.performance.excel'));
+            $excelResponse = $this->get(route('pengawas.teachers.performance.excel', ['search' => '', 'subject' => '', 'predicate' => '']));
             $excelResponse->assertOk();
             $this->assertStringContainsString('attachment', (string) $excelResponse->headers->get('content-disposition'));
 
@@ -179,6 +181,11 @@ class PengawasMadrasahRolePortalTest extends TestCase
             $this->assertSame(true, $archive->open($zipPath));
             $this->assertGreaterThan(0, $archive->numFiles);
             $archive->close();
+
+            Exam::query()->delete();
+            $this->get(route('pengawas.reports.bundle-zip'))
+                ->assertRedirect(route('pengawas.reports'))
+                ->assertSessionHas('warning');
         }
 
         $this->get('/pengawas/teachers')
