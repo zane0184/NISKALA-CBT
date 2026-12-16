@@ -170,7 +170,7 @@ class PengawasMadrasahRolePortalTest extends TestCase
             $this->assertStringContainsString('attachment', (string) $pdfResponse->headers->get('content-disposition'));
             $pdfBytes = $pdfResponse->getContent();
             $this->assertStringStartsWith('%PDF-', $pdfBytes);
-            $this->assertMatchesRegularExpression('/\/MediaBox\s*\[\s*0\s+0\s+841(?:\.\d+)?\s+595(?:\.\d+)?\s*\]/', $pdfBytes);
+            $this->assertMatchesRegularExpression('/\/MediaBox\s*\[\s*0(?:\.0+)?\s+0(?:\.0+)?\s+841(?:\.\d+)?\s+595(?:\.\d+)?\s*\]/', $pdfBytes);
 
             $layoutHtml = view('reports.pdf.teacher-performance', [
                 'rows' => [[
