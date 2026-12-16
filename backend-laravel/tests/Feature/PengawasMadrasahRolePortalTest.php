@@ -146,21 +146,6 @@ class PengawasMadrasahRolePortalTest extends TestCase
             'full_name' => 'Guru Rapor Uji',
         ]);
 
-        $this->get('/pengawas/teachers')
-            ->assertOk()
-            ->assertSee('Guru Rapor Uji')
-            ->assertSee('Catatan Pembinaan');
-        $this->get('/pengawas/reports')
-            ->assertOk()
-            ->assertSee('Filter Arsip Ujian')
-            ->assertSee('Semua guru')
-            ->assertSee('Semua mata pelajaran')
-            ->assertDontSee('bg-red-50 px-4 py-2 text-sm font-semibold text-red-700');
-
-        $this->get(route('pengawas.reports.bundle-zip'))
-            ->assertRedirect(route('pengawas.reports'))
-            ->assertSessionHas('warning', 'Belum ada dokumen laporan ujian yang tersedia untuk dibundel ke ZIP.');
-
         if (class_exists(\ZipArchive::class)) {
             $profile = SchoolProfile::query()->firstOrFail();
             $profile->setSupervisorProfile((string) $pengawas->id, '198801012010011205', 'ASN');
@@ -187,6 +172,23 @@ class PengawasMadrasahRolePortalTest extends TestCase
             $this->assertGreaterThan(0, $archive->numFiles);
             $archive->close();
         }
+
+        $this->get('/pengawas/teachers')
+            ->assertOk()
+            ->assertSee('Guru Rapor Uji')
+            ->assertSee('Catatan Pembinaan');
+        $this->get('/pengawas/reports')
+            ->assertOk()
+            ->assertSee('Filter Arsip Ujian')
+            ->assertSee('Semua guru')
+            ->assertSee('Semua mata pelajaran')
+            ->assertDontSee('bg-red-50 px-4 py-2 text-sm font-semibold text-red-700');
+
+        $this->get(route('pengawas.reports.bundle-zip'))
+            ->assertRedirect(route('pengawas.reports'))
+            ->assertSessionHas('warning', 'Belum ada dokumen laporan ujian yang tersedia untuk dibundel ke ZIP.');
+
+
 
         Livewire::actingAs($pengawas)
             ->test(\App\Livewire\Kamad\KamadDashboard::class)
