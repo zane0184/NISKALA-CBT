@@ -284,7 +284,7 @@ class KamadDashboard extends Component
                 'role' => 'K', 'signer_name' => $school->principal_name ?: '-', 'signer_nip' => $school->principal_nip ?: '-',
             ])),
             'supervisorQr' => DocumentVerificationQr::dataUri(DocumentVerificationQr::signUrl($base + [
-                'role' => 'P', 'signer_name' => $actor->name, 'signer_nip' => $supervisorNip,
+                'role' => 'Pengawas Madrasah', 'signer_name' => $actor->name, 'signer_nip' => $supervisorNip,
             ])),
             'supervisorNip' => $supervisorNip,
         ];
