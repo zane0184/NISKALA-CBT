@@ -14,7 +14,7 @@ final class DocumentVerificationQr
     {
         $role = (string) ($payload['r'] ?? $payload['role'] ?? 'K');
         $metadata = [
-            'role' => in_array($role, ['P', 'Pengawas / Proktor'], true) ? 'Pengawas / Proktor' : (in_array($role, ['G', 'Guru Mata Pelajaran'], true) ? 'Guru Mata Pelajaran' : 'Kepala Madrasah'),
+            'role' => in_array($role, ['Pengawas Madrasah'], true) ? 'Pengawas Madrasah' : (in_array($role, ['P', 'Pengawas / Proktor'], true) ? 'Pengawas / Proktor' : (in_array($role, ['G', 'Guru Mata Pelajaran'], true) ? 'Guru Mata Pelajaran' : 'Kepala Madrasah')),
             'signer_name' => self::clean($payload['s'] ?? $payload['signer_name'] ?? $payload['n'] ?? $payload['signer'] ?? '-'),
             'signer_nip' => self::clean($payload['i'] ?? $payload['signer_nip'] ?? '-'),
             'school_name' => self::clean($payload['school_name'] ?? $payload['school'] ?? '-'),
