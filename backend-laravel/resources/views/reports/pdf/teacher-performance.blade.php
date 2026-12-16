@@ -68,8 +68,8 @@
                 <th>Kualitas Konstruksi Butir Soal &amp; PKB</th>
                 <th>Skor Observasi</th>
                 <th>4 Indikator Otomatis CBT</th>
-                <th>Nilai Akhir &amp; Predikat PKG</th>
-                <th>Prioritas PKB, Catatan &amp; Verifikasi</th>
+                <th>Nilai &amp; Predikat PKG</th>
+                <th>Prioritas PKB &amp; Verifikasi</th>
             </tr>
         </thead>
         <tbody>
