@@ -543,7 +543,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $url = DocumentVerificationQr::signUrl(['document_type' => 'Laporan Uji']);
         $token = basename((string) parse_url($url, PHP_URL_PATH));
         [$id] = explode('.', $token, 2);
-        $originalPdf = "%PDF-1.4\\noriginal document bytes\\n%%EOF";
+        $originalPdf = "%PDF-1.4\noriginal document bytes\n%%EOF";
         $sha256 = DocumentVerificationQr::attachPdfSha256([$id], $originalPdf);
         $archive = json_decode(Storage::disk('local')->get("qr-verifications/{$id}.json"), true, 16, JSON_THROW_ON_ERROR);
         $this->assertSame($sha256, $archive['pdf_sha256']);
