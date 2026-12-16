@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Kamad;
 
+use App\Models\AcademicYear;
 use App\Models\Exam;
 use App\Models\ExamAttemptScoreCurrent;
 use App\Models\ExamParticipant;
@@ -17,6 +18,7 @@ use App\Models\TeacherProfile;
 use App\Support\SupervisionNotesStore;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 
 class KamadDashboard extends Component
@@ -31,7 +33,8 @@ class KamadDashboard extends Component
     public string $teacherSearch = '';
     public string $teacherSubjectFilter = '';
     public string $performanceFilter = '';
-    public string $supervisionStatus = 'Perlu Pembinaan';\n    public string $selectedAcademicYearId = '';
+    public string $supervisionStatus = 'Perlu Pembinaan';
+    public string $selectedAcademicYearId = '';
     public int $pkgPedagogical = 3;
     public int $pkgPersonality = 3;
     public int $pkgSocial = 3;
