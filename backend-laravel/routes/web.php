@@ -40,6 +40,8 @@ $documentVerificationHandler = function (\Illuminate\Http\Request $request) {
 
     $profile = \App\Models\SchoolProfile::query()->first() ?? \App\Models\Tenant::query()->first();
     $schoolName = data_get($profile, 'name') ?: config('app.name');
+    $logoDataUri = DocumentVerificationQr::madrasahLogoDataUri();
+    $logoHtml = is_string($logoDataUri) ? '<div style="text-align: center; margin-bottom: 12px;"><img src="'.e($logoDataUri).'" alt="Logo Madrasah" style="width: 72px; height: 72px; object-fit: contain; display: inline-block;"></div>' : '';
     $issuedAt = (string) data_get($verified, 'issued_at', data_get($verified, 'd', ''));
     try {
         $issuedAt = is_numeric($issuedAt)
@@ -49,7 +51,7 @@ $documentVerificationHandler = function (\Illuminate\Http\Request $request) {
     $code = (string) data_get($verified, 'verification_code', '-');
     $html = '<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sertifikat Verifikasi TTE</title><style>'
         .'*{box-sizing:border-box}body{font-family:Arial,sans-serif;background:#f1f5f9;margin:0;padding:32px;color:#172033}.card{max-width:760px;margin:auto;background:#fff;border:1px solid #dbe3ed;border-radius:18px;padding:34px;box-shadow:0 12px 35px #0f172a12}.eyebrow{color:#64748b;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase}.status{display:inline-block;margin:18px 0;padding:10px 14px;border-radius:999px;background:#dcfce7;color:#166534;font-weight:800;font-size:13px}h1{font-size:25px;margin:8px 0 4px}.code{font-family:monospace;background:#f1f5f9;border:1px dashed #94a3b8;padding:12px;border-radius:8px;word-break:break-all}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px 28px;margin-top:24px}dt{font-size:11px;color:#64748b;font-weight:700;text-transform:uppercase;letter-spacing:.5px}dd{margin:6px 0 0;font-size:15px;font-weight:600;overflow-wrap:anywhere}.signer{grid-column:1/-1;border-top:1px solid #e2e8f0;padding-top:18px}@media(max-width:560px){body{padding:12px}.card{padding:22px}.grid{grid-template-columns:1fr}.signer{grid-column:auto}}</style></head><body>'
-        .'<main class="card"><p class="eyebrow">Sertifikat Verifikasi Tanda Tangan Elektronik Kedinasan</p><h1>'.e((string) $schoolName).'</h1><p class="status">DOKUMEN SAH &amp; TERVERIFIKASI</p><dl><dt>Kode Verifikasi Elektronik</dt><dd class="code">'.e($code).'</dd><div class="grid">'
+        .'<main class="card">'.$logoHtml.'<p class="eyebrow">Sertifikat Verifikasi Tanda Tangan Elektronik Kedinasan</p><h1>'.e((string) $schoolName).'</h1><p class="status">DOKUMEN SAH &amp; TERVERIFIKASI</p><dl><dt>Kode Verifikasi Elektronik</dt><dd class="code">'.e($code).'</dd><div class="grid">'
         .'<div><dt>Jenis Dokumen / Laporan</dt><dd>'.e((string) data_get($verified, 'document_type', 'Laporan Penilaian')).'</dd></div>'
         .(($examTitle = trim((string) data_get($verified, 'exam_title', '-'))) !== '' && $examTitle !== '-' ? '<div><dt>Nama Ujian</dt><dd>'.e($examTitle).'</dd></div>' : '')
         .(($subjectName = trim((string) data_get($verified, 'subject_name', '-'))) !== '' && $subjectName !== '-' ? '<div><dt>Mata Pelajaran</dt><dd>'.e($subjectName).'</dd></div>' : '')
@@ -80,7 +82,11 @@ Route::post('/v/{token}/verify-pdf', function (\Illuminate\Http\Request $request
             : 'PERINGATAN: NASKAH TIDAK COCOK / TELAH DIMODIFIKASI — Sidik jari SHA-256 berkas PDF berbeda dengan dokumen asli yang diterbitkan sistem.';
     }
     $colors = ['success' => '#166534;background:#dcfce7', 'danger' => '#991b1b;background:#fee2e2', 'neutral' => '#334155;background:#f1f5f9'];
-    return response('<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Validasi Keaslian Naskah</title><body style="font-family:Arial,sans-serif;background:#f1f5f9;padding:24px"><main style="max-width:760px;margin:auto;background:white;padding:28px;border-radius:14px"><h1>Validasi Keaslian Naskah</h1><p style="padding:18px;border-radius:10px;font-weight:700;color:'.explode(';', $colors[$tone])[0].';'.explode(';', $colors[$tone])[1].'">'.e($message).'</p><a href="/v/'.e($token).'">Kembali ke Sertifikat Verifikasi</a></main></body></html>', 200, ['Content-Type' => 'text/html; charset=UTF-8', 'X-Content-Type-Options' => 'nosniff']);
+    $logoDataUri = DocumentVerificationQr::madrasahLogoDataUri();
+    $logoHtml = is_string($logoDataUri) ? '<div style="text-align: center; margin-bottom: 12px;"><img src="'.e($logoDataUri).'" alt="Logo Madrasah" style="width: 72px; height: 72px; object-fit: contain; display: inline-block;"></div>' : '';
+    $profile = \\App\\Models\\SchoolProfile::query()->first() ?? \\App\\Models\\Tenant::query()->first();
+    $schoolName = data_get($profile, 'name') ?: config('app.name');
+    return response('<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Validasi Keaslian Naskah</title><body style="font-family:Arial,sans-serif;background:#f1f5f9;padding:24px"><main style="max-width:760px;margin:auto;background:white;padding:28px;border-radius:14px">'.$logoHtml.'<h1>'.e((string) $schoolName).'</h1><h2>Validasi Keaslian Naskah</h2><p style="padding:18px;border-radius:10px;font-weight:700;color:'.explode(';', $colors[$tone])[0].';'.explode(';', $colors[$tone])[1].'">'.e($message).'</p><a href="/v/'.e($token).'">Kembali ke Sertifikat Verifikasi</a></main></body></html>', 200, ['Content-Type' => 'text/html; charset=UTF-8', 'X-Content-Type-Options' => 'nosniff']);
 })->middleware('throttle:10,1')->name('documents.verify.pdf');
 
 Route::get('/v/{token}', $documentVerificationHandler)
