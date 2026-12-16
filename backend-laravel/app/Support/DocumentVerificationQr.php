@@ -9,9 +9,12 @@ use InvalidArgumentException;
 
 final class DocumentVerificationQr
 {
-    private const DATA_CODEWORDS = [1 => 9, 2 => 16, 3 => 26, 4 => 36, 5 => 46, 6 => 60, 7 => 66, 8 => 86, 9 => 100, 10 => 122, 11 => 140, 12 => 158];
-    private const ECC_PER_BLOCK = [1 => 17, 2 => 28, 3 => 22, 4 => 16, 5 => 22, 6 => 28, 7 => 26, 8 => 26, 9 => 24, 10 => 28, 11 => 24, 12 => 28];
-    private const BLOCK_COUNT = [1 => 1, 2 => 1, 3 => 2, 4 => 4, 5 => 4, 6 => 4, 7 => 5, 8 => 6, 9 => 8, 10 => 8, 11 => 11, 12 => 11];
+    private const DATA_CODEWORDS_H = [1 => 9, 2 => 16, 3 => 26, 4 => 36, 5 => 46, 6 => 60, 7 => 66, 8 => 86, 9 => 100, 10 => 122, 11 => 140, 12 => 158];
+    private const DATA_CODEWORDS_Q = [1 => 13, 2 => 22, 3 => 34, 4 => 48, 5 => 62, 6 => 76, 7 => 88, 8 => 110, 9 => 132, 10 => 154, 11 => 180, 12 => 206];
+    private const ECC_PER_BLOCK_H = [1 => 17, 2 => 28, 3 => 22, 4 => 16, 5 => 22, 6 => 28, 7 => 26, 8 => 26, 9 => 24, 10 => 28, 11 => 24, 12 => 28];
+    private const BLOCK_COUNT_H = [1 => 1, 2 => 1, 3 => 2, 4 => 4, 5 => 4, 6 => 4, 7 => 5, 8 => 6, 9 => 8, 10 => 8, 11 => 11, 12 => 11];
+    private const ECC_PER_BLOCK_Q = [1 => 13, 2 => 22, 3 => 18, 4 => 26, 5 => 18, 6 => 24, 7 => 18, 8 => 22, 9 => 20, 10 => 24, 11 => 28, 12 => 26];
+    private const BLOCK_COUNT_Q = [1 => 1, 2 => 1, 3 => 2, 4 => 2, 5 => 4, 6 => 4, 7 => 6, 8 => 6, 9 => 8, 10 => 8, 11 => 8, 12 => 10];
     private const ALIGNMENT_CENTERS = [2 => [6, 18], 3 => [6, 22], 4 => [6, 26], 5 => [6, 30], 6 => [6, 34], 7 => [6, 22, 38], 8 => [6, 24, 42], 9 => [6, 26, 46], 10 => [6, 28, 50], 11 => [6, 30, 54], 12 => [6, 32, 58]];
 
     public static function signUrl(array $payload): string
@@ -133,9 +136,9 @@ final class DocumentVerificationQr
         }
     }
 
-    public static function svg(string $text, int $points = 88): string
+    public static function svg(string $text, int $points = 88, string $ecc = 'Q'): string
     {
-        $matrix = self::encode($text);
+        $matrix = self::encode($text, $ecc);
         $n = count($matrix);
         $path = '';
         foreach ($matrix as $y => $row) foreach ($row as $x => $dark) {
@@ -145,15 +148,17 @@ final class DocumentVerificationQr
         return '<svg xmlns="http://www.w3.org/2000/svg" width="'.$points.'pt" height="'.$points.'pt" viewBox="0 0 '.$size.' '.$size.'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="'.$path.'" fill="#000"/></svg>';
     }
 
-    public static function dataUri(string $text, int $points = 88, int $pixels = 300): string
+    public static function dataUri(string $text, int $points = 88, int $pixels = 300, string $ecc = 'Q'): string
     {
         if (! extension_loaded('gd') || ! function_exists('imagecreatetruecolor')) {
-            return 'data:image/svg+xml;base64,'.base64_encode(self::svg($text, $points));
+            return 'data:image/svg+xml;base64,'.base64_encode(self::svg($text, $points, $ecc));
         }
 
-        $matrix = self::encode($text);
-        $modules = count($matrix) + 8;
-        $pixels = max(280, $pixels);
+        $matrix = self::encode($text, $ecc);
+        $matrixSize = count($matrix);
+        $quietZone = 4;
+        $moduleSize = max(6, (int) floor(320 / $matrixSize));
+        $pixels = ($matrixSize + 2 * $quietZone) * $moduleSize;
         $image = imagecreatetruecolor($pixels, $pixels);
         $white = imagecolorallocate($image, 255, 255, 255);
         $black = imagecolorallocate($image, 0, 0, 0);
@@ -162,10 +167,10 @@ final class DocumentVerificationQr
         foreach ($matrix as $y => $row) {
             foreach ($row as $x => $dark) {
                 if (! $dark) continue;
-                $left = (int) floor(($x + 4) * $pixels / $modules);
-                $top = (int) floor(($y + 4) * $pixels / $modules);
-                $right = (int) ceil(($x + 5) * $pixels / $modules) - 1;
-                $bottom = (int) ceil(($y + 5) * $pixels / $modules) - 1;
+                $left = ($x + $quietZone) * $moduleSize;
+                $top = ($y + $quietZone) * $moduleSize;
+                $right = $left + $moduleSize - 1;
+                $bottom = $top + $moduleSize - 1;
                 imagefilledrectangle($image, $left, $top, $right, $bottom, $black);
             }
         }
@@ -178,7 +183,7 @@ final class DocumentVerificationQr
         imagedestroy($image);
 
         if (! is_string($pngBinary) || $pngBinary === '') {
-            return 'data:image/svg+xml;base64,'.base64_encode(self::svg($text, $points));
+            return 'data:image/svg+xml;base64,'.base64_encode(self::svg($text, $points, $ecc));
         }
 
         return 'data:image/png;base64,'.base64_encode($pngBinary);
@@ -201,16 +206,16 @@ final class DocumentVerificationQr
                 return;
             }
 
-            $boxSize = (int) round($pixels * 0.22);
+            $boxSize = max(1, (int) round($pixels * 0.18));
             $center = intdiv($pixels, 2);
             $boxLeft = $center - intdiv($boxSize, 2);
             $boxTop = $center - intdiv($boxSize, 2);
             $white = imagecolorallocate($image, 255, 255, 255);
-            $border = imagecolorallocate($image, 226, 232, 240);
+            $border = imagecolorallocate($image, 203, 213, 225);
             imagefilledrectangle($image, $boxLeft, $boxTop, $boxLeft + $boxSize - 1, $boxTop + $boxSize - 1, $white);
             imagerectangle($image, $boxLeft, $boxTop, $boxLeft + $boxSize - 1, $boxTop + $boxSize - 1, $border);
 
-            $logoMax = (int) round($pixels * 0.18);
+            $logoMax = max(1, (int) round($pixels * 0.15));
             $scale = min($logoMax / $sourceWidth, $logoMax / $sourceHeight);
             $targetWidth = max(1, (int) round($sourceWidth * $scale));
             $targetHeight = max(1, (int) round($sourceHeight * $scale));
@@ -256,11 +261,15 @@ final class DocumentVerificationQr
         }
     }
 
-    private static function encode(string $text): array
+    private static function encode(string $text, string $ecc = 'Q'): array
     {
+        if (! in_array($ecc, ['Q', 'H'], true)) throw new InvalidArgumentException('Unsupported QR error correction level.');
+        $dataTable = $ecc === 'H' ? self::DATA_CODEWORDS_H : self::DATA_CODEWORDS_Q;
+        $eccTable = $ecc === 'H' ? self::ECC_PER_BLOCK_H : self::ECC_PER_BLOCK_Q;
+        $blockTable = $ecc === 'H' ? self::BLOCK_COUNT_H : self::BLOCK_COUNT_Q;
         $length = strlen($text);
         $version = null;
-        foreach (self::DATA_CODEWORDS as $candidate => $dataCodewords) {
+        foreach ($dataTable as $candidate => $dataCodewords) {
             $countBits = $candidate < 10 ? 8 : 16;
             $capacity = intdiv($dataCodewords * 8 - 4 - $countBits, 8);
             if ($length <= $capacity) {
@@ -269,7 +278,7 @@ final class DocumentVerificationQr
             }
         }
         if ($version === null) {
-            throw new InvalidArgumentException('Verification URL exceeds QR version 12-H byte capacity.');
+            throw new InvalidArgumentException('Verification URL exceeds QR version 12-'.$ecc.' byte capacity.');
         }
 
         $countBits = $version < 10 ? 8 : 16;
@@ -277,7 +286,7 @@ final class DocumentVerificationQr
         self::appendBits($bits, $length, $countBits);
         for ($i = 0; $i < $length; $i++) self::appendBits($bits, ord($text[$i]), 8);
 
-        $maxBits = self::DATA_CODEWORDS[$version] * 8;
+        $maxBits = $dataTable[$version] * 8;
         for ($i = 0; $i < min(4, $maxBits - count($bits)); $i++) $bits[] = 0;
         while (count($bits) % 8) $bits[] = 0;
 
@@ -287,11 +296,11 @@ final class DocumentVerificationQr
             for ($j = 0; $j < 8; $j++) $byte = ($byte << 1) | $bits[$i + $j];
             $data[] = $byte;
         }
-        for ($pad = 0; count($data) < self::DATA_CODEWORDS[$version]; $pad++) {
+        for ($pad = 0; count($data) < $dataTable[$version]; $pad++) {
             $data[] = $pad % 2 ? 0x11 : 0xEC;
         }
 
-        $blockCount = self::BLOCK_COUNT[$version];
+        $blockCount = $blockTable[$version];
         $shortBlockLength = intdiv(count($data), $blockCount);
         $longBlockCount = count($data) % $blockCount;
         $shortBlockCount = $blockCount - $longBlockCount;
@@ -301,7 +310,7 @@ final class DocumentVerificationQr
             $blockLength = $shortBlockLength + ($i >= $shortBlockCount ? 1 : 0);
             $block = array_slice($data, $offset, $blockLength);
             $offset += $blockLength;
-            $blocks[] = ['data' => $block, 'ecc' => self::reedSolomon($block, self::ECC_PER_BLOCK[$version])];
+            $blocks[] = ['data' => $block, 'ecc' => self::reedSolomon($block, $eccTable[$version])];
         }
 
         $words = [];
@@ -310,7 +319,7 @@ final class DocumentVerificationQr
                 if (isset($block['data'][$i])) $words[] = $block['data'][$i];
             }
         }
-        for ($i = 0; $i < self::ECC_PER_BLOCK[$version]; $i++) {
+        for ($i = 0; $i < $eccTable[$version]; $i++) {
             foreach ($blocks as $block) $words[] = $block['ecc'][$i];
         }
 
@@ -378,7 +387,7 @@ final class DocumentVerificationQr
                     }
                 }
             }
-            self::format($candidate, $mask);
+            self::format($candidate, $mask, $ecc);
             if ($version >= 7) self::versionInformation($candidate, $version);
             $score = self::penalty($candidate);
             if ($score < $bestScore) {
@@ -415,6 +424,6 @@ final class DocumentVerificationQr
     private static function reedSolomon(array $data, int $degree): array { $generator = [1]; for ($i = 0; $i < $degree; $i++) { $next = array_fill(0, count($generator) + 1, 0); foreach ($generator as $j => $coef) { $next[$j] ^= $coef; $next[$j + 1] ^= self::multiply($coef, self::power($i)); } $generator = $next; } $result = array_merge($data, array_fill(0, $degree, 0)); foreach ($data as $i => $_) { $factor = $result[$i]; if ($factor) for ($j = 0; $j < count($generator); $j++) $result[$i + $j] ^= self::multiply($generator[$j], $factor); } return array_slice($result, -$degree); }
     private static function mask(int $m, int $x, int $y): bool { return match ($m) { 0 => ($x + $y) % 2 === 0, 1 => $y % 2 === 0, 2 => $x % 3 === 0, 3 => ($x + $y) % 3 === 0, 4 => (intdiv($y, 2) + intdiv($x, 3)) % 2 === 0, 5 => (($x * $y) % 2 + ($x * $y) % 3) === 0, 6 => ((($x * $y) % 2 + ($x * $y) % 3) % 2) === 0, default => ((($x + $y) % 2 + ($x * $y) % 3) % 2) === 0 }; }
     private static function functionCell(int $x, int $y, int $n, int $version): bool { if (($x < 9 && $y < 9) || ($x >= $n - 8 && $y < 9) || ($x < 9 && $y >= $n - 8)) return true; if ($x === 6 || $y === 6) return true; if ($version >= 2) foreach (self::ALIGNMENT_CENTERS[$version] as $cx) foreach (self::ALIGNMENT_CENTERS[$version] as $cy) { if (($cx === 6 && $cy === 6) || ($cx === $n - 7 && $cy === 6) || ($cx === 6 && $cy === $n - 7)) continue; if (abs($x - $cx) <= 2 && abs($y - $cy) <= 2) return true; } if ($version >= 7 && (($x >= $n - 11 && $x <= $n - 9 && $y < 6) || ($y >= $n - 11 && $y <= $n - 9 && $x < 6))) return true; return false; }
-    private static function format(array &$m, int $mask): void { $data = (2 << 3) | $mask; $rem = $data; for ($i = 0; $i < 10; $i++) $rem = ($rem << 1) ^ ((($rem >> 9) & 1) * 0x537); $bits = (($data << 10) | $rem) ^ 0x5412; $n = count($m); for ($i = 0; $i <= 5; $i++) $m[$i][8] = (bool) (($bits >> $i) & 1); $m[7][8] = (bool) (($bits >> 6) & 1); $m[8][8] = (bool) (($bits >> 7) & 1); $m[8][7] = (bool) (($bits >> 8) & 1); for ($i = 9; $i < 15; $i++) $m[8][14 - $i] = (bool) (($bits >> $i) & 1); for ($i = 0; $i < 8; $i++) $m[8][$n - 1 - $i] = (bool) (($bits >> $i) & 1); for ($i = 8; $i < 15; $i++) $m[$n - 15 + $i][8] = (bool) (($bits >> $i) & 1); $m[$n - 8][8] = true; }
+    private static function format(array &$m, int $mask, string $ecc = 'Q'): void { $levelBits = $ecc === 'H' ? 2 : 3; $data = ($levelBits << 3) | $mask; $rem = $data; for ($i = 0; $i < 10; $i++) $rem = ($rem << 1) ^ ((($rem >> 9) & 1) * 0x537); $bits = (($data << 10) | $rem) ^ 0x5412; $n = count($m); for ($i = 0; $i <= 5; $i++) $m[$i][8] = (bool) (($bits >> $i) & 1); $m[7][8] = (bool) (($bits >> 6) & 1); $m[8][8] = (bool) (($bits >> 7) & 1); $m[8][7] = (bool) (($bits >> 8) & 1); for ($i = 9; $i < 15; $i++) $m[8][14 - $i] = (bool) (($bits >> $i) & 1); for ($i = 0; $i < 8; $i++) $m[8][$n - 1 - $i] = (bool) (($bits >> $i) & 1); for ($i = 8; $i < 15; $i++) $m[$n - 15 + $i][8] = (bool) (($bits >> $i) & 1); $m[$n - 8][8] = true; }
     private static function penalty(array $m): int { $n = count($m); $score = 0; $lines = $m; for ($x = 0; $x < $n; $x++) $lines[] = array_column($m, $x); foreach ($lines as $line) { $run = 1; for ($i = 1; $i < $n; $i++) { if ($line[$i] === $line[$i - 1]) { $run++; if ($run === 5) $score += 3; elseif ($run > 5) $score++; } else $run = 1; } $s = implode('', array_map(fn ($v) => $v ? '1' : '0', $line)); $score += (substr_count($s, '10111010000') + substr_count($s, '00001011101')) * 40; } for ($y = 0; $y < $n - 1; $y++) for ($x = 0; $x < $n - 1; $x++) { $v = $m[$y][$x]; if ($m[$y][$x + 1] === $v && $m[$y + 1][$x] === $v && $m[$y + 1][$x + 1] === $v) $score += 3; } $dark = 0; foreach ($m as $row) foreach ($row as $v) if ($v) $dark++; $score += intdiv(abs($dark * 20 - $n * $n * 10), $n * $n) * 10; return $score; }
 }
