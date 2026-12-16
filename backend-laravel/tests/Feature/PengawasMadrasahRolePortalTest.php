@@ -209,6 +209,11 @@ class PengawasMadrasahRolePortalTest extends TestCase
             $this->assertStringContainsString('kop-container', $layoutHtml);
             $this->assertStringContainsString('table-layout: fixed', $layoutHtml);
             $this->assertStringContainsString('font-size: 7.5pt', $layoutHtml);
+            $this->assertStringContainsString('.signature-label { width: 245px; display: inline-block; text-align: left; }', $layoutHtml);
+            $this->assertStringContainsString('.signature-name, .signature-nip { width: 245px; display: inline-block; text-align: left; }', $layoutHtml);
+            $this->assertStringContainsString('.signature-name { font-weight: bold; text-decoration: underline; white-space: nowrap; }', $layoutHtml);
+            $this->assertSame(2, substr_count($layoutHtml, 'class="signature-name"'));
+            $this->assertSame(2, substr_count($layoutHtml, 'class="signature-nip"'));
             foreach ([
                 'Nama Guru &amp; NIP/NUPTK', 'Mata Pelajaran', 'Soal &amp; CP/TP',
                 'Ujian &amp; Analisis', 'Rata-Rata &amp; Tuntas', 'Skor CBT (K.7)',
