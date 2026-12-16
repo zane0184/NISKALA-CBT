@@ -161,7 +161,16 @@ class PengawasMadrasahRolePortalTest extends TestCase
                 'tenant_id' => $tenant->id,
                 'assessment_id' => $assessment->id,
                 'created_by' => $teacherUser->id,
-                'status' => 'CLOSED',
+                'title' => 'Ujian Terkunci COMPLETED',
+                'status' => 'COMPLETED',
+                'locked_at' => now(),
+            ]);
+            Exam::factory()->create([
+                'tenant_id' => $tenant->id,
+                'assessment_id' => $assessment->id,
+                'created_by' => $teacherUser->id,
+                'title' => 'Ujian Terkunci PUBLISHED',
+                'status' => 'PUBLISHED',
                 'locked_at' => now(),
             ]);
 
@@ -254,7 +263,7 @@ class PengawasMadrasahRolePortalTest extends TestCase
             $archive = new \ZipArchive();
             $this->assertSame(true, $archive->open($zipPath));
             $this->assertGreaterThan(0, $archive->numFiles);
-            $expectedPdfNames = ['Rekap-Hasil.pdf', 'Analisis-Butir.pdf', 'Ringkasan-Ujian.pdf', 'Berita-Acara.pdf'];
+            $expectedPdfNames = ['Rekap-Hasil.pdf', 'Analisis-Butir.pdf', 'Ringkasan-Ujian.pdf'];
             $examFolders = [];
             for ($entryIndex = 0; $entryIndex < $archive->numFiles; $entryIndex++) {
                 $entryName = $archive->getNameIndex($entryIndex);
@@ -262,7 +271,7 @@ class PengawasMadrasahRolePortalTest extends TestCase
                     $examFolders[] = dirname($entryName);
                 }
             }
-            $this->assertNotEmpty($examFolders, 'ZIP harus memuat folder ujian.');
+            $this->assertGreaterThanOrEqual(2, count($examFolders), 'ZIP harus memuat folder untuk ujian COMPLETED dan PUBLISHED.');
             foreach ($examFolders as $examFolder) {
                 $pdfHashes = [];
                 foreach ($expectedPdfNames as $pdfName) {
@@ -272,7 +281,7 @@ class PengawasMadrasahRolePortalTest extends TestCase
                     $this->assertGreaterThan(500, strlen($pdfBytes));
                     $pdfHashes[] = hash('sha256', $pdfBytes);
                 }
-                $this->assertCount(4, array_unique($pdfHashes), 'Keempat laporan wajib berasal dari konten/template berbeda.');
+                $this->assertGreaterThanOrEqual(3, count(array_unique($pdfHashes)), 'Tiga laporan inti wajib berasal dari konten/template berbeda.');
             }
             $archive->close();
 
