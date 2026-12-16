@@ -17,6 +17,31 @@ final class DocumentVerificationQr
     private const BLOCK_COUNT_Q = [1 => 1, 2 => 1, 3 => 2, 4 => 2, 5 => 4, 6 => 4, 7 => 6, 8 => 6, 9 => 8, 10 => 8, 11 => 8, 12 => 10];
     private const ALIGNMENT_CENTERS = [2 => [6, 18], 3 => [6, 22], 4 => [6, 26], 5 => [6, 30], 6 => [6, 34], 7 => [6, 22, 38], 8 => [6, 24, 42], 9 => [6, 26, 46], 10 => [6, 28, 50], 11 => [6, 30, 54], 12 => [6, 32, 58]];
 
+    public static function attachPdfSha256(array $verificationIds, string $pdfBinary): string
+    {
+        $sha256 = hash('sha256', $pdfBinary);
+        if ($verificationIds === [] && preg_match_all('/([a-f0-9]{10})\\.[a-f0-9]{16}/', $pdfBinary, $matches)) {
+            $verificationIds = $matches[1];
+        }
+
+        foreach (array_unique($verificationIds) as $id) {
+            if (! is_string($id) || ! preg_match('/^[a-f0-9]{10}$/', $id)) continue;
+            $path = "qr-verifications/{$id}.json";
+            if (! Storage::disk('local')->exists($path)) continue;
+            try {
+                $metadata = json_decode(Storage::disk('local')->get($path), true, 16, JSON_THROW_ON_ERROR);
+                if (! is_array($metadata)) continue;
+                $metadata['pdf_sha256'] = $sha256;
+                $metadata['pdf_size'] = strlen($pdfBinary);
+                Storage::disk('local')->put($path, json_encode($metadata, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+            } catch (\\JsonException) {
+                continue;
+            }
+        }
+
+        return $sha256;
+    }
+
     public static function signUrl(array $payload): string
     {
         $role = (string) ($payload['r'] ?? $payload['role'] ?? 'K');
