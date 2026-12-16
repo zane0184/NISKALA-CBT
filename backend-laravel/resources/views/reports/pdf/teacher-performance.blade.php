@@ -95,21 +95,21 @@
             <td><div class="signature-label">{{ $city }}, {{ $issuedAtText }}</div></td>
         </tr>
         <tr>
-            <td><div class="signature-label">Kepala Madrasah</div></td>
             <td><div class="signature-label">Pengawas Madrasah</div></td>
+            <td><div class="signature-label">Kepala Madrasah</div></td>
         </tr>
         <tr>
-            <td><div class="signature-qr-container"><img class="signature-qr" src="{{ $signatures['principalQr'] }}" width="95" height="95" alt="QR TTE Kepala Madrasah"></div></td>
             <td><div class="signature-qr-container"><img class="signature-qr" src="{{ $signatures['supervisorQr'] }}" width="95" height="95" alt="QR TTE Pengawas Madrasah"></div></td>
+            <td><div class="signature-qr-container"><img class="signature-qr" src="{{ $signatures['principalQr'] }}" width="95" height="95" alt="QR TTE Kepala Madrasah"></div></td>
         </tr>
         <tr>
-            <td>
-                <div class="signature-name">{{ $school->principal_name ?: '-' }}</div><br>
-                <div class="signature-nip">NIP. {{ $school->principal_nip ?: '-' }}</div>
-            </td>
             <td>
                 <div class="signature-name">{{ $supervisorName ?: '-' }}</div><br>
                 <div class="signature-nip">NIP. {{ $signatures['supervisorNip'] ?: '-' }}</div>
+            </td>
+            <td>
+                <div class="signature-name">{{ $school->principal_name ?: '-' }}</div><br>
+                <div class="signature-nip">NIP. {{ $school->principal_nip ?: '-' }}</div>
             </td>
         </tr>
     </table>
