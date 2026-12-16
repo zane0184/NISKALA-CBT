@@ -62,7 +62,7 @@ $documentVerificationHandler = function (\Illuminate\Http\Request $request) {
 
 Route::get('/verify/document', $documentVerificationHandler)->middleware('throttle:30,1')->name('documents.verify');
 Route::get('/v/{token}', $documentVerificationHandler)
-    ->where('token', '[A-Za-z0-9_.-]+')->middleware('throttle:30,1')->name('documents.verify.short');
+    ->where('token', '(?:[A-Za-z0-9]{8,36}\\.[A-Za-z0-9]{16}|[A-Za-z0-9]{8,36}\\.[A-Za-z0-9]{64}|[A-Za-z0-9_-]{1,256}\\.[A-Za-z0-9_-]{14})')->middleware('throttle:30,1')->name('documents.verify.short');
 
 Route::get('/', [AuthWebController::class, 'showLoginForm'])->name('home');
 

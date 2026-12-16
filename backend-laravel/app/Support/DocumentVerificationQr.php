@@ -34,7 +34,7 @@ final class DocumentVerificationQr
             'issued_at' => (string) ($payload['t'] ?? $payload['issued_at'] ?? now()->timestamp),
         ];
 
-        $id = bin2hex(random_bytes(16));
+        $id = bin2hex(random_bytes(5));
         $signature = self::idSignature($id);
         $metadata['verification_code'] = strtoupper($signature);
         $stored = json_encode($metadata, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
@@ -64,12 +64,15 @@ final class DocumentVerificationQr
 
     public static function verify(string $payload, string $sig = ''): ?array
     {
-        if ($sig === '' && preg_match('/^([a-f0-9]{32})\.([a-f0-9]{16})$/i', $payload, $matches)) {
-            $id = strtolower($matches[1]);
-            $signature = strtolower($matches[2]);
+        if ($sig === '' && preg_match('/^([a-z0-9]{8,36})\.([0-9a-f]{16}|[0-9a-f]{64})$/', $payload, $matches)) {
+            $id = $matches[1];
+            $signature = $matches[2];
+            $expected = strlen($signature) === 16
+                ? self::idSignature($id)
+                : hash_hmac('sha256', $id, (string) config('app.key'));
 
-            // Authenticate the opaque identifier before touching local storage.
-            if (! hash_equals(self::idSignature($id), $signature)) return null;
+            // Authenticate the canonical lowercase identifier before touching local storage.
+            if (! hash_equals($expected, $signature)) return null;
 
             $path = "qr-verifications/{$id}.json";
             if (! Storage::disk('local')->exists($path)) return null;
