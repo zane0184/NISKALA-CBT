@@ -60,7 +60,7 @@
                     <select wire:model.live="performanceFilter" class="rounded-lg border p-2"><option value="">Semua predikat</option>@foreach(['Amat Baik','Baik','Cukup','Perlu Pembinaan'] as $predicate)<option value="{{ $predicate }}">{{ $predicate }}</option>@endforeach</select>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <a href="{{ route('pengawas.teachers.performance.pdf', ['search' => $teacherSearch ?: null, 'subject' => $teacherSubjectFilter ?: null, 'performance' => $performanceFilter ?: null]) }}" class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Unduh Rekap Rapor Kinerja Seluruh Guru (PDF)</a>
+                    <a href="{{ route('pengawas.teachers.performance.pdf', ['search' => $teacherSearch ?: null, 'subject' => $teacherSubjectFilter ?: null, 'performance' => $performanceFilter ?: null, 'academic_year_id' => $selectedAcademicYearId ?: null]) }}" class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Unduh Rekap Rapor Kinerja Seluruh Guru (PDF)</a>
                     <a href="{{ route('pengawas.teachers.performance.excel', ['search' => $teacherSearch ?: null, 'subject' => $teacherSubjectFilter ?: null, 'performance' => $performanceFilter ?: null]) }}" class="rounded-lg border border-emerald-700 px-4 py-2 text-sm font-bold text-emerald-800">Ekspor Rekap PKG Evaluasi (.xlsx)</a>
                 </div>
             </section>
@@ -159,7 +159,7 @@
                     <div class="rounded-lg bg-gray-50 p-3"><strong>4. Standar Hasil & Tindak Lanjut</strong><p class="text-sm">Ketuntasan nilai: {{ $readiness['completion_rate'] === null ? 'Belum tersedia' : $readiness['completion_rate'].'%' }} · Remedial/pengayaan ditinjau.</p></div>
                 </div>
                 @if(session('warning'))<p role="status" class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{{ session('warning') }}</p>@endif
-                <a href="{{ route('pengawas.reports.bundle-zip', ['teacher_id' => $teacherFilter ?: null, 'subject' => $subjectFilter ?: null, 'status' => $statusFilter ?: null, 'search' => $teacherSearch ?: null]) }}" class="mt-4 inline-flex rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Unduh Bundel Bukti Fisik PKKM (ZIP)</a>
+                <a href="{{ route('pengawas.reports.bundle-zip', ['teacher_id' => $teacherFilter ?: null, 'subject' => $subjectFilter ?: null, 'status' => $statusFilter ?: null, 'search' => $teacherSearch ?: null, 'academic_year_id' => $selectedAcademicYearId ?: null]) }}" class="mt-4 inline-flex rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Unduh Bundel Bukti Fisik PKKM (ZIP)</a>
             </section>
         @endif
         <section class="rounded-2xl border border-cardBorder bg-white p-5">
