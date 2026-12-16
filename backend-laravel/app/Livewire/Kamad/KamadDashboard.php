@@ -31,7 +31,7 @@ class KamadDashboard extends Component
     public string $teacherSearch = '';
     public string $teacherSubjectFilter = '';
     public string $performanceFilter = '';
-    public string $supervisionStatus = 'Terverifikasi Pengawas';
+    public string $supervisionStatus = 'Perlu Pembinaan';\n    public string $selectedAcademicYearId = '';
     public int $pkgPedagogical = 3;
     public int $pkgPersonality = 3;
     public int $pkgSocial = 3;
@@ -45,6 +45,34 @@ class KamadDashboard extends Component
         abort_unless($user && $user->hasExactlyOneOfRoles(['KAMAD', 'PENGAWAS_MADRASAH']), 403);
         $this->portalTitle = $user->hasExactRole('PENGAWAS_MADRASAH') ? 'Pengawas Madrasah' : 'Kepala Madrasah';
         abort_unless($user->hasPermission('executive.dashboard'), 403);
+
+        $activeAcademicYear = AcademicYear::query()->where('is_active', true)->orderByDesc('created_at')->first();
+        $this->selectedAcademicYearId = (string) ($activeAcademicYear?->id ?? '');
+    }
+
+    public function updatedSelectedAcademicYearId(): void
+    {
+        if ($this->selectedAcademicYearId !== ''
+            && ! AcademicYear::query()->whereKey($this->selectedAcademicYearId)->exists()) {
+            throw ValidationException::withMessages([
+                'selectedAcademicYearId' => 'Periode akademik yang dipilih tidak tersedia.',
+            ]);
+        }
+
+        $this->noteTeacherId = '';
+    }
+
+    private function notesForSelectedPeriod(string $teacherUserId): array
+    {
+        $notes = SupervisionNotesStore::forTeacher($teacherUserId);
+
+        if ($this->selectedAcademicYearId === '') {
+            return $notes;
+        }
+
+        return array_values(array_filter($notes, fn (array $entry): bool =>
+            (string) ($entry['academic_year_id'] ?? '') === $this->selectedAcademicYearId
+        ));
     }
 
     public function selectTeacher(string $teacherUserId): void
@@ -62,30 +90,63 @@ class KamadDashboard extends Component
         $teacher = $this->teacherProfile($this->noteTeacherId);
         $data = Validator::make(
             ['note' => $this->note, 'follow_up' => $this->followUp, 'supervision_status' => $this->supervisionStatus],
-            ['note' => ['required', 'string', 'max:5000'], 'follow_up' => ['nullable', 'string', 'max:5000'], 'supervision_status' => ['required', 'in:Memenuhi Standar,Perlu Pembinaan,Tindak Lanjut PKB,Terverifikasi Pengawas']]
+            [
+                'note' => ['required', 'string', 'max:5000'],
+                'follow_up' => ['nullable', 'string', 'max:5000'],
+                'supervision_status' => ['required', 'in:Memenuhi Standar,Perlu Pembinaan,Tindak Lanjut PKB,Terverifikasi Pengawas'],
+            ]
         )->validate();
 
-        SupervisionNotesStore::append(
+        $pkgEntry = null;
+        if ($actor->hasExactRole('PENGAWAS_MADRASAH')
+            && $data['supervision_status'] === 'Terverifikasi Pengawas') {
+            $pkgEntry = collect($this->notesForSelectedPeriod((string) $teacher->user_id))
+                ->where('entry_type', 'PKG')
+                ->filter(fn (array $entry): bool => filled($entry['pkg_id'] ?? null)
+                    && is_array($entry['pkg_assessment'] ?? null))
+                ->last();
+
+            if (! $pkgEntry) {
+                throw ValidationException::withMessages([
+                    'supervisionStatus' => 'Guru belum memiliki penilaian PKG dari Kepala Madrasah pada periode akademik yang dipilih. Pilih status supervisi umum untuk menyimpan catatan tanpa verifikasi PKG.',
+                ]);
+            }
+        }
+
+        $entry = SupervisionNotesStore::append(
             (string) $teacher->user_id,
             $actor->hasExactRole('PENGAWAS_MADRASAH') ? 'PENGAWAS_MADRASAH' : 'KAMAD',
             (string) $actor->name,
             $data['note'],
-            $data['follow_up'] ?? null
+            $data['follow_up'] ?? null,
+            $this->selectedAcademicYearId !== '' ? $this->selectedAcademicYearId : null
         );
-        $notes = SupervisionNotesStore::forTeacher((string) $teacher->user_id);
-        $lastNoteIndex = array_key_last($notes);
-        if ($lastNoteIndex !== null) {
-            if ($actor->hasExactRole('PENGAWAS_MADRASAH')) {
-                $notes[$lastNoteIndex]['supervision_status'] = $data['supervision_status'];
-            }
-            Storage::disk('local')->put(
-                'supervision/teacher-'.$teacher->user_id.'.json',
-                json_encode($notes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)
+
+        if ($actor->hasExactRole('PENGAWAS_MADRASAH')) {
+            SupervisionNotesStore::updateEntry(
+                (string) $teacher->user_id,
+                (string) $entry['id'],
+                ['supervision_status' => $data['supervision_status']]
             );
+
+            if ($pkgEntry) {
+                $verified = SupervisionNotesStore::verifyPkg(
+                    (string) $teacher->user_id,
+                    (string) $pkgEntry['pkg_id'],
+                    'Terverifikasi Pengawas',
+                    (string) $actor->name
+                );
+
+                if (! $verified) {
+                    throw ValidationException::withMessages([
+                        'supervisionStatus' => 'Penilaian PKG yang akan diverifikasi tidak lagi tersedia. Muat ulang halaman dan coba kembali.',
+                    ]);
+                }
+            }
         }
 
         $this->reset(['note', 'followUp']);
-        session()->flash('supervision-status', 'Catatan pembinaan berhasil disimpan.');
+        session()->flash('supervision-status', 'Catatan supervisi berhasil disimpan.');
     }
 
 
@@ -122,19 +183,18 @@ class KamadDashboard extends Component
             'final_score' => $finalScore, 'predicate' => $predicate,
             'priority_pkb' => trim((string) ($data['priority'] ?? '')),
             'kamad_coaching_note' => trim((string) ($data['coaching_note'] ?? '')),
+            'academic_year_id' => $this->selectedAcademicYearId !== '' ? $this->selectedAcademicYearId : null,
             'assessed_at' => now('Asia/Jakarta')->toIso8601String(),
         ];
-        SupervisionNotesStore::append((string) $teacher->user_id, 'KAMAD', (string) $actor->name,
+
+        SupervisionNotesStore::appendPkgAssessment(
+            (string) $teacher->user_id,
+            (string) $actor->name,
             'Penilaian Kinerja Guru (PKG) disimpan. Nilai akhir: '.$finalScore.' — '.$predicate,
-            $assessment['kamad_coaching_note'] ?: $assessment['priority_pkb']);
-        $notes = SupervisionNotesStore::forTeacher((string) $teacher->user_id);
-        $last = array_key_last($notes);
-        if ($last !== null) {
-            $notes[$last]['entry_type'] = 'PKG';
-            $notes[$last]['pkg_assessment'] = $assessment;
-            Storage::disk('local')->put('supervision/teacher-'.$teacher->user_id.'.json',
-                json_encode($notes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
-        }
+            $assessment['kamad_coaching_note'] ?: $assessment['priority_pkb'],
+            $assessment,
+            $this->selectedAcademicYearId !== '' ? $this->selectedAcademicYearId : null
+        );
         session()->flash('supervision-status', 'Penilaian PKG berhasil disimpan dan dapat diverifikasi Pengawas.');
     }
 
@@ -152,7 +212,22 @@ class KamadDashboard extends Component
     private function teacherMetrics(TeacherProfile $teacher): array
     {
         $userId = (string) $teacher->user_id;
+        $assignments = $teacher->subjectAssignments;
+        if ($this->selectedAcademicYearId !== '') {
+            $assignments = $assignments->where('academic_year_id', $this->selectedAcademicYearId);
+        }
+        $assignmentIds = $assignments->pluck('id');
+        $subjectIds = $assignments->pluck('subject_id')->filter()->unique()->values();
+
         $questions = Question::query()->where('owner_user_id', $userId);
+        if ($this->selectedAcademicYearId !== '') {
+            // Questions have no academic-year column; scope the teacher's bank
+            // to subjects assigned in the selected academic year.
+            $questions->when($subjectIds->isEmpty(),
+                fn ($query) => $query->whereRaw('1 = 0'),
+                fn ($query) => $query->whereIn('subject_id', $subjectIds)
+            );
+        }
         $questionCount = (clone $questions)->count();
         $mappedCount = (clone $questions)->whereHas('currentVersion', function ($query) {
             $query->where(function ($mapped) {
@@ -163,13 +238,23 @@ class KamadDashboard extends Component
             });
         })->count();
 
-        $assignmentIds = $teacher->subjectAssignments->pluck('id');
         $exams = Exam::query()->where(function ($query) use ($userId, $assignmentIds) {
             $query->where('created_by', $userId);
             if ($assignmentIds->isNotEmpty()) {
-                $query->orWhereHas('assessment', fn ($assessment) => $assessment->whereIn('teacher_subject_assignment_id', $assignmentIds));
+                $query->orWhereHas('assessment', fn ($assessment) =>
+                    $assessment->whereIn('teacher_subject_assignment_id', $assignmentIds)
+                );
             }
         });
+        if ($this->selectedAcademicYearId !== '') {
+            $exams->whereHas('assessment', function ($assessment) use ($assignmentIds) {
+                $assessment->where('academic_year_id', $this->selectedAcademicYearId);
+                if ($assignmentIds->isNotEmpty()) {
+                    $assessment->orWhereIn('teacher_subject_assignment_id', $assignmentIds);
+                }
+            });
+        }
+
         $examCount = (clone $exams)->count();
         $completedExams = (clone $exams)->where(function ($query) {
             $query->where('status', 'CLOSED')
@@ -181,8 +266,9 @@ class KamadDashboard extends Component
             ->where('start_at', '<=', now('Asia/Jakarta'))->where('end_at', '>', now('Asia/Jakarta'))->count();
 
         $examIds = (clone $exams)->pluck('id');
-        $notes = SupervisionNotesStore::forTeacher($userId);
-        $latestPkg = collect($notes)->where('entry_type', 'PKG')->last()['pkg_assessment'] ?? null;
+        $notes = $this->notesForSelectedPeriod($userId);
+        $latestPkgEntry = collect($notes)->where('entry_type', 'PKG')->last();
+        $latestPkg = $latestPkgEntry['pkg_assessment'] ?? null;
         $scores = ExamAttemptScoreCurrent::query()->with(['currentScore', 'attempt'])
             ->whereHas('attempt', fn ($query) => $query->whereIn('exam_id', $examIds))
             ->get()->map(fn ($pointer) => $pointer->currentScore)
@@ -190,6 +276,9 @@ class KamadDashboard extends Component
         $average = $scores->isNotEmpty() ? round((float) $scores->avg('percentage'), 2) : null;
         $passCount = $scores->filter(fn ($score) => in_array(strtoupper((string) $score->grading_status), ['PASS', 'PASSED', 'TUNTAS'], true)
             || (float) $score->percentage >= 75)->count();
+        $isVerified = $latestPkgEntry
+            && ($latestPkgEntry['verification_status'] ?? null) === 'Terverifikasi Pengawas'
+            && (string) ($latestPkgEntry['verified_pkg_id'] ?? '') === (string) ($latestPkgEntry['pkg_id'] ?? '');
 
         return [
             'question_count' => $questionCount,
@@ -201,9 +290,14 @@ class KamadDashboard extends Component
             'analysis_available' => $examCount > 0 && $scores->isNotEmpty(),
             'average_score' => $average,
             'completion_percent' => $scores->isNotEmpty() ? round($passCount / $scores->count() * 100, 1) : null,
-            'subjects' => $teacher->subjectAssignments->pluck('subject.name')->filter()->unique()->values()->all(),
+            'subjects' => $assignments->pluck('subject.name')->filter()->unique()->values()->all(),
             'notes' => $notes,
             'pkg_assessment' => $latestPkg,
+            'pkg_entry' => $latestPkgEntry,
+            'pkg_id' => $latestPkgEntry['pkg_id'] ?? null,
+            'verification_status' => $isVerified ? 'Terverifikasi Pengawas' : ($latestPkg ? 'Sudah Dinilai Kamad' : 'Belum Dinilai PKG'),
+            'verified_by' => $isVerified ? ($latestPkgEntry['verified_by'] ?? null) : null,
+            'verified_at' => $isVerified ? ($latestPkgEntry['verified_at'] ?? null) : null,
             'performance_score' => round((($questionCount > 0 ? ($mappedCount / $questionCount * 100) : 0) + ($examCount > 0 ? ($completedExams / $examCount * 100) : 0) + ($examCount > 0 && $scores->isNotEmpty() ? 100 : 0) + ($scores->isNotEmpty() ? ($passCount / $scores->count() * 100) : 0)) / 4, 1),
             'predicate' => (($score = (($questionCount > 0 ? ($mappedCount / $questionCount * 100) : 0) + ($examCount > 0 ? ($completedExams / $examCount * 100) : 0) + ($examCount > 0 && $scores->isNotEmpty() ? 100 : 0) + ($scores->isNotEmpty() ? ($passCount / $scores->count() * 100) : 0)) / 4)) >= 90 ? 'Amat Baik' : ($score >= 75 ? 'Baik' : ($score >= 60 ? 'Cukup' : 'Perlu Pembinaan')),
         ];
@@ -246,7 +340,10 @@ class KamadDashboard extends Component
                     'pkg_final_score' => data_get($m, 'pkg_assessment.final_score', '-'),
                     'pkg_predicate' => data_get($m, 'pkg_assessment.predicate', 'Belum dinilai Kamad'),
                     'priority_pkb' => data_get($m, 'pkg_assessment.priority_pkb', '-'),
-                    'supervision' => collect($m['notes'])->last()['supervision_status'] ?? 'Belum diverifikasi',
+                    'pkg_id' => $m['pkg_id'],
+                    'supervision' => $m['verification_status'],
+                    'verified_by' => $m['verified_by'],
+                    'verified_at' => $m['verified_at'],
                 ];
             })->filter(function (array $row) use ($search, $subject, $predicate): bool {
                 $matchesSearch = $search === ''
@@ -535,6 +632,11 @@ class KamadDashboard extends Component
     {
         $page = request()->route()?->getName() ?? 'kamad.dashboard';
         $now = now('Asia/Jakarta');
+        $academicYears = AcademicYear::query()->orderByDesc('is_active')->orderByDesc('name')->get(['id', 'name', 'is_active']);
+        if ($this->selectedAcademicYearId !== ''
+            && ! $academicYears->contains(fn (AcademicYear $year): bool => (string) $year->id === $this->selectedAcademicYearId)) {
+            $this->selectedAcademicYearId = (string) ($academicYears->firstWhere('is_active', true)?->id ?? '');
+        }
 
         $totalStudents = StudentProfile::query()->active()->whereHas('user', fn ($q) => $q->where('is_active', true))->count();
         $totalTeachers = TeacherProfile::query()->whereHas('user', fn ($q) => $q->where('is_active', true))->count();
@@ -568,6 +670,11 @@ class KamadDashboard extends Component
         }
 
         $examsQuery = Exam::query()->with(['assessment.subject', 'assessment.teacherSubjectAssignment.teacher.user', 'participants']);
+        if ($this->selectedAcademicYearId !== '') {
+            $examsQuery->whereHas('assessment', fn ($assessment) =>
+                $assessment->where('academic_year_id', $this->selectedAcademicYearId)
+            );
+        }
         if ($this->teacherFilter !== '') {
             $examsQuery->where(function ($q) {
                 $q->where('created_by', $this->teacherFilter)->orWhereHas('assessment.teacherSubjectAssignment.teacher', fn ($teacher) => $teacher->where('user_id', $this->teacherFilter));
@@ -606,7 +713,7 @@ class KamadDashboard extends Component
             ->orderBy('full_name')->get(['user_id', 'full_name']);
         $subjectOptions = Subject::query()->orderBy('name')->get(['id', 'name']);
         $recentSupervisionNotes = $activeTeacherIds->flatMap(function ($teacherUserId) use ($teacherOptions) {
-            return collect(SupervisionNotesStore::forTeacher((string) $teacherUserId))
+            return collect($this->notesForSelectedPeriod((string) $teacherUserId))
                 ->filter(fn (array $entry) => ($entry['author_role'] ?? null) === 'PENGAWAS_MADRASAH')
                 ->map(function (array $entry) use ($teacherOptions, $teacherUserId) {
                 $teacher = $teacherOptions->firstWhere('user_id', $teacherUserId);
@@ -616,7 +723,8 @@ class KamadDashboard extends Component
         })->sortByDesc('created_at')->take(8)->values();
 
         $selectedTeacher = $this->noteTeacherId !== '' ? $this->teacherProfile($this->noteTeacherId) : null;
-        $selectedNotes = $selectedTeacher ? SupervisionNotesStore::forTeacher((string) $selectedTeacher->user_id) : [];
+        $selectedNotes = $selectedTeacher ? $this->notesForSelectedPeriod((string) $selectedTeacher->user_id) : [];
+        $selectedPkgEntry = collect($selectedNotes)->where('entry_type', 'PKG')->last();
 
         $pkgTeacherCount = $activeTeacherIds->filter(fn ($id) => collect(SupervisionNotesStore::forTeacher((string) $id))->contains(fn ($entry) => ($entry['entry_type'] ?? null) === 'PKG'))->count();
         $readiness['instrument_analysis'] = $readiness['analysis_available'];
@@ -632,7 +740,8 @@ class KamadDashboard extends Component
         return view('livewire.kamad.kamad-dashboard', compact(
             'page', 'totalStudents', 'totalTeachers', 'activeExams', 'attendancePresent',
             'attendanceMarked', 'attendanceRate', 'averageExamResult', 'exams', 'teachers',
-            'readiness', 'selectedTeacher', 'selectedNotes', 'teacherOptions', 'subjectOptions', 'recentSupervisionNotes'
+            'readiness', 'selectedTeacher', 'selectedNotes', 'selectedPkgEntry', 'teacherOptions', 'subjectOptions',
+            'recentSupervisionNotes', 'academicYears'
         ))->with('portalTitle', $this->portalTitle)->layout('layouts.app');
     }
 }
