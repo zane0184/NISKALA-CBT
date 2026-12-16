@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\Rombel;
 use App\Models\Subject;
 use App\Support\Security\TeacherAccess;
+use App\Support\DocumentVerificationQr;
 use App\Policies\ReportPolicy;
 use App\Services\Reporting\ExamResultReportService;
 use App\Services\Reporting\StudentResultReportService;
@@ -262,12 +263,15 @@ class ReportController extends Controller
         $tenant = app(SchoolProfileResolver::class)->resolve();
         $logoDataUri = $this->headerService->getLocalLogoDataUri($tenant);
 
-        return Pdf::loadView('reports.pdf.exam-results', [
+        $binary = Pdf::loadView('reports.pdf.exam-results', [
             'exam' => $exam,
             'results' => $results,
             'tenant' => $tenant,
             'logoDataUri' => $logoDataUri,
         ])->output();
+        DocumentVerificationQr::attachPdfSha256([], $binary);
+
+        return $binary;
     }
 
     public function buildExamSummaryPdfForBundle(Exam $exam): string
@@ -287,12 +291,15 @@ class ReportController extends Controller
         $tenant = app(SchoolProfileResolver::class)->resolve();
         $logoDataUri = $this->headerService->getLocalLogoDataUri($tenant);
 
-        return Pdf::loadView('reports.pdf.exam-summary', [
+        $binary = Pdf::loadView('reports.pdf.exam-summary', [
             'summary' => $summary,
             'exam' => $exam,
             'tenant' => $tenant,
             'logoDataUri' => $logoDataUri,
         ])->output();
+        DocumentVerificationQr::attachPdfSha256([], $binary);
+
+        return $binary;
     }
 
     /**
@@ -323,10 +330,13 @@ class ReportController extends Controller
         $subjectName = $exam->assessment?->subject?->name;
         $className = $exam->classrooms?->pluck('name')->filter()->unique()->first() ?: 'Semua_Kelas';
 
-        return $pdf->download($this->readableReportFilename('Rekap_Nilai', [
+        $binary = $pdf->output();
+        DocumentVerificationQr::attachPdfSha256([], $binary);
+
+        return response()->streamDownload(static function () use ($binary): void { echo $binary; }, $this->readableReportFilename('Rekap_Nilai', [
             $subjectName ?: Str::limit((string) $exam->title, 24, ''),
             $className,
-        ], 'pdf'));
+        ], 'pdf'), ['Content-Type' => 'application/pdf', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     /**
@@ -479,11 +489,14 @@ class ReportController extends Controller
             ?? $results->getCollection()->first()?->exam?->assessment?->subject?->name;
         $className = $studentForPdf->studentProfile?->rombels?->pluck('name')->filter()->unique()->first() ?: 'Semua_Kelas';
 
-        return $pdf->download($this->readableReportFilename('Hasil_Ujian', [
+        $binary = $pdf->output();
+        DocumentVerificationQr::attachPdfSha256([], $binary);
+
+        return response()->streamDownload(static function () use ($binary): void { echo $binary; }, $this->readableReportFilename('Hasil_Ujian', [
             $student->name,
             $subjectName ?: 'Semua_Mapel',
             $className,
-        ], 'pdf'));
+        ], 'pdf'), ['Content-Type' => 'application/pdf', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     /**
@@ -509,10 +522,13 @@ class ReportController extends Controller
         $subjectName = $exam->assessment?->subject?->name;
         $className = $exam->classrooms?->pluck('name')->filter()->unique()->first() ?: 'Semua_Kelas';
 
-        return $pdf->download($this->readableReportFilename('Ringkasan_Ujian', [
+        $binary = $pdf->output();
+        DocumentVerificationQr::attachPdfSha256([], $binary);
+
+        return response()->streamDownload(static function () use ($binary): void { echo $binary; }, $this->readableReportFilename('Ringkasan_Ujian', [
             $subjectName ?: Str::limit((string) $exam->title, 24, ''),
             $className,
-        ], 'pdf'));
+        ], 'pdf'), ['Content-Type' => 'application/pdf', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     /**
