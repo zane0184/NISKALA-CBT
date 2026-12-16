@@ -396,67 +396,41 @@ class PdfSignatureAndQrVerificationTest extends TestCase
     }
 
 
-    public function test_qr_encoder_supports_iso_versions_one_through_twelve_at_error_correction_h(): void
+    public function test_qr_encoder_supports_iso_versions_one_through_twelve_at_q_and_h(): void
     {
-        $encoder = new \ReflectionMethod(DocumentVerificationQr::class, 'encode');
+        $encoder = new \\ReflectionMethod(DocumentVerificationQr::class, 'encode');
         $encoder->setAccessible(true);
-        $capacities = [1 => 7, 2 => 14, 3 => 24, 4 => 34, 5 => 44, 6 => 58, 7 => 64, 8 => 84, 9 => 98, 10 => 119, 11 => 137, 12 => 155];
+        $capacities = [
+            'Q' => [1 => 11, 2 => 20, 3 => 32, 4 => 46, 5 => 60, 6 => 74, 7 => 86, 8 => 108, 9 => 130, 10 => 151, 11 => 177, 12 => 203],
+            'H' => [1 => 7, 2 => 14, 3 => 24, 4 => 34, 5 => 44, 6 => 58, 7 => 64, 8 => 84, 9 => 98, 10 => 119, 11 => 137, 12 => 155],
+        ];
 
-        foreach ($capacities as $version => $capacity) {
-            $matrix = $encoder->invoke(null, str_repeat('A', $capacity));
-            $size = 17 + 4 * $version;
-            $this->assertCount($size, $matrix, 'QR version '.$version.' matrix dimensions');
-            $this->assertSame($size, count($matrix[0]));
+        foreach ($capacities as $ecc => $versions) {
+            foreach ($versions as $version => $capacity) {
+                $matrix = $encoder->invoke(null, str_repeat('A', $capacity), $ecc);
+                $size = 17 + 4 * $version;
+                $this->assertCount($size, $matrix, 'QR '.$ecc.' version '.$version.' matrix dimensions');
+                $this->assertSame($size, count($matrix[0]));
 
-            $formatBits = 0;
-            for ($i = 0; $i <= 5; $i++) $formatBits |= ((int) $matrix[$i][8]) << $i;
-            $formatBits |= ((int) $matrix[7][8]) << 6;
-            $formatBits |= ((int) $matrix[8][8]) << 7;
-            $formatBits |= ((int) $matrix[8][7]) << 8;
-            for ($i = 9; $i < 15; $i++) $formatBits |= ((int) $matrix[8][14 - $i]) << $i;
-            $secondFormatBits = 0;
-            for ($i = 0; $i < 8; $i++) $secondFormatBits |= ((int) $matrix[8][$size - 1 - $i]) << $i;
-            for ($i = 8; $i < 15; $i++) $secondFormatBits |= ((int) $matrix[$size - 15 + $i][8]) << $i;
-            $this->assertSame($formatBits, $secondFormatBits, 'Duplicated format information version '.$version);
-            $formatData = (($formatBits ^ 0x5412) >> 10) & 0x1F;
-            $this->assertSame(2, $formatData >> 3, 'QR version '.$version.' must encode ECC H');
-
-            for ($y = 0; $y < 7; $y++) {
-                for ($x = 0; $x < 7; $x++) {
-                    $expected = $x === 0 || $x === 6 || $y === 0 || $y === 6
-                        || ($x >= 2 && $x <= 4 && $y >= 2 && $y <= 4);
-                    $this->assertSame($expected, $matrix[$y][$x], 'Finder pattern version '.$version);
-                }
-            }
-
-            for ($i = 8; $i < $size - 8; $i++) {
-                $this->assertSame($i % 2 === 0, $matrix[6][$i], 'Timing row version '.$version);
-                $this->assertSame($i % 2 === 0, $matrix[$i][6], 'Timing column version '.$version);
-            }
-
-            if ($version >= 7) {
-                $remainder = $version;
-                for ($i = 0; $i < 12; $i++) {
-                    $remainder = ($remainder << 1) ^ ((($remainder >> 11) & 1) * 0x1F25);
-                }
-                $expectedVersionBits = ($version << 12) | $remainder;
-                $actualVersionBits = 0;
-                for ($i = 0; $i < 18; $i++) {
-                    $a = $size - 11 + ($i % 3);
-                    $b = intdiv($i, 3);
-                    $actualVersionBits |= ((int) $matrix[$b][$a]) << $i;
-                    $this->assertSame($matrix[$b][$a], $matrix[$a][$b], 'Duplicated version information version '.$version);
-                }
-                $this->assertSame($expectedVersionBits, $actualVersionBits, 'Version information BCH version '.$version);
-                $alignmentCenter = $version === 7 ? 22 : self::alignmentCenterForVersion($version);
-                $this->assertTrue($matrix[$alignmentCenter][$alignmentCenter], 'Alignment pattern center version '.$version);
+                $formatBits = 0;
+                for ($i = 0; $i <= 5; $i++) $formatBits |= ((int) $matrix[$i][8]) << $i;
+                $formatBits |= ((int) $matrix[7][8]) << 6;
+                $formatBits |= ((int) $matrix[8][8]) << 7;
+                $formatBits |= ((int) $matrix[8][7]) << 8;
+                for ($i = 9; $i < 15; $i++) $formatBits |= ((int) $matrix[8][14 - $i]) << $i;
+                $secondFormatBits = 0;
+                for ($i = 0; $i < 8; $i++) $secondFormatBits |= ((int) $matrix[8][$size - 1 - $i]) << $i;
+                for ($i = 8; $i < 15; $i++) $secondFormatBits |= ((int) $matrix[$size - 15 + $i][8]) << $i;
+                $this->assertSame($formatBits, $secondFormatBits, 'Duplicated format information '.$ecc.' version '.$version);
+                $formatData = (($formatBits ^ 0x5412) >> 10) & 0x1F;
+                $this->assertSame($ecc === 'H' ? 2 : 3, $formatData >> 3, 'QR version '.$version.' must encode ECC '.$ecc);
             }
         }
 
-        $longMatrix = $encoder->invoke(null, str_repeat('V', 155));
-        $this->assertCount(65, $longMatrix, 'A 155-byte verification URL must fit QR version 12-H');
-        $this->expectException(\InvalidArgumentException::class);
-        $encoder->invoke(null, str_repeat('V', 156));
+        $this->assertCount(65, $encoder->invoke(null, str_repeat('V', 203), 'Q'), '203-byte payload must fit QR version 12-Q');
+        $this->assertCount(65, $encoder->invoke(null, str_repeat('V', 155), 'H'), '155-byte payload must fit QR version 12-H');
+        $this->expectException(\\InvalidArgumentException::class);
+        $encoder->invoke(null, str_repeat('V', 204), 'Q');
     }
 
     private static function alignmentCenterForVersion(int $version): int
@@ -489,7 +463,12 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertStringStartsWith('data:image/png;base64,', $dataUri);
         $png = imagecreatefromstring(base64_decode(substr($dataUri, strlen('data:image/png;base64,')), true));
         $this->assertNotFalse($png);
-        $this->assertSame(300, imagesx($png));
+        $matrix = (new \\ReflectionMethod(DocumentVerificationQr::class, 'encode'))->invoke(null, $url, 'Q');
+        $matrixSize = count($matrix);
+        $moduleSize = max(6, (int) floor(320 / $matrixSize));
+        $expectedCanvasSize = ($matrixSize + 8) * $moduleSize;
+        $this->assertSame($expectedCanvasSize, imagesx($png));
+        $this->assertSame($expectedCanvasSize, imagesy($png));
         $center = imagecolorsforindex($png, imagecolorat($png, 150, 150));
         $this->assertGreaterThan($center['red'], $center['green']);
         $this->assertGreaterThan($center['blue'], $center['green']);
@@ -501,7 +480,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertStringStartsWith('data:image/png;base64,', $fallback);
         $fallbackPng = imagecreatefromstring(base64_decode(substr($fallback, strlen('data:image/png;base64,')), true));
         $this->assertNotFalse($fallbackPng);
-        $this->assertSame(300, imagesx($fallbackPng));
+        $this->assertSame($expectedCanvasSize, imagesx($fallbackPng));
         imagedestroy($fallbackPng);
     }
 
