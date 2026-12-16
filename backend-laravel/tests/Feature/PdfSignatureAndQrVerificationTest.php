@@ -556,7 +556,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
             ->assertSee('data:image/png;base64,', false)
             ->assertSee('Madrasah Logo Publik');
 
-        $pdf = "%PDF-1.4\\nlogo verification test\\n%%EOF";
+        $pdf = "%PDF-1.4\nlogo verification test\n%%EOF";
         $this->post('/v/'.$token.'/verify-pdf', [
             'document' => UploadedFile::fake()->createWithContent('original.pdf', $pdf),
         ])->assertOk()->assertSee('alt="Logo Madrasah"', false)
