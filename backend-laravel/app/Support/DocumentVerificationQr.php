@@ -39,7 +39,7 @@ final class DocumentVerificationQr
                 $metadata['pdf_sha256'] = $sha256;
                 $metadata['pdf_size'] = strlen($pdfBinary);
                 Storage::disk('local')->put($path, json_encode($metadata, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
-            } catch (\\JsonException) {
+            } catch (\JsonException) {
                 continue;
             }
         }
