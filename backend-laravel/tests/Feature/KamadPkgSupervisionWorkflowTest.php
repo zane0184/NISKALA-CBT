@@ -200,9 +200,8 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
 
         $response->assertOk();
         $this->assertStringContainsString('application/zip', (string) $response->headers->get('content-type'));
-        $zipPath = tempnam(sys_get_temp_dir(), 'pkg-bundle-test-');
-        $this->assertNotFalse($zipPath);
-        file_put_contents($zipPath, $response->getContent());
+        $zipPath = $response->baseResponse->getFile()->getPathname();
+        $this->assertFileExists($zipPath);
 
         try {
             $zip = new \ZipArchive();
