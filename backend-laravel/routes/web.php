@@ -175,7 +175,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
             $component->mount();
             $component->teacherSearch = mb_substr(trim((string) $request->query('search', '')), 0, 120);
             $component->teacherSubjectFilter = mb_substr(trim((string) $request->query('subject', '')), 0, 120);
-            $component->performanceFilter = mb_substr(trim((string) $request->query('performance', '')), 0, 80);
+            $component->performanceFilter = mb_substr(trim((string) $request->query('performance', $request->query('predicate', ''))), 0, 80);
 
             return $component->downloadTeacherPerformancePdf();
         })->name('teachers.performance.pdf');
@@ -184,7 +184,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
             $component->mount();
             $component->teacherSearch = mb_substr(trim((string) $request->query('search', '')), 0, 120);
             $component->teacherSubjectFilter = mb_substr(trim((string) $request->query('subject', '')), 0, 120);
-            $component->performanceFilter = mb_substr(trim((string) $request->query('performance', '')), 0, 80);
+            $component->performanceFilter = mb_substr(trim((string) $request->query('performance', $request->query('predicate', ''))), 0, 80);
 
             return $component->downloadTeacherPerformanceExcel();
         })->name('teachers.performance.excel');
