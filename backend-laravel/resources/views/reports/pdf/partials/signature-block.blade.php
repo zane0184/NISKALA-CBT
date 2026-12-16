@@ -53,8 +53,18 @@
     $principalPayload = ['r' => 'K', 'n' => $principalName ?? '-', 'i' => $principalNip ?? '-', 'd' => $documentType ?? 'Laporan Penilaian', 'u' => $examTitle ?? '-', 'm' => $subjectName ?? '-', 'k' => $className ?? '-', 't' => $issuedAtText];
     $teacherPayload = ['r' => 'G', 'n' => $teacherName ?? '-', 'i' => $teacherNip ?? '-', 'd' => $documentType ?? 'Laporan Penilaian', 'u' => $examTitle ?? '-', 'm' => $subjectName ?? '-', 'k' => $className ?? '-', 't' => $issuedAtText];
 
-    $principalQrDataUri = \App\Support\DocumentVerificationQr::dataUri(\App\Support\DocumentVerificationQr::signUrl($principalPayload), 120) ?? '';
-    $teacherQrDataUri = \App\Support\DocumentVerificationQr::dataUri(\App\Support\DocumentVerificationQr::signUrl($teacherPayload), 120) ?? '';
+    $principalName = $signaturePrincipalName ?? $principalName;
+    $principalNip = $signaturePrincipalNip ?? $principalNip;
+    $teacherName = $signatureTeacherName ?? $teacherName;
+    $teacherNip = $signatureTeacherNip ?? $teacherNip;
+    $principalQrDataUri = $signaturePrincipalQrDataUri ?? (\App\Support\DocumentVerificationQr::dataUri(\App\Support\DocumentVerificationQr::signUrl($principalPayload), 120) ?? '');
+    $teacherQrDataUri = $signatureTeacherQrDataUri ?? (\App\Support\DocumentVerificationQr::dataUri(\App\Support\DocumentVerificationQr::signUrl($teacherPayload), 120) ?? '');
+    $signatureLeftHeading = $signatureLeftHeading ?? 'Mengetahui,';
+    $signatureLeftRole = $signatureLeftRole ?? 'Kepala Madrasah';
+    $signatureRightHeading = $signatureRightHeading ?? (($city ?? '-') . ', ' . ($issuedAt ?? now())->locale('id')->translatedFormat('d F Y'));
+    $signatureRightRole = $signatureRightRole ?? 'Guru Mata Pelajaran';
+    $signatureLeftQrAlt = $signatureLeftQrAlt ?? 'QR Verifikasi Kepala Madrasah';
+    $signatureRightQrAlt = $signatureRightQrAlt ?? 'QR Verifikasi Guru';
 @endphp
 
 <div style="page-break-inside: avoid; margin-top: 18px; width: 100%;">
@@ -62,26 +72,26 @@
         <colgroup><col style="width: 50%"><col style="width: 50%"></colgroup>
         <tr>
             <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 8px 2px 8px; border: none;">
-                <div class="signature-text-block" style="width: 245px; display: inline-block; text-align: left; white-space: nowrap;">Mengetahui,</div>
+                <div class="signature-text-block" style="width: 245px; display: inline-block; text-align: left; white-space: nowrap;">{{ $signatureLeftHeading }}</div>
             </td>
             <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 8px 2px 8px; border: none;">
-                <div class="signature-text-block" style="width: 245px; display: inline-block; text-align: left; white-space: nowrap;">{{ $city ?? '-' }}, {{ ($issuedAt ?? now())->locale('id')->translatedFormat('d F Y') }}</div>
+                <div class="signature-text-block" style="width: 245px; display: inline-block; text-align: left; white-space: nowrap;">{{ $signatureRightHeading }}</div>
             </td>
         </tr>
         <tr>
             <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 8px 6px 8px; border: none;">
-                <div class="signature-text-block" style="width: 245px; display: inline-block; text-align: left; white-space: nowrap;">Kepala Madrasah</div>
+                <div class="signature-text-block" style="width: 245px; display: inline-block; text-align: left; white-space: nowrap;">{{ $signatureLeftRole }}</div>
             </td>
             <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 8px 6px 8px; border: none;">
-                <div class="signature-text-block" style="width: 245px; display: inline-block; text-align: left; white-space: nowrap;">Guru Mata Pelajaran</div>
+                <div class="signature-text-block" style="width: 245px; display: inline-block; text-align: left; white-space: nowrap;">{{ $signatureRightRole }}</div>
             </td>
         </tr>
         <tr>
             <td align="center" style="width: 50%; text-align: left; vertical-align: middle; padding: 4px 0 6px 0; border: none;">
-                <div class="signature-text-block" style="width: 245px; display: inline-block; text-align: left;"><img src="{{ $principalQrDataUri }}" width="95" height="95" style="width: 95px; height: 95px; display: block; margin: 0;" alt="QR Verifikasi Kepala Madrasah"></div>
+                <div class="signature-text-block" style="width: 245px; display: inline-block; text-align: left;"><img src="{{ $principalQrDataUri }}" width="95" height="95" style="width: 95px; height: 95px; display: block; margin: 6px 0;" alt="{{ $signatureLeftQrAlt }}"></div>
             </td>
             <td align="center" style="width: 50%; text-align: left; vertical-align: middle; padding: 4px 0 6px 0; border: none;">
-                <div class="signature-text-block" style="width: 245px; display: inline-block; text-align: left;"><img src="{{ $teacherQrDataUri }}" width="95" height="95" style="width: 95px; height: 95px; display: block; margin: 0;" alt="QR Verifikasi Guru"></div>
+                <div class="signature-text-block" style="width: 245px; display: inline-block; text-align: left;"><img src="{{ $teacherQrDataUri }}" width="95" height="95" style="width: 95px; height: 95px; display: block; margin: 6px 0;" alt="{{ $signatureRightQrAlt }}"></div>
             </td>
         </tr>
         <tr>
