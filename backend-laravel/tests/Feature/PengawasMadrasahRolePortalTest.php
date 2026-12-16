@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Contexts\TenantContext;
 use App\Livewire\Admin\UserManagement;
 use App\Models\Announcement;
+use App\Models\Assessment;
+use App\Models\Exam;
 use App\Models\LocalInstallationIdentity;
 use App\Models\Role;
 use App\Models\SchoolProfile;
@@ -144,6 +146,33 @@ class PengawasMadrasahRolePortalTest extends TestCase
             'full_name' => 'Guru Rapor Uji',
         ]);
 
+        if (class_exists(\ZipArchive::class)) {
+            $profile = SchoolProfile::query()->firstOrFail();
+            $profile->setSupervisorProfile((string) $pengawas->id, '198801012010011205', 'ASN');
+            $profile->save();
+
+            $assessment = Assessment::factory()->create([
+                'tenant_id' => $tenant->id,
+                'created_by' => $teacherUser->id,
+            ]);
+            Exam::factory()->create([
+                'tenant_id' => $tenant->id,
+                'assessment_id' => $assessment->id,
+                'created_by' => $teacherUser->id,
+                'status' => 'CLOSED',
+                'locked_at' => now(),
+            ]);
+
+            $zipResponse = $this->get(route('pengawas.reports.bundle-zip'));
+            $zipResponse->assertOk()->assertHeader('content-type', 'application/zip');
+            $zipPath = $zipResponse->baseResponse->getFile()->getPathname();
+            $this->assertFileExists($zipPath);
+            $archive = new \ZipArchive();
+            $this->assertSame(true, $archive->open($zipPath));
+            $this->assertGreaterThan(0, $archive->numFiles);
+            $archive->close();
+        }
+
         $this->get('/pengawas/teachers')
             ->assertOk()
             ->assertSee('Guru Rapor Uji')
@@ -154,6 +183,7 @@ class PengawasMadrasahRolePortalTest extends TestCase
             ->assertSee('Semua guru')
             ->assertSee('Semua mata pelajaran')
             ->assertDontSee('bg-red-50 px-4 py-2 text-sm font-semibold text-red-700');
+
 
         Livewire::actingAs($pengawas)
             ->test(\App\Livewire\Kamad\KamadDashboard::class)
@@ -180,6 +210,7 @@ class PengawasMadrasahRolePortalTest extends TestCase
             $deniedUser->roles()->sync([Role::query()->where('name', $deniedRole)->value('id')]);
             $this->actingAs($deniedUser)->get('/pengawas/teachers')->assertForbidden();
             $this->actingAs($deniedUser)->get('/pengawas/reports')->assertForbidden();
+            $this->actingAs($deniedUser)->get('/pengawas/reports/bundle-zip')->assertForbidden();
         }
 
         $this->actingAs($pengawas);

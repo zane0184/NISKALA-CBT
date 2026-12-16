@@ -170,6 +170,12 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
         Route::get('/dashboard', KamadDashboard::class)->name('dashboard');
         Route::get('/teachers', KamadDashboard::class)->name('teachers');
         Route::get('/reports', KamadDashboard::class)->name('reports');
+        Route::get('/reports/bundle-zip', function (\Illuminate\Http\Request $request) {
+            $component = app(KamadDashboard::class);
+            $component->mount();
+
+            return $component->downloadPkkmEvidenceZipHttp($request);
+        })->name('reports.bundle-zip');
     });
     Route::get('/kamad/exams/{exam}/export/pdf', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportPdf'])->name('kamad.exams.export.pdf');
     Route::get('/kamad/exams/{exam}/summary.pdf', [\App\Http\Controllers\Api\V1\ReportController::class, 'exportSummaryPdf'])->name('kamad.exams.summary.pdf');

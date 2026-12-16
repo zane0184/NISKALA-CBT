@@ -320,7 +320,17 @@ class KamadDashboard extends Component
         return Excel::download($export, 'rekap-pkg-evaluasi.xlsx');
     }
 
-    public function downloadPkkmEvidenceZip()
+    public function downloadPkkmEvidenceZipHttp(\Illuminate\Http\Request $request)
+    {
+        $this->teacherFilter = trim((string) $request->query('teacher_id', ''));
+        $this->subjectFilter = trim((string) $request->query('subject', ''));
+        $this->statusFilter = trim((string) $request->query('status', ''));
+        $this->teacherSearch = mb_substr(trim((string) $request->query('search', '')), 0, 120);
+
+        return $this->downloadPkkmEvidenceZip(true);
+    }
+
+    public function downloadPkkmEvidenceZip(bool $nativeHttp = false)
     {
         $this->authorizePengawasReports();
         $exams = Exam::query()->with(['assessment.subject','assessment.teacherSubjectAssignment.teacher', 'participants'])
@@ -333,27 +343,63 @@ class KamadDashboard extends Component
                 $sub->where('created_by', $this->teacherFilter)->orWhereHas('assessment.teacherSubjectAssignment.teacher', fn ($teacher) => $teacher->where('user_id', $this->teacherFilter));
             }))
             ->when($this->subjectFilter !== '', fn ($q) => $q->whereHas('assessment', fn ($sub) => $sub->where('subject_id', $this->subjectFilter)))
+            ->when($this->statusFilter !== '', fn ($q) => $q->where('status', $this->statusFilter))
+            ->when($this->teacherSearch !== '', fn ($q) => $q->where(function ($search) {
+                $search->where('title', 'like', '%'.$this->teacherSearch.'%')
+                    ->orWhereHas('assessment.teacherSubjectAssignment.teacher', fn ($teacher) => $teacher->where('full_name', 'like', '%'.$this->teacherSearch.'%'));
+            }))
             ->latest()->get();
-        if ($exams->isEmpty()) {
+        $warning = 'Belum ada dokumen laporan ujian yang tersedia untuk dibundel ke ZIP.';
+        if ($exams->isEmpty() || ! class_exists(\ZipArchive::class)) {
+            if ($nativeHttp) {
+                return redirect()->route('pengawas.reports')->with('warning', $warning);
+            }
+
             session()->flash('zip-warning', 'Belum ada dokumen ujian yang tersedia untuk dibundel ke file ZIP.');
+
             return null;
         }
-        abort_unless(class_exists(\ZipArchive::class), 500, 'Ekstensi ZipArchive tidak tersedia.');
+
         $signatures = $this->reportSignatures('Bundel Bukti Fisik PKKM');
         $temp = tempnam(sys_get_temp_dir(), 'niskala-pkkm-');
-        $zip = new \ZipArchive();
-        abort_unless($temp !== false && $zip->open($temp, \ZipArchive::OVERWRITE) === true, 500, 'Arsip ZIP gagal dibuat.');
-        foreach ($exams as $exam) {
-            $teacher = $exam->assessment?->teacherSubjectAssignment?->teacher;
-            $folder = \Illuminate\Support\Str::slug((string) ($teacher?->full_name ?: 'Guru')) . '/' . \Illuminate\Support\Str::slug((string) $exam->title);
-            $summary = [['Ujian' => $exam->title, 'Guru' => $teacher?->full_name ?: '-', 'Mapel' => $exam->assessment?->subject?->name ?: '-', 'Status' => $exam->status]];
-            foreach (['Rekap-Hasil','Analisis-Butir','Ringkasan-Ujian','Berita-Acara'] as $kind) {
-                $html = $this->signedReportHtml($kind.' — '.$exam->title, $summary, $signatures);
-                $binary = Pdf::loadHTML($html)->setPaper('a4', 'landscape')->output();
-                $zip->addFromString($folder.'/'.$kind.'.pdf', $binary);
-            }
+        if ($temp === false) {
+            return redirect()->route('pengawas.reports')->with('warning', $warning);
         }
-        $zip->close();
+
+        $zip = new \ZipArchive();
+        if ($zip->open($temp, \ZipArchive::OVERWRITE) !== true) {
+            @unlink($temp);
+            return redirect()->route('pengawas.reports')->with('warning', $warning);
+        }
+
+        try {
+            foreach ($exams as $exam) {
+                $teacher = $exam->assessment?->teacherSubjectAssignment?->teacher;
+                $folder = \Illuminate\Support\Str::slug((string) ($teacher?->full_name ?: 'Guru')) . '/' . \Illuminate\Support\Str::slug((string) $exam->title);
+                $summary = [['Ujian' => $exam->title, 'Guru' => $teacher?->full_name ?: '-', 'Mapel' => $exam->assessment?->subject?->name ?: '-', 'Status' => $exam->status]];
+                foreach (['Rekap-Hasil','Analisis-Butir','Ringkasan-Ujian','Berita-Acara'] as $kind) {
+                    $html = $this->signedReportHtml($kind.' — '.$exam->title, $summary, $signatures);
+                    $binary = Pdf::loadHTML($html)->setPaper('a4', 'landscape')->output();
+                    if (! $zip->addFromString($folder.'/'.$kind.'.pdf', $binary)) {
+                        throw new \RuntimeException('ZIP entry could not be written.');
+                    }
+                }
+            }
+            $closed = $zip->close();
+        } catch (\Throwable $exception) {
+            $zip->close();
+            @unlink($temp);
+            report($exception);
+
+            return redirect()->route('pengawas.reports')->with('warning', $warning);
+        }
+
+        if (! $closed || ! is_file($temp) || filesize($temp) === 0) {
+            @unlink($temp);
+
+            return redirect()->route('pengawas.reports')->with('warning', $warning);
+        }
+
         return response()->download($temp, 'bundel-bukti-fisik-pkkm.zip', ['Content-Type' => 'application/zip'])->deleteFileAfterSend(true);
     }
 
