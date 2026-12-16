@@ -170,6 +170,24 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
         Route::get('/dashboard', KamadDashboard::class)->name('dashboard');
         Route::get('/teachers', KamadDashboard::class)->name('teachers');
         Route::get('/reports', KamadDashboard::class)->name('reports');
+        Route::get('/teachers/performance.pdf', function (\Illuminate\Http\Request $request) {
+            $component = app(KamadDashboard::class);
+            $component->mount();
+            $component->teacherSearch = mb_substr(trim((string) $request->query('search', '')), 0, 120);
+            $component->teacherSubjectFilter = mb_substr(trim((string) $request->query('subject', '')), 0, 120);
+            $component->performanceFilter = mb_substr(trim((string) $request->query('performance', '')), 0, 80);
+
+            return $component->downloadTeacherPerformancePdf();
+        })->name('teachers.performance.pdf');
+        Route::get('/teachers/performance.xlsx', function (\Illuminate\Http\Request $request) {
+            $component = app(KamadDashboard::class);
+            $component->mount();
+            $component->teacherSearch = mb_substr(trim((string) $request->query('search', '')), 0, 120);
+            $component->teacherSubjectFilter = mb_substr(trim((string) $request->query('subject', '')), 0, 120);
+            $component->performanceFilter = mb_substr(trim((string) $request->query('performance', '')), 0, 80);
+
+            return $component->downloadTeacherPerformanceExcel();
+        })->name('teachers.performance.excel');
         Route::get('/reports/bundle-zip', function (\Illuminate\Http\Request $request) {
             $component = app(KamadDashboard::class);
             $component->mount();
