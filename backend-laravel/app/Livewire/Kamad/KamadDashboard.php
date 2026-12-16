@@ -419,8 +419,26 @@ class KamadDashboard extends Component
         <td>Pengawas Madrasah<br><img class="qr" src="'.$signatures['supervisorQr'].'"><br><strong>'.e((string) auth()->user()->name).'</strong><br>NIP: '.e((string) $signatures['supervisorNip']).'</td></tr></table></body></html>';
     }
 
+    private function applyRequestedAcademicYearFilter(): void
+    {
+        $requestedId = request()->query('academic_year_id');
+        if ($requestedId === null) {
+            return;
+        }
+
+        $requestedId = trim((string) $requestedId);
+        if ($requestedId !== '' && ! AcademicYear::query()->whereKey($requestedId)->exists()) {
+            throw ValidationException::withMessages([
+                'selectedAcademicYearId' => 'Periode akademik yang diminta tidak tersedia.',
+            ]);
+        }
+
+        $this->selectedAcademicYearId = $requestedId;
+    }
+
     public function downloadTeacherPerformancePdf()
     {
+        $this->applyRequestedAcademicYearFilter();
         $this->authorizePengawasReports();
         $rows = $this->reportRows();
         $signatures = $this->reportSignatures('Rekap Rapor Kinerja Guru');
@@ -490,6 +508,7 @@ class KamadDashboard extends Component
 
     public function downloadTeacherPerformanceExcel()
     {
+        $this->applyRequestedAcademicYearFilter();
         $this->authorizePengawasReports();
         $rows = array_map(fn ($row) => array_values($row), $this->reportRows());
         $export = new class($rows) implements \Maatwebsite\Excel\Concerns\FromArray, \Maatwebsite\Excel\Concerns\WithHeadings, \Maatwebsite\Excel\Concerns\ShouldAutoSize {
@@ -512,8 +531,12 @@ class KamadDashboard extends Component
 
     public function downloadPkkmEvidenceZip(bool $nativeHttp = false)
     {
+        $this->applyRequestedAcademicYearFilter();
         $this->authorizePengawasReports();
         $exams = Exam::query()->with(['assessment.subject','assessment.teacherSubjectAssignment.teacher', 'participants'])
+            ->when($this->selectedAcademicYearId !== '', fn ($query) => $query->whereHas('assessment', fn ($assessment) =>
+                $assessment->where('academic_year_id', $this->selectedAcademicYearId)
+            ))
             ->where(function ($query) {
                 $query->whereHas('participants')
                     ->orWhereIn('status', ['CLOSED', 'COMPLETED'])
