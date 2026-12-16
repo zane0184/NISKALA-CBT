@@ -8,13 +8,13 @@
         body { font-family: DejaVu Sans, sans-serif; color: #172033; font-size: 9px; }
         h1 { font-size: 14px; text-align: center; margin: 12px 0 4px; text-transform: uppercase; }
         .subtitle { text-align: center; margin: 0 0 14px; font-size: 9px; }
-        table { width: 100%; border-collapse: collapse; }
+        .identity, .report { width: 100%; border-collapse: collapse; }
         .identity td { padding: 4px 6px; vertical-align: top; }
         .report th, .report td { border: 1px solid #667085; padding: 6px 5px; }
         .report th { background: #e9edf3; text-align: center; font-weight: bold; }
         .report td.center { text-align: center; }
-        thead { display: table-header-group; }
-        tr { page-break-inside: avoid; }
+        .report thead { display: table-header-group; }
+        .report tr { page-break-inside: avoid; }
     </style>
 </head>
 <body>
