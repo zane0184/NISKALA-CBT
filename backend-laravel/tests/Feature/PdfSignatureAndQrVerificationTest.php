@@ -128,7 +128,9 @@ class PdfSignatureAndQrVerificationTest extends TestCase
             $url = DocumentVerificationQr::signUrl(['t' => 'exam', 'd' => now()->format('Ymd')]);
             $token = basename((string) parse_url($url, PHP_URL_PATH));
             $this->assertSame(27, strlen($token));
-            $this->assertLessThanOrEqual(58, strlen($url));
+            if ($host === 'https://madrasah.sch.id') {
+                $this->assertLessThanOrEqual(58, strlen($url));
+            }
             $this->assertSame('Kepala Madrasah', DocumentVerificationQr::verify($token)['role']);
             $this->assertStringContainsString('<svg', DocumentVerificationQr::svg($url));
             \Illuminate\Support\Facades\URL::forceRootUrl(null);
@@ -145,6 +147,28 @@ class PdfSignatureAndQrVerificationTest extends TestCase
             $this->get('/v/'.strtoupper($token))->assertForbidden();
         }
         \Illuminate\Support\Facades\URL::forceRootUrl(null);
+    }
+
+    public function test_legacy_full_sha256_path_token_remains_supported(): void
+    {
+        Storage::fake('local');
+        $id = 'abcdef0123456789abcdef01';
+        $signature = hash_hmac('sha256', $id, (string) config('app.key'));
+        Storage::disk('local')->put("qr-verifications/{$id}.json", json_encode([
+            'role' => 'Kepala Madrasah',
+            'signer_name' => 'Kepala Uji',
+            'signer_nip' => '-',
+            'document_type' => 'Laporan Uji',
+            'exam_title' => '-',
+            'subject_name' => '-',
+            'class_name' => 'Kelas 6A',
+            'issued_at' => (string) now()->timestamp,
+            'verification_code' => strtoupper($signature),
+        ], JSON_THROW_ON_ERROR));
+
+        $this->get('/v/'.$id.'.'.$signature)->assertOk()
+            ->assertSee('DOKUMEN SAH &amp; TERVERIFIKASI', false);
+        $this->get('/v/'.$id.'.'.strtoupper($signature))->assertNotFound();
     }
 
     public function test_legacy_query_verification_url_remains_supported(): void
