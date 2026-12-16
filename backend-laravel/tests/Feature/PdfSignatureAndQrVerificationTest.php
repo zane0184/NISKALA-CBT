@@ -537,6 +537,38 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         imagedestroy($fallbackPng);
     }
 
+    public function test_public_verification_pages_render_madrasah_logo_when_available_and_fail_safely_without_it(): void
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+        $logoBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p3sAAAAASUVORK5CYII=', true);
+        $this->assertIsString($logoBytes);
+        Storage::disk('public')->put('school/public-logo.png', $logoBytes);
+
+        $profile = new SchoolProfile();
+        $profile->forceFill(['name' => 'Madrasah Logo Publik', 'logo_path' => 'school/public-logo.png']);
+        $profile->save();
+
+        $url = DocumentVerificationQr::signUrl(['document_type' => 'Laporan Uji']);
+        $token = basename((string) parse_url($url, PHP_URL_PATH));
+        $this->get('/v/'.$token)->assertOk()
+            ->assertSee('alt="Logo Madrasah"', false)
+            ->assertSee('data:image/png;base64,', false)
+            ->assertSee('Madrasah Logo Publik');
+
+        $pdf = "%PDF-1.4\\nlogo verification test\\n%%EOF";
+        $this->post('/v/'.$token.'/verify-pdf', [
+            'document' => UploadedFile::fake()->createWithContent('original.pdf', $pdf),
+        ])->assertOk()->assertSee('alt="Logo Madrasah"', false)
+            ->assertSee('data:image/png;base64,', false);
+
+        $profile->forceFill(['logo_path' => null])->save();
+        $withoutLogoUrl = DocumentVerificationQr::signUrl(['document_type' => 'Laporan Tanpa Logo']);
+        $withoutLogoToken = basename((string) parse_url($withoutLogoUrl, PHP_URL_PATH));
+        $this->get('/v/'.$withoutLogoToken)->assertOk()
+            ->assertDontSee('alt="Logo Madrasah"', false);
+    }
+
     public function test_public_pdf_authenticity_validation_matches_original_bytes_and_rejects_modified_or_forged_uploads(): void
     {
         $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
