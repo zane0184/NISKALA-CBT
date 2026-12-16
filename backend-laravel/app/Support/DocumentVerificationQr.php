@@ -290,7 +290,7 @@ final class DocumentVerificationQr
             if (! in_array($mime, ['image/png', 'image/jpeg', 'image/gif', 'image/webp'], true)) return null;
 
             return 'data:'.$mime.';base64,'.base64_encode($contents);
-        } catch (\\Throwable) {
+        } catch (\Throwable) {
             return null;
         }
     }
