@@ -78,10 +78,10 @@
         </tr>
         <tr>
             <td align="center" style="width: 50%; text-align: left; vertical-align: middle; padding: 4px 0 6px 0; border: none;">
-                <img src="{{ $principalQrDataUri }}" width="95" height="95" style="width: 95px; height: 95px; display: block; margin: 0;" alt="QR Verifikasi Kepala Madrasah">
+                <div class="signature-text-block" style="width: 245px; display: inline-block; text-align: left;"><img src="{{ $principalQrDataUri }}" width="95" height="95" style="width: 95px; height: 95px; display: block; margin: 0;" alt="QR Verifikasi Kepala Madrasah"></div>
             </td>
             <td align="center" style="width: 50%; text-align: left; vertical-align: middle; padding: 4px 0 6px 0; border: none;">
-                <img src="{{ $teacherQrDataUri }}" width="95" height="95" style="width: 95px; height: 95px; display: block; margin: 0;" alt="QR Verifikasi Guru">
+                <div class="signature-text-block" style="width: 245px; display: inline-block; text-align: left;"><img src="{{ $teacherQrDataUri }}" width="95" height="95" style="width: 95px; height: 95px; display: block; margin: 0;" alt="QR Verifikasi Guru"></div>
             </td>
         </tr>
         <tr>
