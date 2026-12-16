@@ -352,7 +352,7 @@ class KamadDashboard extends Component
                 'completed' => (int) $row['completed'],
                 'analysis' => $row['analysis'] === 'Tersedia' ? 'Tersedia' : 'Belum',
                 'average' => $formatNumber($row['average'], 2),
-                'completion' => $formatNumber($row['completion']).'%',
+                'completion' => is_numeric($row['completion']) ? $formatNumber($row['completion']).'%' : '-',
                 'pkg_competency_7' => $formatNumber($row['pkg_competency_7']),
                 'pkg_pedagogical' => $row['pkg_pedagogical'],
                 'pkg_personality' => $row['pkg_personality'],
