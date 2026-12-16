@@ -81,14 +81,14 @@
                     <td class="score">{{ $row['completed'] }} Ujian<small>Analisis: {{ $row['analysis'] }}</small></td>
                     <td class="score">{{ $row['average'] }}<small>Tuntas: {{ $row['completion'] }}</small></td>
                     <td class="score">{{ $row['pkg_competency_7'] }}</td>
-                    <td class="score">{{ $row['pkg_pedagogical'] }}</td>
-                    <td class="score">{{ $row['pkg_personality'] }}</td>
-                    <td class="score">{{ $row['pkg_social'] }}</td>
-                    <td class="score">{{ $row['pkg_professional'] }}</td>
-                    <td class="score">{{ $row['pkg_observed_score'] }}/100</td>
-                    <td>CP/TP {{ $row['pkg_indicator_mapping'] }}<small>Ujian {{ $row['pkg_indicator_exam'] }} · Analisis {{ $row['pkg_indicator_analysis'] }} · Tuntas {{ $row['pkg_indicator_completion'] }}</small></td>
-                    <td class="score">{{ $row['pkg_final_score'] }}<small>{{ $row['pkg_predicate'] }}</small></td>
-                    <td>{{ $row['priority_pkb'] }}<small>Catatan Kamad: {{ $row['kamad_coaching_note'] }}</small><small>Status: {{ $row['supervision'] }} · Oleh: {{ $row['verified_by'] }} · {{ $row['verified_at'] }}</small><small>ID PKG: {{ $row['pkg_id'] }}</small></td>
+                    <td class="score">{{ $row['pkg_pedagogical'] ?? '-' }}</td>
+                    <td class="score">{{ $row['pkg_personality'] ?? '-' }}</td>
+                    <td class="score">{{ $row['pkg_social'] ?? '-' }}</td>
+                    <td class="score">{{ $row['pkg_professional'] ?? '-' }}</td>
+                    <td class="score">{{ $row['pkg_observed_score'] ?? '-' }}/100</td>
+                    <td>CP/TP {{ $row['pkg_indicator_mapping'] ?? '-' }}<small>Ujian {{ $row['pkg_indicator_exam'] ?? '-' }} · Analisis {{ $row['pkg_indicator_analysis'] ?? '-' }} · Tuntas {{ $row['pkg_indicator_completion'] ?? '-' }}</small></td>
+                    <td class="score">{{ $row['pkg_final_score'] ?? '-' }}<small>{{ $row['pkg_predicate'] ?? 'Belum dinilai Kamad' }}</small></td>
+                    <td>{{ $row['priority_pkb'] ?? '-' }}<small>Catatan Kamad: {{ $row['kamad_coaching_note'] ?? '-' }}</small><small>Status: {{ $row['supervision'] ?? 'Belum dinilai PKG' }} · Oleh: {{ $row['verified_by'] ?? '-' }} · {{ $row['verified_at'] ?? '-' }}</small><small>ID PKG: {{ $row['pkg_id'] ?? '-' }}</small></td>
                 </tr>
             @empty
                 <tr><td colspan="15" class="empty-row">Belum ada data guru yang dapat diekspor.</td></tr>
