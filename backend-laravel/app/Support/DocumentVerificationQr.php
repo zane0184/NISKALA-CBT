@@ -183,7 +183,7 @@ final class DocumentVerificationQr
         imagedestroy($image);
 
         if (! is_string($pngBinary) || $pngBinary === '') {
-            return 'data:image/svg+xml;base64,'.base64_encode(self::svg($text, $points));
+            return 'data:image/svg+xml;base64,'.base64_encode(self::svg($text, $points, $ecc));
         }
 
         return 'data:image/png;base64,'.base64_encode($pngBinary);
