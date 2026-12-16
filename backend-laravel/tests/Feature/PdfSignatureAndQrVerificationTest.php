@@ -60,8 +60,8 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertSame("\x89PNG\r\n\x1a\n", substr($pngBinary, 0, 8));
         $pngImage = imagecreatefromstring($pngBinary);
         $this->assertNotFalse($pngImage);
-        $this->assertSame(240, imagesx($pngImage));
-        $this->assertSame(240, imagesy($pngImage));
+        $this->assertSame(300, imagesx($pngImage));
+        $this->assertSame(300, imagesy($pngImage));
         imagedestroy($pngImage);
     }
 
@@ -393,6 +393,112 @@ class PdfSignatureAndQrVerificationTest extends TestCase
             'Marwa Tsuraya', 'Pendidikan Agama Islam dan Budi Pekerti', 'Kelas 10-A',
         ], 'pdf');
         $this->assertSame('Hasil_Ujian_marwa_tsuraya_PAIBP_kelas_10_a.pdf', $studentFilename);
+    }
+
+
+    public function test_qr_encoder_supports_iso_versions_one_through_twelve_at_error_correction_h(): void
+    {
+        $encoder = new \ReflectionMethod(DocumentVerificationQr::class, 'encode');
+        $encoder->setAccessible(true);
+        $capacities = [1 => 7, 2 => 14, 3 => 24, 4 => 34, 5 => 44, 6 => 58, 7 => 64, 8 => 84, 9 => 98, 10 => 119, 11 => 137, 12 => 155];
+
+        foreach ($capacities as $version => $capacity) {
+            $matrix = $encoder->invoke(null, str_repeat('A', $capacity));
+            $size = 17 + 4 * $version;
+            $this->assertCount($size, $matrix, 'QR version '.$version.' matrix dimensions');
+            $this->assertSame($size, count($matrix[0]));
+
+            $formatBits = 0;
+            for ($i = 0; $i <= 5; $i++) $formatBits |= ((int) $matrix[$i][8]) << $i;
+            $formatBits |= ((int) $matrix[7][8]) << 6;
+            $formatBits |= ((int) $matrix[8][8]) << 7;
+            $formatBits |= ((int) $matrix[8][7]) << 8;
+            for ($i = 9; $i < 15; $i++) $formatBits |= ((int) $matrix[8][14 - $i]) << $i;
+            $formatData = (($formatBits ^ 0x5412) >> 10) & 0x1F;
+            $this->assertSame(2, $formatData >> 3, 'QR version '.$version.' must encode ECC H');
+
+            for ($y = 0; $y < 7; $y++) {
+                for ($x = 0; $x < 7; $x++) {
+                    $expected = $x === 0 || $x === 6 || $y === 0 || $y === 6
+                        || ($x >= 2 && $x <= 4 && $y >= 2 && $y <= 4);
+                    $this->assertSame($expected, $matrix[$y][$x], 'Finder pattern version '.$version);
+                }
+            }
+
+            for ($i = 8; $i < $size - 8; $i++) {
+                $this->assertSame($i % 2 === 0, $matrix[6][$i], 'Timing row version '.$version);
+                $this->assertSame($i % 2 === 0, $matrix[$i][6], 'Timing column version '.$version);
+            }
+
+            if ($version >= 7) {
+                $remainder = $version;
+                for ($i = 0; $i < 12; $i++) {
+                    $remainder = ($remainder << 1) ^ ((($remainder >> 11) & 1) * 0x1F25);
+                }
+                $expectedVersionBits = ($version << 12) | $remainder;
+                $actualVersionBits = 0;
+                for ($i = 0; $i < 18; $i++) {
+                    $a = $size - 11 + ($i % 3);
+                    $b = intdiv($i, 3);
+                    $actualVersionBits |= ((int) $matrix[$b][$a]) << $i;
+                    $this->assertSame($matrix[$b][$a], $matrix[$a][$b], 'Duplicated version information version '.$version);
+                }
+                $this->assertSame($expectedVersionBits, $actualVersionBits, 'Version information BCH version '.$version);
+                $alignmentCenter = $version === 7 ? 22 : self::alignmentCenterForVersion($version);
+                $this->assertTrue($matrix[$alignmentCenter][$alignmentCenter], 'Alignment pattern center version '.$version);
+            }
+        }
+
+        $longMatrix = $encoder->invoke(null, str_repeat('V', 155));
+        $this->assertCount(65, $longMatrix, 'A 155-byte verification URL must fit QR version 12-H');
+        $this->expectException(\InvalidArgumentException::class);
+        $encoder->invoke(null, str_repeat('V', 156));
+    }
+
+    private static function alignmentCenterForVersion(int $version): int
+    {
+        return [8 => 24, 9 => 26, 10 => 28, 11 => 30, 12 => 32][$version];
+    }
+
+    public function test_qr_embeds_school_profile_logo_and_falls_back_when_logo_is_unavailable(): void
+    {
+        if (! extension_loaded('gd')) {
+            $this->markTestSkipped('GD is required for PNG logo overlay assertions.');
+        }
+
+        Storage::fake('public');
+        $logo = imagecreatetruecolor(48, 48);
+        $green = imagecolorallocate($logo, 20, 180, 70);
+        imagefill($logo, 0, 0, $green);
+        ob_start();
+        imagepng($logo);
+        $logoBytes = ob_get_clean();
+        imagedestroy($logo);
+        Storage::disk('public')->put('school/logo-test.png', $logoBytes);
+
+        $profile = new SchoolProfile();
+        $profile->forceFill(['name' => 'Madrasah Logo Uji', 'logo_path' => 'school/logo-test.png']);
+        $profile->save();
+
+        $url = 'https://madrasah.sch.id/v/'.str_repeat('a', 32).'.'.str_repeat('b', 16);
+        $dataUri = DocumentVerificationQr::dataUri($url);
+        $this->assertStringStartsWith('data:image/png;base64,', $dataUri);
+        $png = imagecreatefromstring(base64_decode(substr($dataUri, strlen('data:image/png;base64,')), true));
+        $this->assertNotFalse($png);
+        $this->assertSame(300, imagesx($png));
+        $center = imagecolorsforindex($png, imagecolorat($png, 150, 150));
+        $this->assertGreaterThan($center['red'], $center['green']);
+        $this->assertGreaterThan($center['blue'], $center['green']);
+        $this->assertGreaterThan(100, $center['green']);
+        imagedestroy($png);
+
+        $profile->forceFill(['logo_path' => 'school/missing-logo.png'])->save();
+        $fallback = DocumentVerificationQr::dataUri($url);
+        $this->assertStringStartsWith('data:image/png;base64,', $fallback);
+        $fallbackPng = imagecreatefromstring(base64_decode(substr($fallback, strlen('data:image/png;base64,')), true));
+        $this->assertNotFalse($fallbackPng);
+        $this->assertSame(300, imagesx($fallbackPng));
+        imagedestroy($fallbackPng);
     }
 
 }
