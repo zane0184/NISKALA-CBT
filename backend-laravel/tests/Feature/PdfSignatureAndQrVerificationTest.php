@@ -68,12 +68,50 @@ class PdfSignatureAndQrVerificationTest extends TestCase
     public function test_public_verification_route_accepts_valid_signature_and_rejects_forgery(): void
     {
         Storage::fake('local');
-        $url = DocumentVerificationQr::signUrl(['t' => 'exam', 'd' => now()->format('Ymd')]);
+        $url = DocumentVerificationQr::signUrl([
+            'd' => 'Laporan Hasil Ujian', 'u' => 'Asesmen Sumatif', 'm' => 'Matematika',
+            'k' => 'Kelas 6A', 't' => now()->timestamp,
+        ]);
         $token = basename((string) parse_url($url, PHP_URL_PATH));
-        $this->get('/v/'.$token)->assertOk()->assertSee('DOKUMEN SAH &amp; TERVERIFIKASI', false)->assertSee('Nama Ujian')->assertSee('Kepala Madrasah');
+        $this->get('/v/'.$token)->assertOk()->assertSee('DOKUMEN SAH &amp; TERVERIFIKASI', false)
+            ->assertSee('Nama Ujian')->assertSee('Mata Pelajaran')->assertSee('Kelas / Rombel')->assertSee('Kepala Madrasah');
 
         $forged = substr($token, 0, -1).(str_ends_with($token, 'A') ? 'B' : 'A');
         $this->get('/v/'.$forged)->assertForbidden();
+    }
+
+    public function test_teacher_performance_verification_hides_empty_exam_fields_and_shows_supervisor_role(): void
+    {
+        Storage::fake('local');
+        $url = DocumentVerificationQr::signUrl([
+            'role' => 'Pengawas Madrasah',
+            'signer_name' => 'Pengawas Uji',
+            'signer_nip' => '198101012010011001',
+            'document_type' => 'Rekap Rapor Kinerja Guru',
+            'exam_title' => '-',
+            'subject_name' => '-',
+            'class_name' => 'Seluruh Guru Madrasah',
+        ]);
+        $token = basename((string) parse_url($url, PHP_URL_PATH));
+
+        $response = $this->get('/v/'.$token)->assertOk()
+            ->assertSee('Rekap Rapor Kinerja Guru')
+            ->assertSee('Cakupan Dokumen')
+            ->assertSee('Seluruh Guru Madrasah')
+            ->assertSee('Pengawas Madrasah')
+            ->assertDontSee('Nama Ujian')
+            ->assertDontSee('Mata Pelajaran');
+
+        $this->assertStringNotContainsString('NAMA UJIAN', strtoupper($response->getContent()));
+        $this->assertStringNotContainsString('MATA PELAJARAN', strtoupper($response->getContent()));
+
+        $stored = json_decode(Storage::disk('local')->allFiles('qr-verifications')
+            ? Storage::disk('local')->get(Storage::disk('local')->allFiles('qr-verifications')[0])
+            : '{}', true);
+        $this->assertSame('Pengawas Madrasah', $stored['role']);
+
+        $dashboard = file_get_contents(app_path('Livewire/Kamad/KamadDashboard.php'));
+        $this->assertStringContainsString("'role' => 'Pengawas Madrasah'", $dashboard);
     }
 
     public function test_compact_tokens_fit_madrasah_hosts_and_reject_forgery(): void
