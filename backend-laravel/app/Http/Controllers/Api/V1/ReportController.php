@@ -241,6 +241,61 @@ class ReportController extends Controller
     }
 
     /**
+     * Render official exam PDFs for the PKKM archive in the current process.
+     * The caller enforces the Pengawas report permission and local installation scope;
+     * this builder deliberately avoids a synthetic HTTP request or policy re-entry.
+     */
+    public function buildExamResultsPdfForBundle(Exam $exam): string
+    {
+        $actor = request()->user();
+        abort_unless(
+            $actor
+            && $actor->hasExactlyOneOfRoles(['KAMAD', 'PENGAWAS_MADRASAH'])
+            && $actor->hasPermission('report.view')
+            && (string) $actor->tenant_id === (string) $exam->tenant_id
+            && $exam->locked_at !== null
+            && in_array($exam->status, ['PUBLISHED', 'CLOSED', 'COMPLETED'], true),
+            403
+        );
+
+        $results = $this->examResultService->getAllResultsForExport($exam, []);
+        $tenant = app(SchoolProfileResolver::class)->resolve();
+        $logoDataUri = $this->headerService->getLocalLogoDataUri($tenant);
+
+        return Pdf::loadView('reports.pdf.exam-results', [
+            'exam' => $exam,
+            'results' => $results,
+            'tenant' => $tenant,
+            'logoDataUri' => $logoDataUri,
+        ])->output();
+    }
+
+    public function buildExamSummaryPdfForBundle(Exam $exam): string
+    {
+        $actor = request()->user();
+        abort_unless(
+            $actor
+            && $actor->hasExactlyOneOfRoles(['KAMAD', 'PENGAWAS_MADRASAH'])
+            && $actor->hasPermission('report.view')
+            && (string) $actor->tenant_id === (string) $exam->tenant_id
+            && $exam->locked_at !== null
+            && in_array($exam->status, ['PUBLISHED', 'CLOSED', 'COMPLETED'], true),
+            403
+        );
+
+        $summary = $this->examSummaryService->getSummary($exam);
+        $tenant = app(SchoolProfileResolver::class)->resolve();
+        $logoDataUri = $this->headerService->getLocalLogoDataUri($tenant);
+
+        return Pdf::loadView('reports.pdf.exam-summary', [
+            'summary' => $summary,
+            'exam' => $exam,
+            'tenant' => $tenant,
+            'logoDataUri' => $logoDataUri,
+        ])->output();
+    }
+
+    /**
      * Export exam results to PDF.
      */
     public function exportPdf(Request $request, Exam $exam)
