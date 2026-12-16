@@ -6,6 +6,7 @@ use App\Contexts\TenantContext;
 use App\Models\SchoolProfile;
 use App\Support\DocumentVerificationQr;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -534,6 +535,34 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertNotFalse($fallbackPng);
         $this->assertSame($expectedCanvasSize, imagesx($fallbackPng));
         imagedestroy($fallbackPng);
+    }
+
+    public function test_public_pdf_authenticity_validation_matches_original_bytes_and_rejects_modified_or_forged_uploads(): void
+    {
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        Storage::fake('local');
+        $url = DocumentVerificationQr::signUrl(['document_type' => 'Laporan Uji']);
+        $token = basename((string) parse_url($url, PHP_URL_PATH));
+        [$id] = explode('.', $token, 2);
+        $originalPdf = "%PDF-1.4\noriginal document bytes\n%%EOF";
+        $sha256 = DocumentVerificationQr::attachPdfSha256([$id], $originalPdf);
+        $archive = json_decode(Storage::disk('local')->get("qr-verifications/{$id}.json"), true, 16, JSON_THROW_ON_ERROR);
+        $this->assertSame($sha256, $archive['pdf_sha256']);
+        $this->assertSame(strlen($originalPdf), $archive['pdf_size']);
+
+        $this->post('/v/'.$token.'/verify-pdf', [
+            'document' => UploadedFile::fake()->createWithContent('original.pdf', $originalPdf),
+        ])->assertOk()->assertSee('NASKAH ASLI &amp; TERVERIFIKASI', false);
+
+        $modifiedPdf = substr($originalPdf, 0, -1).'X';
+        $this->post('/v/'.$token.'/verify-pdf', [
+            'document' => UploadedFile::fake()->createWithContent('modified.pdf', $modifiedPdf),
+        ])->assertOk()->assertSee('NASKAH TIDAK COCOK / TELAH DIMODIFIKASI');
+
+        $forged = ($id[0] === 'a' ? 'b' : 'a').substr($id, 1).'.'.substr($token, 11);
+        $this->post('/v/'.$forged.'/verify-pdf', [
+            'document' => UploadedFile::fake()->createWithContent('forged.pdf', $originalPdf),
+        ])->assertForbidden();
     }
 
 }

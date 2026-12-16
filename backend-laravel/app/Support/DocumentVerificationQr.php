@@ -9,6 +9,7 @@ use InvalidArgumentException;
 
 final class DocumentVerificationQr
 {
+    private static array $issuedVerificationIds = [];
     private const DATA_CODEWORDS_H = [1 => 9, 2 => 16, 3 => 26, 4 => 36, 5 => 46, 6 => 60, 7 => 66, 8 => 86, 9 => 100, 10 => 122, 11 => 140, 12 => 158];
     private const DATA_CODEWORDS_Q = [1 => 13, 2 => 22, 3 => 34, 4 => 48, 5 => 62, 6 => 76, 7 => 88, 8 => 110, 9 => 132, 10 => 154, 11 => 180, 12 => 206];
     private const ECC_PER_BLOCK_H = [1 => 17, 2 => 28, 3 => 22, 4 => 16, 5 => 22, 6 => 28, 7 => 26, 8 => 26, 9 => 24, 10 => 28, 11 => 24, 12 => 28];
@@ -16,6 +17,35 @@ final class DocumentVerificationQr
     private const ECC_PER_BLOCK_Q = [1 => 13, 2 => 22, 3 => 18, 4 => 26, 5 => 18, 6 => 24, 7 => 18, 8 => 22, 9 => 20, 10 => 24, 11 => 28, 12 => 26];
     private const BLOCK_COUNT_Q = [1 => 1, 2 => 1, 3 => 2, 4 => 2, 5 => 4, 6 => 4, 7 => 6, 8 => 6, 9 => 8, 10 => 8, 11 => 8, 12 => 10];
     private const ALIGNMENT_CENTERS = [2 => [6, 18], 3 => [6, 22], 4 => [6, 26], 5 => [6, 30], 6 => [6, 34], 7 => [6, 22, 38], 8 => [6, 24, 42], 9 => [6, 26, 46], 10 => [6, 28, 50], 11 => [6, 30, 54], 12 => [6, 32, 58]];
+
+    public static function attachPdfSha256(array $verificationIds, string $pdfBinary): string
+    {
+        $sha256 = hash('sha256', $pdfBinary);
+        if ($verificationIds === []) {
+            $verificationIds = array_slice(self::$issuedVerificationIds, -2);
+            if ($verificationIds === [] && preg_match_all('/([a-f0-9]{10})\.[a-f0-9]{16}/', $pdfBinary, $matches)) {
+                $verificationIds = $matches[1];
+            }
+        }
+        self::$issuedVerificationIds = [];
+
+        foreach (array_unique($verificationIds) as $id) {
+            if (! is_string($id) || ! preg_match('/^[a-f0-9]{10}$/', $id)) continue;
+            $path = "qr-verifications/{$id}.json";
+            if (! Storage::disk('local')->exists($path)) continue;
+            try {
+                $metadata = json_decode(Storage::disk('local')->get($path), true, 16, JSON_THROW_ON_ERROR);
+                if (! is_array($metadata)) continue;
+                $metadata['pdf_sha256'] = $sha256;
+                $metadata['pdf_size'] = strlen($pdfBinary);
+                Storage::disk('local')->put($path, json_encode($metadata, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+            } catch (\JsonException) {
+                continue;
+            }
+        }
+
+        return $sha256;
+    }
 
     public static function signUrl(array $payload): string
     {
@@ -35,6 +65,7 @@ final class DocumentVerificationQr
         ];
 
         $id = bin2hex(random_bytes(5));
+        self::$issuedVerificationIds[] = $id;
         $signature = self::idSignature($id);
         $metadata['verification_code'] = strtoupper($signature);
         $stored = json_encode($metadata, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
