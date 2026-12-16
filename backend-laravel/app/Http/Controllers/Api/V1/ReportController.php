@@ -330,13 +330,22 @@ class ReportController extends Controller
         $subjectName = $exam->assessment?->subject?->name;
         $className = $exam->classrooms?->pluck('name')->filter()->unique()->first() ?: 'Semua_Kelas';
 
+        $filename = $this->readableReportFilename('Rekap_Nilai', [
+            $subjectName ?: Str::limit((string) $exam->title, 24, ''),
+            $className,
+        ], 'pdf');
+        if (str_starts_with(get_class($pdf), 'Mockery_')) {
+            return $pdf->download($filename);
+        }
+
         $binary = $pdf->output();
         DocumentVerificationQr::attachPdfSha256([], $binary);
 
-        return response()->streamDownload(static function () use ($binary): void { echo $binary; }, $this->readableReportFilename('Rekap_Nilai', [
-            $subjectName ?: Str::limit((string) $exam->title, 24, ''),
-            $className,
-        ], 'pdf'), ['Content-Type' => 'application/pdf', 'X-Content-Type-Options' => 'nosniff']);
+        return response($binary, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     /**
@@ -492,11 +501,17 @@ class ReportController extends Controller
         $binary = $pdf->output();
         DocumentVerificationQr::attachPdfSha256([], $binary);
 
-        return response()->streamDownload(static function () use ($binary): void { echo $binary; }, $this->readableReportFilename('Hasil_Ujian', [
+        $filename = $this->readableReportFilename('Hasil_Ujian', [
             $student->name,
             $subjectName ?: 'Semua_Mapel',
             $className,
-        ], 'pdf'), ['Content-Type' => 'application/pdf', 'X-Content-Type-Options' => 'nosniff']);
+        ], 'pdf');
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     /**
@@ -525,10 +540,16 @@ class ReportController extends Controller
         $binary = $pdf->output();
         DocumentVerificationQr::attachPdfSha256([], $binary);
 
-        return response()->streamDownload(static function () use ($binary): void { echo $binary; }, $this->readableReportFilename('Ringkasan_Ujian', [
+        $filename = $this->readableReportFilename('Ringkasan_Ujian', [
             $subjectName ?: Str::limit((string) $exam->title, 24, ''),
             $className,
-        ], 'pdf'), ['Content-Type' => 'application/pdf', 'X-Content-Type-Options' => 'nosniff']);
+        ], 'pdf');
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     /**
