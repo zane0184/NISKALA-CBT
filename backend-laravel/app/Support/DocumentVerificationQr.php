@@ -22,7 +22,7 @@ final class DocumentVerificationQr
     {
         $sha256 = hash('sha256', $pdfBinary);
         if ($verificationIds === []) {
-            $verificationIds = self::$issuedVerificationIds;
+            $verificationIds = array_slice(self::$issuedVerificationIds, -2);
             if ($verificationIds === [] && preg_match_all('/([a-f0-9]{10})\\.[a-f0-9]{16}/', $pdfBinary, $matches)) {
                 $verificationIds = $matches[1];
             }
