@@ -13,14 +13,12 @@
         .report th, .report td { border: 1px solid #667085; padding: 6px 5px; }
         .report th { background: #e9edf3; text-align: center; font-weight: bold; }
         .report td.center { text-align: center; }
-        .footer { margin-top: 16px; font-size: 8px; text-align: right; }
         thead { display: table-header-group; }
         tr { page-break-inside: avoid; }
     </style>
 </head>
 <body>
     @include('reports.pdf.header')
-der>
 
     <h1>Laporan Analisis Butir Soal</h1>
     <p class="subtitle">Evaluasi tingkat kesulitan (P) dan daya pembeda (D) butir soal</p>
@@ -92,6 +90,5 @@ der>
     @endphp
     @include('reports.pdf.partials.signature-block', ['documentType' => 'Analisis Butir Soal', 'examTitle' => $signatureExamTitle, 'subjectName' => $signatureSubjectName, 'className' => $signatureClassName])
 
-    <p class="footer">Dicetak pada: {{ $printedAt->format('d/m/Y H:i:s') }}</p>
 </body>
 </html>
