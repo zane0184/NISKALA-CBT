@@ -60,7 +60,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertSame("\x89PNG\r\n\x1a\n", substr($pngBinary, 0, 8));
         $pngImage = imagecreatefromstring($pngBinary);
         $this->assertNotFalse($pngImage);
-        $matrix = (new \\ReflectionMethod(DocumentVerificationQr::class, 'encode'))->invoke(null, $url, 'Q');
+        $matrix = (new \ReflectionMethod(DocumentVerificationQr::class, 'encode'))->invoke(null, $url, 'Q');
         $matrixSize = count($matrix);
         $moduleSize = max(6, (int) floor(320 / $matrixSize));
         $expectedCanvasSize = ($matrixSize + 8) * $moduleSize;
@@ -402,7 +402,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
     public function test_qr_encoder_supports_iso_versions_one_through_twelve_at_q_and_h(): void
     {
-        $encoder = new \\ReflectionMethod(DocumentVerificationQr::class, 'encode');
+        $encoder = new \ReflectionMethod(DocumentVerificationQr::class, 'encode');
         $encoder->setAccessible(true);
         $capacities = [
             'Q' => [1 => 11, 2 => 20, 3 => 32, 4 => 46, 5 => 60, 6 => 74, 7 => 86, 8 => 108, 9 => 130, 10 => 151, 11 => 177, 12 => 203],
@@ -433,7 +433,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
         $this->assertCount(65, $encoder->invoke(null, str_repeat('V', 203), 'Q'), '203-byte payload must fit QR version 12-Q');
         $this->assertCount(65, $encoder->invoke(null, str_repeat('V', 155), 'H'), '155-byte payload must fit QR version 12-H');
-        $this->expectException(\\InvalidArgumentException::class);
+        $this->expectException(\InvalidArgumentException::class);
         $encoder->invoke(null, str_repeat('V', 204), 'Q');
     }
 
@@ -467,7 +467,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertStringStartsWith('data:image/png;base64,', $dataUri);
         $png = imagecreatefromstring(base64_decode(substr($dataUri, strlen('data:image/png;base64,')), true));
         $this->assertNotFalse($png);
-        $matrix = (new \\ReflectionMethod(DocumentVerificationQr::class, 'encode'))->invoke(null, $url, 'Q');
+        $matrix = (new \ReflectionMethod(DocumentVerificationQr::class, 'encode'))->invoke(null, $url, 'Q');
         $matrixSize = count($matrix);
         $moduleSize = max(6, (int) floor(320 / $matrixSize));
         $expectedCanvasSize = ($matrixSize + 8) * $moduleSize;
