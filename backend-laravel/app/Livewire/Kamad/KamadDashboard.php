@@ -381,8 +381,9 @@ class KamadDashboard extends Component
         $binary = Pdf::loadHTML($html)->setPaper('a4', 'landscape')->output();
         DocumentVerificationQr::attachPdfSha256([], $binary);
 
-        return response()->streamDownload(static function () use ($binary): void { echo $binary; }, 'rapor-kinerja-seluruh-guru.pdf', [
+        return response($binary, 200, [
             'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="rapor-kinerja-seluruh-guru.pdf"',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }
