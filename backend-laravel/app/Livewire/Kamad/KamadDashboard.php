@@ -218,6 +218,10 @@ class KamadDashboard extends Component
 
     private function reportRows(): array
     {
+        $search = mb_strtolower(trim($this->teacherSearch));
+        $subject = trim($this->teacherSubjectFilter);
+        $predicate = trim($this->performanceFilter);
+
         return TeacherProfile::query()->with(['user', 'subjectAssignments.subject'])
             ->whereHas('user', fn ($query) => $query->where('is_active', true))
             ->orderBy('full_name')->get()->map(function (TeacherProfile $teacher): array {
@@ -243,16 +247,26 @@ class KamadDashboard extends Component
                     'priority_pkb' => data_get($m, 'pkg_assessment.priority_pkb', '-'),
                     'supervision' => collect($m['notes'])->last()['supervision_status'] ?? 'Belum diverifikasi',
                 ];
-            })->all();
+            })->filter(function (array $row) use ($search, $subject, $predicate): bool {
+                $matchesSearch = $search === ''
+                    || str_contains(mb_strtolower($row['name'].' '.$row['nip']), $search);
+                $matchesSubject = $subject === ''
+                    || in_array($subject, array_map('trim', explode(',', $row['subject'])), true);
+                $matchesPredicate = $predicate === '' || $row['predicate'] === $predicate;
+
+                return $matchesSearch && $matchesSubject && $matchesPredicate;
+            })->values()->all();
     }
 
     private function reportSignatures(string $documentType): array
     {
         $actor = $this->authorizePengawasReports();
-        $school = SchoolProfile::query()->first();
-        abort_unless($school, 422, 'Profil madrasah belum dilengkapi.');
+        $school = SchoolProfile::query()->first() ?? new SchoolProfile(['name' => config('app.name')]);
         $supervisor = $school->supervisorProfileData((string) $actor->id);
-        abort_unless(preg_match('/^\d{18}$/', (string) ($supervisor['nip'] ?? '')), 422, 'NIP Pengawas ASN wajib diisi pada profil akun.');
+        $supervisorNip = trim((string) ($supervisor['nip'] ?? ''));
+        if (! preg_match('/^\d{18}$/', $supervisorNip)) {
+            $supervisorNip = '-';
+        }
         $base = [
             'school_name' => $school->name,
             'document_type' => $documentType,
@@ -269,21 +283,28 @@ class KamadDashboard extends Component
                 'role' => 'K', 'signer_name' => $school->principal_name ?: '-', 'signer_nip' => $school->principal_nip ?: '-',
             ])),
             'supervisorQr' => DocumentVerificationQr::dataUri(DocumentVerificationQr::signUrl($base + [
-                'role' => 'P', 'signer_name' => $actor->name, 'signer_nip' => $supervisor['nip'],
+                'role' => 'P', 'signer_name' => $actor->name, 'signer_nip' => $supervisorNip,
             ])),
-            'supervisorNip' => $supervisor['nip'],
+            'supervisorNip' => $supervisorNip,
         ];
     }
 
-    private function signedReportHtml(string $title, array $rows, array $signatures): string
+    private function signedReportHtml(string $title, array $rows, array $signatures, array $headings = []): string
     {
         $school = $signatures['school'];
         $header = config('reports.pdf.header', []);
         $schoolName = e((string) ($school->name ?: data_get($header, 'institution', config('app.name'))));
+        $columns = array_keys($rows[0] ?? []);
+        if ($columns === []) {
+            $columns = $headings;
+        }
         $tableRows = '';
         foreach ($rows as $index => $row) {
             $cells = array_map(fn ($value) => '<td>'.e((string) $value).'</td>', array_values($row));
             $tableRows .= '<tr><td>'.($index + 1).'</td>'.implode('', $cells).'</tr>';
+        }
+        if ($rows === []) {
+            $tableRows = '<tr><td colspan="'.(count($columns) + 1).'">Belum ada data guru yang dapat diekspor.</td></tr>';
         }
         return '<!doctype html><html><head><meta charset="utf-8"><style>
             body{font-family:DejaVu Sans,sans-serif;font-size:9px;color:#172033}h1{text-align:center;font-size:16px;margin:0}
@@ -292,7 +313,7 @@ class KamadDashboard extends Component
             .sign{width:100%;margin-top:26px}.sign td{border:0;text-align:center;width:50%;vertical-align:top}.qr{height:95px}
         </style></head><body><div class="kop"><h1>'.$schoolName.'</h1><p>'.e((string) ($school->address ?: '-')).'</p><p>NSM: '.e((string) ($school->nsm ?: '-')).' · NPSN: '.e((string) ($school->npsn ?: '-')).'</p></div>
         <h1>'.e($title).'</h1><p>Dicetak: '.e(now()->locale('id')->translatedFormat('d F Y H:i')).'</p>
-        <table><thead><tr><th>No.</th>'.implode('', array_map(fn ($v) => '<th>'.e((string) $v).'</th>', array_keys($rows[0] ?? []))).'</tr></thead><tbody>'.$tableRows.'</tbody></table>
+        <table><thead><tr><th>No.</th>'.implode('', array_map(fn ($v) => '<th>'.e((string) $v).'</th>', $columns)).'</tr></thead><tbody>'.$tableRows.'</tbody></table>
         <table class="sign"><tr><td>Kepala Madrasah<br><img class="qr" src="'.$signatures['principalQr'].'"><br><strong>'.e((string) ($school->principal_name ?: '-')).'</strong><br>NIP: '.e((string) ($school->principal_nip ?: '-')).'</td>
         <td>Pengawas Madrasah<br><img class="qr" src="'.$signatures['supervisorQr'].'"><br><strong>'.e((string) auth()->user()->name).'</strong><br>NIP: '.e((string) $signatures['supervisorNip']).'</td></tr></table></body></html>';
     }
@@ -304,7 +325,7 @@ class KamadDashboard extends Component
         $signatures = $this->reportSignatures('Rekap Rapor Kinerja Guru');
         $headings = ['Nama Guru','NIP/NUPTK','Mata Pelajaran','Paket Soal','CP/TP (%)','Ujian Terlaksana','Analisis Butir','Rata-Rata Nilai','Ketuntasan (%)','Predikat CBT','Pedagogik','Kepribadian','Sosial','Profesional','Kompetensi 7 CBT','Nilai Akhir PKG','Predikat PKG','Prioritas PKB Kamad','Verifikasi Pengawas'];
         $data = array_map(fn ($row) => array_values($row), $rows);
-        $html = $this->signedReportHtml('Rapor Kinerja Guru — Rekap PKG', array_map(fn ($row) => array_combine($headings, $row), $data), $signatures);
+        $html = $this->signedReportHtml('Rapor Kinerja Guru — Rekap PKG', array_map(fn ($row) => array_combine($headings, $row), $data), $signatures, $headings);
         return Pdf::loadHTML($html)->setPaper('a4', 'landscape')->download('rapor-kinerja-seluruh-guru.pdf');
     }
 
