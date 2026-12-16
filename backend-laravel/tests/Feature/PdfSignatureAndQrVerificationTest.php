@@ -473,7 +473,8 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $expectedCanvasSize = ($matrixSize + 8) * $moduleSize;
         $this->assertSame($expectedCanvasSize, imagesx($png));
         $this->assertSame($expectedCanvasSize, imagesy($png));
-        $center = imagecolorsforindex($png, imagecolorat($png, 150, 150));
+        $centerPoint = intdiv($expectedCanvasSize, 2);
+        $center = imagecolorsforindex($png, imagecolorat($png, $centerPoint, $centerPoint));
         $this->assertGreaterThan($center['red'], $center['green']);
         $this->assertGreaterThan($center['blue'], $center['green']);
         $this->assertGreaterThan(100, $center['green']);
