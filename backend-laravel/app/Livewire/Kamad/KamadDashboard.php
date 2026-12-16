@@ -327,10 +327,10 @@ class KamadDashboard extends Component
         $this->statusFilter = trim((string) $request->query('status', ''));
         $this->teacherSearch = mb_substr(trim((string) $request->query('search', '')), 0, 120);
 
-        return $this->downloadPkkmEvidenceZip();
+        return $this->downloadPkkmEvidenceZip(true);
     }
 
-    public function downloadPkkmEvidenceZip()
+    public function downloadPkkmEvidenceZip(bool $nativeHttp = false)
     {
         $this->authorizePengawasReports();
         $exams = Exam::query()->with(['assessment.subject','assessment.teacherSubjectAssignment.teacher', 'participants'])
@@ -351,7 +351,13 @@ class KamadDashboard extends Component
             ->latest()->get();
         $warning = 'Belum ada dokumen laporan ujian yang tersedia untuk dibundel ke ZIP.';
         if ($exams->isEmpty() || ! class_exists(\ZipArchive::class)) {
-            return redirect()->route('pengawas.reports')->with('warning', $warning);
+            if ($nativeHttp) {
+                return redirect()->route('pengawas.reports')->with('warning', $warning);
+            }
+
+            session()->flash('zip-warning', 'Belum ada dokumen ujian yang tersedia untuk dibundel ke file ZIP.');
+
+            return null;
         }
 
         $signatures = $this->reportSignatures('Bundel Bukti Fisik PKKM');
