@@ -7,6 +7,7 @@ use App\Models\ExamAttemptScoreCurrent;
 use App\Models\ExamParticipant;
 use App\Models\Question;
 use App\Models\StudentProfile;
+use App\Models\Tenant;
 use App\Models\SchoolProfile;
 use App\Support\DocumentVerificationQr;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -323,9 +324,60 @@ class KamadDashboard extends Component
         $this->authorizePengawasReports();
         $rows = $this->reportRows();
         $signatures = $this->reportSignatures('Rekap Rapor Kinerja Guru');
-        $headings = ['Nama Guru','NIP/NUPTK','Mata Pelajaran','Paket Soal','CP/TP (%)','Ujian Terlaksana','Analisis Butir','Rata-Rata Nilai','Ketuntasan (%)','Predikat CBT','Pedagogik','Kepribadian','Sosial','Profesional','Kompetensi 7 CBT','Nilai Akhir PKG','Predikat PKG','Prioritas PKB Kamad','Verifikasi Pengawas'];
-        $data = array_map(fn ($row) => array_values($row), $rows);
-        $html = $this->signedReportHtml('Rapor Kinerja Guru — Rekap PKG', array_map(fn ($row) => array_combine($headings, $row), $data), $signatures, $headings);
+        $school = $signatures['school'];
+        $timezone = $school->timezone ?: 'Asia/Jakarta';
+        $issuedAt = now($timezone);
+
+        $logoDataUri = null;
+        $logoPath = $school->document_logo_path ?: $school->logo_path;
+        if (filled($logoPath) && Storage::disk('public')->exists($logoPath)) {
+            $logoMime = Storage::disk('public')->mimeType($logoPath) ?: 'image/png';
+            $logoDataUri = 'data:'.$logoMime.';base64,'.base64_encode(Storage::disk('public')->get($logoPath));
+        }
+
+        // SchoolProfile is the local operational source of truth. Tenant is
+        // supplied only as the legacy header fallback when no profile exists.
+        $tenant = $school->exists ? null : Tenant::query()->first();
+
+        $pdfRows = array_map(static function (array $row): array {
+            $formatNumber = static fn ($value, int $precision = 1): string => is_numeric($value)
+                ? number_format((float) $value, $precision, ',', '.')
+                : '-';
+
+            return [
+                'name' => $row['name'],
+                'nip' => $row['nip'],
+                'subject' => $row['subject'],
+                'packages' => (int) $row['packages'],
+                'curriculum' => $formatNumber($row['curriculum']).'%',
+                'completed' => (int) $row['completed'],
+                'analysis' => $row['analysis'] === 'Tersedia' ? 'Tersedia' : 'Belum',
+                'average' => $formatNumber($row['average'], 2),
+                'completion' => is_numeric($row['completion']) ? $formatNumber($row['completion']).'%' : '-',
+                'pkg_competency_7' => $formatNumber($row['pkg_competency_7']),
+                'pkg_pedagogical' => $row['pkg_pedagogical'],
+                'pkg_personality' => $row['pkg_personality'],
+                'pkg_social' => $row['pkg_social'],
+                'pkg_professional' => $row['pkg_professional'],
+                'pkg_final_score' => $formatNumber($row['pkg_final_score']),
+                'pkg_predicate' => $row['pkg_predicate'],
+                'priority_pkb' => $row['priority_pkb'],
+                'supervision' => $row['supervision'],
+            ];
+        }, $rows);
+
+        $html = view('reports.pdf.teacher-performance', [
+            'rows' => $pdfRows,
+            'school' => $school,
+            'tenant' => $tenant,
+            'logoDataUri' => $logoDataUri,
+            'signatures' => $signatures,
+            'supervisorName' => (string) auth()->user()->name,
+            'city' => (string) ($school->city ?: '-'),
+            'issuedAtText' => $issuedAt->locale('id')->translatedFormat('d F Y'),
+            'printedAt' => $issuedAt->locale('id')->translatedFormat('d F Y H:i'),
+        ])->render();
+
         return Pdf::loadHTML($html)->setPaper('a4', 'landscape')->download('rapor-kinerja-seluruh-guru.pdf');
     }
 

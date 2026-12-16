@@ -168,6 +168,59 @@ class PengawasMadrasahRolePortalTest extends TestCase
             $pdfResponse = $this->get(route('pengawas.teachers.performance.pdf', ['search' => '', 'subject' => '', 'predicate' => '']));
             $pdfResponse->assertOk();
             $this->assertStringContainsString('attachment', (string) $pdfResponse->headers->get('content-disposition'));
+            $pdfBytes = $pdfResponse->getContent();
+            $this->assertStringStartsWith('%PDF-', $pdfBytes);
+            $this->assertMatchesRegularExpression('/\/MediaBox\s*\[\s*0(?:\.0+)?\s+0(?:\.0+)?\s+841(?:\.\d+)?\s+595(?:\.\d+)?\s*\]/', $pdfBytes);
+
+            $layoutHtml = view('reports.pdf.teacher-performance', [
+                'rows' => [[
+                    'name' => 'Guru Contoh',
+                    'nip' => 'NIP/NUPTK-TEST',
+                    'subject' => 'Bahasa Indonesia',
+                    'packages' => 1,
+                    'curriculum' => '0,0%',
+                    'completed' => 3,
+                    'analysis' => 'Tersedia',
+                    'average' => '12,44',
+                    'completion' => '0,0%',
+                    'pkg_competency_7' => '75,0',
+                    'pkg_pedagogical' => 3,
+                    'pkg_personality' => 3,
+                    'pkg_social' => 3,
+                    'pkg_professional' => 3,
+                    'pkg_final_score' => '75,0',
+                    'pkg_predicate' => 'Baik',
+                    'priority_pkb' => 'Penguatan asesmen formatif',
+                    'supervision' => 'Terverifikasi Pengawas',
+                ]],
+                'school' => $profile,
+                'tenant' => null,
+                'logoDataUri' => null,
+                'signatures' => [
+                    'principalQr' => 'data:image/png;base64,AA==',
+                    'supervisorQr' => 'data:image/png;base64,AA==',
+                    'supervisorNip' => '-',
+                ],
+                'supervisorName' => 'Pengawas Contoh',
+                'city' => 'Kota Madrasah',
+                'issuedAtText' => now('Asia/Jakarta')->locale('id')->translatedFormat('d F Y'),
+                'printedAt' => now('Asia/Jakarta')->locale('id')->translatedFormat('d F Y H:i'),
+            ])->render();
+            $this->assertStringContainsString('kop-container', $layoutHtml);
+            $this->assertStringContainsString('table-layout: fixed', $layoutHtml);
+            $this->assertStringContainsString('font-size: 7.5pt', $layoutHtml);
+            foreach ([
+                'Nama Guru &amp; NIP/NUPTK', 'Mata Pelajaran', 'Soal &amp; CP/TP',
+                'Ujian &amp; Analisis', 'Rata-Rata &amp; Tuntas', 'Skor CBT (K.7)',
+                'Pedagogik', 'Kepribadian', 'Sosial', 'Profesional',
+                'Nilai &amp; Predikat PKG', 'Prioritas PKB &amp; Verifikasi',
+                'Penguatan asesmen formatif', 'Terverifikasi Pengawas',
+                'Mengetahui,', 'Kepala Madrasah', 'Pengawas Madrasah',
+                'QR TTE Kepala Madrasah', 'QR TTE Pengawas Madrasah',
+            ] as $expectedText) {
+                $this->assertStringContainsString($expectedText, $layoutHtml);
+            }
+            $this->assertSame(1, substr_count($layoutHtml, 'width: 95px; height: 95px'));
 
             $excelResponse = $this->get(route('pengawas.teachers.performance.excel', ['search' => '', 'subject' => '', 'predicate' => '']));
             $excelResponse->assertOk();
