@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Models\SchoolProfile;
+use App\Models\Tenant;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 
@@ -133,10 +135,6 @@ final class DocumentVerificationQr
 
     public static function svg(string $text, int $points = 88): string
     {
-        if (strlen($text) > 125) {
-            $path = parse_url($text, PHP_URL_PATH);
-            $text = is_string($path) && $path !== '' ? $path : '/v/verification';
-        }
         $matrix = self::encode($text);
         $n = count($matrix);
         $path = '';
@@ -416,7 +414,7 @@ final class DocumentVerificationQr
     private static function power(int $power): int { $value = 1; for ($i = 0; $i < $power; $i++) $value = self::multiply($value, 2); return $value; }
     private static function reedSolomon(array $data, int $degree): array { $generator = [1]; for ($i = 0; $i < $degree; $i++) { $next = array_fill(0, count($generator) + 1, 0); foreach ($generator as $j => $coef) { $next[$j] ^= $coef; $next[$j + 1] ^= self::multiply($coef, self::power($i)); } $generator = $next; } $result = array_merge($data, array_fill(0, $degree, 0)); foreach ($data as $i => $_) { $factor = $result[$i]; if ($factor) for ($j = 0; $j < count($generator); $j++) $result[$i + $j] ^= self::multiply($generator[$j], $factor); } return array_slice($result, -$degree); }
     private static function mask(int $m, int $x, int $y): bool { return match ($m) { 0 => ($x + $y) % 2 === 0, 1 => $y % 2 === 0, 2 => $x % 3 === 0, 3 => ($x + $y) % 3 === 0, 4 => (intdiv($y, 2) + intdiv($x, 3)) % 2 === 0, 5 => (($x * $y) % 2 + ($x * $y) % 3) === 0, 6 => ((($x * $y) % 2 + ($x * $y) % 3) % 2) === 0, default => ((($x + $y) % 2 + ($x * $y) % 3) % 2) === 0 }; }
-    private static function functionCell(int $x, int $y, int $n, int $version): bool { if (($x < 9 && $y < 9) || ($x >= $n - 8 && $y < 9) || ($x < 9 && $y >= $n - 8)) return true; if ($x === 6 || $y === 6) return true; if ($version >= 2) foreach (self::ALIGNMENT_CENTERS[$version] as $cx) foreach (self::ALIGNMENT_CENTERS[$version] as $cy) { if (($cx === 6 && $cy === 6) || ($cx === $n - 7 && $cy === 6) || ($cx === 6 && $cy === $n - 7)) continue; if (abs($x - $cx) <= 2 && abs($y - $cy) <= 2) return true; } return false; }
+    private static function functionCell(int $x, int $y, int $n, int $version): bool { if (($x < 9 && $y < 9) || ($x >= $n - 8 && $y < 9) || ($x < 9 && $y >= $n - 8)) return true; if ($x === 6 || $y === 6) return true; if ($version >= 2) foreach (self::ALIGNMENT_CENTERS[$version] as $cx) foreach (self::ALIGNMENT_CENTERS[$version] as $cy) { if (($cx === 6 && $cy === 6) || ($cx === $n - 7 && $cy === 6) || ($cx === 6 && $cy === $n - 7)) continue; if (abs($x - $cx) <= 2 && abs($y - $cy) <= 2) return true; } if ($version >= 7 && (($x >= $n - 11 && $x <= $n - 9 && $y < 6) || ($y >= $n - 11 && $y <= $n - 9 && $x < 6))) return true; return false; }
     private static function format(array &$m, int $mask): void { $data = (2 << 3) | $mask; $rem = $data; for ($i = 0; $i < 10; $i++) $rem = ($rem << 1) ^ ((($rem >> 9) & 1) * 0x537); $bits = (($data << 10) | $rem) ^ 0x5412; $n = count($m); for ($i = 0; $i <= 5; $i++) $m[$i][8] = (bool) (($bits >> $i) & 1); $m[7][8] = (bool) (($bits >> 6) & 1); $m[8][8] = (bool) (($bits >> 7) & 1); $m[8][7] = (bool) (($bits >> 8) & 1); for ($i = 9; $i < 15; $i++) $m[8][14 - $i] = (bool) (($bits >> $i) & 1); for ($i = 0; $i < 8; $i++) $m[8][$n - 1 - $i] = (bool) (($bits >> $i) & 1); for ($i = 8; $i < 15; $i++) $m[$n - 15 + $i][8] = (bool) (($bits >> $i) & 1); $m[$n - 8][8] = true; }
     private static function penalty(array $m): int { $n = count($m); $score = 0; $lines = $m; for ($x = 0; $x < $n; $x++) $lines[] = array_column($m, $x); foreach ($lines as $line) { $run = 1; for ($i = 1; $i < $n; $i++) { if ($line[$i] === $line[$i - 1]) { $run++; if ($run === 5) $score += 3; elseif ($run > 5) $score++; } else $run = 1; } $s = implode('', array_map(fn ($v) => $v ? '1' : '0', $line)); $score += (substr_count($s, '10111010000') + substr_count($s, '00001011101')) * 40; } for ($y = 0; $y < $n - 1; $y++) for ($x = 0; $x < $n - 1; $x++) { $v = $m[$y][$x]; if ($m[$y][$x + 1] === $v && $m[$y + 1][$x] === $v && $m[$y + 1][$x + 1] === $v) $score += 3; } $dark = 0; foreach ($m as $row) foreach ($row as $v) if ($v) $dark++; $score += intdiv(abs($dark * 20 - $n * $n * 10), $n * $n) * 10; return $score; }
 }
