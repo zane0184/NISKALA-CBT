@@ -279,6 +279,22 @@ final class DocumentVerificationQr
         }
     }
 
+    public static function madrasahLogoDataUri(): ?string
+    {
+        try {
+            $contents = self::madrasahLogoContents();
+            if (! is_string($contents) || $contents === '') return null;
+
+            $image = @getimagesizefromstring($contents);
+            $mime = is_array($image) ? ($image['mime'] ?? null) : null;
+            if (! in_array($mime, ['image/png', 'image/jpeg', 'image/gif', 'image/webp'], true)) return null;
+
+            return 'data:'.$mime.';base64,'.base64_encode($contents);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
     private static function madrasahLogoContents(): ?string
     {
         try {
