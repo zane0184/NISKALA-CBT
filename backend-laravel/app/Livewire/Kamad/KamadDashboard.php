@@ -409,7 +409,7 @@ class KamadDashboard extends Component
         $exams = Exam::query()->with(['assessment.subject','assessment.teacherSubjectAssignment.teacher', 'participants'])
             ->where(function ($query) {
                 $query->whereHas('participants')
-                    ->orWhere('status', 'CLOSED')
+                    ->orWhereIn('status', ['CLOSED', 'COMPLETED'])
                     ->orWhereNotNull('locked_at');
             })
             ->when($this->teacherFilter !== '', fn ($q) => $q->where(function ($sub) {
@@ -445,32 +445,48 @@ class KamadDashboard extends Component
             return redirect()->route('pengawas.reports')->with('warning', $warning);
         }
 
+        $addedDocuments = 0;
         try {
             foreach ($exams as $exam) {
                 $teacher = $exam->assessment?->teacherSubjectAssignment?->teacher;
-                $folder = \Illuminate\Support\Str::slug((string) ($teacher?->full_name ?: 'Guru')) . '/' . \Illuminate\Support\Str::slug((string) $exam->title);
-                $reportController = app(\App\Http\Controllers\Api\V1\ReportController::class);
-                $resultsPdf = $reportController->exportPdf(request(), $exam);
-                $analysisComponent = app(\App\Livewire\Teacher\ItemAnalysis::class);
-                $analysisComponent->mount($exam);
-                $analysisPdf = $analysisComponent->exportPdf();
-                $summaryPdf = $reportController->exportSummaryPdf(request(), $exam);
+                $folder = \\Illuminate\\Support\\Str::slug((string) ($teacher?->full_name ?: 'Guru')) . '/' . \\Illuminate\\Support\\Str::slug((string) $exam->title);
+                $reportController = app(\\App\\Http\\Controllers\\Api\\V1\\ReportController::class);
+                $analysisBuilder = app(\\App\\Livewire\\Teacher\\ItemAnalysis::class);
 
-                $minutesRoute = app('router')->getRoutes()->getByName('kamad.exams.minutes.pdf');
-                $minutesHandler = $minutesRoute?->getAction('uses');
-                abort_unless($minutesHandler instanceof \Closure, 500, 'Generator Berita Acara resmi tidak tersedia.');
-                $minutesPdf = $minutesHandler(request(), $exam);
-
-                $documents = [
-                    'Rekap-Hasil' => $this->pdfResponseContents($resultsPdf),
-                    'Analisis-Butir' => $this->pdfResponseContents($analysisPdf),
-                    'Ringkasan-Ujian' => $this->pdfResponseContents($summaryPdf),
-                    'Berita-Acara' => $this->pdfResponseContents($minutesPdf),
+                $builders = [
+                    'Rekap-Hasil' => fn () => $reportController->buildExamResultsPdfForBundle($exam),
+                    'Analisis-Butir' => fn () => $analysisBuilder->buildPdfForBundle($exam),
+                    'Ringkasan-Ujian' => fn () => $reportController->buildExamSummaryPdfForBundle($exam),
                 ];
-                foreach ($documents as $kind => $binary) {
-                    abort_unless(str_starts_with($binary, '%PDF-'), 500, 'Generator laporan resmi tidak menghasilkan PDF valid.');
-                    if (! $zip->addFromString($folder.'/'.$kind.'.pdf', $binary)) {
-                        throw new \RuntimeException('ZIP entry could not be written.');
+
+                foreach ($builders as $kind => $builder) {
+                    try {
+                        $binary = $builder();
+                        if (! is_string($binary) || ! str_starts_with($binary, '%PDF-')) {
+                            throw new \\RuntimeException('Generator '.$kind.' tidak menghasilkan PDF valid.');
+                        }
+                        if ($zip->addFromString($folder.'/'.$kind.'.pdf', $binary)) {
+                            $addedDocuments++;
+                        }
+                    } catch (\\Throwable $exception) {
+                        report($exception);
+                    }
+                }
+
+                if ($exam->locked_at !== null && in_array($exam->status, ['PUBLISHED', 'CLOSED'], true)) {
+                    try {
+                        $minutesRoute = app('router')->getRoutes()->getByName('kamad.exams.minutes.pdf');
+                        $minutesHandler = $minutesRoute?->getAction('uses');
+                        if (! $minutesHandler instanceof \\Closure) {
+                            throw new \\RuntimeException('Generator Berita Acara resmi tidak tersedia.');
+                        }
+                        $minutesResponse = $minutesHandler(request(), $exam);
+                        $minutesBinary = $this->pdfResponseContents($minutesResponse);
+                        if (str_starts_with($minutesBinary, '%PDF-') && $zip->addFromString($folder.'/Berita-Acara.pdf', $minutesBinary)) {
+                            $addedDocuments++;
+                        }
+                    } catch (\\Throwable $exception) {
+                        report($exception);
                     }
                 }
             }
@@ -483,7 +499,7 @@ class KamadDashboard extends Component
             return redirect()->route('pengawas.reports')->with('warning', $warning);
         }
 
-        if (! $closed || ! is_file($temp) || filesize($temp) === 0) {
+        if (! $closed || $addedDocuments === 0 || ! is_file($temp) || filesize($temp) === 0) {
             @unlink($temp);
 
             return redirect()->route('pengawas.reports')->with('warning', $warning);
