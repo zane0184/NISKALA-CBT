@@ -463,12 +463,12 @@ class KamadDashboard extends Component
                     try {
                         $binary = $builder();
                         if (! is_string($binary) || ! str_starts_with($binary, '%PDF-')) {
-                            throw new \\RuntimeException('Generator '.$kind.' tidak menghasilkan PDF valid.');
+                            throw new \RuntimeException('Generator '.$kind.' tidak menghasilkan PDF valid.');
                         }
                         if ($zip->addFromString($folder.'/'.$kind.'.pdf', $binary)) {
                             $addedDocuments++;
                         }
-                    } catch (\\Throwable $exception) {
+                    } catch (\Throwable $exception) {
                         report($exception);
                     }
                 }
@@ -477,15 +477,15 @@ class KamadDashboard extends Component
                     try {
                         $minutesRoute = app('router')->getRoutes()->getByName('kamad.exams.minutes.pdf');
                         $minutesHandler = $minutesRoute?->getAction('uses');
-                        if (! $minutesHandler instanceof \\Closure) {
-                            throw new \\RuntimeException('Generator Berita Acara resmi tidak tersedia.');
+                        if (! $minutesHandler instanceof \Closure) {
+                            throw new \RuntimeException('Generator Berita Acara resmi tidak tersedia.');
                         }
                         $minutesResponse = $minutesHandler(request(), $exam);
                         $minutesBinary = $this->pdfResponseContents($minutesResponse);
                         if (str_starts_with($minutesBinary, '%PDF-') && $zip->addFromString($folder.'/Berita-Acara.pdf', $minutesBinary)) {
                             $addedDocuments++;
                         }
-                    } catch (\\Throwable $exception) {
+                    } catch (\Throwable $exception) {
                         report($exception);
                     }
                 }
