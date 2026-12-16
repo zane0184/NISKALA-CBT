@@ -254,6 +254,26 @@ class PengawasMadrasahRolePortalTest extends TestCase
             $archive = new \ZipArchive();
             $this->assertSame(true, $archive->open($zipPath));
             $this->assertGreaterThan(0, $archive->numFiles);
+            $expectedPdfNames = ['Rekap-Hasil.pdf', 'Analisis-Butir.pdf', 'Ringkasan-Ujian.pdf', 'Berita-Acara.pdf'];
+            $examFolders = [];
+            for ($entryIndex = 0; $entryIndex < $archive->numFiles; $entryIndex++) {
+                $entryName = $archive->getNameIndex($entryIndex);
+                if (is_string($entryName) && str_ends_with($entryName, '/Rekap-Hasil.pdf')) {
+                    $examFolders[] = dirname($entryName);
+                }
+            }
+            $this->assertNotEmpty($examFolders, 'ZIP harus memuat folder ujian.');
+            foreach ($examFolders as $examFolder) {
+                $pdfHashes = [];
+                foreach ($expectedPdfNames as $pdfName) {
+                    $pdfBytes = $archive->getFromName($examFolder.'/'.$pdfName);
+                    $this->assertIsString($pdfBytes, $pdfName.' wajib ada di dalam bundel.');
+                    $this->assertStringStartsWith('%PDF-', $pdfBytes);
+                    $this->assertGreaterThan(500, strlen($pdfBytes));
+                    $pdfHashes[] = hash('sha256', $pdfBytes);
+                }
+                $this->assertCount(4, array_unique($pdfHashes), 'Keempat laporan wajib berasal dari konten/template berbeda.');
+            }
             $archive->close();
 
             Exam::query()->delete();
