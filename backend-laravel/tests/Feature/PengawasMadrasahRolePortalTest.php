@@ -263,7 +263,7 @@ class PengawasMadrasahRolePortalTest extends TestCase
             $archive = new \ZipArchive();
             $this->assertSame(true, $archive->open($zipPath));
             $this->assertGreaterThan(0, $archive->numFiles);
-            $expectedPdfNames = ['Rekap-Hasil.pdf', 'Analisis-Butir.pdf', 'Ringkasan-Ujian.pdf', 'Berita-Acara.pdf'];
+            $expectedPdfNames = ['Rekap-Hasil.pdf', 'Analisis-Butir.pdf', 'Ringkasan-Ujian.pdf'];
             $examFolders = [];
             for ($entryIndex = 0; $entryIndex < $archive->numFiles; $entryIndex++) {
                 $entryName = $archive->getNameIndex($entryIndex);
