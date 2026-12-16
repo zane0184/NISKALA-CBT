@@ -224,7 +224,13 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
         $component = app(\App\Livewire\Teacher\ItemAnalysis::class);
         $component->mount($exam);
 
-        return $component->exportPdf();
+        $binary = $component->buildPdfForBundle($exam);
+        DocumentVerificationQr::attachPdfSha256([], $binary);
+
+        return response()->streamDownload(static function () use ($binary): void { echo $binary; }, 'analisis-butir-soal.pdf', [
+            'Content-Type' => 'application/pdf',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     })->name('kamad.exams.analysis.pdf');
     Route::get('/kamad/exams/{exam}/minutes.pdf', function (\Illuminate\Http\Request $request, \App\Models\Exam $exam) {
         $actor = $request->user();
@@ -339,7 +345,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
             95
         );
 
-        return \Barryvdh\DomPDF\Facade\Pdf::loadView('reports.pdf.berita-acara', [
+        return \Barryvdh\DomPDF\Facade\$binary = \\Barryvdh\\DomPDF\\Facade\\Pdf::loadView('reports.pdf.berita-acara', [
             'exam' => $exam,
             'tenant' => $tenant,
             'logoDataUri' => $logoDataUri,
@@ -357,7 +363,13 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
             'principalQrDataUri' => $principalQrDataUri,
             'proctorQrDataUri' => $proctorQrDataUri,
             'proctorNip' => data_get($proctorSigner?->teacherProfile, 'nip'),
-        ])->setPaper('a4', 'portrait')->stream('berita-acara-'.\Illuminate\Support\Str::slug($exam->title).'.pdf');
+        ])->setPaper('a4', 'portrait')->output();
+        DocumentVerificationQr::attachPdfSha256([], $binary);
+
+        return response()->streamDownload(static function () use ($binary): void { echo $binary; }, 'berita-acara-'.\\Illuminate\\Support\\Str::slug($exam->title).'.pdf', [
+            'Content-Type' => 'application/pdf',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     })->name('kamad.exams.minutes.pdf');
     Route::get('/admin/student-attempt-recovery', StudentAttemptRecovery::class)->name('admin.student-attempt-recovery');
     Route::get('/admin/student-lifecycle', StudentLifecycleManager::class)->name('admin.student-lifecycle');
