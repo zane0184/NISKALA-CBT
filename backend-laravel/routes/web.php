@@ -63,7 +63,7 @@ $documentVerificationHandler = function (\Illuminate\Http\Request $request) {
 };
 
 Route::get('/verify/document', $documentVerificationHandler)->middleware('throttle:30,1')->name('documents.verify');
-Route::post('/v/{token}/verify-pdf', function (\\Illuminate\\Http\\Request $request, string $token) {
+Route::post('/v/{token}/verify-pdf', function (\Illuminate\Http\Request $request, string $token) {
     abort_if($token !== strtolower($token), 403, 'Tanda tangan digital tidak valid.');
     $verified = DocumentVerificationQr::verify($token);
     abort_if($verified === null, 403, 'Tanda tangan digital tidak valid.');
