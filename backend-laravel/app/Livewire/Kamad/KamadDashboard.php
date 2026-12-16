@@ -449,9 +449,9 @@ class KamadDashboard extends Component
         try {
             foreach ($exams as $exam) {
                 $teacher = $exam->assessment?->teacherSubjectAssignment?->teacher;
-                $folder = \\Illuminate\\Support\\Str::slug((string) ($teacher?->full_name ?: 'Guru')) . '/' . \\Illuminate\\Support\\Str::slug((string) $exam->title);
-                $reportController = app(\\App\\Http\\Controllers\\Api\\V1\\ReportController::class);
-                $analysisBuilder = app(\\App\\Livewire\\Teacher\\ItemAnalysis::class);
+                $folder = \Illuminate\Support\Str::slug((string) ($teacher?->full_name ?: 'Guru')) . '/' . \Illuminate\Support\Str::slug((string) $exam->title);
+                $reportController = app(\App\Http\Controllers\Api\V1\ReportController::class);
+                $analysisBuilder = app(\App\Livewire\Teacher\ItemAnalysis::class);
 
                 $builders = [
                     'Rekap-Hasil' => fn () => $reportController->buildExamResultsPdfForBundle($exam),
