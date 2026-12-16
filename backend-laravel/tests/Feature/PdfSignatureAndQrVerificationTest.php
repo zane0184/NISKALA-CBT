@@ -215,40 +215,33 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         }
     }
 
-    public function test_signature_table_is_symmetric_and_renders_left_aligned_95px_png_qr_codes_with_tight_underlined_names(): void
+    public function test_signature_table_uses_one_centered_245px_inner_container_per_signer_column(): void
     {
         $rendered = view('reports.pdf.partials.signature-block', [
             'documentType' => 'Laporan Hasil Ujian',
+            'signaturePrincipalName' => 'Kepala Uji',
+            'signaturePrincipalNip' => '198001012005011001',
+            'signatureTeacherName' => 'Guru Uji',
+            'signatureTeacherNip' => '198101012010011001',
+            'signaturePrincipalQrDataUri' => 'data:image/png;base64,LEFT',
+            'signatureTeacherQrDataUri' => 'data:image/png;base64,RIGHT',
         ])->render();
 
         $this->assertStringContainsString('class="signature-table"', $rendered);
         $this->assertStringContainsString('<colgroup><col style="width: 50%"><col style="width: 50%"></colgroup>', $rendered);
+        $this->assertSame(2, substr_count($rendered, 'class="signature-inner" style="width: 245px; margin: 0 auto; text-align: left;"'));
         $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
         $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 6px 0;'));
-        $this->assertStringNotContainsString('<p style="margin: 0; padding: 0; text-align: center;"><img', $rendered);
-        $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
-        $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 6px 0;'));
-        $this->assertStringNotContainsString('<p style="margin: 0; padding: 0; text-align: center;"><img', $rendered);
-        $this->assertSame(2, substr_count($rendered, 'data:image/png;base64,'));
-        preg_match_all('/src="data:image\\/png;base64,([^"]+)"/', $rendered, $qrMatches);
-        $this->assertCount(2, $qrMatches[1]);
-        $this->assertNotSame($qrMatches[1][0], $qrMatches[1][1]);
-        $this->assertSame(2, substr_count($rendered, 'padding: 4px 0 6px 0; border: none;'));
-        $this->assertSame(6, substr_count($rendered, 'class="signature-text-block" style="width: 245px; display: inline-block; text-align: left; white-space: nowrap;'));
-        $this->assertSame(6, substr_count($rendered, 'text-align: left; white-space: nowrap;'));
-        $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
-        $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 6px 0;'));
-        $this->assertSame(2, substr_count($rendered, 'padding: 4px 0 6px 0; border: none;'));
+        $this->assertSame(2, substr_count($rendered, 'text-decoration: underline; margin-bottom: 2px; white-space: nowrap;'));
+        $this->assertSame(2, substr_count($rendered, 'font-size: 9.5px; color: #334155; white-space: nowrap;'));
         $this->assertStringContainsString('>Mengetahui,</div>', $rendered);
         $this->assertStringContainsString('>Kepala Madrasah</div>', $rendered);
         $this->assertStringContainsString('>Guru Mata Pelajaran</div>', $rendered);
-        $this->assertStringContainsString('NIP. -</div>', $rendered);
-        $this->assertSame(2, substr_count($rendered, 'font-size: 9.5px; color: #334155;">NIP. -</div>'));
-        $this->assertStringContainsString('text-align: left', $rendered);
-        $this->assertSame(2, substr_count($rendered, 'text-decoration: underline; margin-bottom: 2px;'));
+        $this->assertStringContainsString('>Kepala Uji</div>', $rendered);
+        $this->assertStringContainsString('>Guru Uji</div>', $rendered);
+        $this->assertStringContainsString('NIP. 198001012005011001', $rendered);
+        $this->assertStringContainsString('NIP. 198101012010011001', $rendered);
         $this->assertStringContainsString('margin-top: 18px; width: 100%;', $rendered);
-        $this->assertStringContainsString('padding: 0 8px 6px 8px; border: none;', $rendered);
-        $this->assertSame(2, substr_count($rendered, 'NIP. -'));
         $this->assertStringContainsString('Dicetak secara elektronik:', $rendered);
     }
 
