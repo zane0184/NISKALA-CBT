@@ -215,7 +215,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         }
     }
 
-    public function test_signature_table_is_symmetric_and_renders_centered_95px_png_qr_codes_with_tight_underlined_names(): void
+    public function test_signature_table_is_symmetric_and_renders_left_aligned_95px_png_qr_codes_with_tight_underlined_names(): void
     {
         $rendered = view('reports.pdf.partials.signature-block', [
             'documentType' => 'Laporan Hasil Ujian',
@@ -224,20 +224,20 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertStringContainsString('class="signature-table"', $rendered);
         $this->assertStringContainsString('<colgroup><col style="width: 50%"><col style="width: 50%"></colgroup>', $rendered);
         $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
-        $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 0;'));
+        $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 6px 0;'));
         $this->assertStringNotContainsString('<p style="margin: 0; padding: 0; text-align: center;"><img', $rendered);
         $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
-        $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 0;'));
+        $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 6px 0;'));
         $this->assertStringNotContainsString('<p style="margin: 0; padding: 0; text-align: center;"><img', $rendered);
         $this->assertSame(2, substr_count($rendered, 'data:image/png;base64,'));
         preg_match_all('/src="data:image\\/png;base64,([^"]+)"/', $rendered, $qrMatches);
         $this->assertCount(2, $qrMatches[1]);
         $this->assertNotSame($qrMatches[1][0], $qrMatches[1][1]);
         $this->assertSame(2, substr_count($rendered, 'padding: 4px 0 6px 0; border: none;'));
-        $this->assertSame(6, substr_count($rendered, 'class="signature-text-block" style="width: 245px; display: inline-block; text-align: left; white-space: nowrap;"'));
+        $this->assertSame(6, substr_count($rendered, 'class="signature-text-block" style="width: 245px; display: inline-block; text-align: left; white-space: nowrap;'));
         $this->assertSame(6, substr_count($rendered, 'text-align: left; white-space: nowrap;'));
         $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
-        $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 0;'));
+        $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 6px 0;'));
         $this->assertSame(2, substr_count($rendered, 'padding: 4px 0 6px 0; border: none;'));
         $this->assertStringContainsString('>Mengetahui,</div>', $rendered);
         $this->assertStringContainsString('>Kepala Madrasah</div>', $rendered);
@@ -336,8 +336,8 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
         $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
         $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 6px 0;'));
-        $this->assertSame(2, substr_count($rendered, 'width: 245px; display: inline-block; text-align: left;'));
-        $this->assertSame(4, substr_count($rendered, 'width: 245px; display: inline-block; text-align: left; white-space: nowrap;'));
+        $this->assertSame(8, substr_count($rendered, 'width: 245px; display: inline-block; text-align: left;'));
+        $this->assertSame(6, substr_count($rendered, 'width: 245px; display: inline-block; text-align: left; white-space: nowrap;'));
         $this->assertStringContainsString('>Mengetahui,</div>', $rendered);
         $this->assertStringContainsString('>Kepala Madrasah</div>', $rendered);
         $this->assertStringContainsString('>Pengawas / Proktor</div>', $rendered);
