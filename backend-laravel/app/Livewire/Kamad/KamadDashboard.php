@@ -514,7 +514,7 @@ class KamadDashboard extends Component
         $export = new class($rows) implements \Maatwebsite\Excel\Concerns\FromArray, \Maatwebsite\Excel\Concerns\WithHeadings, \Maatwebsite\Excel\Concerns\ShouldAutoSize {
             public function __construct(private array $rows) {}
             public function array(): array { return $this->rows; }
-            public function headings(): array { return ['Nama','NIP/NUPTK','Mapel','Paket Soal','Persentase CP/TP','Ujian Terlaksana','Analisis Butir','Rata-Rata Nilai','Ketuntasan','Predikat CBT','Pedagogik','Kepribadian','Sosial','Profesional','Kompetensi 7 CBT','Nilai Akhir PKG','Predikat PKG','Prioritas PKB Kamad','Verifikasi Pengawas']; }
+            public function headings(): array { return ['Nama','NIP/NUPTK','Mapel','Paket Soal','Persentase CP/TP','Ujian Terlaksana','Analisis Butir','Rata-Rata Nilai','Ketuntasan','Predikat CBT','Pedagogik','Kepribadian','Sosial','Profesional','Kompetensi 7 CBT','Nilai Akhir PKG','Predikat PKG','Prioritas PKB Kamad','Status PKG','ID PKG','Diverifikasi Oleh','Waktu Verifikasi']; }
         };
         return Excel::download($export, 'rekap-pkg-evaluasi.xlsx');
     }
