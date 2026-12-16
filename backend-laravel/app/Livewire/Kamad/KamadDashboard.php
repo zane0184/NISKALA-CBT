@@ -378,7 +378,13 @@ class KamadDashboard extends Component
             'printedAt' => $issuedAt->locale('id')->translatedFormat('d F Y H:i'),
         ])->render();
 
-        return Pdf::loadHTML($html)->setPaper('a4', 'landscape')->download('rapor-kinerja-seluruh-guru.pdf');
+        $binary = Pdf::loadHTML($html)->setPaper('a4', 'landscape')->output();
+        DocumentVerificationQr::attachPdfSha256([], $binary);
+
+        return response()->streamDownload(static function () use ($binary): void { echo $binary; }, 'rapor-kinerja-seluruh-guru.pdf', [
+            'Content-Type' => 'application/pdf',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function downloadTeacherPerformanceExcel()
