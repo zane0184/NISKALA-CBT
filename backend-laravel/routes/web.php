@@ -84,7 +84,7 @@ Route::post('/v/{token}/verify-pdf', function (\Illuminate\Http\Request $request
     $colors = ['success' => '#166534;background:#dcfce7', 'danger' => '#991b1b;background:#fee2e2', 'neutral' => '#334155;background:#f1f5f9'];
     $logoDataUri = DocumentVerificationQr::madrasahLogoDataUri();
     $logoHtml = is_string($logoDataUri) ? '<div style="text-align: center; margin-bottom: 12px;"><img src="'.e($logoDataUri).'" alt="Logo Madrasah" style="width: 72px; height: 72px; object-fit: contain; display: inline-block;"></div>' : '';
-    $profile = \\App\\Models\\SchoolProfile::query()->first() ?? \\App\\Models\\Tenant::query()->first();
+    $profile = \App\Models\SchoolProfile::query()->first() ?? \App\Models\Tenant::query()->first();
     $schoolName = data_get($profile, 'name') ?: config('app.name');
     return response('<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Validasi Keaslian Naskah</title><body style="font-family:Arial,sans-serif;background:#f1f5f9;padding:24px"><main style="max-width:760px;margin:auto;background:white;padding:28px;border-radius:14px">'.$logoHtml.'<h1>'.e((string) $schoolName).'</h1><h2>Validasi Keaslian Naskah</h2><p style="padding:18px;border-radius:10px;font-weight:700;color:'.explode(';', $colors[$tone])[0].';'.explode(';', $colors[$tone])[1].'">'.e($message).'</p><a href="/v/'.e($token).'">Kembali ke Sertifikat Verifikasi</a></main></body></html>', 200, ['Content-Type' => 'text/html; charset=UTF-8', 'X-Content-Type-Options' => 'nosniff']);
 })->middleware('throttle:10,1')->name('documents.verify.pdf');
