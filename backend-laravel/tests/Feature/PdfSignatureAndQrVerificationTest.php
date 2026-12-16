@@ -60,8 +60,12 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertSame("\x89PNG\r\n\x1a\n", substr($pngBinary, 0, 8));
         $pngImage = imagecreatefromstring($pngBinary);
         $this->assertNotFalse($pngImage);
-        $this->assertSame(300, imagesx($pngImage));
-        $this->assertSame(300, imagesy($pngImage));
+        $matrix = (new \\ReflectionMethod(DocumentVerificationQr::class, 'encode'))->invoke(null, $url, 'Q');
+        $matrixSize = count($matrix);
+        $moduleSize = max(6, (int) floor(320 / $matrixSize));
+        $expectedCanvasSize = ($matrixSize + 8) * $moduleSize;
+        $this->assertSame($expectedCanvasSize, imagesx($pngImage));
+        $this->assertSame($expectedCanvasSize, imagesy($pngImage));
         imagedestroy($pngImage);
     }
 
@@ -473,6 +477,25 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertGreaterThan($center['red'], $center['green']);
         $this->assertGreaterThan($center['blue'], $center['green']);
         $this->assertGreaterThan(100, $center['green']);
+
+        $boxSize = (int) round($expectedCanvasSize * 0.18);
+        $boxLeft = intdiv($expectedCanvasSize, 2) - intdiv($boxSize, 2);
+        $border = imagecolorsforindex($png, imagecolorat($png, $boxLeft, intdiv($expectedCanvasSize, 2)));
+        $this->assertSame([203, 213, 225], [$border['red'], $border['green'], $border['blue']], 'Logo box must use #CBD5E1 border.');
+        $white = imagecolorsforindex($png, imagecolorat($png, $boxLeft + 1, intdiv($expectedCanvasSize, 2) - 1));
+        $this->assertSame([255, 255, 255], [$white['red'], $white['green'], $white['blue']], 'Logo box background must be white.');
+
+        $greenBounds = [PHP_INT_MAX, PHP_INT_MAX, -1, -1];
+        for ($y = 0; $y < $expectedCanvasSize; $y++) {
+            for ($x = 0; $x < $expectedCanvasSize; $x++) {
+                $pixel = imagecolorsforindex($png, imagecolorat($png, $x, $y));
+                if ($pixel['green'] > 150 && $pixel['red'] < 80 && $pixel['blue'] < 100) {
+                    $greenBounds = [min($greenBounds[0], $x), min($greenBounds[1], $y), max($greenBounds[2], $x), max($greenBounds[3], $y)];
+                }
+            }
+        }
+        $this->assertSame((int) round($expectedCanvasSize * 0.15), $greenBounds[2] - $greenBounds[0] + 1, 'Logo width must be 15% of QR width.');
+        $this->assertSame((int) round($expectedCanvasSize * 0.15), $greenBounds[3] - $greenBounds[1] + 1, 'Logo height must preserve square aspect ratio.');
         imagedestroy($png);
 
         $profile->forceFill(['logo_path' => 'school/missing-logo.png'])->save();
