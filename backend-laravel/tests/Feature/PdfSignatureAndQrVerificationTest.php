@@ -209,13 +209,13 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
             $this->assertStringContainsString('Dicetak secara elektronik: '.$expectedIssuedAt, $rendered);
             $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
-            $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 0;'));
+            $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 6px 0;'));
         } finally {
             \Illuminate\Support\Carbon::setTestNow();
         }
     }
 
-    public function test_signature_table_is_symmetric_and_renders_centered_95px_png_qr_codes_with_tight_underlined_names(): void
+    public function test_signature_table_is_symmetric_and_renders_left_aligned_95px_png_qr_codes_with_tight_underlined_names(): void
     {
         $rendered = view('reports.pdf.partials.signature-block', [
             'documentType' => 'Laporan Hasil Ujian',
@@ -224,20 +224,20 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertStringContainsString('class="signature-table"', $rendered);
         $this->assertStringContainsString('<colgroup><col style="width: 50%"><col style="width: 50%"></colgroup>', $rendered);
         $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
-        $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 0;'));
+        $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 6px 0;'));
         $this->assertStringNotContainsString('<p style="margin: 0; padding: 0; text-align: center;"><img', $rendered);
         $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
-        $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 0;'));
+        $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 6px 0;'));
         $this->assertStringNotContainsString('<p style="margin: 0; padding: 0; text-align: center;"><img', $rendered);
         $this->assertSame(2, substr_count($rendered, 'data:image/png;base64,'));
         preg_match_all('/src="data:image\\/png;base64,([^"]+)"/', $rendered, $qrMatches);
         $this->assertCount(2, $qrMatches[1]);
         $this->assertNotSame($qrMatches[1][0], $qrMatches[1][1]);
         $this->assertSame(2, substr_count($rendered, 'padding: 4px 0 6px 0; border: none;'));
-        $this->assertSame(6, substr_count($rendered, 'class="signature-text-block" style="width: 245px; display: inline-block; text-align: left; white-space: nowrap;"'));
+        $this->assertSame(6, substr_count($rendered, 'class="signature-text-block" style="width: 245px; display: inline-block; text-align: left; white-space: nowrap;'));
         $this->assertSame(6, substr_count($rendered, 'text-align: left; white-space: nowrap;'));
         $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
-        $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 0;'));
+        $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 6px 0;'));
         $this->assertSame(2, substr_count($rendered, 'padding: 4px 0 6px 0; border: none;'));
         $this->assertStringContainsString('>Mengetahui,</div>', $rendered);
         $this->assertStringContainsString('>Kepala Madrasah</div>', $rendered);
@@ -310,6 +310,43 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertSame(2, substr_count($rendered, 'NIP. -'));
         $this->assertStringNotContainsString('NIK', $rendered);
     }
+    public function test_item_analysis_and_minutes_share_the_left_aligned_signature_partial(): void
+    {
+        $itemAnalysis = file_get_contents(resource_path('views/reports/pdf/item-analysis.blade.php'));
+        $minutes = file_get_contents(resource_path('views/reports/pdf/berita-acara.blade.php'));
+
+        $this->assertStringContainsString("@include('reports.pdf.partials.signature-block'", $itemAnalysis);
+        $this->assertStringContainsString("@include('reports.pdf.partials.signature-block'", $minutes);
+        $this->assertStringNotContainsString('Dicetak pada:', $itemAnalysis);
+        $this->assertStringNotContainsString('class="signatures"', $minutes);
+
+        $rendered = view('reports.pdf.partials.signature-block', [
+            'documentType' => 'Berita Acara Pelaksanaan Ujian',
+            'signaturePrincipalName' => 'Kepala Uji',
+            'signaturePrincipalNip' => '198001012005011001',
+            'signatureTeacherName' => 'Proktor Uji',
+            'signatureTeacherNip' => '198101012010011001',
+            'signatureLeftHeading' => 'Mengetahui,',
+            'signatureLeftRole' => 'Kepala Madrasah',
+            'signatureRightHeading' => 'Jakarta, 17 Desember 2026',
+            'signatureRightRole' => 'Pengawas / Proktor',
+            'signaturePrincipalQrDataUri' => 'data:image/png;base64,LEFT',
+            'signatureTeacherQrDataUri' => 'data:image/png;base64,RIGHT',
+        ])->render();
+
+        $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
+        $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 6px 0;'));
+        $this->assertSame(8, substr_count($rendered, 'width: 245px; display: inline-block; text-align: left;'));
+        $this->assertSame(6, substr_count($rendered, 'width: 245px; display: inline-block; text-align: left; white-space: nowrap;'));
+        $this->assertStringContainsString('>Mengetahui,</div>', $rendered);
+        $this->assertStringContainsString('>Kepala Madrasah</div>', $rendered);
+        $this->assertStringContainsString('>Pengawas / Proktor</div>', $rendered);
+        $this->assertStringContainsString('>Kepala Uji</div>', $rendered);
+        $this->assertStringContainsString('>Proktor Uji</div>', $rendered);
+        $this->assertStringContainsString('NIP. 198001012005011001', $rendered);
+        $this->assertStringContainsString('NIP. 198101012010011001', $rendered);
+    }
+
     public function test_report_export_filename_builders_are_descriptive_and_do_not_embed_record_uuids(): void
     {
         $controller = file_get_contents(app_path('Http/Controllers/Api/V1/ReportController.php'));
