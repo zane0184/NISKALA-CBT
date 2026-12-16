@@ -449,10 +449,26 @@ class KamadDashboard extends Component
             foreach ($exams as $exam) {
                 $teacher = $exam->assessment?->teacherSubjectAssignment?->teacher;
                 $folder = \Illuminate\Support\Str::slug((string) ($teacher?->full_name ?: 'Guru')) . '/' . \Illuminate\Support\Str::slug((string) $exam->title);
-                $summary = [['Ujian' => $exam->title, 'Guru' => $teacher?->full_name ?: '-', 'Mapel' => $exam->assessment?->subject?->name ?: '-', 'Status' => $exam->status]];
-                foreach (['Rekap-Hasil','Analisis-Butir','Ringkasan-Ujian','Berita-Acara'] as $kind) {
-                    $html = $this->signedReportHtml($kind.' — '.$exam->title, $summary, $signatures);
-                    $binary = Pdf::loadHTML($html)->setPaper('a4', 'landscape')->output();
+                $reportController = app(\App\Http\Controllers\Api\V1\ReportController::class);
+                $resultsPdf = $reportController->exportPdf(request(), $exam);
+                $analysisComponent = app(\App\Livewire\Teacher\ItemAnalysis::class);
+                $analysisComponent->mount($exam);
+                $analysisPdf = $analysisComponent->exportPdf();
+                $summaryPdf = $reportController->exportSummaryPdf(request(), $exam);
+
+                $minutesRoute = app('router')->getRoutes()->getByName('kamad.exams.minutes.pdf');
+                $minutesHandler = $minutesRoute?->getAction('uses');
+                abort_unless($minutesHandler instanceof \Closure, 500, 'Generator Berita Acara resmi tidak tersedia.');
+                $minutesPdf = $minutesHandler(request(), $exam);
+
+                $documents = [
+                    'Rekap-Hasil' => $this->pdfResponseContents($resultsPdf),
+                    'Analisis-Butir' => $this->pdfResponseContents($analysisPdf),
+                    'Ringkasan-Ujian' => $this->pdfResponseContents($summaryPdf),
+                    'Berita-Acara' => $this->pdfResponseContents($minutesPdf),
+                ];
+                foreach ($documents as $kind => $binary) {
+                    abort_unless(str_starts_with($binary, '%PDF-'), 500, 'Generator laporan resmi tidak menghasilkan PDF valid.');
                     if (! $zip->addFromString($folder.'/'.$kind.'.pdf', $binary)) {
                         throw new \RuntimeException('ZIP entry could not be written.');
                     }
