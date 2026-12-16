@@ -345,7 +345,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
             95
         );
 
-        return \Barryvdh\DomPDF\Facade\$binary = \\Barryvdh\\DomPDF\\Facade\\Pdf::loadView('reports.pdf.berita-acara', [
+        $binary = \Barryvdh\DomPDF\Facade\Pdf::loadView('reports.pdf.berita-acara', [
             'exam' => $exam,
             'tenant' => $tenant,
             'logoDataUri' => $logoDataUri,
@@ -366,7 +366,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
         ])->setPaper('a4', 'portrait')->output();
         DocumentVerificationQr::attachPdfSha256([], $binary);
 
-        return response()->streamDownload(static function () use ($binary): void { echo $binary; }, 'berita-acara-'.\\Illuminate\\Support\\Str::slug($exam->title).'.pdf', [
+        return response()->streamDownload(static function () use ($binary): void { echo $binary; }, 'berita-acara-'.\Illuminate\Support\Str::slug($exam->title).'.pdf', [
             'Content-Type' => 'application/pdf',
             'X-Content-Type-Options' => 'nosniff',
         ]);
