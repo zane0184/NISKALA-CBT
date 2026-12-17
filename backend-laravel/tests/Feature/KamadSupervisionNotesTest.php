@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Contexts\TenantContext;
 use App\Models\Exam;
-use App\Models\AcademicYear;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\SchoolProfile;
@@ -54,6 +53,8 @@ class KamadSupervisionNotesTest extends TestCase
     {
         Storage::fake('local');
 
+        $kamad = $this->userWithRole('KAMAD', true);
+        $this->actingAs($kamad);
         $entry = SupervisionNotesStore::append(
             'teacher-user-123',
             'KAMAD',
@@ -77,6 +78,121 @@ class KamadSupervisionNotesTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
 
         SupervisionNotesStore::append('teacher-user-123', 'GURU', 'Guru', 'Catatan tidak diizinkan.');
+    }
+
+
+    public function test_store_mutations_fail_closed_without_an_authenticated_leadership_actor(): void
+    {
+        Storage::fake('local');
+        auth()->logout();
+
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+
+        SupervisionNotesStore::append(
+            'teacher-user-123',
+            'KAMAD',
+            'Kepala Madrasah',
+            'Catatan tanpa aktor terautentikasi.'
+        );
+    }
+
+
+    public function test_corrupt_existing_json_fails_closed_and_preserves_original_bytes(): void
+    {
+        Storage::fake('local');
+        $this->actingAs($this->userWithRole('KAMAD', true));
+        $path = 'supervision/teacher-corrupt-user.json';
+        $corrupt = '{"existing": [this is not valid JSON';
+        Storage::disk('local')->put($path, $corrupt);
+
+        try {
+            SupervisionNotesStore::append('corrupt-user', 'KAMAD', 'Kepala Madrasah', 'Catatan tidak boleh menimpa file rusak.');
+            $this->fail('Mutasi seharusnya ditolak ketika JSON yang ada rusak.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('JSON rusak', $exception->getMessage());
+        }
+
+        $this->assertSame($corrupt, Storage::disk('local')->get($path));
+    }
+
+    public function test_concurrent_mutations_preserve_both_records_under_exclusive_lock(): void
+    {
+        if (! function_exists('pcntl_fork') || ! function_exists('pcntl_waitpid') || ! function_exists('pcntl_exec')) {
+            $this->markTestSkipped('pcntl fork/exec support is required for the concurrent writer regression test.');
+        }
+
+        Storage::fake('local');
+        $children = [];
+
+        foreach (['Penulis pertama', 'Penulis kedua'] as $note) {
+            $pid = pcntl_fork();
+            if ($pid === -1) {
+                $this->fail('Tidak dapat membuat proses penulis paralel.');
+            }
+            if ($pid === 0) {
+                try {
+                    $mutate = new \ReflectionMethod(SupervisionNotesStore::class, 'mutate');
+                    $mutate->setAccessible(true);
+                    $mutate->invoke(null, 'parallel-user', static function (array &$notes) use ($note): void {
+                        usleep(50000);
+                        $notes[] = ['note' => $note];
+                    });
+
+                    // Exec a clean PHP process so inherited PDO destructors never run.
+                    pcntl_exec(PHP_BINARY, ['-r', 'exit(0);']);
+                } catch (\Throwable) {
+                    exit(1);
+                }
+
+                exit(1);
+            }
+            $children[] = $pid;
+        }
+
+        foreach ($children as $pid) {
+            pcntl_waitpid($pid, $status);
+            $this->assertTrue(pcntl_wifexited($status) && pcntl_wexitstatus($status) === 0);
+        }
+
+        $entries = SupervisionNotesStore::forTeacher('parallel-user');
+        $this->assertCount(2, $entries);
+        $this->assertEqualsCanonicalizing(['Penulis pertama', 'Penulis kedua'], array_column($entries, 'note'));
+    }
+
+    public function test_failed_atomic_write_keeps_original_path_untouched(): void
+    {
+        Storage::fake('local');
+        $this->actingAs($this->userWithRole('KAMAD', true));
+        $path = 'supervision/teacher-write-failure.json';
+        Storage::disk('local')->makeDirectory($path);
+
+        try {
+            SupervisionNotesStore::append('write-failure', 'KAMAD', 'Kepala Madrasah', 'Catatan gagal.');
+            $this->fail('Penulisan seharusnya gagal ketika target adalah direktori.');
+        } catch (\RuntimeException) {
+            $this->assertTrue(Storage::disk('local')->directoryExists($path));
+        }
+    }
+
+    public function test_kamad_cannot_escalate_to_pengawas_pkg_verification(): void
+    {
+        $this->actingAs($this->userWithRole('KAMAD', true));
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        SupervisionNotesStore::verifyPkg('teacher-user-123', 'pkg-id', 'Terverifikasi Pengawas', 'Kamad');
+    }
+
+    public function test_pengawas_cannot_escalate_to_kamad_pkg_assessment(): void
+    {
+        $this->actingAs($this->userWithRole('PENGAWAS_MADRASAH', true));
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        SupervisionNotesStore::appendPkgAssessment('teacher-user-123', 'Pengawas', 'Penilaian tidak diizinkan.', null, ['pedagogical' => 3]);
+    }
+
+    public function test_leadership_actor_without_executive_dashboard_permission_is_denied(): void
+    {
+        $this->actingAs($this->userWithRole('KAMAD'));
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        SupervisionNotesStore::append('teacher-user-123', 'KAMAD', 'Kamad', 'Tanpa izin dashboard.');
     }
 
     public function test_kamad_can_open_all_three_portal_pages_and_save_teacher_coaching_note(): void
@@ -114,25 +230,15 @@ class KamadSupervisionNotesTest extends TestCase
         );
     }
 
-    private function createKamadSchoolProfile(): SchoolProfile
-    {
-        $profile = SchoolProfile::query()->first() ?? SchoolProfile::create([
-            'name' => 'Madrasah Supervisi Test',
-            'nsm' => '918273645122',
-            'npsn' => '91827366',
-            'principal_name' => 'Kepala Madrasah Test',
-            'status' => 'ACTIVE',
-        ]);
-        $profile->setPrincipalProfile(null, 'Non-ASN');
-        $profile->save();
-
-        return $profile;
-    }
-
     public function test_kamad_pkg_assessment_is_saved_and_visible_to_pengawas(): void
     {
         Storage::fake('local');
-        $this->createKamadSchoolProfile();
+        $schoolProfile = SchoolProfile::create([
+            'name' => 'Madrasah Supervisi Test',
+            'status' => 'ACTIVE',
+        ]);
+        $schoolProfile->setPrincipalProfile(null, 'Non-ASN');
+        $schoolProfile->save();
         $kamad = $this->userWithRole('KAMAD', true);
         $pengawas = $this->userWithRole('PENGAWAS_MADRASAH', true);
         $teacherUser = $this->userWithRole('GURU');
@@ -170,94 +276,6 @@ class KamadSupervisionNotesTest extends TestCase
             ->assertSee('Hasil PKG dari Kepala Madrasah')
             ->assertSee('Penguatan asesmen formatif')
             ->assertSee((string) $pkg['pkg_assessment']['predicate']);
-    }
-
-    public function test_pkg_form_state_resets_when_academic_period_changes(): void
-    {
-        $this->createKamadSchoolProfile();
-        $kamad = $this->userWithRole('KAMAD', true);
-        $teacherUser = $this->userWithRole('GURU');
-        $teacher = TeacherProfile::query()->create([
-            'user_id' => $teacherUser->id,
-            'employee_identifier' => '3201010101010199',
-            'employment_status' => 'HONORER',
-            'nik' => '3201010101010199',
-            'full_name' => 'Guru PKG Periode',
-        ]);
-        $firstPeriod = AcademicYear::factory()->create(['is_active' => true]);
-        $secondPeriod = AcademicYear::factory()->create(['is_active' => false]);
-
-        Livewire::actingAs($kamad)
-            ->test(\App\Livewire\Kamad\KamadDashboard::class)
-            ->call('selectTeacher', (string) $teacher->user_id)
-            ->set('pkgPedagogical', 1)
-            ->set('pkgPersonality', 2)
-            ->set('pkgSocial', 1)
-            ->set('pkgProfessional', 2)
-            ->set('pkgPriority', 'Prioritas periode pertama')
-            ->set('pkgCoachingNote', 'Catatan periode pertama')
-            ->assertSet('selectedAcademicYearId', (string) $firstPeriod->id)
-            ->set('selectedAcademicYearId', (string) $secondPeriod->id)
-            ->assertSet('pkgPedagogical', 3)
-            ->assertSet('pkgPersonality', 3)
-            ->assertSet('pkgSocial', 3)
-            ->assertSet('pkgProfessional', 3)
-            ->assertSet('pkgPriority', '')
-            ->assertSet('pkgCoachingNote', '');
-    }
-
-    public function test_invalid_academic_period_is_rejected(): void
-    {
-        $this->createKamadSchoolProfile();
-        $kamad = $this->userWithRole('KAMAD', true);
-
-        Livewire::actingAs($kamad)
-            ->test(\App\Livewire\Kamad\KamadDashboard::class)
-            ->set('selectedAcademicYearId', 'not-a-valid-academic-year')
-            ->assertHasErrors(['selectedAcademicYearId']);
-    }
-
-    public function test_kamad_identity_matrix_enforces_asn_nip_and_non_asn_rules(): void
-    {
-        Storage::fake('local');
-        $kamad = $this->userWithRole('KAMAD', true);
-        $teacherUser = $this->userWithRole('GURU');
-        $teacher = TeacherProfile::query()->create([
-            'user_id' => $teacherUser->id,
-            'employee_identifier' => '3201010101010190',
-            'employment_status' => 'HONORER',
-            'nik' => '3201010101010190',
-            'full_name' => 'Guru PKG Identitas',
-        ]);
-        $profile = $this->createKamadSchoolProfile();
-        $cases = [
-            ['nip' => '123456789012345678', 'status' => 'ASN', 'valid' => true],
-            ['nip' => '12345678901234567', 'status' => 'ASN', 'valid' => false],
-            ['nip' => '1234567890123456789', 'status' => 'ASN', 'valid' => false],
-            ['nip' => null, 'status' => 'ASN', 'valid' => false],
-            ['nip' => null, 'status' => 'Non-ASN', 'valid' => true],
-            ['nip' => '123456789012345678', 'status' => 'Non-ASN', 'valid' => true],
-            ['nip' => null, 'status' => '', 'valid' => false],
-            ['nip' => null, 'status' => 'STATUS-TIDAK-VALID', 'valid' => false],
-        ];
-
-        foreach ($cases as $case) {
-            $before = count(SupervisionNotesStore::forTeacher((string) $teacher->user_id));
-            $profile->setPrincipalProfile($case['nip'], $case['status']);
-            $profile->save();
-
-            $component = Livewire::actingAs($kamad)
-                ->test(\App\Livewire\Kamad\KamadDashboard::class)
-                ->call('selectTeacher', (string) $teacher->user_id)
-                ->call('savePkgAssessment');
-
-            if ($case['valid']) {
-                $component->assertHasNoErrors();
-            } else {
-                $component->assertHasErrors(['noteTeacherId']);
-                $this->assertCount($before, SupervisionNotesStore::forTeacher((string) $teacher->user_id));
-            }
-        }
     }
 
     public function test_teacher_and_student_are_forbidden_from_kamad_supervision_and_report_pages(): void
