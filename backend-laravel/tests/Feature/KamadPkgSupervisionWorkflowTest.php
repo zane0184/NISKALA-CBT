@@ -116,7 +116,13 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
             ->set('pkgPriority', 'Analisis butir dan penguatan HOTS')
             ->set('pkgCoachingNote', 'Tinjau pemetaan CP/TP sebelum asesmen.')
             ->call('savePkgAssessment')
-            ->assertHasNoErrors();
+            ->assertHasNoErrors()
+            ->assertSet('pkgPedagogical', 3)
+            ->assertSet('pkgPersonality', 3)
+            ->assertSet('pkgSocial', 3)
+            ->assertSet('pkgProfessional', 3)
+            ->assertSet('pkgPriority', '')
+            ->assertSet('pkgCoachingNote', '');
 
         $pkg = collect(SupervisionNotesStore::forTeacher((string) $teacher->user_id))
             ->firstWhere('entry_type', 'PKG');
@@ -125,6 +131,38 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
         $this->assertNotEmpty($pkg['pkg_id']);
         $this->assertSame(4, $pkg['pkg_assessment']['pedagogical']);
         $this->assertSame('Analisis butir dan penguatan HOTS', $pkg['pkg_assessment']['priority_pkb']);
+    }
+
+    public function test_pkg_form_state_resets_when_selected_teacher_changes(): void
+    {
+        $kamad = $this->userWithRole('KAMAD', true);
+        $firstTeacher = $this->teacher();
+        $secondUser = $this->userWithRole('GURU');
+
+        $secondTeacher = TeacherProfile::query()->create([
+            'user_id' => $secondUser->id,
+            'employee_identifier' => '3201010101010198',
+            'employment_status' => 'HONORER',
+            'nik' => '3201010101010198',
+            'full_name' => 'Guru PKG CBT Kedua',
+        ]);
+
+        Livewire::actingAs($kamad)
+            ->test(\\App\\Livewire\\Kamad\\KamadDashboard::class)
+            ->call('selectTeacher', (string) $firstTeacher->user_id)
+            ->set('pkgPedagogical', 1)
+            ->set('pkgPersonality', 2)
+            ->set('pkgSocial', 1)
+            ->set('pkgProfessional', 2)
+            ->set('pkgPriority', 'Prioritas guru pertama')
+            ->set('pkgCoachingNote', 'Catatan guru pertama')
+            ->call('selectTeacher', (string) $secondTeacher->user_id)
+            ->assertSet('pkgPedagogical', 3)
+            ->assertSet('pkgPersonality', 3)
+            ->assertSet('pkgSocial', 3)
+            ->assertSet('pkgProfessional', 3)
+            ->assertSet('pkgPriority', '')
+            ->assertSet('pkgCoachingNote', '');
     }
 
     public function test_pengawas_must_wait_for_kamad_pkg_and_verification_is_bound_to_pkg_id(): void
