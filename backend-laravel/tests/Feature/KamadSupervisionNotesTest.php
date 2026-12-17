@@ -188,7 +188,7 @@ class KamadSupervisionNotesTest extends TestCase
         $secondPeriod = AcademicYear::factory()->create(['is_active' => false]);
 
         Livewire::actingAs($kamad)
-            ->test(\\App\\Livewire\\Kamad\\KamadDashboard::class)
+            ->test(\App\Livewire\Kamad\KamadDashboard::class)
             ->call('selectTeacher', (string) $teacher->user_id)
             ->set('pkgPedagogical', 1)
             ->set('pkgPersonality', 2)
@@ -212,7 +212,7 @@ class KamadSupervisionNotesTest extends TestCase
         $kamad = $this->userWithRole('KAMAD', true);
 
         Livewire::actingAs($kamad)
-            ->test(\\App\\Livewire\\Kamad\\KamadDashboard::class)
+            ->test(\App\Livewire\Kamad\KamadDashboard::class)
             ->set('selectedAcademicYearId', 'not-a-valid-academic-year')
             ->assertHasErrors(['selectedAcademicYearId']);
     }
@@ -247,7 +247,7 @@ class KamadSupervisionNotesTest extends TestCase
             $profile->save();
 
             $component = Livewire::actingAs($kamad)
-                ->test(\\App\\Livewire\\Kamad\\KamadDashboard::class)
+                ->test(\App\Livewire\Kamad\KamadDashboard::class)
                 ->call('selectTeacher', (string) $teacher->user_id)
                 ->call('savePkgAssessment');
 
