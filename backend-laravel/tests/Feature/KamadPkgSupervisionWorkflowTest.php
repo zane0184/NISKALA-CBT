@@ -114,7 +114,7 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
         app('router')->setCurrentRoute($route);
 
         Livewire::actingAs($kamad)
-            ->test(\\App\\Livewire\\Kamad\\KamadDashboard::class)
+            ->test(\App\Livewire\Kamad\KamadDashboard::class)
             ->assertSee('Rapor Kinerja Guru')
             ->call('selectTeacher', (string) $teacher->user_id)
             ->assertSee('Rapor Kinerja Guru')
