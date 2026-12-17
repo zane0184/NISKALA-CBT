@@ -116,6 +116,7 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
             ->test(\App\Livewire\Kamad\KamadDashboard::class)
             ->assertSee('Rapor Kinerja Guru')
             ->call('selectTeacher', (string) $teacher->user_id)
+            ->assertSet('pageName', 'kamad.teachers')
             ->assertSee('Rapor Kinerja Guru')
             ->assertSee('Form Penilaian Kinerja Guru (PKG) Berbasis CBT')
             ->assertSeeHtml('wire:submit="savePkgAssessment"');
