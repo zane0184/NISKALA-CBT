@@ -145,7 +145,7 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
         $schoolProfile->save();
 
         Livewire::actingAs($kamad)
-            ->test(\\App\\Livewire\\Kamad\\KamadDashboard::class)
+            ->test(\App\Livewire\Kamad\KamadDashboard::class)
             ->call('selectTeacher', (string) $teacher->user_id)
             ->call('savePkgAssessment')
             ->assertHasErrors(['noteTeacherId']);
@@ -166,7 +166,7 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
         ]);
 
         Livewire::actingAs($kamad)
-            ->test(\\App\\Livewire\\Kamad\\KamadDashboard::class)
+            ->test(\App\Livewire\Kamad\KamadDashboard::class)
             ->call('selectTeacher', (string) $firstTeacher->user_id)
             ->set('pkgPedagogical', 1)
             ->set('pkgPersonality', 2)
