@@ -325,6 +325,7 @@ class KamadDashboard extends Component
             ->orderBy('full_name')->get()->map(function (TeacherProfile $teacher): array {
                 $m = $this->teacherMetrics($teacher);
                 return [
+                    'user_id' => (string) $teacher->user_id,
                     'name' => (string) ($teacher->full_name ?: $teacher->user?->name ?: '-'),
                     'nip' => (string) ($teacher->nip ?: $teacher->nuptk ?: '-'),
                     'subject' => implode(', ', $m['subjects']) ?: '-',
@@ -340,9 +341,15 @@ class KamadDashboard extends Component
                     'pkg_social' => data_get($m, 'pkg_assessment.social', '-'),
                     'pkg_professional' => data_get($m, 'pkg_assessment.professional', '-'),
                     'pkg_competency_7' => data_get($m, 'pkg_assessment.competency_7_automatic', '-'),
+                    'pkg_observed_score' => data_get($m, 'pkg_assessment.observed_score', '-'),
+                    'pkg_indicator_mapping' => (float) $m['mapped_percent'],
+                    'pkg_indicator_exam' => $m['exam_count'] > 0 ? round($m['completed_exams'] / $m['exam_count'] * 100, 1) : 0,
+                    'pkg_indicator_analysis' => $m['analysis_available'] ? 100 : 0,
+                    'pkg_indicator_completion' => $m['completion_percent'] ?? 0,
                     'pkg_final_score' => data_get($m, 'pkg_assessment.final_score', '-'),
                     'pkg_predicate' => data_get($m, 'pkg_assessment.predicate', 'Belum dinilai Kamad'),
                     'priority_pkb' => data_get($m, 'pkg_assessment.priority_pkb', '-'),
+                    'kamad_coaching_note' => data_get($m, 'pkg_assessment.kamad_coaching_note', '-'),
                     'pkg_id' => $m['pkg_id'],
                     'supervision' => $m['verification_status'],
                     'verified_by' => $m['verified_by'],
@@ -477,9 +484,18 @@ class KamadDashboard extends Component
                 'pkg_personality' => $row['pkg_personality'],
                 'pkg_social' => $row['pkg_social'],
                 'pkg_professional' => $row['pkg_professional'],
+                'pkg_observed_score' => $formatNumber($row['pkg_observed_score']),
+                'pkg_indicator_mapping' => $formatNumber($row['pkg_indicator_mapping']).'%',
+                'pkg_indicator_exam' => $formatNumber($row['pkg_indicator_exam']).'%',
+                'pkg_indicator_analysis' => $formatNumber($row['pkg_indicator_analysis']).'%',
+                'pkg_indicator_completion' => $formatNumber($row['pkg_indicator_completion']).'%',
                 'pkg_final_score' => $formatNumber($row['pkg_final_score']),
                 'pkg_predicate' => $row['pkg_predicate'],
                 'priority_pkb' => $row['priority_pkb'],
+                'kamad_coaching_note' => $row['kamad_coaching_note'],
+                'pkg_id' => $row['pkg_id'] ?: '-',
+                'verified_by' => $row['verified_by'] ?: '-',
+                'verified_at' => $row['verified_at'] ?: '-',
                 'supervision' => $row['supervision'],
             ];
         }, $rows);
@@ -564,6 +580,14 @@ class KamadDashboard extends Component
         }
 
         $signatures = $this->reportSignatures('Bundel Bukti Fisik PKKM');
+        // Generate the selected-period PKG report before creating the archive so
+        // a missing/invalid PDF fails closed instead of silently shipping an
+        // incomplete PKKM evidence bundle.
+        $pkgReportBinary = $this->pdfResponseContents($this->downloadTeacherPerformancePdf());
+        if (! str_starts_with($pkgReportBinary, '%PDF-')) {
+            throw new \RuntimeException('Rapor PKG Guru Berbasis CBT tidak menghasilkan PDF valid.');
+        }
+
         $temp = tempnam(sys_get_temp_dir(), 'niskala-pkkm-');
         if ($temp === false) {
             return redirect()->route('pengawas.reports')->with('warning', $warning);
@@ -577,6 +601,11 @@ class KamadDashboard extends Component
 
         $addedDocuments = 0;
         try {
+            if (! $zip->addFromString('Rapor-PKG-Guru-Berbasis-CBT.pdf', $pkgReportBinary)) {
+                throw new \RuntimeException('Rapor PKG Guru Berbasis CBT gagal ditambahkan ke bundel ZIP.');
+            }
+            $addedDocuments++;
+
             foreach ($exams as $exam) {
                 $teacher = $exam->assessment?->teacherSubjectAssignment?->teacher;
                 $folder = \Illuminate\Support\Str::slug((string) ($teacher?->full_name ?: 'Guru')) . '/' . \Illuminate\Support\Str::slug((string) $exam->title);
@@ -635,7 +664,15 @@ class KamadDashboard extends Component
             return redirect()->route('pengawas.reports')->with('warning', $warning);
         }
 
-        return response()->download($temp, 'bundel-bukti-fisik-pkkm.zip', ['Content-Type' => 'application/zip'])->deleteFileAfterSend(true);
+        if (! is_file($temp) || filesize($temp) === 0) {
+            @unlink($temp);
+            throw new \RuntimeException('Bundel bukti fisik PKKM gagal dibaca setelah dibuat.');
+        }
+
+        return response()->download($temp, 'bundel-bukti-fisik-pkkm.zip', [
+            'Content-Type' => 'application/zip',
+            'X-Content-Type-Options' => 'nosniff',
+        ])->deleteFileAfterSend(true);
     }
 
     private function pdfResponseContents(\Symfony\Component\HttpFoundation\Response $response): string
