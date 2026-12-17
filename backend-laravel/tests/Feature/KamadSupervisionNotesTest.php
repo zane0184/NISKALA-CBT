@@ -137,7 +137,7 @@ class KamadSupervisionNotesTest extends TestCase
                         $notes[] = ['note' => $note];
                     });
 
-                    // Replace the forked PHP process without running inherited PDO destructors.
+                    // Exec a clean PHP process so inherited PDO destructors never run.
                     pcntl_exec(PHP_BINARY, ['-r', 'exit(0);']);
                 } catch (\Throwable) {
                     exit(1);
