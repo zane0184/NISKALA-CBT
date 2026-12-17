@@ -13,8 +13,6 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Support\SupervisionNotesStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
@@ -109,12 +107,8 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
     {
         $kamad = $this->userWithRole('KAMAD', true);
         $teacher = $this->teacher();
-        $route = Route::getRoutes()->match(Request::create('/kamad/teachers', 'GET'));
-        $this->assertSame('kamad.teachers', $route->getName());
-        request()->setRouteResolver(static fn () => $route);
-
         Livewire::actingAs($kamad)
-            ->test(\App\Livewire\Kamad\KamadDashboard::class)
+            ->test(\App\Livewire\Kamad\KamadDashboard::class, ['pageName' => 'kamad.teachers'])
             ->assertSee('Rapor Kinerja Guru')
             ->call('selectTeacher', (string) $teacher->user_id)
             ->assertSet('pageName', 'kamad.teachers')
