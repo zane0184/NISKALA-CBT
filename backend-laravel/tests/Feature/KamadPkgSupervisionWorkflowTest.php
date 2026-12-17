@@ -110,7 +110,9 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
         $kamad = $this->userWithRole('KAMAD', true);
         $teacher = $this->teacher();
         $route = Route::getRoutes()->match(Request::create('/kamad/teachers', 'GET'));
+        $this->assertSame('kamad.teachers', $route->getName());
         request()->setRouteResolver(static fn () => $route);
+        app('router')->setCurrentRoute($route);
 
         Livewire::actingAs($kamad)
             ->test(\App\Livewire\Kamad\KamadDashboard::class)
