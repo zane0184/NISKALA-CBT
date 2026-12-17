@@ -242,4 +242,19 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
                 ->assertForbidden();
         }
     }
+
+    public function test_teacher_performance_pdf_places_long_notes_in_a_full_width_detail_row(): void
+    {
+        $template = file_get_contents(resource_path('views/reports/pdf/teacher-performance.blade.php'));
+
+        $this->assertIsString($template);
+        $this->assertStringContainsString('class="narrative-row"', $template);
+        $this->assertStringContainsString('colspan="10"', $template);
+        $this->assertStringContainsString("Prioritas PKB:", $template);
+        $this->assertStringContainsString("Catatan Kamad:", $template);
+        $this->assertStringContainsString("pkg_indicator_mapping", $template);
+        $this->assertStringContainsString("pkg_pedagogical", $template);
+        $this->assertStringContainsString("pkg_final_score", $template);
+        $this->assertStringNotContainsString("verified_pkg_id", $template);
+    }
 }

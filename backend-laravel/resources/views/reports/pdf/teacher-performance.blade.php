@@ -8,13 +8,15 @@
         body { font-family: DejaVu Sans, sans-serif; color: #172033; font-size: 7.5pt; }
         h1 { margin: 0 0 5px; text-align: center; font-size: 13pt; }
         .printed-at { margin: 0 0 8px; text-align: right; font-size: 7pt; }
-        .performance-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 7.5pt; word-wrap: break-word; }
-        .performance-table th, .performance-table td { border: 1px solid #475569; padding: 3px 2px; vertical-align: top; overflow-wrap: break-word; word-wrap: break-word; }
+        .performance-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 7pt; }
+        .performance-table th, .performance-table td { border: 1px solid #475569; padding: 4px 3px; vertical-align: top; overflow-wrap: break-word; word-wrap: break-word; }
         .performance-table th { background: #e9eef5; text-align: center; font-weight: bold; }
         .performance-table td { text-align: left; }
         .performance-table .number, .performance-table .score { text-align: center; }
         .performance-table .teacher-name { font-weight: bold; }
-        .performance-table small { display: block; margin-top: 2px; font-size: 6.5pt; }
+        .performance-table small { display: block; margin-top: 2px; font-size: 6.5pt; line-height: 1.35; }
+        .performance-table .narrative-row td { background: #f8fafc; padding: 6px 7px; line-height: 1.45; }
+        .performance-table .narrative-label { font-weight: bold; }
         .signature-block { width: 100%; margin-top: 22px; border-collapse: collapse; page-break-inside: avoid; break-inside: avoid; }
         .signature-block tr, .signature-block td { page-break-inside: avoid; break-inside: avoid; }
         .signature-block td { width: 50%; padding: 2px 12px; border: 0; text-align: center; vertical-align: top; }
@@ -38,38 +40,28 @@
     <table class="performance-table">
         <colgroup>
             <col style="width:3%">
-            <col style="width:12%">
-            <col style="width:9%">
-            <col style="width:5%">
-            <col style="width:5%">
-            <col style="width:5%">
-            <col style="width:5%">
-            <col style="width:6%">
-            <col style="width:6%">
-            <col style="width:6%">
-            <col style="width:6%">
-            <col style="width:5%">
+            <col style="width:14%">
             <col style="width:10%">
-            <col style="width:8%">
             <col style="width:9%">
+            <col style="width:9%">
+            <col style="width:8%">
+            <col style="width:8%">
+            <col style="width:11%">
+            <col style="width:10%">
+            <col style="width:18%">
         </colgroup>
         <thead>
             <tr>
                 <th>No</th>
                 <th>Nama Guru &amp; NIP/NUPTK</th>
                 <th>Mata Pelajaran</th>
-                <th>Soal &amp; CP/TP</th>
-                <th>Ujian &amp; Analisis</th>
-                <th>Rata-Rata &amp; Tuntas</th>
+                <th title="Soal &amp; CP/TP">Paket Soal &amp; Pemetaan CP/TP</th>
+                <th title="Ujian &amp; Analisis">Ujian, Analisis &amp; Rata-rata</th>
+                <th title="Rata-Rata &amp; Tuntas">Ketuntasan</th>
                 <th>Skor CBT (K.7)</th>
-                <th>Perencanaan &amp; Pemetaan CP/TP</th>
-                <th>Kedisiplinan &amp; Ketertiban Evaluasi</th>
-                <th>Komunikasi &amp; Umpan Balik Hasil Belajar</th>
-                <th>Kualitas Konstruksi Butir Soal &amp; PKB</th>
+                <th title="Pedagogik · Kepribadian · Sosial · Profesional">Skor Ranah 1–4</th>
                 <th>Skor Observasi</th>
-                <th>4 Indikator Otomatis CBT</th>
-                <th>Nilai &amp; Predikat PKG</th>
-                <th>Prioritas PKB &amp; Verifikasi</th>
+                <th title="Nilai &amp; Predikat PKG">Indikator CBT &amp; Nilai Akhir PKG</th>
             </tr>
         </thead>
         <tbody>
@@ -78,21 +70,23 @@
                     <td class="number">{{ $index + 1 }}</td>
                     <td><span class="teacher-name">{{ $row['name'] }}</span><small>NIP/NUPTK: {{ $row['nip'] }}</small></td>
                     <td>{{ $row['subject'] }}</td>
-                    <td class="score">{{ $row['packages'] }} Paket<small>({{ $row['curriculum'] }})</small></td>
-                    <td class="score">{{ $row['completed'] }} Ujian<small>Analisis: {{ $row['analysis'] }}</small></td>
-                    <td class="score">{{ $row['average'] }}<small>Tuntas: {{ $row['completion'] }}</small></td>
+                    <td class="score">{{ $row['packages'] }} Paket<small>CP/TP dipetakan: {{ $row['curriculum'] }}%</small></td>
+                    <td class="score">{{ $row['completed'] }} Ujian<small>Analisis: {{ $row['analysis'] }}</small><small>Rata-rata: {{ $row['average'] }}</small></td>
+                    <td class="score">{{ $row['completion'] }}%</td>
                     <td class="score">{{ $row['pkg_competency_7'] }}</td>
-                    <td class="score">{{ $row['pkg_pedagogical'] ?? '-' }}</td>
-                    <td class="score">{{ $row['pkg_personality'] ?? '-' }}</td>
-                    <td class="score">{{ $row['pkg_social'] ?? '-' }}</td>
-                    <td class="score">{{ $row['pkg_professional'] ?? '-' }}</td>
+                    <td class="score">Pedagogik: {{ $row['pkg_pedagogical'] ?? '-' }}<small>Kepribadian: {{ $row['pkg_personality'] ?? '-' }}</small><small>Sosial: {{ $row['pkg_social'] ?? '-' }}</small><small>Profesional: {{ $row['pkg_professional'] ?? '-' }}</small></td>
                     <td class="score">{{ $row['pkg_observed_score'] ?? '-' }}/100</td>
-                    <td>CP/TP {{ $row['pkg_indicator_mapping'] ?? '-' }}<small>Ujian {{ $row['pkg_indicator_exam'] ?? '-' }} · Analisis {{ $row['pkg_indicator_analysis'] ?? '-' }} · Tuntas {{ $row['pkg_indicator_completion'] ?? '-' }}</small></td>
-                    <td class="score">{{ $row['pkg_final_score'] ?? '-' }}<small>{{ $row['pkg_predicate'] ?? 'Belum dinilai Kamad' }}</small></td>
-                    <td>{{ $row['priority_pkb'] ?? '-' }}<small>Catatan Kamad: {{ $row['kamad_coaching_note'] ?? '-' }}</small><small>Status: {{ $row['supervision'] ?? 'Belum dinilai PKG' }} · Oleh: {{ $row['verified_by'] ?? '-' }} · {{ $row['verified_at'] ?? '-' }}</small><small>ID PKG: {{ $row['pkg_id'] ?? '-' }}</small></td>
+                    <td class="score">CP/TP: {{ $row['pkg_indicator_mapping'] ?? '-' }}<small>Ujian: {{ $row['pkg_indicator_exam'] ?? '-' }} · Analisis: {{ $row['pkg_indicator_analysis'] ?? '-' }}</small><small>Tuntas: {{ $row['pkg_indicator_completion'] ?? '-' }}</small><small><strong>Nilai: {{ $row['pkg_final_score'] ?? '-' }}</strong> · {{ $row['pkg_predicate'] ?? 'Belum dinilai Kamad' }}</small></td>
+                </tr>
+                <tr class="narrative-row">
+                    <td colspan="10">
+                        <span class="narrative-label" title="Prioritas PKB &amp; Verifikasi">Prioritas PKB:</span> {{ $row['priority_pkb'] ?? '-' }}
+                        &nbsp;&nbsp; <span class="narrative-label">Catatan Kamad:</span> {{ $row['kamad_coaching_note'] ?? '-' }}
+                        <small><span class="narrative-label">Status pembinaan/verifikasi:</span> {{ $row['supervision'] ?? 'Belum dinilai PKG' }} · Oleh: {{ $row['verified_by'] ?? '-' }} · {{ $row['verified_at'] ?? '-' }} · ID PKG: {{ $row['pkg_id'] ?? '-' }}</small>
+                    </td>
                 </tr>
             @empty
-                <tr><td colspan="15" class="empty-row">Belum ada data guru yang dapat diekspor.</td></tr>
+                <tr><td colspan="10" class="empty-row">Belum ada data guru yang dapat diekspor.</td></tr>
             @endforelse
         </tbody>
     </table>
