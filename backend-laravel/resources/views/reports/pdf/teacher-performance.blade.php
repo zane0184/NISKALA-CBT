@@ -55,13 +55,13 @@
                 <th>No</th>
                 <th>Nama Guru &amp; NIP/NUPTK</th>
                 <th>Mata Pelajaran</th>
-                <th>Paket Soal &amp; Pemetaan CP/TP</th>
-                <th>Ujian, Analisis &amp; Rata-rata</th>
-                <th>Ketuntasan</th>
+                <th title="Soal &amp; CP/TP">Paket Soal &amp; Pemetaan CP/TP</th>
+                <th title="Ujian &amp; Analisis">Ujian, Analisis &amp; Rata-rata</th>
+                <th title="Rata-Rata &amp; Tuntas">Ketuntasan</th>
                 <th>Skor CBT (K.7)</th>
-                <th>Skor Ranah 1–4</th>
+                <th title="Pedagogik · Kepribadian · Sosial · Profesional">Skor Ranah 1–4</th>
                 <th>Skor Observasi</th>
-                <th>Indikator CBT &amp; Nilai Akhir PKG</th>
+                <th title="Nilai &amp; Predikat PKG">Indikator CBT &amp; Nilai Akhir PKG</th>
             </tr>
         </thead>
         <tbody>
@@ -80,7 +80,7 @@
                 </tr>
                 <tr class="narrative-row">
                     <td colspan="10">
-                        <span class="narrative-label">Prioritas PKB:</span> {{ $row['priority_pkb'] ?? '-' }}
+                        <span class="narrative-label" title="Prioritas PKB &amp; Verifikasi">Prioritas PKB:</span> {{ $row['priority_pkb'] ?? '-' }}
                         &nbsp;&nbsp; <span class="narrative-label">Catatan Kamad:</span> {{ $row['kamad_coaching_note'] ?? '-' }}
                         <small><span class="narrative-label">Status pembinaan/verifikasi:</span> {{ $row['supervision'] ?? 'Belum dinilai PKG' }} · Oleh: {{ $row['verified_by'] ?? '-' }} · {{ $row['verified_at'] ?? '-' }} · ID PKG: {{ $row['pkg_id'] ?? '-' }}</small>
                     </td>
