@@ -48,13 +48,16 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
             'product_version' => 'test',
         ]);
 
-        SchoolProfile::create([
+        $schoolProfile = SchoolProfile::create([
             'name' => 'Madrasah PKG Workflow Test',
             'nsm' => '918273645122',
             'npsn' => '91827366',
+            'principal_name' => 'Kepala Madrasah Test',
             'status' => 'ACTIVE',
             'migration_source_id' => (string) Str::uuid(),
         ]);
+        $schoolProfile->setPrincipalProfile(null, 'Non-ASN');
+        $schoolProfile->save();
     }
 
     protected function tearDown(): void
@@ -131,6 +134,21 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
         $this->assertNotEmpty($pkg['pkg_id']);
         $this->assertSame(4, $pkg['pkg_assessment']['pedagogical']);
         $this->assertSame('Analisis butir dan penguatan HOTS', $pkg['pkg_assessment']['priority_pkb']);
+    }
+
+    public function test_pkg_assessment_fails_closed_when_kamad_employment_status_is_invalid(): void
+    {
+        $kamad = $this->userWithRole('KAMAD', true);
+        $teacher = $this->teacher();
+        $schoolProfile = SchoolProfile::query()->firstOrFail();
+        $schoolProfile->setPrincipalProfile(null, 'STATUS-TIDAK-VALID');
+        $schoolProfile->save();
+
+        Livewire::actingAs($kamad)
+            ->test(\\App\\Livewire\\Kamad\\KamadDashboard::class)
+            ->call('selectTeacher', (string) $teacher->user_id)
+            ->call('savePkgAssessment')
+            ->assertHasErrors(['noteTeacherId']);
     }
 
     public function test_pkg_form_state_resets_when_selected_teacher_changes(): void
