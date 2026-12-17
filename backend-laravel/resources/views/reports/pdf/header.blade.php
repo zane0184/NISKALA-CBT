@@ -37,7 +37,7 @@
     .kop-institution { margin:0; font-size:12.5pt; line-height:1.16; font-weight:700; text-transform:uppercase; color:#000000; }
     .kop-name { margin:0; font-size:11.5pt; line-height:1.16; font-weight:700; letter-spacing:0; text-transform:uppercase; color:#000000; }
     .kop-subtitle { margin:0; font-size:10pt; line-height:1.18; font-weight:600; }
-    .kop-address { margin:1px 0 0; font-size:8.2pt; line-height:1.2; font-weight:400; color:#000000; overflow-wrap:break-word; }
+    .kop-address { margin:1px 0 0; font-size:9pt; line-height:1.2; font-weight:400; color:#000000; overflow-wrap:break-word; }
     .kop-meta, .kop-extra { margin:2px 0 0; font-size:7pt; line-height:1.15; font-weight:400; color:#000000; }
     .kop-meta { white-space:nowrap; letter-spacing:-.12px; }
     .kop-extra { overflow-wrap:break-word; }
