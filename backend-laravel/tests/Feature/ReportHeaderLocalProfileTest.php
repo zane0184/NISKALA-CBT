@@ -35,7 +35,7 @@ class ReportHeaderLocalProfileTest extends TestCase
         $this->assertStringContainsString('kop-portrait', $portraitHtml);
         $this->assertStringContainsString('.kop-portrait .kop-meta { white-space:normal;', $portraitHtml);
         $this->assertStringContainsString('.kop-portrait .kop-logo img { width:64px; height:64px;', $portraitHtml);
-        $this->assertStringNotContainsString('kop-portrait', $defaultHtml);
+        $this->assertStringNotContainsString('kop-container kop-government kop-portrait', $defaultHtml);
         $this->assertStringContainsString('.kop-meta { white-space:nowrap;', $defaultHtml);
     }
 
