@@ -72,7 +72,7 @@
         <colgroup><col style="width: 50%"><col style="width: 50%"></colgroup>
         <tr>
             <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 8px 2px 8px; border: none;">
-                <div class="signature-inner" style="width: 245px; margin: 0 auto; text-align: left;">
+                <div class="signature-inner" style="width: 245px; margin: 0 auto 0 0; text-align: left;">
                     <div style="white-space: nowrap;">{{ $signatureLeftHeading }}</div>
                     <div style="white-space: nowrap; margin-bottom: 6px;">{{ $signatureLeftRole }}</div>
                     <img src="{{ $principalQrDataUri }}" width="95" height="95" style="width: 95px; height: 95px; display: block; margin: 6px 0;" alt="{{ $signatureLeftQrAlt }}">
@@ -81,7 +81,7 @@
                 </div>
             </td>
             <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 8px 2px 8px; border: none;">
-                <div class="signature-inner" style="width: 245px; margin: 0 auto; text-align: left;">
+                <div class="signature-inner" style="width: 245px; margin: 0 0 0 auto; text-align: left;">
                     <div style="white-space: nowrap;">{{ $signatureRightHeading }}</div>
                     <div style="white-space: nowrap; margin-bottom: 6px;">{{ $signatureRightRole }}</div>
                     <img src="{{ $teacherQrDataUri }}" width="95" height="95" style="width: 95px; height: 95px; display: block; margin: 6px 0;" alt="{{ $signatureRightQrAlt }}">
