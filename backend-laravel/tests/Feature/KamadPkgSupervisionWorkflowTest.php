@@ -255,6 +255,6 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
         $this->assertStringContainsString("pkg_indicator_mapping", $template);
         $this->assertStringContainsString("pkg_pedagogical", $template);
         $this->assertStringContainsString("pkg_final_score", $template);
-        $this->assertStringContainsString("verified_pkg_id", $template) === false;
+        $this->assertStringNotContainsString("verified_pkg_id", $template);
     }
 }
