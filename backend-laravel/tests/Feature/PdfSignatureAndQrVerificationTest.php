@@ -367,7 +367,8 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
         $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
         $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 6px 0;'));
-        $this->assertSame(2, substr_count($rendered, 'class="signature-inner" style="width: 245px; margin: 0 auto; text-align: left;"'));
+        $this->assertStringContainsString('class="signature-inner" style="width: 245px; margin: 0 auto 0 0; text-align: left;"', $rendered);
+        $this->assertStringContainsString('class="signature-inner" style="width: 245px; margin: 0 0 0 auto; text-align: left;"', $rendered);
         $this->assertSame(2, substr_count($rendered, 'text-decoration: underline; margin-bottom: 2px; white-space: nowrap;'));
         $this->assertStringContainsString('>Mengetahui,</div>', $rendered);
         $this->assertStringContainsString('>Kepala Madrasah</div>', $rendered);
