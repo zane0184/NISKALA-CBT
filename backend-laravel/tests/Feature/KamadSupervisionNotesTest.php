@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Contexts\TenantContext;
 use App\Models\Exam;
+use App\Models\AcademicYear;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\SchoolProfile;
 use App\Models\TeacherProfile;
 use App\Models\User;
 use App\Support\SupervisionNotesStore;
@@ -112,9 +114,25 @@ class KamadSupervisionNotesTest extends TestCase
         );
     }
 
+    private function createKamadSchoolProfile(): SchoolProfile
+    {
+        $profile = SchoolProfile::query()->first() ?? SchoolProfile::create([
+            'name' => 'Madrasah Supervisi Test',
+            'nsm' => '918273645122',
+            'npsn' => '91827366',
+            'principal_name' => 'Kepala Madrasah Test',
+            'status' => 'ACTIVE',
+        ]);
+        $profile->setPrincipalProfile(null, 'Non-ASN');
+        $profile->save();
+
+        return $profile;
+    }
+
     public function test_kamad_pkg_assessment_is_saved_and_visible_to_pengawas(): void
     {
         Storage::fake('local');
+        $this->createKamadSchoolProfile();
         $kamad = $this->userWithRole('KAMAD', true);
         $pengawas = $this->userWithRole('PENGAWAS_MADRASAH', true);
         $teacherUser = $this->userWithRole('GURU');
@@ -152,6 +170,94 @@ class KamadSupervisionNotesTest extends TestCase
             ->assertSee('Hasil PKG dari Kepala Madrasah')
             ->assertSee('Penguatan asesmen formatif')
             ->assertSee((string) $pkg['pkg_assessment']['predicate']);
+    }
+
+    public function test_pkg_form_state_resets_when_academic_period_changes(): void
+    {
+        $this->createKamadSchoolProfile();
+        $kamad = $this->userWithRole('KAMAD', true);
+        $teacherUser = $this->userWithRole('GURU');
+        $teacher = TeacherProfile::query()->create([
+            'user_id' => $teacherUser->id,
+            'employee_identifier' => '3201010101010199',
+            'employment_status' => 'HONORER',
+            'nik' => '3201010101010199',
+            'full_name' => 'Guru PKG Periode',
+        ]);
+        $firstPeriod = AcademicYear::factory()->create(['is_active' => true]);
+        $secondPeriod = AcademicYear::factory()->create(['is_active' => false]);
+
+        Livewire::actingAs($kamad)
+            ->test(\App\Livewire\Kamad\KamadDashboard::class)
+            ->call('selectTeacher', (string) $teacher->user_id)
+            ->set('pkgPedagogical', 1)
+            ->set('pkgPersonality', 2)
+            ->set('pkgSocial', 1)
+            ->set('pkgProfessional', 2)
+            ->set('pkgPriority', 'Prioritas periode pertama')
+            ->set('pkgCoachingNote', 'Catatan periode pertama')
+            ->assertSet('selectedAcademicYearId', (string) $firstPeriod->id)
+            ->set('selectedAcademicYearId', (string) $secondPeriod->id)
+            ->assertSet('pkgPedagogical', 3)
+            ->assertSet('pkgPersonality', 3)
+            ->assertSet('pkgSocial', 3)
+            ->assertSet('pkgProfessional', 3)
+            ->assertSet('pkgPriority', '')
+            ->assertSet('pkgCoachingNote', '');
+    }
+
+    public function test_invalid_academic_period_is_rejected(): void
+    {
+        $this->createKamadSchoolProfile();
+        $kamad = $this->userWithRole('KAMAD', true);
+
+        Livewire::actingAs($kamad)
+            ->test(\App\Livewire\Kamad\KamadDashboard::class)
+            ->set('selectedAcademicYearId', 'not-a-valid-academic-year')
+            ->assertHasErrors(['selectedAcademicYearId']);
+    }
+
+    public function test_kamad_identity_matrix_enforces_asn_nip_and_non_asn_rules(): void
+    {
+        Storage::fake('local');
+        $kamad = $this->userWithRole('KAMAD', true);
+        $teacherUser = $this->userWithRole('GURU');
+        $teacher = TeacherProfile::query()->create([
+            'user_id' => $teacherUser->id,
+            'employee_identifier' => '3201010101010190',
+            'employment_status' => 'HONORER',
+            'nik' => '3201010101010190',
+            'full_name' => 'Guru PKG Identitas',
+        ]);
+        $profile = $this->createKamadSchoolProfile();
+        $cases = [
+            ['nip' => '123456789012345678', 'status' => 'ASN', 'valid' => true],
+            ['nip' => '12345678901234567', 'status' => 'ASN', 'valid' => false],
+            ['nip' => '1234567890123456789', 'status' => 'ASN', 'valid' => false],
+            ['nip' => null, 'status' => 'ASN', 'valid' => false],
+            ['nip' => null, 'status' => 'Non-ASN', 'valid' => true],
+            ['nip' => '123456789012345678', 'status' => 'Non-ASN', 'valid' => true],
+            ['nip' => null, 'status' => '', 'valid' => false],
+            ['nip' => null, 'status' => 'STATUS-TIDAK-VALID', 'valid' => false],
+        ];
+
+        foreach ($cases as $case) {
+            $before = count(SupervisionNotesStore::forTeacher((string) $teacher->user_id));
+            $profile->setPrincipalProfile($case['nip'], $case['status']);
+            $profile->save();
+
+            $component = Livewire::actingAs($kamad)
+                ->test(\App\Livewire\Kamad\KamadDashboard::class)
+                ->call('selectTeacher', (string) $teacher->user_id)
+                ->call('savePkgAssessment');
+
+            if ($case['valid']) {
+                $component->assertHasNoErrors();
+            } else {
+                $component->assertHasErrors(['noteTeacherId']);
+                $this->assertCount($before, SupervisionNotesStore::forTeacher((string) $teacher->user_id));
+            }
+        }
     }
 
     public function test_teacher_and_student_are_forbidden_from_kamad_supervision_and_report_pages(): void

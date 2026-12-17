@@ -48,13 +48,15 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
             'product_version' => 'test',
         ]);
 
-        SchoolProfile::create([
+        $schoolProfile = SchoolProfile::create([
             'name' => 'Madrasah PKG Workflow Test',
             'nsm' => '918273645122',
             'npsn' => '91827366',
             'status' => 'ACTIVE',
             'migration_source_id' => (string) Str::uuid(),
         ]);
+        $schoolProfile->setPrincipalProfile(null, 'Non-ASN');
+        $schoolProfile->save();
     }
 
     protected function tearDown(): void

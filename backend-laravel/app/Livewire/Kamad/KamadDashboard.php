@@ -55,14 +55,53 @@ class KamadDashboard extends Component
 
     public function updatedSelectedAcademicYearId(): void
     {
-        if ($this->selectedAcademicYearId !== ''
-            && ! AcademicYear::query()->whereKey($this->selectedAcademicYearId)->exists()) {
-            throw ValidationException::withMessages([
-                'selectedAcademicYearId' => 'Periode akademik yang dipilih tidak tersedia.',
-            ]);
+        if (! $this->validateSelectedAcademicYear()) {
+            return;
         }
 
         $this->noteTeacherId = '';
+        $this->resetPkgAssessmentState();
+    }
+
+    private function validateSelectedAcademicYear(): bool
+    {
+        if ($this->selectedAcademicYearId !== ''
+            && ! AcademicYear::query()->whereKey($this->selectedAcademicYearId)->exists()) {
+            $this->addError('selectedAcademicYearId', 'Periode akademik yang dipilih tidak tersedia.');
+
+            return false;
+        }
+
+        $this->resetValidation('selectedAcademicYearId');
+
+        return true;
+    }
+
+    private function resetPkgAssessmentState(): void
+    {
+        $this->pkgPedagogical = 3;
+        $this->pkgPersonality = 3;
+        $this->pkgSocial = 3;
+        $this->pkgProfessional = 3;
+        $this->pkgPriority = '';
+        $this->pkgCoachingNote = '';
+    }
+
+    private function kamadIdentityData(): array
+    {
+        $school = SchoolProfile::query()->first();
+        $status = trim((string) ($school?->principalEmploymentStatus() ?? ''));
+        $nip = trim((string) ($school?->principal_nip ?? ''));
+        $validStatus = in_array($status, ['ASN', 'Non-ASN'], true);
+        $validNip = $status !== 'ASN' || preg_match('/^\d{18}$/', $nip) === 1;
+
+        return [
+            'name' => trim((string) ($school?->principal_name ?? '')),
+            'employment_status' => $validStatus ? $status : null,
+            'nip' => $status === 'ASN' && $validNip ? $nip : null,
+            'nip_label' => $status === 'Non-ASN' && $validStatus ? 'Tidak dipersyaratkan' : ($validNip && $validStatus ? $nip : null),
+            'is_valid' => $validStatus && $validNip,
+        ];
     }
 
     private function notesForSelectedPeriod(string $teacherUserId): array
@@ -81,6 +120,11 @@ class KamadDashboard extends Component
     public function selectTeacher(string $teacherUserId): void
     {
         $this->teacherProfile($teacherUserId);
+
+        if ($this->noteTeacherId !== $teacherUserId) {
+            $this->resetPkgAssessmentState();
+        }
+
         $this->noteTeacherId = $teacherUserId;
         $this->note = '';
         $this->followUp = '';
@@ -90,6 +134,10 @@ class KamadDashboard extends Component
     {
         $actor = auth()->user();
         abort_unless($actor && $actor->hasExactlyOneOfRoles(['KAMAD', 'PENGAWAS_MADRASAH']), 403);
+        if (! $this->validateSelectedAcademicYear()) {
+            return;
+        }
+
         $teacher = $this->teacherProfile($this->noteTeacherId);
         $data = Validator::make(
             ['note' => $this->note, 'follow_up' => $this->followUp, 'supervision_status' => $this->supervisionStatus],
@@ -157,6 +205,13 @@ class KamadDashboard extends Component
     {
         $actor = auth()->user();
         abort_unless($actor && $actor->hasExactlyOneOfRoles(['KAMAD']), 403);
+        $identity = $this->kamadIdentityData();
+        if (! $identity['is_valid']) {
+            throw ValidationException::withMessages([
+                'noteTeacherId' => 'Identitas Kamad tidak valid. Status harus ASN atau Non-ASN dan NIP 18 digit wajib diisi untuk ASN.',
+            ]);
+        }
+        $this->validateSelectedAcademicYear();
         $teacher = $this->teacherProfile($this->noteTeacherId);
         $data = Validator::make([
             'pedagogical' => $this->pkgPedagogical, 'personality' => $this->pkgPersonality,
@@ -198,6 +253,7 @@ class KamadDashboard extends Component
             $assessment,
             $this->selectedAcademicYearId !== '' ? $this->selectedAcademicYearId : null
         );
+        $this->resetPkgAssessmentState();
         session()->flash('supervision-status', 'Penilaian PKG berhasil disimpan dan dapat diverifikasi Pengawas.');
     }
 
@@ -282,6 +338,11 @@ class KamadDashboard extends Component
         $isVerified = $latestPkgEntry
             && ($latestPkgEntry['verification_status'] ?? null) === 'Terverifikasi Pengawas'
             && (string) ($latestPkgEntry['verified_pkg_id'] ?? '') === (string) ($latestPkgEntry['pkg_id'] ?? '');
+        $mappingIndicator = $questionCount > 0 ? ($mappedCount / $questionCount * 100) : 0;
+        $examIndicator = $examCount > 0 ? ($completedExams / $examCount * 100) : 0;
+        $analysisIndicator = $examCount > 0 && $scores->isNotEmpty() ? 100 : 0;
+        $completionIndicator = $scores->isNotEmpty() ? ($passCount / $scores->count() * 100) : 0;
+        $performanceScore = round(($mappingIndicator + $examIndicator + $analysisIndicator + $completionIndicator) / 4, 1);
 
         return [
             'question_count' => $questionCount,
@@ -301,8 +362,8 @@ class KamadDashboard extends Component
             'verification_status' => $isVerified ? 'Terverifikasi Pengawas' : ($latestPkg ? 'Sudah Dinilai Kamad' : 'Belum Dinilai PKG'),
             'verified_by' => $isVerified ? ($latestPkgEntry['verified_by'] ?? null) : null,
             'verified_at' => $isVerified ? ($latestPkgEntry['verified_at'] ?? null) : null,
-            'performance_score' => round((($questionCount > 0 ? ($mappedCount / $questionCount * 100) : 0) + ($examCount > 0 ? ($completedExams / $examCount * 100) : 0) + ($examCount > 0 && $scores->isNotEmpty() ? 100 : 0) + ($scores->isNotEmpty() ? ($passCount / $scores->count() * 100) : 0)) / 4, 1),
-            'predicate' => (($score = (($questionCount > 0 ? ($mappedCount / $questionCount * 100) : 0) + ($examCount > 0 ? ($completedExams / $examCount * 100) : 0) + ($examCount > 0 && $scores->isNotEmpty() ? 100 : 0) + ($scores->isNotEmpty() ? ($passCount / $scores->count() * 100) : 0)) / 4)) >= 90 ? 'Amat Baik' : ($score >= 75 ? 'Baik' : ($score >= 60 ? 'Cukup' : 'Perlu Pembinaan')),
+            'performance_score' => $performanceScore,
+            'predicate' => $performanceScore >= 90 ? 'Amat Baik' : ($performanceScore >= 75 ? 'Baik' : ($performanceScore >= 60 ? 'Cukup' : 'Perlu Pembinaan')),
         ];
     }
 
@@ -694,12 +755,10 @@ class KamadDashboard extends Component
     public function render()
     {
         $page = request()->route()?->getName() ?? 'kamad.dashboard';
+        $this->validateSelectedAcademicYear();
         $now = now('Asia/Jakarta');
         $academicYears = AcademicYear::query()->orderByDesc('is_active')->orderByDesc('name')->get(['id', 'name', 'is_active']);
-        if ($this->selectedAcademicYearId !== ''
-            && ! $academicYears->contains(fn (AcademicYear $year): bool => (string) $year->id === $this->selectedAcademicYearId)) {
-            $this->selectedAcademicYearId = (string) ($academicYears->firstWhere('is_active', true)?->id ?? '');
-        }
+        $kamadIdentity = auth()->user()?->hasExactRole('KAMAD') ? $this->kamadIdentityData() : null;
 
         $totalStudents = StudentProfile::query()->active()->whereHas('user', fn ($q) => $q->where('is_active', true))->count();
         $totalTeachers = TeacherProfile::query()->whereHas('user', fn ($q) => $q->where('is_active', true))->count();
@@ -804,7 +863,7 @@ class KamadDashboard extends Component
             'page', 'totalStudents', 'totalTeachers', 'activeExams', 'attendancePresent',
             'attendanceMarked', 'attendanceRate', 'averageExamResult', 'exams', 'teachers',
             'readiness', 'selectedTeacher', 'selectedNotes', 'selectedPkgEntry', 'teacherOptions', 'subjectOptions',
-            'recentSupervisionNotes', 'academicYears'
+            'recentSupervisionNotes', 'academicYears', 'kamadIdentity'
         ))->with('portalTitle', $this->portalTitle)->layout('layouts.app');
     }
 }
