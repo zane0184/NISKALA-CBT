@@ -169,6 +169,7 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
             ->set('pkgProfessional', 2)
             ->set('pkgPriority', 'Prioritas periode pertama')
             ->set('pkgCoachingNote', 'Catatan periode pertama')
+            ->assertSet('selectedAcademicYearId', (string) $firstPeriod->id)
             ->set('selectedAcademicYearId', (string) $secondPeriod->id)
             ->assertSet('selectedAcademicYearId', (string) $secondPeriod->id)
             ->assertSet('pkgPedagogical', 3)
@@ -208,6 +209,7 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
         ];
 
         foreach ($cases as $case) {
+            $existingEntries = count(SupervisionNotesStore::forTeacher((string) $teacher->user_id));
             $schoolProfile->setPrincipalProfile($case['nip'], $case['status']);
             $schoolProfile->save();
 
@@ -220,7 +222,7 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
                 $component->assertHasNoErrors();
             } else {
                 $component->assertHasErrors(['noteTeacherId']);
-                $this->assertSame([], SupervisionNotesStore::forTeacher((string) $teacher->user_id));
+                $this->assertCount($existingEntries, SupervisionNotesStore::forTeacher((string) $teacher->user_id));
             }
         }
     }
