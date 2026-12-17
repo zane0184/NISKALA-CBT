@@ -87,7 +87,7 @@ class KamadDashboard extends Component
         $status = trim((string) ($school?->principalEmploymentStatus() ?? ''));
         $nip = trim((string) ($school?->principal_nip ?? ''));
         $validStatus = in_array($status, ['ASN', 'Non-ASN'], true);
-        $validNip = $status !== 'ASN' || preg_match('/^\\d{18}$/', $nip) === 1;
+        $validNip = $status !== 'ASN' || preg_match('/^\d{18}$/', $nip) === 1;
 
         return [
             'name' => trim((string) ($school?->principal_name ?? '')),
