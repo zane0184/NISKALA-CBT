@@ -46,10 +46,14 @@ class KamadDashboard extends Component
     public string $pkgPriority = '';
     public string $pkgCoachingNote = '';
 
-    public function mount(): void
+    public function mount(?string $pageName = null): void
     {
-        // Preserve the original portal route across Livewire update requests.
-        $this->pageName = request()->route()?->getName() ?? 'kamad.dashboard';
+        // Capture the server-resolved portal route once; retain only known portal pages.
+        $resolvedPage = request()->route()?->getName() ?? $pageName;
+        $this->pageName = in_array($resolvedPage, [
+            'kamad.dashboard', 'kamad.teachers', 'kamad.reports',
+            'pengawas.dashboard', 'pengawas.teachers', 'pengawas.reports',
+        ], true) ? $resolvedPage : 'kamad.dashboard';
 
         $user = auth()->user();
         abort_unless($user && $user->hasExactlyOneOfRoles(['KAMAD', 'PENGAWAS_MADRASAH']), 403);
