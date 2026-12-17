@@ -55,20 +55,26 @@ class KamadDashboard extends Component
 
     public function updatedSelectedAcademicYearId(): void
     {
-        $this->validateSelectedAcademicYear();
+        if (! $this->validateSelectedAcademicYear()) {
+            return;
+        }
 
         $this->noteTeacherId = '';
         $this->resetPkgAssessmentState();
     }
 
-    private function validateSelectedAcademicYear(): void
+    private function validateSelectedAcademicYear(): bool
     {
         if ($this->selectedAcademicYearId !== ''
             && ! AcademicYear::query()->whereKey($this->selectedAcademicYearId)->exists()) {
-            throw ValidationException::withMessages([
-                'selectedAcademicYearId' => 'Periode akademik yang dipilih tidak tersedia.',
-            ]);
+            $this->addError('selectedAcademicYearId', 'Periode akademik yang dipilih tidak tersedia.');
+
+            return false;
         }
+
+        $this->resetValidation('selectedAcademicYearId');
+
+        return true;
     }
 
     private function resetPkgAssessmentState(): void
@@ -128,7 +134,10 @@ class KamadDashboard extends Component
     {
         $actor = auth()->user();
         abort_unless($actor && $actor->hasExactlyOneOfRoles(['KAMAD', 'PENGAWAS_MADRASAH']), 403);
-        $this->validateSelectedAcademicYear();
+        if (! $this->validateSelectedAcademicYear()) {
+            return;
+        }
+
         $teacher = $this->teacherProfile($this->noteTeacherId);
         $data = Validator::make(
             ['note' => $this->note, 'follow_up' => $this->followUp, 'supervision_status' => $this->supervisionStatus],
