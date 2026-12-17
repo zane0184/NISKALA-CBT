@@ -248,7 +248,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         }
     }
 
-    public function test_signature_table_uses_one_centered_245px_inner_container_per_signer_column(): void
+    public function test_signature_table_mirrors_245px_inner_containers_to_outer_column_edges(): void
     {
         $rendered = view('reports.pdf.partials.signature-block', [
             'documentType' => 'Laporan Hasil Ujian',
@@ -262,7 +262,8 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
         $this->assertStringContainsString('class="signature-table"', $rendered);
         $this->assertStringContainsString('<colgroup><col style="width: 50%"><col style="width: 50%"></colgroup>', $rendered);
-        $this->assertSame(2, substr_count($rendered, 'class="signature-inner" style="width: 245px; margin: 0 auto; text-align: left;"'));
+        $this->assertStringContainsString('class="signature-inner" style="width: 245px; margin: 0 auto 0 0; text-align: left;"', $rendered);
+        $this->assertStringContainsString('class="signature-inner" style="width: 245px; margin: 0 0 0 auto; text-align: left;"', $rendered);
         $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
         $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 6px 0;'));
         $this->assertSame(2, substr_count($rendered, 'text-decoration: underline; margin-bottom: 2px; white-space: nowrap;'));
@@ -276,6 +277,10 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         $this->assertStringContainsString('NIP. 198101012010011001', $rendered);
         $this->assertStringContainsString('margin-top: 18px; width: 100%;', $rendered);
         $this->assertStringContainsString('Dicetak secara elektronik:', $rendered);
+
+        $teacherPerformance = file_get_contents(resource_path('views/reports/pdf/teacher-performance.blade.php'));
+        $this->assertStringContainsString('.signature-block td:first-child { text-align: left; }', $teacherPerformance);
+        $this->assertStringContainsString('.signature-block td:last-child { text-align: right; }', $teacherPerformance);
     }
 
     public function test_all_four_assessment_pdf_templates_forward_complete_qr_metadata_for_both_signers(): void
@@ -362,7 +367,8 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
         $this->assertSame(2, substr_count($rendered, 'width="95" height="95"'));
         $this->assertSame(2, substr_count($rendered, 'width: 95px; height: 95px; display: block; margin: 6px 0;'));
-        $this->assertSame(2, substr_count($rendered, 'class="signature-inner" style="width: 245px; margin: 0 auto; text-align: left;"'));
+        $this->assertStringContainsString('class="signature-inner" style="width: 245px; margin: 0 auto 0 0; text-align: left;"', $rendered);
+        $this->assertStringContainsString('class="signature-inner" style="width: 245px; margin: 0 0 0 auto; text-align: left;"', $rendered);
         $this->assertSame(2, substr_count($rendered, 'text-decoration: underline; margin-bottom: 2px; white-space: nowrap;'));
         $this->assertStringContainsString('>Mengetahui,</div>', $rendered);
         $this->assertStringContainsString('>Kepala Madrasah</div>', $rendered);

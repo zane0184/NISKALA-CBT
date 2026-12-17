@@ -20,6 +20,8 @@
         .signature-block { width: 100%; margin-top: 22px; border-collapse: collapse; page-break-inside: avoid; break-inside: avoid; }
         .signature-block tr, .signature-block td { page-break-inside: avoid; break-inside: avoid; }
         .signature-block td { width: 50%; padding: 2px 12px; border: 0; text-align: center; vertical-align: top; }
+        .signature-block td:first-child { text-align: left; }
+        .signature-block td:last-child { text-align: right; }
         .signature-label { width: 245px; display: inline-block; text-align: left; }
         .signature-qr-container { width: 245px; display: inline-block; text-align: left; margin: 6px 0; }
         .signature-qr { display: block; width: 95px; height: 95px; }
