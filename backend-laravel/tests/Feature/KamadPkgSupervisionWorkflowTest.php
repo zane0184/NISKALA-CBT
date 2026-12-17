@@ -103,6 +103,20 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
         ]);
     }
 
+    public function test_kamad_teacher_page_and_pkg_form_remain_visible_after_livewire_selection(): void
+    {
+        $kamad = $this->userWithRole('KAMAD', true);
+        $teacher = $this->teacher();
+        Livewire::actingAs($kamad)
+            ->test(\App\Livewire\Kamad\KamadDashboard::class, ['pageName' => 'kamad.teachers'])
+            ->assertSee('Rapor Kinerja Guru')
+            ->call('selectTeacher', (string) $teacher->user_id)
+            ->assertSet('pageName', 'kamad.teachers')
+            ->assertSee('Rapor Kinerja Guru')
+            ->assertSee('Form Penilaian Kinerja Guru (PKG) Berbasis CBT')
+            ->assertSeeHtml('wire:submit="savePkgAssessment"');
+    }
+
     public function test_kamad_saves_cbt_pkg_assessment_with_stable_pkg_id(): void
     {
         $kamad = $this->userWithRole('KAMAD', true);

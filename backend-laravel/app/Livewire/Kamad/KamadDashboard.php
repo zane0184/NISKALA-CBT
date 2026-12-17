@@ -17,6 +17,7 @@ use App\Models\Subject;
 use App\Models\TeacherProfile;
 use App\Support\SupervisionNotesStore;
 use Illuminate\Support\Facades\Validator;
+use Livewire\Attributes\Locked;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
@@ -24,6 +25,9 @@ use Livewire\Component;
 class KamadDashboard extends Component
 {
     public string $portalTitle = 'Kepala Madrasah';
+
+    #[Locked]
+    public string $pageName = 'kamad.dashboard';
     public string $noteTeacherId = '';
     public string $note = '';
     public string $followUp = '';
@@ -42,8 +46,15 @@ class KamadDashboard extends Component
     public string $pkgPriority = '';
     public string $pkgCoachingNote = '';
 
-    public function mount(): void
+    public function mount(?string $pageName = null): void
     {
+        // Capture the server-resolved portal route once; retain only known portal pages.
+        $resolvedPage = request()->route()?->getName() ?? $pageName;
+        $this->pageName = in_array($resolvedPage, [
+            'kamad.dashboard', 'kamad.teachers', 'kamad.reports',
+            'pengawas.dashboard', 'pengawas.teachers', 'pengawas.reports',
+        ], true) ? $resolvedPage : 'kamad.dashboard';
+
         $user = auth()->user();
         abort_unless($user && $user->hasExactlyOneOfRoles(['KAMAD', 'PENGAWAS_MADRASAH']), 403);
         $this->portalTitle = $user->hasExactRole('PENGAWAS_MADRASAH') ? 'Pengawas Madrasah' : 'Kepala Madrasah';
@@ -754,7 +765,7 @@ class KamadDashboard extends Component
 
     public function render()
     {
-        $page = request()->route()?->getName() ?? 'kamad.dashboard';
+        $page = $this->pageName;
         $this->validateSelectedAcademicYear();
         $now = now('Asia/Jakarta');
         $academicYears = AcademicYear::query()->orderByDesc('is_active')->orderByDesc('name')->get(['id', 'name', 'is_active']);
