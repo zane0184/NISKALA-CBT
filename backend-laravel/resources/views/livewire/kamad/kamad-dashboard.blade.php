@@ -6,6 +6,18 @@
             <p class="mt-1 text-sm text-textSecondary">Pemantauan read-only data evaluasi pada instalasi madrasah ini.</p></div>
     </header>
 
+    @if($kamadIdentity)
+        <section class="rounded-xl border {{ $kamadIdentity['is_valid'] ? 'border-cardBorder bg-white' : 'border-amber-300 bg-amber-50' }} p-4" aria-label="Identitas Kepala Madrasah">
+            <h2 class="font-bold text-navy-900">Identitas Kepala Madrasah</h2>
+            @if($kamadIdentity['is_valid'])
+                <p class="mt-2 text-sm">{{ $kamadIdentity['name'] !== '' ? $kamadIdentity['name'] : 'Nama belum diisi' }} · {{ $kamadIdentity['employment_status'] }}</p>
+                <p class="text-sm text-textSecondary">{{ $kamadIdentity['employment_status'] === 'ASN' ? 'NIP: '.$kamadIdentity['nip'] : 'NIP: Tidak dipersyaratkan untuk Non-ASN' }}</p>
+            @else
+                <p role="alert" class="mt-2 text-sm text-amber-800">Identitas Kamad belum valid. Status kepegawaian harus ASN atau Non-ASN; Kamad berstatus ASN wajib memiliki NIP 18 digit. Perbarui profil sebelum identitas digunakan pada dokumen resmi.</p>
+            @endif
+        </section>
+    @endif
+
     @if(in_array($page, ['kamad.teachers', 'pengawas.teachers', 'kamad.reports', 'pengawas.reports'], true))
         <section class="rounded-xl border border-cardBorder bg-white p-4">
             <label class="block text-sm font-semibold text-navy-900">Tahun Ajaran / Periode Akademik
@@ -124,7 +136,7 @@
                 <div class="flex items-center justify-between gap-3"><h2 class="text-lg font-bold">Riwayat Pembinaan — {{ $selectedTeacher->full_name ?: $selectedTeacher->user?->name }}</h2><button wire:click="$set('noteTeacherId','')" class="text-sm text-textSecondary">Tutup</button></div>
                 <div class="mt-4 space-y-3">@forelse($selectedNotes as $entry)<article class="rounded-lg bg-gray-50 p-3"><p class="text-xs text-textSecondary">{{ $entry['author_name'] ?? '—' }} · {{ $entry['author_role'] ?? '—' }} · {{ $entry['created_at'] ?? '—' }}</p><p class="mt-2 text-sm">{{ $entry['note'] ?? '' }}</p>@if(!empty($entry['follow_up']))<p class="mt-2 text-sm"><strong>Tindak lanjut:</strong> {{ $entry['follow_up'] }}</p>@endif</article>@empty<p class="text-sm text-textSecondary">Belum ada catatan pembinaan.</p>@endforelse</div>
                 @if(auth()->user()->hasExactlyOneOfRoles(['KAMAD']) && !$isPengawasPortal)
-                    <form wire:submit="savePkgAssessment" class="mt-5 space-y-3 rounded-xl border border-emerald-200 p-4">
+                    <form wire:submit="savePkgAssessment" wire:key="pkg-assessment-{{ $selectedTeacher->user_id }}-{{ $selectedAcademicYearId ?: 'all' }}" class="mt-5 space-y-3 rounded-xl border border-emerald-200 p-4">
                         <h3 class="font-bold">Form Penilaian Kinerja Guru (PKG) Berbasis CBT — Kamad</h3>
                         <p class="text-xs text-textSecondary">Skor observasi 1–4 pada empat ranah PKG CBT. Nilai akhir menggabungkan Skor Observasi Perangkat Asesmen oleh Kamad dan 4 Indikator Otomatis Bukti Digital CBT (pemetaan CP/TP, keterlaksanaan ujian, ketersediaan analisis butir, dan persentase ketuntasan siswa), masing-masing berbobot 50%.</p>
                         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
