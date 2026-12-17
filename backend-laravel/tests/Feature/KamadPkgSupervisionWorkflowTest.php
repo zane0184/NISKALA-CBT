@@ -13,6 +13,8 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Support\SupervisionNotesStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
@@ -101,6 +103,23 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
             'nik' => '3201010101010197',
             'full_name' => 'Guru PKG CBT',
         ]);
+    }
+
+    public function test_kamad_teacher_page_and_pkg_form_remain_visible_after_livewire_selection(): void
+    {
+        $kamad = $this->userWithRole('KAMAD', true);
+        $teacher = $this->teacher();
+        $route = Route::getRoutes()->match(Request::create('/kamad/teachers', 'GET'));
+        request()->setRouteResolver(static fn () => $route);
+        app('router')->setCurrentRoute($route);
+
+        Livewire::actingAs($kamad)
+            ->test(\\App\\Livewire\\Kamad\\KamadDashboard::class)
+            ->assertSee('Rapor Kinerja Guru')
+            ->call('selectTeacher', (string) $teacher->user_id)
+            ->assertSee('Rapor Kinerja Guru')
+            ->assertSee('Form Penilaian Kinerja Guru (PKG) Berbasis CBT')
+            ->assertSeeHtml('wire:submit="savePkgAssessment"');
     }
 
     public function test_kamad_saves_cbt_pkg_assessment_with_stable_pkg_id(): void
