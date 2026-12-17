@@ -6,6 +6,7 @@ use App\Contexts\TenantContext;
 use App\Models\Exam;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\SchoolProfile;
 use App\Models\TeacherProfile;
 use App\Models\User;
 use App\Support\SupervisionNotesStore;
@@ -232,6 +233,12 @@ class KamadSupervisionNotesTest extends TestCase
     public function test_kamad_pkg_assessment_is_saved_and_visible_to_pengawas(): void
     {
         Storage::fake('local');
+        $schoolProfile = SchoolProfile::create([
+            'name' => 'Madrasah Supervisi Test',
+            'status' => 'ACTIVE',
+        ]);
+        $schoolProfile->setPrincipalProfile(null, 'Non-ASN');
+        $schoolProfile->save();
         $kamad = $this->userWithRole('KAMAD', true);
         $pengawas = $this->userWithRole('PENGAWAS_MADRASAH', true);
         $teacherUser = $this->userWithRole('GURU');
