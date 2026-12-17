@@ -128,6 +128,7 @@ class KamadDashboard extends Component
     {
         $actor = auth()->user();
         abort_unless($actor && $actor->hasExactlyOneOfRoles(['KAMAD', 'PENGAWAS_MADRASAH']), 403);
+        $this->validateSelectedAcademicYear();
         $teacher = $this->teacherProfile($this->noteTeacherId);
         $data = Validator::make(
             ['note' => $this->note, 'follow_up' => $this->followUp, 'supervision_status' => $this->supervisionStatus],
