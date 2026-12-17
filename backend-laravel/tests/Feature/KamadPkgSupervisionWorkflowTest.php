@@ -13,8 +13,6 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Support\SupervisionNotesStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
@@ -109,10 +107,9 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
     {
         $kamad = $this->userWithRole('KAMAD', true);
         $teacher = $this->teacher();
-        $route = Route::getRoutes()->match(Request::create('/kamad/teachers', 'GET'));
-        $this->assertSame('kamad.teachers', $route->getName());
-        request()->setRouteResolver(static fn () => $route);
-        app('router')->setCurrentRoute($route);
+        // Establish the real named route through Laravel's HTTP kernel before
+        // simulating the subsequent Livewire update request.
+        $this->actingAs($kamad)->get('/kamad/teachers')->assertOk();
 
         Livewire::actingAs($kamad)
             ->test(\App\Livewire\Kamad\KamadDashboard::class)
