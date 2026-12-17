@@ -18,6 +18,7 @@ use App\Models\TeacherProfile;
 use App\Support\SupervisionNotesStore;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Session;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
@@ -27,6 +28,7 @@ class KamadDashboard extends Component
     public string $portalTitle = 'Kepala Madrasah';
 
     #[Locked]
+    #[Session]
     public string $pageName = 'kamad.dashboard';
     public string $noteTeacherId = '';
     public string $note = '';
