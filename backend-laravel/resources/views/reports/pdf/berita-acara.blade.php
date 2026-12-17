@@ -7,7 +7,7 @@ h1 { text-align:center; font-size:14px; margin:8px 0 16px; }
 .attendance th,.attendance td{border:1px solid #555;padding:5px 4px}.attendance th{background:#eee;text-align:center}
 .notes{border:1px solid #777;min-height:45px;padding:7px;margin:8px 0 14px}
 </style></head><body>
-@include('reports.pdf.header', ['letterheadVariant' => 'portrait'])
+@include('reports.pdf.header')
 <h1>BERITA ACARA PELAKSANAAN UJIAN</h1>
 <table class="meta">
 <tr><td width="22%">Nama asesmen / ujian</td><td width="2%">:</td><td>{{ $exam->title }}</td></tr>

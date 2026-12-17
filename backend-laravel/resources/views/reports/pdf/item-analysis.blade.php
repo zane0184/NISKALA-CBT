@@ -18,7 +18,7 @@
     </style>
 </head>
 <body>
-    @include('reports.pdf.header', ['letterheadVariant' => 'portrait'])
+    @include('reports.pdf.header')
 
     <h1>Laporan Analisis Butir Soal</h1>
     <p class="subtitle">Evaluasi tingkat kesulitan (P) dan daya pembeda (D) butir soal</p>

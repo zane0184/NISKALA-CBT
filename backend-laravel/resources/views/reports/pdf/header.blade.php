@@ -30,10 +30,6 @@
     .kop-table { width:100%; border-collapse:collapse; border:0; table-layout:fixed; }
     .kop-table td { border:0; padding:0; vertical-align:middle; }
     .kop-logo { width:88px; min-width:88px; text-align:center; }
-    /* Portrait-only overrides; default and landscape output keep the existing rules. */
-    .kop-portrait .kop-logo { width:76px; min-width:76px; }
-    .kop-portrait .kop-logo img { width:64px; height:64px; max-width:64px; max-height:64px; }
-    .kop-portrait .kop-fallback { width:58px; height:58px; }
     .kop-logo img { display:block; width:76px; height:76px; max-width:76px; max-height:76px; margin:0 auto; object-fit:contain; }
     .kop-fallback { width:64px; height:64px; margin:auto; border:1px solid #333; display:table; text-align:center; }
     .kop-fallback span { display:table-cell; vertical-align:middle; font-size:12px; font-weight:bold; }
@@ -44,8 +40,6 @@
     .kop-address { margin:1px 0 0; font-size:9pt; line-height:1.2; font-weight:400; color:#000000; overflow-wrap:break-word; }
     .kop-meta, .kop-extra { margin:2px 0 0; font-size:7pt; line-height:1.15; font-weight:400; color:#000000; }
     .kop-meta { white-space:nowrap; letter-spacing:-.12px; }
-    .kop-portrait .kop-meta { white-space:normal; overflow-wrap:anywhere; word-wrap:break-word; letter-spacing:0; line-height:1.25; }
-    .kop-portrait .kop-address, .kop-portrait .kop-extra { overflow-wrap:anywhere; word-wrap:break-word; }
     .kop-extra { overflow-wrap:break-word; }
     .kop-government .kop-institution:first-child { font-size:14pt; letter-spacing:.3px; }
     .kop-government .kop-institution + .kop-institution { font-size:12.5pt; }
@@ -58,7 +52,7 @@
 @if(!$showLetterhead)
     <div class="kop-blank"></div>
 @else
-    <div class="kop-container {{ $ownership === 'SWASTA' ? 'kop-private' : 'kop-government' }} {{ ($letterheadVariant ?? 'default') === 'portrait' ? 'kop-portrait' : '' }}">
+    <div class="kop-container {{ $ownership === 'SWASTA' ? 'kop-private' : 'kop-government' }}">
         <table class="kop-table">
             <tr>
                 <td class="kop-logo">

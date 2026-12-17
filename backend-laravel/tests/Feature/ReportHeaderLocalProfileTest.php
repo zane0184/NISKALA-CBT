@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Contexts\TenantContext;
 use App\Data\School\ResolvedSchoolProfile;
 use App\Models\LocalInstallationIdentity;
 use App\Models\Tenant;
@@ -15,29 +14,6 @@ use Tests\TestCase;
 class ReportHeaderLocalProfileTest extends TestCase
 {
     use RefreshDatabase;
-
-    protected function tearDown(): void
-    {
-        TenantContext::resetInstance();
-        parent::tearDown();
-    }
-
-    public function test_portrait_header_wraps_identity_metadata_and_uses_compact_logo_without_changing_default_header(): void
-    {
-        $portraitHtml = view('reports.pdf.header', [
-            'letterheadVariant' => 'portrait',
-            'logoDataUri' => null,
-        ])->render();
-        $defaultHtml = view('reports.pdf.header', [
-            'logoDataUri' => null,
-        ])->render();
-
-        $this->assertStringContainsString('kop-portrait', $portraitHtml);
-        $this->assertStringContainsString('.kop-portrait .kop-meta { white-space:normal;', $portraitHtml);
-        $this->assertStringContainsString('.kop-portrait .kop-logo img { width:64px; height:64px;', $portraitHtml);
-        $this->assertStringNotContainsString('kop-container kop-government kop-portrait', $defaultHtml);
-        $this->assertStringContainsString('.kop-meta { white-space:nowrap;', $defaultHtml);
-    }
 
     public function test_report_header_resolves_document_logo_then_local_app_logo_without_tenant_context(): void
     {
