@@ -196,6 +196,12 @@ class KamadDashboard extends Component
     {
         $actor = auth()->user();
         abort_unless($actor && $actor->hasExactlyOneOfRoles(['KAMAD']), 403);
+        $identity = $this->kamadIdentityData();
+        if (! $identity['is_valid']) {
+            throw ValidationException::withMessages([
+                'noteTeacherId' => 'Identitas Kamad tidak valid. Status harus ASN atau Non-ASN dan NIP 18 digit wajib diisi untuk ASN.',
+            ]);
+        }
         $this->validateSelectedAcademicYear();
         $teacher = $this->teacherProfile($this->noteTeacherId);
         $data = Validator::make([
