@@ -417,6 +417,7 @@ class ExamManagement extends Component
     public function saveExam(): void
     {
         $this->assertCanAccess();
+        $wasEditing = filled($this->editingExamId);
 
         $this->activityName = $this->selectedActivityPreset === '__MANUAL__'
             ? trim((string) $this->manualActivityName)
@@ -778,12 +779,12 @@ class ExamManagement extends Component
             ]);
         }
 
-        // Keep the scheduling modal open so the Guru can preview the exact
-        // immutable snapshot just created, without returning to the exam card.
+        // New drafts stay open for an immediate preview; successful edits close
+        // the modal after persisting the updated schedule and question snapshot.
         $this->editingExamId = $exam->id;
         $this->previewQuestionCount = $exam->snapshots()->count();
         $this->canPreviewCurrentExam = $this->previewQuestionCount > 0 && Gate::allows('preview', $exam);
-        $this->showModal = true;
+        $this->showModal = !$wasEditing;
         $message = $this->previewQuestionCount > 0
             ? 'Jadwal dan snapshot soal tersimpan. Preview sudah tersedia.'
             : 'Jadwal tersimpan sebagai DRAFT. Belum ada soal PUBLISHED/current yang memenuhi penugasan ini. Terbitkan soal yang sesuai, lalu simpan ulang untuk membuat snapshot dan membuka preview.';
