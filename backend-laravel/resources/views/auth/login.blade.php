@@ -69,14 +69,13 @@
             <!-- Identitas pengguna -->
             <div>
                 <label for="identifier" class="block text-xs font-bold text-navy-900 uppercase tracking-wider mb-1.5">
-                    Username Admin / NIP / NIK / NISN <span class="text-red-500">*</span>
+                    USERNAME <span class="text-red-500">*</span>
                 </label>
                 <div class="relative">
                     <input type="text" id="identifier" name="identifier" value=""
-                        placeholder="Username Admin, NIP ASN, NIK Guru Honorer, atau NISN Siswa" required autofocus autocomplete="username"
+                        placeholder="Masukkan username" required autofocus autocomplete="username"
                         class="w-full px-4 py-3 bg-contentBg border border-cardBorder rounded-xl text-sm text-navy-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white transition">
                 </div>
-                <p class="text-[11px] text-textSecondary mt-1">Admin: username · Guru PNS/PPPK: NIP 18 digit · Guru Honorer: NIK 16 digit · Siswa: NISN 10 digit.</p>
             </div>
 
             <!-- Password -->
