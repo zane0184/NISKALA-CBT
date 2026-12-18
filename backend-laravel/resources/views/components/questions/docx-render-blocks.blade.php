@@ -6,7 +6,6 @@
         .docx-render-blocks p,
         .docx-render-blocks div,
         .docx-render-blocks span {
-            direction: inherit !important;
             unicode-bidi: plaintext !important;
             text-align: start !important;
             align-self: stretch !important;
