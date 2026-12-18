@@ -295,6 +295,7 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
         $this->assertStringContainsString("'coachingSummaries' => \$coachingSummaries", $controllerSource);
         $this->assertStringContainsString("array_slice(array_reverse(\$notes), 0, 2)", $controllerSource);
                 $this->assertStringContainsString("mb_strrpos(\$excerpt, ' ')", $controllerSource);
+        $this->assertStringContainsString('$wordBoundary > 0', $controllerSource);
         $this->assertStringContainsString("translatedFormat('d M Y H:i')", $controllerSource);
         $this->assertStringContainsString("margin-top: 10px", $template);
         $this->assertStringContainsString("pkg_indicator_mapping", $template);
