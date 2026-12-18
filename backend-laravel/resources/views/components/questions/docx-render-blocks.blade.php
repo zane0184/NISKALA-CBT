@@ -81,8 +81,10 @@
                     $normalizedRuns[] = $candidateRun;
                 }
                 $runs = $normalizedRuns;
+                $blockDirection = in_array($block['dir'] ?? null, ['rtl', 'ltr'], true)
+                    ? $block['dir']
+                    : (in_array($direction, ['rtl', 'ltr'], true) ? $direction : 'auto');
             @endphp
-            @php($blockDirection = in_array($block['dir'] ?? null, ['rtl', 'ltr'], true) ? $block['dir'] : (in_array($direction, ['rtl', 'ltr'], true) ? $direction : 'auto'))
             <p class="whitespace-pre-wrap leading-relaxed" dir="{{ $blockDirection }}" style="direction: {{ $blockDirection }} !important; unicode-bidi: plaintext; text-align: start !important; align-self: stretch !important; justify-content: flex-start !important; width: 100% !important; margin: 0 !important;">
                 @foreach($runs as $run)
                     @if(is_array($run) && ($run['type'] ?? null) === 'text')
