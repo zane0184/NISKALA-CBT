@@ -143,6 +143,7 @@ class PengawasMadrasahRolePortalTest extends TestCase
             'employee_identifier' => '3201010101010199',
             'employment_status' => 'HONORER',
             'nik' => '3201010101010199',
+            'nip' => '123456789012345678',
             'full_name' => 'Guru Rapor Uji',
         ]);
 
@@ -153,8 +154,21 @@ class PengawasMadrasahRolePortalTest extends TestCase
             $profile->setPrincipalProfile(null, null);
             $profile->save();
 
+            $assignedYear = \App\Models\AcademicYear::factory()->create(['is_active' => true]);
+            $unassignedYear = \App\Models\AcademicYear::factory()->create(['is_active' => false]);
+            $subject = \App\Models\Subject::factory()->create(['name' => 'Bahasa Indonesia']);
+            $assignment = \App\Models\TeacherSubjectAssignment::query()->create([
+                'teacher_profile_id' => $teacher->id,
+                'subject_id' => $subject->id,
+                'academic_year_id' => $assignedYear->id,
+                'status' => 'ACTIVE',
+                'created_by' => $teacherUser->id,
+            ]);
+
             $assessment = Assessment::factory()->create([
                 'tenant_id' => $tenant->id,
+                'academic_year_id' => $assignedYear->id,
+                'teacher_subject_assignment_id' => $assignment->id,
                 'created_by' => $teacherUser->id,
             ]);
             Exam::factory()->create([
@@ -162,7 +176,7 @@ class PengawasMadrasahRolePortalTest extends TestCase
                 'assessment_id' => $assessment->id,
                 'created_by' => $teacherUser->id,
                 'title' => 'Ujian Terkunci COMPLETED',
-                'status' => 'COMPLETED',
+                'status' => 'CLOSED',
                 'locked_at' => now(),
             ]);
             Exam::factory()->create([
@@ -171,6 +185,22 @@ class PengawasMadrasahRolePortalTest extends TestCase
                 'created_by' => $teacherUser->id,
                 'title' => 'Ujian Terkunci PUBLISHED',
                 'status' => 'PUBLISHED',
+                'end_at' => now()->subMinute(),
+                'locked_at' => now(),
+            ]);
+
+            $unassignedAssessment = Assessment::factory()->create([
+                'tenant_id' => $tenant->id,
+                'academic_year_id' => $unassignedYear->id,
+                'created_by' => $teacherUser->id,
+                'teacher_subject_assignment_id' => null,
+            ]);
+            Exam::factory()->create([
+                'tenant_id' => $tenant->id,
+                'assessment_id' => $unassignedAssessment->id,
+                'created_by' => $teacherUser->id,
+                'title' => 'Ujian Periode Tanpa Assignment',
+                'status' => 'CLOSED',
                 'locked_at' => now(),
             ]);
 
@@ -252,18 +282,37 @@ class PengawasMadrasahRolePortalTest extends TestCase
             $this->assertLessThan($principalHeadingPosition, $supervisorHeadingPosition);
             $this->assertLessThan($principalQrPosition, $supervisorQrPosition);
 
-            $excelResponse = $this->get(route('pengawas.teachers.performance.excel', ['search' => '', 'subject' => '', 'predicate' => '']));
+            $excelResponse = $this->get(route('pengawas.teachers.performance.excel', [
+                'search' => '', 'subject' => '', 'predicate' => '', 'academic_year_id' => $assignedYear->id,
+            ]));
             $excelResponse->assertOk();
-            $this->assertStringContainsString('attachment', (string) $excelResponse->headers->get('content-disposition'));
+            $this->assertStringContainsString('attachment; filename=rekap-pkg-evaluasi.xlsx', (string) $excelResponse->headers->get('content-disposition'));
             $excelPath = $excelResponse->baseResponse->getFile()->getPathname();
             $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($excelPath);
-            $excelRows = $spreadsheet->getActiveSheet()->toArray();
+            $sheet = $spreadsheet->getActiveSheet();
+            $excelRows = $sheet->toArray();
             $this->assertSame([
                 'Nama', 'NIP/NUPTK', 'Mata Pelajaran', 'Paket Soal', 'Pemetaan CP/TP (%)',
                 'Ujian Terlaksana', 'Analisis Butir', 'Rata-Rata Nilai', 'Ketuntasan (%)',
                 'Predikat Kinerja CBT',
             ], $excelRows[0]);
-            $this->assertCount(10, $excelRows[1]);
+            $this->assertSame([
+                'Guru Rapor Uji', '123456789012345678', 'Bahasa Indonesia', 0, 0, 2,
+                'Belum tersedia', '-', '-', 'Perlu Pembinaan',
+            ], $excelRows[1], 'Workbook must preserve all ten CBT report values, including numeric zero versus unavailable markers.');
+            $this->assertSame(\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING, $sheet->getCell('B2')->getDataType());
+            $this->assertSame('123456789012345678', $sheet->getCell('B2')->getValue(), 'An 18-digit NIP must remain exact text in Excel.');
+
+            $unassignedExcelResponse = $this->get(route('pengawas.teachers.performance.excel', [
+                'academic_year_id' => $unassignedYear->id,
+            ]));
+            $unassignedExcelResponse->assertOk();
+            $unassignedPath = $unassignedExcelResponse->baseResponse->getFile()->getPathname();
+            $unassignedWorkbook = \PhpOffice\PhpSpreadsheet\IOFactory::load($unassignedPath);
+            $unassignedSheet = $unassignedWorkbook->getActiveSheet();
+            $this->assertSame(1, $unassignedSheet->getCell('F2')->getValue(), 'Academic-year filtering without a subject assignment must retain only that period’s teacher-owned exam.');
+            $this->assertSame('-', $unassignedSheet->getCell('C2')->getValue(), 'A period without an assignment must not inherit another period’s subject.');
+            $unassignedWorkbook->disconnectWorksheets();
             $spreadsheet->disconnectWorksheets();
 
             $this->get(route('pengawas.teachers.performance.excel', [
