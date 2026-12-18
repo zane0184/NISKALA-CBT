@@ -7,7 +7,8 @@
         @page { size: A4 landscape; margin: 10mm 10mm 12mm 10mm; }
         body { font-family: DejaVu Sans, sans-serif; color: #172033; font-size: 7.5pt; }
         h1 { margin: 0 0 3px; text-align: center; font-size: 13pt; }
-        body > p:not(.printed-at) { margin: 0 0 3px; line-height: 1.25; }\n        .printed-at { margin: 0 0 5px; text-align: right; font-size: 7pt; }
+        body > p:not(.printed-at) { margin: 0 0 3px; line-height: 1.25; }
+        .printed-at { margin: 0 0 5px; text-align: right; font-size: 7pt; }
         .performance-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 7pt; }
         .performance-table th, .performance-table td { border: 1px solid #475569; padding: 3px 2.5px; vertical-align: top; overflow-wrap: break-word; word-wrap: break-word; }
         .performance-table th { background: #e9eef5; text-align: center; font-weight: bold; }
@@ -21,7 +22,7 @@
         .coaching-summary .summary-title { padding-bottom: 3px; font-weight: bold; font-size: 7.5pt; color: #172033; }
         .coaching-summary .summary-label { font-weight: bold; color: #334155; }
         .coaching-summary .summary-history { padding-top: 3px; font-size: 6.5pt; color: #475569; }
-         .signature-block { width: 100%; margin-top: 10px; border-collapse: collapse; page-break-inside: avoid; break-inside: avoid; }
+        .signature-block { width: 100%; margin-top: 10px; border-collapse: collapse; page-break-inside: avoid; break-inside: avoid; }
         .signature-block tr, .signature-block td { page-break-inside: avoid; break-inside: avoid; }
         .signature-block td { width: 50%; padding: 1px 10px; border: 0; text-align: center; vertical-align: top; }
         .signature-block td:first-child { text-align: left; }
