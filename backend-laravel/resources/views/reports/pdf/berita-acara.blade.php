@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="UTF-8"><style>
 @page { margin: 24mm 12mm 20mm; } body { font-family: DejaVu Sans, sans-serif; font-size: 9px; color: #111; }
-h1 { text-align:center; font-size:14px; line-height:1.35; margin:12px 0 18px; padding:0 8px; }
+h1 { text-align:center; font-size:14px; line-height:1.35; margin:8px 0 10px; padding:0 8px; }
 .meta,.stats,.attendance,.signatures{width:100%;border-collapse:collapse}.meta td{padding:3px 5px;vertical-align:top}
 .stats{margin:12px 0}.stats td{border:1px solid #555;padding:6px;text-align:center}
 .attendance th,.attendance td{border:1px solid #555;padding:5px 4px}.attendance th{background:#eee;text-align:center}
@@ -9,10 +9,11 @@ h1 { text-align:center; font-size:14px; line-height:1.35; margin:12px 0 18px; pa
 </style></head><body>
 @include('reports.pdf.header')
 <style>
-/* Match the result-summary PDF width and keep the complete contact row intact. */
-.kop-container { margin-bottom:20px; }
+/* Keep the double rule and report content aligned to the same 12mm page inset. */
+.kop-container { margin-bottom:8px; padding-bottom:3px; }
+.kop-rule { width:100%; box-sizing:border-box; margin-top:3px; padding-top:1px; }
 .kop-meta { white-space: nowrap; }
-.meta { margin-top:2px; }
+.meta { margin-top:0; }
 </style>
 <h1>BERITA ACARA PELAKSANAAN UJIAN</h1>
 <table class="meta">
