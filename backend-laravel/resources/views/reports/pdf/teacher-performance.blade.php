@@ -6,24 +6,25 @@
     <style>
         @page { size: A4 landscape; margin: 10mm 10mm 12mm 10mm; }
         body { font-family: DejaVu Sans, sans-serif; color: #172033; font-size: 7.5pt; }
-        h1 { margin: 0 0 5px; text-align: center; font-size: 13pt; }
-        .printed-at { margin: 0 0 8px; text-align: right; font-size: 7pt; }
+        h1 { margin: 0 0 3px; text-align: center; font-size: 13pt; }
+        body > p:not(.printed-at) { margin: 0 0 3px; line-height: 1.25; }
+        .printed-at { margin: 0 0 5px; text-align: right; font-size: 7pt; }
         .performance-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 7pt; }
-        .performance-table th, .performance-table td { border: 1px solid #475569; padding: 4px 3px; vertical-align: top; overflow-wrap: break-word; word-wrap: break-word; }
+        .performance-table th, .performance-table td { border: 1px solid #475569; padding: 3px 2.5px; vertical-align: top; overflow-wrap: break-word; word-wrap: break-word; }
         .performance-table th { background: #e9eef5; text-align: center; font-weight: bold; }
         .performance-table td { text-align: left; }
         .performance-table .number, .performance-table .score { text-align: center; }
         .performance-table .teacher-name { font-weight: bold; }
         .performance-table small { display: block; margin-top: 2px; font-size: 6.5pt; line-height: 1.35; }
-        .coaching-summaries { width: 100%; margin: 10px 0 0; page-break-inside: auto; }
-        .coaching-summary { width: 100%; margin: 0 0 7px; padding: 7px 9px; border: 0.7px solid #cbd5e1; border-collapse: separate; page-break-inside: avoid; break-inside: avoid; font-size: 7pt; line-height: 1.4; }
+        .coaching-summaries { width: 100%; margin: 7px 0 0; page-break-inside: auto; }
+        .coaching-summary { width: 100%; margin: 0 0 4px; padding: 5px 7px; border: 0.7px solid #cbd5e1; border-collapse: separate; page-break-inside: avoid; break-inside: avoid; font-size: 7pt; line-height: 1.3; }
         .coaching-summary td { border: 0; padding: 0; vertical-align: top; }
         .coaching-summary .summary-title { padding-bottom: 3px; font-weight: bold; font-size: 7.5pt; color: #172033; }
         .coaching-summary .summary-label { font-weight: bold; color: #334155; }
         .coaching-summary .summary-history { padding-top: 3px; font-size: 6.5pt; color: #475569; }
-        .signature-block { width: 100%; margin-top: 22px; border-collapse: collapse; page-break-inside: avoid; break-inside: avoid; }
+        .signature-block { width: 100%; margin-top: 10px; border-collapse: collapse; page-break-inside: avoid; break-inside: avoid; }
         .signature-block tr, .signature-block td { page-break-inside: avoid; break-inside: avoid; }
-        .signature-block td { width: 50%; padding: 2px 12px; border: 0; text-align: center; vertical-align: top; }
+        .signature-block td { width: 50%; padding: 1px 10px; border: 0; text-align: center; vertical-align: top; }
         .signature-block td:first-child { text-align: left; }
         .signature-block td:last-child { text-align: right; }
         .signature-label { width: 245px; display: inline-block; text-align: left; }
