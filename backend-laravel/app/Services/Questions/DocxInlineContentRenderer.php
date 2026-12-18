@@ -19,6 +19,7 @@ final class DocxInlineContentRenderer
     private const C = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
     private const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
     private const V = 'urn:schemas-microsoft-com:vml';
+    private const M = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
 
     /** @return array<int, array<string, mixed>> */
     public function render(array $sourceBlocks): array
@@ -72,7 +73,7 @@ final class DocxInlineContentRenderer
         $previous = libxml_use_internal_errors(true);
         try {
             $document = new DOMDocument('1.0', 'UTF-8');
-            $wrapped = '<root xmlns:w="' . self::W . '" xmlns:a="' . self::A . '" xmlns:c="' . self::C . '" xmlns:r="' . self::R . '" xmlns:v="' . self::V . '">' . $xml . '</root>';
+            $wrapped = '<root xmlns:w="' . self::W . '" xmlns:a="' . self::A . '" xmlns:c="' . self::C . '" xmlns:r="' . self::R . '" xmlns:v="' . self::V . '" xmlns:m="' . self::M . '" xmlns:mathml="http://www.w3.org/1998/Math/MathML">' . $xml . '</root>';
             if (!$document->loadXML($wrapped, LIBXML_NONET | LIBXML_NOBLANKS | LIBXML_COMPACT)) {
                 throw new RuntimeException('Paragraf DOCX tidak dapat dibaca.');
             }
