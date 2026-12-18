@@ -13,11 +13,11 @@
         $letterheadProfile?->postal_code,
     ]);
     $identityParts = array_filter([
-        filled($letterheadProfile?->npsn) ? 'NPSN : '.$letterheadProfile->npsn : null,
-        filled($letterheadProfile?->nsm) ? 'NSM : '.$letterheadProfile->nsm : null,
-        filled($letterheadProfile?->phone) ? 'Telp : '.$letterheadProfile->phone : null,
-        filled($letterheadProfile?->email) ? 'Email : '.$letterheadProfile->email : null,
-        filled($letterheadProfile?->website) ? 'Website : '.$letterheadProfile->website : null,
+        filled($letterheadProfile?->npsn) ? 'NPSN: '.$letterheadProfile->npsn : null,
+        filled($letterheadProfile?->nsm) ? 'NSM: '.$letterheadProfile->nsm : null,
+        filled($letterheadProfile?->phone) ? 'Telp: '.$letterheadProfile->phone : null,
+        filled($letterheadProfile?->email) ? 'Email: '.$letterheadProfile->email : null,
+        filled($letterheadProfile?->website) ? 'Website: '.$letterheadProfile->website : null,
     ]);
 @endphp
 @php
