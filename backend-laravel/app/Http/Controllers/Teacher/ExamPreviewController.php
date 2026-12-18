@@ -27,7 +27,7 @@ final class ExamPreviewController extends Controller
         ]);
         $binary = $exporter->export($exam);
         $slug = Str::slug((string) $exam->title) ?: 'ujian';
-        $filename = 'Arsip-'.substr($slug, 0, 40).'.docx';
+        $filename = 'Arsip-Soal-'.substr($slug, 0, 40).'.docx';
 
         return response($binary, 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
