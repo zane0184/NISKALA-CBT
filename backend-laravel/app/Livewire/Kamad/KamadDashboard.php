@@ -598,11 +598,22 @@ class KamadDashboard extends Component
     {
         $this->applyRequestedAcademicYearFilter();
         $this->authorizePengawasReports();
-        $rows = array_map(fn ($row) => array_values($row), $this->reportRows());
+        $rows = array_map(static fn (array $row): array => [
+            $row['name'],
+            $row['nip'],
+            $row['subject'],
+            $row['packages'],
+            $row['curriculum'],
+            $row['completed'],
+            $row['analysis'],
+            $row['average'],
+            $row['completion'],
+            $row['predicate'],
+        ], $this->reportRows());
         $export = new class($rows) implements \Maatwebsite\Excel\Concerns\FromArray, \Maatwebsite\Excel\Concerns\WithHeadings, \Maatwebsite\Excel\Concerns\ShouldAutoSize {
             public function __construct(private array $rows) {}
             public function array(): array { return $this->rows; }
-            public function headings(): array { return ['Nama','NIP/NUPTK','Mapel','Paket Soal','Persentase CP/TP','Ujian Terlaksana','Analisis Butir','Rata-Rata Nilai','Ketuntasan','Predikat CBT','Pedagogik','Kepribadian','Sosial','Profesional','Kompetensi 7 CBT','Nilai Akhir PKG','Predikat PKG','Prioritas PKB Kamad','Status PKG','ID PKG','Diverifikasi Oleh','Waktu Verifikasi']; }
+            public function headings(): array { return ['Nama','NIP/NUPTK','Mata Pelajaran','Paket Soal','Pemetaan CP/TP (%)','Ujian Terlaksana','Analisis Butir','Rata-Rata Nilai','Ketuntasan (%)','Predikat Kinerja CBT']; }
         };
         return Excel::download($export, 'rekap-pkg-evaluasi.xlsx');
     }
