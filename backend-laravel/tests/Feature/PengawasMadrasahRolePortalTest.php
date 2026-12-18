@@ -317,7 +317,7 @@ class PengawasMadrasahRolePortalTest extends TestCase
             ->assertDontSee('bg-red-50 px-4 py-2 text-sm font-semibold text-red-700');
 
 
-        $supervisionPortal = Livewire::actingAs($pengawas)->test(\App\\Livewire\\Kamad\\KamadDashboard::class)
+        $supervisionPortal = Livewire::actingAs($pengawas)->test(\App\Livewire\Kamad\KamadDashboard::class)
             ->assertSee('Detail & Catatan')
             ->assertSeeHtml('wire:key="teacher-'.$teacher->user_id.'"')
             ->call('selectTeacher', (string) $teacher->user_id)
@@ -351,7 +351,7 @@ class PengawasMadrasahRolePortalTest extends TestCase
             ->assertSet('noteTeacherId', '')
             ->assertDontSee('Riwayat Pembinaan');
 
-        Livewire::actingAs($pengawas)->test(\App\\Livewire\\Kamad\\KamadDashboard::class)
+        Livewire::actingAs($pengawas)->test(\App\Livewire\Kamad\KamadDashboard::class)
             ->call('selectTeacher', (string) $teacher->user_id)
             ->set('note', 'Rekomendasi supervisi: perkuat asesmen formatif.')
             ->set('followUp', 'Tinjau tindak lanjut pada supervisi berikutnya.')
