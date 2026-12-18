@@ -2,14 +2,22 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\AuthWebController;
+use App\Contexts\TenantContext;
 use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Mockery;
 use Tests\TestCase;
 
 class RootLoginPageTest extends TestCase
 {
+    use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        TenantContext::resetInstance();
+        parent::tearDown();
+    }
     public function test_guest_visiting_root_sees_the_madrasah_login_page(): void
     {
         Auth::shouldReceive('check')->once()->andReturnFalse();
@@ -17,7 +25,12 @@ class RootLoginPageTest extends TestCase
         $response = $this->get('/');
 
         $response->assertOk();
-        $response->assertViewIs('auth.login');\n        $response->assertSee('USERNAME');\n        $response->assertSee('Masukkan username');\n        $response->assertDontSee('Username Admin / NIP / NIK / NISN');\n        $response->assertDontSee('Admin: username');\n        $response->assertSee('Masuk dengan Sidik Jari / PIN Perangkat');
+        $response->assertViewIs('auth.login');
+        $response->assertSee('USERNAME');
+        $response->assertSee('Masukkan username');
+        $response->assertDontSee('Username Admin / NIP / NIK / NISN');
+        $response->assertDontSee('Admin: username');
+        $response->assertSee('Masuk dengan Sidik Jari / PIN Perangkat');
     }
 
     public function test_authenticated_admin_visiting_root_is_redirected_to_dashboard(): void
