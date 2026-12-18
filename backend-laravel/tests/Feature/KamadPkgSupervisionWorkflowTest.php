@@ -123,7 +123,7 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
         $teacher = $this->teacher();
 
         Livewire::actingAs($kamad)
-            ->test(\App\Livewire\Kamad\KamadDashboard::class)
+            ->test(\App\Livewire\Kamad\KamadDashboard::class, ['pageName' => 'kamad.teachers'])
             ->call('selectTeacher', (string) $teacher->user_id)
             ->assertSee('1 — Perlu bimbingan intensif')
             ->assertSee('2 — Mulai berkembang')
