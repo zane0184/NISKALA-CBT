@@ -309,10 +309,14 @@ class PengawasMadrasahRolePortalTest extends TestCase
                 'Ujian Terlaksana', 'Analisis Butir', 'Rata-Rata Nilai', 'Ketuntasan (%)',
                 'Predikat Kinerja CBT',
             ], $excelRows[0]);
+            $excelValues = array_map(
+                static fn (string $coordinate) => $sheet->getCell($coordinate)->getValue(),
+                ['A2', 'B2', 'C2', 'D2', 'E2', 'F2', 'G2', 'H2', 'I2', 'J2']
+            );
             $this->assertSame([
                 'Guru Rapor Uji', '123456789012345678', 'Bahasa Indonesia', 0, 0.0, 2,
                 'Belum tersedia', '-', '-', 'Perlu Pembinaan',
-            ], $excelRows[1], 'Workbook must preserve all ten CBT report values, including numeric zero versus unavailable markers.');
+            ], $excelValues, 'Workbook must preserve all ten CBT report values, including numeric zero versus unavailable markers.');
             $this->assertSame(\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING, $sheet->getCell('B2')->getDataType());
             $this->assertSame('123456789012345678', $sheet->getCell('B2')->getValue(), 'An 18-digit NIP must remain exact text in Excel.');
 
