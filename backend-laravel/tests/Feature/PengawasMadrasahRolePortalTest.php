@@ -256,7 +256,7 @@ class PengawasMadrasahRolePortalTest extends TestCase
             $excelResponse->assertOk();
             $this->assertStringContainsString('attachment', (string) $excelResponse->headers->get('content-disposition'));
             $excelPath = $excelResponse->baseResponse->getFile()->getPathname();
-            $spreadsheet = \\PhpOffice\\PhpSpreadsheet\\IOFactory::load($excelPath);
+            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($excelPath);
             $excelRows = $spreadsheet->getActiveSheet()->toArray();
             $this->assertSame([
                 'Nama', 'NIP/NUPTK', 'Mata Pelajaran', 'Paket Soal', 'Pemetaan CP/TP (%)',
