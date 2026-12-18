@@ -7,6 +7,7 @@ use App\Models\Exam;
 use App\Models\ExamParticipant;
 use App\Services\Analytics\ItemAnalysisService;
 use App\Services\Reporting\ReportHeaderService;
+use App\Services\TenantBrandingService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Livewire\Component;
 use Maatwebsite\Excel\Facades\Excel;
@@ -53,7 +54,7 @@ class ItemAnalysis extends Component
         );
 
         $items = app(ItemAnalysisService::class)->getAnalysis($exam);
-        $school = app(\App\Services\TenantBrandingService::class)->currentSchoolProfile();
+        $school = app(TenantBrandingService::class)->currentSchoolProfile();
         $logoDataUri = app(ReportHeaderService::class)->getLocalLogoDataUri($school);
 
         $participantQuery = ExamParticipant::query()
@@ -79,7 +80,7 @@ class ItemAnalysis extends Component
     {
         $this->authorize('viewExamResults', $this->exam);
 
-        $school = app(\App\Services\TenantBrandingService::class)->currentSchoolProfile();
+        $school = app(TenantBrandingService::class)->currentSchoolProfile();
         $logoDataUri = app(ReportHeaderService::class)->getLocalLogoDataUri($school);
 
         $participantQuery = ExamParticipant::query()
