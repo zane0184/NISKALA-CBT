@@ -17,7 +17,7 @@ class RootLoginPageTest extends TestCase
         $response = $this->get('/');
 
         $response->assertOk();
-        $response->assertViewIs('auth.login');
+        $response->assertViewIs('auth.login');\n        $response->assertSee('USERNAME');\n        $response->assertSee('Masukkan username');\n        $response->assertDontSee('Username Admin / NIP / NIK / NISN');\n        $response->assertDontSee('Admin: username');\n        $response->assertSee('Masuk dengan Sidik Jari / PIN Perangkat');
     }
 
     public function test_authenticated_admin_visiting_root_is_redirected_to_dashboard(): void
