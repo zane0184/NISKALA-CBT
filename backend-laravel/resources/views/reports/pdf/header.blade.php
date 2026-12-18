@@ -37,8 +37,8 @@
     .kop-institution { margin:0; font-size:12.5pt; line-height:1.2; font-weight:700; text-transform:uppercase; color:#000000; }
     .kop-name { margin:0; font-size:11.5pt; line-height:1.2; font-weight:700; letter-spacing:0; text-transform:uppercase; color:#000000; }
     .kop-subtitle { margin:0; font-size:10pt; line-height:1.2; font-weight:600; }
-    .kop-address { margin:0; font-size:9pt; line-height:1.3; font-weight:400; color:#000000; }
-    .kop-meta, .kop-extra { margin:2px 0 0; font-size:8.5pt; line-height:1.3; font-weight:400; color:#000000; }
+    .kop-address { margin:0; font-size:8.8pt; line-height:1.35; font-weight:400; color:#000000; overflow-wrap:break-word; word-wrap:break-word; }
+    .kop-meta, .kop-extra { margin:3px 0 0; font-size:8pt; line-height:1.35; font-weight:400; color:#000000; overflow-wrap:break-word; word-wrap:break-word; }
     .kop-government .kop-institution:first-child { font-size:14pt; letter-spacing:.3px; }
     .kop-government .kop-institution + .kop-institution { font-size:12.5pt; }
     .kop-private .kop-institution { font-size:12pt; line-height:1.2; }

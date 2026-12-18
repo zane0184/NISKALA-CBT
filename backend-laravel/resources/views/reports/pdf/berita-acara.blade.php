@@ -1,13 +1,18 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="UTF-8"><style>
 @page { margin: 24mm 18mm 20mm; } body { font-family: DejaVu Sans, sans-serif; font-size: 9px; color: #111; }
-h1 { text-align:center; font-size:14px; margin:8px 0 16px; }
+h1 { text-align:center; font-size:14px; line-height:1.35; margin:12px 0 18px; padding:0 8px; }
 .meta,.stats,.attendance,.signatures{width:100%;border-collapse:collapse}.meta td{padding:3px 5px;vertical-align:top}
 .stats{margin:12px 0}.stats td{border:1px solid #555;padding:6px;text-align:center}
 .attendance th,.attendance td{border:1px solid #555;padding:5px 4px}.attendance th{background:#eee;text-align:center}
 .notes{border:1px solid #777;min-height:45px;padding:7px;margin:8px 0 14px}
 </style></head><body>
 @include('reports.pdf.header')
+<style>
+/* Berita Acara needs a little more separation before its title and metadata. */
+.kop-container { margin-bottom:20px; }
+.meta { margin-top:2px; }
+</style>
 <h1>BERITA ACARA PELAKSANAAN UJIAN</h1>
 <table class="meta">
 <tr><td width="22%">Nama asesmen / ujian</td><td width="2%">:</td><td>{{ $exam->title }}</td></tr>
