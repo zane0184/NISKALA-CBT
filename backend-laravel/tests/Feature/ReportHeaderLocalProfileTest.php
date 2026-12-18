@@ -33,7 +33,7 @@ class ReportHeaderLocalProfileTest extends TestCase
         $this->assertStringContainsString('.kop-meta, .kop-extra { margin:3px 0 0; font-size:8pt; line-height:1.35;', $rendered);
         $this->assertStringContainsString('overflow-wrap:break-word; word-wrap:break-word;', $rendered);
         $this->assertStringNotContainsString('white-space:nowrap', $rendered);
-        $this->assertStringContainsString('.kop-address { margin:0; font-size:8.8pt; line-height:1.35;', $rendered);
+        $this->assertStringContainsString('.kop-address { margin:0; font-size:9pt; line-height:1.35;', $rendered);
     }
 
     public function test_report_header_resolves_document_logo_then_local_app_logo_without_tenant_context(): void
