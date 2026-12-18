@@ -34,7 +34,7 @@
     @if(in_array($page, ['kamad.dashboard', 'pengawas.dashboard'], true))
         <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5" aria-label="Ringkasan eksekutif">
             @foreach([['Siswa Aktif',$totalStudents],['Guru Aktif',$totalTeachers],['Ujian Berlangsung',$activeExams],['Kehadiran',$attendanceRate === null ? '—' : number_format($attendanceRate,1).'%'],['Rata-rata Hasil Ujian',$averageExamResult === null ? '—' : number_format($averageExamResult,2)]] as [$label,$value])
-                <article wire:key="teacher-{{ $teacher->user_id }}" class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm"><p class="text-xs font-bold uppercase text-textSecondary">{{ $label }}</p><p class="mt-2 text-3xl font-extrabold text-navy-900">{{ is_numeric($value) ? number_format($value) : $value }}</p></article>
+                <article class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm"><p class="text-xs font-bold uppercase text-textSecondary">{{ $label }}</p><p class="mt-2 text-3xl font-extrabold text-navy-900">{{ is_numeric($value) ? number_format($value) : $value }}</p></article>
             @endforeach
         </section>
         <section class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm">
@@ -80,7 +80,7 @@
         <section class="space-y-4">
             @forelse($teachers as $row)
                 @php($teacher = $row['profile']) @php($metric = $row['metrics'])
-                <article class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm">
+                <article wire:key="teacher-{{ $teacher->user_id }}" class="rounded-2xl border border-cardBorder bg-white p-5 shadow-sm">
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div class="flex items-center gap-3">
                             @if($teacher->user?->avatar_url)<img src="{{ $teacher->user->avatar_url }}" alt="Foto {{ $teacher->user->name }}" class="h-12 w-12 rounded-full object-cover">@else<div class="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 font-bold text-emerald-800">{{ mb_strtoupper(mb_substr($teacher->full_name ?: $teacher->user?->name ?: '?',0,1)) }}</div>@endif
