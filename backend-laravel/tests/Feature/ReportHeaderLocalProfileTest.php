@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Contexts\TenantContext;
 use App\Data\School\ResolvedSchoolProfile;
 use App\Models\LocalInstallationIdentity;
 use App\Models\Tenant;
@@ -14,6 +15,25 @@ use Tests\TestCase;
 class ReportHeaderLocalProfileTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        TenantContext::resetInstance();
+        parent::tearDown();
+    }
+
+    public function test_pdf_report_header_restores_unconstrained_metadata_and_original_proportions(): void
+    {
+        $rendered = view('reports.pdf.header', ['logoDataUri' => null])->render();
+
+        $this->assertStringContainsString('.kop-table { width:100%; border-collapse:collapse; border:0; }', $rendered);
+        $this->assertStringNotContainsString('table-layout:fixed', $rendered);
+        $this->assertStringContainsString('.kop-logo { width:92px; min-width:92px; text-align:center; }', $rendered);
+        $this->assertStringContainsString('.kop-logo img { width:82px; height:82px; object-fit:contain; vertical-align:middle; }', $rendered);
+        $this->assertStringContainsString('.kop-meta, .kop-extra { margin:2px 0 0; font-size:8.5pt; line-height:1.3;', $rendered);
+        $this->assertStringNotContainsString('white-space:nowrap', $rendered);
+        $this->assertStringContainsString('.kop-address { margin:0; font-size:9pt; line-height:1.3;', $rendered);
+    }
 
     public function test_report_header_resolves_document_logo_then_local_app_logo_without_tenant_context(): void
     {
