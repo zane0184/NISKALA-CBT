@@ -38,6 +38,8 @@ class KamadDashboard extends Component
     public string $teacherSubjectFilter = '';
     public string $performanceFilter = '';
     public string $supervisionStatus = 'Perlu Pembinaan';
+    public string $supervisionDraftPreset = 'otomatis';
+    public string $followUpDraftPreset = 'otomatis';
     public string $selectedAcademicYearId = '';
     public int $pkgPedagogical = 3;
     public int $pkgPersonality = 3;
@@ -139,6 +141,82 @@ class KamadDashboard extends Component
         $this->noteTeacherId = $teacherUserId;
         $this->note = '';
         $this->followUp = '';
+    }
+
+    public function closeTeacherDetails(): void
+    {
+        $this->noteTeacherId = '';
+        $this->note = '';
+        $this->followUp = '';
+        $this->supervisionDraftPreset = 'otomatis';
+        $this->followUpDraftPreset = 'otomatis';
+    }
+
+    private function pengawasDraftContext(): array
+    {
+        $actor = auth()->user();
+        abort_unless($actor && $actor->hasExactlyOneOfRoles(['PENGAWAS_MADRASAH']), 403);
+        $teacher = $this->teacherProfile($this->noteTeacherId);
+
+        return [$teacher, $this->teacherMetrics($teacher)];
+    }
+
+    private function supervisionDraftText(TeacherProfile $teacher, array $metrics, string $preset, bool $followUp): string
+    {
+        abort_unless(in_array($preset, ['otomatis', 'pemetaan', 'ujian', 'analisis', 'ketuntasan', 'capaian'], true), 422);
+        $focus = $preset;
+        if ($focus === 'otomatis') {
+            $focus = (float) $metrics['mapped_percent'] < 100 ? 'pemetaan'
+                : ((int) $metrics['exam_count'] > (int) $metrics['completed_exams'] ? 'ujian'
+                : (! $metrics['analysis_available'] ? 'analisis'
+                : (is_numeric($metrics['completion_percent']) && (float) $metrics['completion_percent'] < 75 ? 'ketuntasan' : 'capaian')));
+        }
+
+        $mapped = number_format((float) $metrics['mapped_percent'], 1, ',', '.');
+        $examCount = (int) $metrics['exam_count'];
+        $completed = (int) $metrics['completed_exams'];
+        $completion = is_numeric($metrics['completion_percent']) ? number_format((float) $metrics['completion_percent'], 1, ',', '.').'%' : 'belum tersedia';
+        $analysis = $metrics['analysis_available'] ? 'tersedia' : 'belum tersedia';
+        $average = is_numeric($metrics['average_score']) ? number_format((float) $metrics['average_score'], 2, ',', '.') : 'belum tersedia';
+        $score = number_format((float) $metrics['performance_score'], 1, ',', '.');
+        $recommendations = [
+            'pemetaan' => 'lengkapi dan validasi pemetaan setiap butir soal terhadap CP/TP/ATP yang relevan sebelum digunakan pada asesmen berikutnya.',
+            'ujian' => 'rapikan perencanaan dan pelaksanaan ujian CBT agar ujian yang telah disusun dapat dituntaskan sesuai jadwal dan terdokumentasi.',
+            'analisis' => 'lakukan analisis butir setelah ujian selesai, kemudian gunakan hasilnya untuk memperbaiki kualitas soal dan pembelajaran.',
+            'ketuntasan' => 'telaah hasil belajar siswa, identifikasi kompetensi yang belum tuntas, lalu siapkan remedial dan pengayaan berdasarkan hasil asesmen.',
+            'capaian' => 'pertahankan praktik CBT yang sudah berjalan dan gunakan hasil analisis sebagai dasar peningkatan mutu asesmen berikutnya.',
+        ];
+        $actions = [
+            'pemetaan' => 'Guru memeriksa bank soal, melengkapi relasi CP/TP/ATP, lalu meninjau kembali butir yang belum terpetakan bersama koordinator kurikulum.',
+            'ujian' => 'Guru menyusun jadwal pelaksanaan untuk ujian yang belum terlaksana, memastikan peserta dan perangkat siap, lalu menutup ujian sesuai prosedur.',
+            'analisis' => 'Guru mengolah hasil ujian, meninjau kualitas butir dan distribusi nilai, serta mencatat perbaikan soal untuk pelaksanaan berikutnya.',
+            'ketuntasan' => 'Guru menyusun daftar siswa yang memerlukan pendampingan, melaksanakan remedial/pengayaan, dan mencatat perubahan ketuntasan pada asesmen berikutnya.',
+            'capaian' => 'Pada supervisi berikutnya, bandingkan indikator CBT dengan periode ini dan dokumentasikan peningkatan serta praktik baik yang dapat dipertahankan.',
+        ];
+
+        if ($followUp) {
+            return 'Tindak lanjut: '.$actions[$focus].' Target pemantauan: pemetaan '.$mapped.'%; ujian '.$completed.'/'.$examCount.'; analisis butir '.$analysis.'; ketuntasan '.$completion.'.';
+        }
+
+        return 'Hasil pemantauan CBT '.$teacher->full_name.': bank soal '.(int) $metrics['question_count'].' butir, pemetaan CP/TP '.$mapped.'%, ujian terlaksana '.$completed.'/'.$examCount.', analisis butir '.$analysis.', rata-rata nilai '.$average.', ketuntasan '.$completion.', dan skor kinerja '.$score.'% ('.$metrics['predicate'].'). Rekomendasi supervisi: '.$recommendations[$focus];
+    }
+
+    private function appendSupervisionDraft(string $current, string $draft): string
+    {
+        $current = trim($current);
+        return mb_substr($current === '' ? $draft : $current."\n\n".$draft, 0, 5000);
+    }
+
+    public function insertSupervisionDraft(): void
+    {
+        [$teacher, $metrics] = $this->pengawasDraftContext();
+        $this->note = $this->appendSupervisionDraft($this->note, $this->supervisionDraftText($teacher, $metrics, $this->supervisionDraftPreset, false));
+    }
+
+    public function insertFollowUpDraft(): void
+    {
+        [$teacher, $metrics] = $this->pengawasDraftContext();
+        $this->followUp = $this->appendSupervisionDraft($this->followUp, $this->supervisionDraftText($teacher, $metrics, $this->followUpDraftPreset, true));
     }
 
     public function saveSupervisionNote(): void
@@ -811,6 +889,13 @@ class KamadDashboard extends Component
                     $matchesPredicate = $this->performanceFilter === '' || $metric['predicate'] === $this->performanceFilter;
                     return $matchesSearch && $matchesSubject && $matchesPredicate;
                 })->values();
+        }
+
+        if ($page === 'pengawas.teachers' && $this->noteTeacherId !== ''
+            && ! $teachers->contains(fn (array $row): bool => (string) $row['profile']->user_id === $this->noteTeacherId)) {
+            // Keep the panel attached to a teacher still visible after live filters change.
+            // Academic-period validation and its intentional early return remain unchanged.
+            $this->closeTeacherDetails();
         }
 
         $examsQuery = Exam::query()->with(['assessment.subject', 'assessment.teacherSubjectAssignment.teacher.user', 'participants']);
