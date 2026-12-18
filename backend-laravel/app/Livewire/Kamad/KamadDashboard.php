@@ -688,7 +688,7 @@ class KamadDashboard extends Component
             $row['completion'],
             $row['predicate'],
         ], $this->reportRows());
-        $export = new class($rows) extends \PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder implements \Maatwebsite\Excel\Concerns\FromArray, \Maatwebsite\Excel\Concerns\WithHeadings, \Maatwebsite\Excel\Concerns\ShouldAutoSize, \Maatwebsite\Excel\Concerns\WithCustomValueBinder {
+        $export = new class($rows) extends \PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder implements \Maatwebsite\Excel\Concerns\FromArray, \Maatwebsite\Excel\Concerns\WithHeadings, \Maatwebsite\Excel\Concerns\ShouldAutoSize, \Maatwebsite\Excel\Concerns\WithCustomValueBinder, \Maatwebsite\Excel\Concerns\WithStrictNullComparison {
             public function __construct(private array $rows) {}
 
             public function array(): array
