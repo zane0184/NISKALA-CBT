@@ -155,7 +155,7 @@ class KamadDashboard extends Component
     private function pengawasDraftContext(): array
     {
         $actor = auth()->user();
-        abort_unless($actor && $actor->hasExactlyOneOfRoles(['PENGAWAS_MADRASAH']) && $this->pageName === 'pengawas.teachers', 403);
+        abort_unless($actor && $actor->hasExactlyOneOfRoles(['PENGAWAS_MADRASAH']), 403);
         $teacher = $this->teacherProfile($this->noteTeacherId);
 
         return [$teacher, $this->teacherMetrics($teacher)];
