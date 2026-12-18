@@ -157,10 +157,23 @@ class PengawasMadrasahRolePortalTest extends TestCase
             $assignedYear = \App\Models\AcademicYear::factory()->create(['is_active' => true]);
             $unassignedYear = \App\Models\AcademicYear::factory()->create(['is_active' => false]);
             $subject = \App\Models\Subject::factory()->create(['name' => 'Bahasa Indonesia']);
+            $semester = \App\Models\Semester::query()->create([
+                'academic_year_id' => $assignedYear->id,
+                'term' => 'GANJIL',
+                'is_active' => true,
+            ]);
+            $grade = \App\Models\GradeLevel::factory()->create();
+            $rombel = \App\Models\Rombel::factory()->create([
+                'academic_year_id' => $assignedYear->id,
+                'grade_level_id' => $grade->id,
+                'name' => 'V-A',
+            ]);
             $assignment = \App\Models\TeacherSubjectAssignment::query()->create([
                 'teacher_profile_id' => $teacher->id,
                 'subject_id' => $subject->id,
+                'rombel_id' => $rombel->id,
                 'academic_year_id' => $assignedYear->id,
+                'semester_id' => $semester->id,
                 'status' => 'ACTIVE',
                 'created_by' => $teacherUser->id,
             ]);
