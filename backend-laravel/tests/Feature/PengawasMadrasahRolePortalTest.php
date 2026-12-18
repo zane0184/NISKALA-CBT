@@ -140,9 +140,9 @@ class PengawasMadrasahRolePortalTest extends TestCase
         $teacherUser->roles()->sync([Role::query()->where('name', 'GURU')->value('id')]);
         $teacher = TeacherProfile::query()->create([
             'user_id' => $teacherUser->id,
-            'employee_identifier' => '3201010101010199',
-            'employment_status' => 'ASN',
-            'nik' => '3201010101010199',
+            'employee_identifier' => '123456789012345678',
+            'employment_status' => 'PNS',
+            'nik' => null,
             'nip' => '123456789012345678',
             'full_name' => 'Guru Rapor Uji',
         ]);
