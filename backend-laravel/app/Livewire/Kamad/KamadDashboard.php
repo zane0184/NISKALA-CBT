@@ -673,7 +673,7 @@ class KamadDashboard extends Component
                     $excerpt = $matches[1];
                 } else {
                     $wordBoundary = mb_strrpos($excerpt, ' ');
-                    if ($wordBoundary !== false && $wordBoundary >= $sentenceLimit) {
+                    if ($wordBoundary !== false && $wordBoundary > 0) {
                         $excerpt = mb_substr($excerpt, 0, $wordBoundary);
                     }
                 }
