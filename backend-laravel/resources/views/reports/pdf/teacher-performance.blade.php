@@ -28,7 +28,7 @@
         .signature-block td:first-child { text-align: left; }
         .signature-block td:last-child { text-align: right; }
         .signature-label { width: 245px; display: inline-block; text-align: left; }
-        .signature-qr-container { width: 245px; display: inline-block; text-align: left; margin: 3px 0; }
+        .signature-qr-container { width: 245px; display: inline-block; text-align: left; margin: 6px 0; }
         .signature-qr { display: block; width: 95px; height: 95px; }
         .signature-name, .signature-nip { width: 245px; display: inline-block; text-align: left; }
         .signature-name { font-weight: bold; text-decoration: underline; white-space: nowrap; }
