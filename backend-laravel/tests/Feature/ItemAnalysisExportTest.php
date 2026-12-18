@@ -106,6 +106,11 @@ class ItemAnalysisExportTest extends TestCase
 
         $studentSource = file_get_contents(resource_path('views/reports/pdf/student-results.blade.php'));
         $analysisSource = file_get_contents(resource_path('views/reports/pdf/item-analysis.blade.php'));
+        $analysisComponentSource = file_get_contents(app_path('Livewire/Teacher/ItemAnalysis.php'));
+        $this->assertSame(2, substr_count($analysisComponentSource, 'getLocalLogoDataUri($school)'));
+        $this->assertStringNotContainsString('$school?->logoPath', $analysisComponentSource);
+        $this->assertStringContainsString("[$profile->documentLogoPath,\n            $profile->logoPath,", file_get_contents(app_path('Services/Reporting/ReportHeaderService.php')));
+
         $this->assertStringContainsString('data_get($attempt, \'exam.title\', \'-\')', $studentSource);
         $this->assertStringContainsString('data_get($attempt, \'exam.assessment.subject.name\', \'-\')', $studentSource);
         $this->assertStringContainsString('data_get($attempt, \'participant.roster_snapshot.rombel_name\', \'-\')', $studentSource);
