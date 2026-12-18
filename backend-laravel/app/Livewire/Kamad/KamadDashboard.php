@@ -657,9 +657,29 @@ class KamadDashboard extends Component
                 static fn (array $entry): bool => ($entry['author_role'] ?? null) === 'PENGAWAS_MADRASAH'
             );
 
-            $compact = static fn ($value, int $limit = 220): string => filled($value)
-                ? \Illuminate\Support\Str::limit(trim(strip_tags((string) $value)), $limit, '…')
-                : '-';
+            $compact = static function ($value, int $limit = 220): string {
+                if (! filled($value)) {
+                    return '-';
+                }
+
+                $text = trim(strip_tags((string) $value));
+                if (mb_strlen($text) <= $limit) {
+                    return $text;
+                }
+
+                $excerpt = mb_substr($text, 0, $limit);
+                $sentenceLimit = (int) floor($limit * 0.65);
+                if (preg_match('/^(.{'.$sentenceLimit.','.$limit.'}[.!?])(?:\\s|$)/us', $text, $matches)) {
+                    $excerpt = $matches[1];
+                } else {
+                    $wordBoundary = mb_strrpos($excerpt, ' ');
+                    if ($wordBoundary !== false && $wordBoundary >= $sentenceLimit) {
+                        $excerpt = mb_substr($excerpt, 0, $wordBoundary);
+                    }
+                }
+
+                return rtrim($excerpt, " \\t\\n\\r\\0\\x0B.,;:-").'…';
+            };
 
             return [
                 'teacher_name' => $row['name'],
@@ -671,7 +691,15 @@ class KamadDashboard extends Component
                 'history' => array_map(static function (array $entry) use ($compact): array {
                     return [
                         'author' => $compact(($entry['author_role'] ?? 'Pembinaan').' · '.($entry['author_name'] ?? '-'), 90),
-                        'date' => $compact($entry['created_at'] ?? '-', 40),
+                        'date' => filled($entry['created_at'] ?? null)
+                            ? (static function ($value) use ($compact): string {
+                                try {
+                                    return \\Illuminate\\Support\\Carbon::parse($value)->locale('id')->translatedFormat('d M Y H:i');
+                                } catch (\\Throwable) {
+                                    return $compact($value, 40);
+                                }
+                            })($entry['created_at'])
+                            : '-',
                         'note' => $compact($entry['note'] ?? '-', 150),
                         'follow_up' => $compact($entry['follow_up'] ?? '', 150),
                     ];
