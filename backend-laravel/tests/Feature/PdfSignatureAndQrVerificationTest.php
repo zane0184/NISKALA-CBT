@@ -604,4 +604,33 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         ])->assertForbidden();
     }
 
+
+    public function test_public_verification_pages_render_responsive_layout_for_school_names_and_pdf_results(): void
+    {
+        $this->withoutMiddleware(\\Illuminate\\Routing\\Middleware\\ThrottleRequests::class);
+        Storage::fake('local');
+        $schoolName = 'Madrasah Ibtidaiyah Negeri Contoh Nama Madrasah Panjang';
+        $profile = new SchoolProfile();
+        $profile->forceFill(['name' => $schoolName]);
+        $profile->save();
+
+        $url = DocumentVerificationQr::signUrl(['document_type' => 'Laporan Uji']);
+        $token = basename((string) parse_url($url, PHP_URL_PATH));
+
+        $this->get('/v/'.$token)->assertOk()
+            ->assertSee($schoolName)
+            ->assertSee('overflow-wrap:anywhere', false)
+            ->assertSee('hyphens:auto', false)
+            ->assertSee('@media(max-width:560px)', false);
+
+        $this->post('/v/'.$token.'/verify-pdf', [
+            'document' => UploadedFile::fake()->createWithContent('original.pdf', "%PDF-1.4\\nresponsive layout test\\n%%EOF"),
+        ])->assertOk()
+            ->assertSee($schoolName)
+            ->assertSee('class="result-card"', false)
+            ->assertSee('class="result-status"', false)
+            ->assertSee('class="back-link"', false)
+            ->assertSee('@media(max-width:560px)', false);
+    }
+
 }
