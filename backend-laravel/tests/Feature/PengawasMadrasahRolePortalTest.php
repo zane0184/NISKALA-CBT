@@ -141,7 +141,7 @@ class PengawasMadrasahRolePortalTest extends TestCase
         $teacher = TeacherProfile::query()->create([
             'user_id' => $teacherUser->id,
             'employee_identifier' => '3201010101010199',
-            'employment_status' => 'HONORER',
+            'employment_status' => 'ASN',
             'nik' => '3201010101010199',
             'nip' => '123456789012345678',
             'full_name' => 'Guru Rapor Uji',
