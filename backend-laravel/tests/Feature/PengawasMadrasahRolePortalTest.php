@@ -317,7 +317,7 @@ class PengawasMadrasahRolePortalTest extends TestCase
             ->assertDontSee('bg-red-50 px-4 py-2 text-sm font-semibold text-red-700');
 
 
-        $supervisionPortal = Livewire::actingAs($pengawas)->test(\App\Livewire\Kamad\KamadDashboard::class)
+        $supervisionPortal = Livewire::actingAs($pengawas)->test(\App\Livewire\Kamad\KamadDashboard::class, ['pageName' => 'pengawas.teachers'])
             ->assertSee('Detail & Catatan')
             ->assertSeeHtml('wire:key="teacher-'.$teacher->user_id.'"')
             ->call('selectTeacher', (string) $teacher->user_id)
