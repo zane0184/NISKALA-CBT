@@ -422,19 +422,22 @@ final class TeacherExamDocxExporter
             .'<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
             .'<Default Extension="xml" ContentType="application/xml"/>'
             .'<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>';
-        $relationships = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        $packageRelationships = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-            .'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>';
+            .'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+            .'</Relationships>';
+        $documentRelationships = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            .'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">';
         $declaredExtensions = [];
         foreach ($imageRelationships as $relationship) {
-            $relationships .= '<Relationship Id="'.$this->xml($relationship['id']).'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="'.$this->xml($relationship['target']).'"/>';
+            $documentRelationships .= '<Relationship Id="'.$this->xml($relationship['id']).'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="'.$this->xml($relationship['target']).'"/>';
             if (!isset($declaredExtensions[$relationship['extension']])) {
                 $contentTypes .= '<Default Extension="'.$this->xml($relationship['extension']).'" ContentType="'.$this->xml($relationship['mime']).'"/>';
                 $declaredExtensions[$relationship['extension']] = true;
             }
         }
         $contentTypes .= '</Types>';
-        $relationships .= '</Relationships>';
+        $documentRelationships .= '</Relationships>';
 
         $path = tempnam(sys_get_temp_dir(), 'niskala-docx-');
         if ($path === false) {
@@ -446,7 +449,8 @@ final class TeacherExamDocxExporter
                 throw new RuntimeException('Tidak dapat membangun arsip DOCX.');
             }
             $zip->addFromString('[Content_Types].xml', $contentTypes);
-            $zip->addFromString('_rels/.rels', $relationships);
+            $zip->addFromString('_rels/.rels', $packageRelationships);
+            $zip->addFromString('word/_rels/document.xml.rels', $documentRelationships);
             $zip->addFromString('word/document.xml', $documentXml);
             foreach ($images as $imagePath => $binary) {
                 $zip->addFromString($imagePath, $binary);
