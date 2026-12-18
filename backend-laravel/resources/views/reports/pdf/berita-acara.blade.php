@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="UTF-8"><style>
-@page { margin: 24mm 12mm 20mm; } body { margin-top:0; font-family: DejaVu Sans, sans-serif; font-size: 9px; color: #111; }
+@page { margin: 18mm 12mm 20mm; } body { margin:0; font-family: DejaVu Sans, sans-serif; font-size: 9px; color: #111; }
 h1 { text-align:center; font-size:14px; line-height:1.35; margin:8px 0 10px; padding:0 8px; }
 .meta,.stats,.attendance,.signatures{width:100%;border-collapse:collapse}.meta td{padding:3px 5px;vertical-align:top}
 .stats{margin:12px 0}.stats td{border:1px solid #555;padding:6px;text-align:center}
