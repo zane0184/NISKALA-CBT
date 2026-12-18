@@ -8,9 +8,6 @@ h1 { text-align:center; font-size:14px; line-height:1.35; margin:8px 0 10px; pad
 .notes{border:1px solid #777;min-height:45px;padding:7px;margin:8px 0 14px}
 </style></head><body>
 @include('reports.pdf.header')
-<style>
-/* Use the shared report header spacing, double rule, and natural contact wrapping. */
-</style>
 <h1>BERITA ACARA PELAKSANAAN UJIAN</h1>
 <table class="meta">
 <tr><td width="22%">Nama asesmen / ujian</td><td width="2%">:</td><td>{{ $exam->title }}</td></tr>
