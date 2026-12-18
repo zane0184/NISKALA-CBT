@@ -65,7 +65,7 @@ final class DocxInlineContentRenderer
         $previous = libxml_use_internal_errors(true);
         try {
             $document = new DOMDocument('1.0', 'UTF-8');
-            if (!$document->loadXML('<root xmlns:w="'.self::W.'" xmlns:m="'.self::M.'" xmlns:mathml="http://www.w3.org/1998/Math/MathML">'.$xml.'</root>', LIBXML_NONET | LIBXML_NOBLANKS | LIBXML_COMPACT)) return null;
+            if (!$document->loadXML('<root xmlns:w="'.self::W.'" xmlns:a="'.self::A.'" xmlns:c="'.self::C.'" xmlns:r="'.self::R.'" xmlns:v="'.self::V.'" xmlns:m="'.self::M.'" xmlns:mathml="http://www.w3.org/1998/Math/MathML">'.$xml.'</root>', LIBXML_NONET | LIBXML_NOBLANKS | LIBXML_COMPACT)) return null;
             $xpath = new DOMXPath($document); $xpath->registerNamespace('w', self::W);
             $table = $xpath->query('/root/w:tbl')->item(0);
             if (!$table instanceof DOMElement) return null;
