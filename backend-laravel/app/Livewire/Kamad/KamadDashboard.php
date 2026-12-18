@@ -213,6 +213,41 @@ class KamadDashboard extends Component
         $this->note = $this->appendSupervisionDraft($this->note, $this->supervisionDraftText($teacher, $metrics, $this->supervisionDraftPreset, false));
     }
 
+    public function insertKamadTextPreset(string $field, string $preset): void
+    {
+        $actor = auth()->user();
+        abort_unless($actor && $actor->hasExactlyOneOfRoles(['KAMAD']), 403);
+
+        $presets = [
+            'pkgPriority' => [
+                'pemetaan' => 'Mengikuti penguatan pemetaan CP, TP, dan ATP serta penyelarasan kisi-kisi dengan tujuan pembelajaran.',
+                'analisis' => 'Mengembangkan kompetensi analisis butir soal dan pemanfaatan hasil asesmen untuk perbaikan pembelajaran.',
+                'digital' => 'Meningkatkan pemanfaatan asesmen digital yang inklusif, valid, dan berorientasi pada kebutuhan belajar siswa.',
+            ],
+            'pkgCoachingNote' => [
+                'apresiasi' => 'Apresiasi atas pelaksanaan tugas dan praktik baik yang telah ditunjukkan. Pertahankan konsistensi serta dokumentasikan bukti pelaksanaannya.',
+                'perencanaan' => 'Perlu penguatan perencanaan pembelajaran dan asesmen agar tujuan, instrumen, serta tindak lanjut belajar saling selaras.',
+                'refleksi' => 'Lakukan refleksi berkala terhadap proses dan hasil pembelajaran, kemudian gunakan temuannya untuk menyusun perbaikan yang terukur.',
+            ],
+            'note' => [
+                'apresiasi' => 'Kamad mengapresiasi upaya dan praktik baik yang telah dilaksanakan. Pertahankan konsistensi serta terus tingkatkan mutu pembelajaran.',
+                'evaluasi' => 'Hasil pembinaan: perlu dilakukan evaluasi terhadap perencanaan, pelaksanaan, dan asesmen pembelajaran berdasarkan bukti yang tersedia.',
+                'pendampingan' => 'Kamad akan melakukan pendampingan untuk membantu mengidentifikasi kendala dan menentukan langkah perbaikan yang realistis.',
+            ],
+            'followUp' => [
+                'monitoring' => 'Guru menyusun langkah perbaikan dan bukti pelaksanaan; Kamad memantau progres pada pertemuan pembinaan berikutnya.',
+                'pengembangan' => 'Guru mengikuti kegiatan pengembangan keprofesian yang relevan, menerapkan hasilnya dalam pembelajaran, dan mendokumentasikan praktik baik.',
+                'evaluasi' => 'Tinjau hasil tindak lanjut pada periode berikutnya dengan membandingkan bukti awal, capaian, dan aspek yang masih perlu diperbaiki.',
+            ],
+        ];
+
+        abort_unless(isset($presets[$field][$preset]), 422);
+
+        $current = (string) $this->{$field};
+        $limit = $field === 'pkgPriority' ? 2000 : 5000;
+        $this->{$field} = mb_substr($this->appendSupervisionDraft($current, $presets[$field][$preset]), 0, $limit);
+    }
+
     public function insertFollowUpDraft(): void
     {
         [$teacher, $metrics] = $this->pengawasDraftContext();
