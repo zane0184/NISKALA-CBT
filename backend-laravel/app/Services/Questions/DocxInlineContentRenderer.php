@@ -25,12 +25,16 @@ final class DocxInlineContentRenderer
     {
         $rendered = [];
         foreach ($sourceBlocks as $sourceBlock) {
-            if (!is_array($sourceBlock) || ($sourceBlock['type'] ?? null) !== 'DOCX_PARAGRAPH') {
+            if (!is_array($sourceBlock) || !in_array(($sourceBlock['type'] ?? null), ['DOCX_PARAGRAPH', 'DOCX_TABLE', 'DOCX_CHART', 'DOCX_DIAGRAM', 'DOCX_MATH'], true)) {
                 continue;
             }
             $xml = (string) ($sourceBlock['source_xml'] ?? '');
             if ($xml === '' || strlen($xml) > 256 * 1024) {
                 continue;
+            }
+            if (preg_match('/<(?:[A-Za-z0-9_]+:)?tbl\\b/i', $xml) === 1) {
+                $tableBlock = $this->renderTable($xml);
+                if ($tableBlock !== null) { $rendered[] = $tableBlock; continue; }
             }
             $block = $this->renderParagraph($xml, $sourceBlock['inline_media'] ?? []);
             if ($block !== null) {
@@ -38,6 +42,26 @@ final class DocxInlineContentRenderer
             }
         }
         return $rendered;
+    }
+
+    private function renderTable(string $xml): ?array
+    {
+        if (preg_match('/<!DOCTYPE|<!ENTITY/i', $xml)) throw new RuntimeException('Deklarasi XML tidak diizinkan pada konten soal.');
+        $previous = libxml_use_internal_errors(true);
+        try {
+            $document = new DOMDocument('1.0', 'UTF-8');
+            if (!$document->loadXML('<root xmlns:w="'.self::W.'">'.$xml.'</root>', LIBXML_NONET | LIBXML_NOBLANKS | LIBXML_COMPACT)) return null;
+            $xpath = new DOMXPath($document); $xpath->registerNamespace('w', self::W);
+            $table = $xpath->query('/root/w:tbl')->item(0);
+            if (!$table instanceof DOMElement) return null;
+            $rows = [];
+            foreach ($xpath->query('./w:tr', $table) as $row) {
+                $cells = [];
+                foreach ($xpath->query('./w:tc', $row) as $cell) $cells[] = trim(preg_replace('/\\s+/u', ' ', $cell->textContent) ?? $cell->textContent);
+                if ($cells !== []) $rows[] = implode(' | ', $cells);
+            }
+            return ['type' => 'paragraph', 'dir' => 'auto', 'runs' => [['type' => 'text', 'text' => "Tabel:\n".($rows === [] ? '[Isi tabel tidak dapat dibaca]' : implode("\n", $rows))]]];
+        } finally { libxml_clear_errors(); libxml_use_internal_errors($previous); }
     }
 
     private function renderParagraph(string $xml, array $inlineMedia): ?array
@@ -117,12 +141,21 @@ final class DocxInlineContentRenderer
                 $runs[] = ['type' => 'break'];
                 continue;
             }
+            if (in_array($child->localName, ['oMath', 'math'], true) && (str_contains((string) $child->namespaceURI, 'math') || str_contains((string) $child->namespaceURI, 'officeDocument'))) {
+                $formula = trim(preg_replace('/\\s+/u', ' ', $child->textContent) ?? $child->textContent);
+                if ($formula !== '') $this->appendText($runs, '[Rumus] '.$formula, $format);
+                continue;
+            }
             if (($child->namespaceURI === self::W && in_array($child->localName, ['drawing', 'pict'], true))) {
                 $relationshipId = null;
                 $attribute = $xpath->query('.//a:blip/@r:embed | .//a:blip/@r:link | .//v:imagedata/@r:id | .//c:chart/@r:id', $child)->item(0);
                 if ($attribute) $relationshipId = (string) $attribute->nodeValue;
                 $mediaId = $relationshipId !== null ? ($mediaMap[$relationshipId] ?? null) : null;
                 if ($mediaId !== null) $runs[] = ['type' => 'image', 'media_id' => $mediaId, 'alt' => 'Ilustrasi soal'];
+                else {
+                    $diagramText = trim(implode(' ', array_map(static fn ($node): string => trim((string) $node->nodeValue), iterator_to_array($xpath->query('.//a:t | .//c:v', $child)))));
+                    $this->appendText($runs, $diagramText !== '' ? '[Diagram/chart] '.$diagramText : '[Diagram/chart tersimpan; pratinjau grafis tidak tersedia]', $format);
+                }
                 continue;
             }
             $nextFormat = $format;
