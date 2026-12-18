@@ -55,12 +55,33 @@
                 @php
                     $stemSource = (string) ($snapshot->snapshot_stem ?? '');
                     $stemHtml = $richContent->withTeacherImageUrls($stemSource, (string) $exam->id);
-                    $inlineIds = $richContent->imageIds($stemSource);
-                    $options = is_array($snapshot->snapshot_options) ? $snapshot->snapshot_options : [];
-                    foreach ($options as $optionRow) {
-                        $inlineIds = array_merge($inlineIds, $richContent->imageIds((string) data_get($optionRow, 'content', '')));
+                    $inlineIds = array_map('strtolower', $richContent->imageIds($stemSource));
+                    $stemBlocks = app(\App\Services\Questions\DocxInlineContentRenderer::class)->render(
+                        (array) data_get($snapshot->metadata, 'rich_content.inline_content_blocks', [])
+                    );
+                    foreach ($stemBlocks as $block) {
+                        foreach ((array) data_get($block, 'runs', []) as $run) {
+                            if (is_array($run) && ($run['type'] ?? null) === 'image' && is_string($run['media_id'] ?? null)) {
+                                $inlineIds[] = strtolower($run['media_id']);
+                            }
+                        }
                     }
-                    $inlineIds = array_values(array_unique($inlineIds));
+                    $options = is_array($snapshot->snapshot_options) ? $snapshot->snapshot_options : [];
+                    $optionBlocksByIndex = [];
+                    foreach ($options as $optionIndex => $optionRow) {
+                        $inlineIds = array_merge($inlineIds, array_map('strtolower', $richContent->imageIds((string) data_get($optionRow, 'content', ''))));
+                        $optionBlocksByIndex[$optionIndex] = app(\App\Services\Questions\DocxInlineContentRenderer::class)->render(
+                            (array) data_get($optionRow, 'metadata.inline_content_blocks', [])
+                        );
+                        foreach ($optionBlocksByIndex[$optionIndex] as $block) {
+                            foreach ((array) data_get($block, 'runs', []) as $run) {
+                                if (is_array($run) && ($run['type'] ?? null) === 'image' && is_string($run['media_id'] ?? null)) {
+                                    $inlineIds[] = strtolower($run['media_id']);
+                                }
+                            }
+                        }
+                    }
+                    $inlineIds = array_values(array_unique(array_filter($inlineIds, fn ($id) => is_string($id) && $id !== '')));
                     $mediaRows = is_array($snapshot->snapshot_media) ? $snapshot->snapshot_media : [];
                 @endphp
                 <article class="question">
@@ -69,11 +90,6 @@
                         <span class="points">{{ number_format((float) $snapshot->points, 2, ',', '.') }} poin</span>
                     </header>
                     <div class="qbody">
-                        @php
-                            $stemBlocks = app(\App\Services\Questions\DocxInlineContentRenderer::class)->render(
-                                (array) data_get($snapshot->metadata, 'rich_content.inline_content_blocks', [])
-                            );
-                        @endphp
                         <div class="content">
                             @if($stemBlocks !== [])
                                 <x-questions.docx-render-blocks :blocks="$stemBlocks" media-route="teacher.exams.media.show" :media-route-parameters="['exam' => $exam->id]" :direction="data_get($snapshot->metadata, 'rich_content.text_direction', 'auto')" />
@@ -99,9 +115,7 @@
                                     @php
                                         $optionSource = (string) data_get($option, 'content', '');
                                         $optionHtml = $richContent->withTeacherImageUrls($optionSource, (string) $exam->id);
-                                        $optionBlocks = app(\App\Services\Questions\DocxInlineContentRenderer::class)->render(
-                                            (array) data_get($option, 'metadata.inline_content_blocks', [])
-                                        );
+                                        $optionBlocks = $optionBlocksByIndex[$loop->index] ?? [];
                                         $optionKey = (string) data_get($option, 'option_key', chr(65 + $loop->index));
                                     @endphp
                                     <div class="option"><span class="okey">{{ $optionKey }}.</span><div class="content">

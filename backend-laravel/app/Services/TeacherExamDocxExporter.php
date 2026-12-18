@@ -8,15 +8,22 @@ use DOMDocument;
 use DOMElement;
 use DOMNode;
 use DOMText;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use ZipArchive;
 
 final class TeacherExamDocxExporter
 {
     private const WORD_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+    private const REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    private const DRAWING_NS = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
+    private const A_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+
+    private int $drawingSequence = 0;
 
     public function export(Exam $exam): string
     {
+        $this->drawingSequence = 0;
         if (!class_exists(ZipArchive::class)) {
             throw new RuntimeException('Ekstensi PHP ZipArchive wajib tersedia untuk ekspor DOCX.');
         }
@@ -28,7 +35,8 @@ final class TeacherExamDocxExporter
         $academicYear = (string) ($assessment?->academicYear?->name ?? '-');
         $semester = (string) ($assessment?->semester?->term ?? '-');
         $activity = (string) ($assessment?->activity_name ?: $assessment?->assessment_type ?: '-');
-
+        $images = [];
+        $imageRelationships = [];
         $paragraphs = [
             $this->paragraph('ARSIP GURU — DILENGKAPI KUNCI JAWABAN', true, true),
             $this->paragraph('Nama Madrasah: '.$schoolName, true),
@@ -45,14 +53,20 @@ final class TeacherExamDocxExporter
         foreach ($exam->snapshots as $index => $snapshot) {
             $metadata = is_array($snapshot->metadata) ? $snapshot->metadata : [];
             $type = strtoupper((string) ($metadata['question_type'] ?? 'MC'));
+            $allowedMedia = $this->snapshotMediaIndex($snapshot->snapshot_media);
             $paragraphs[] = $this->paragraph(
                 'Soal '.($index + 1).' — '.$this->typeLabel($type).' — '.number_format((float) $snapshot->points, 2, ',', '.').' poin',
                 true
             );
 
-            foreach ($this->htmlLines((string) ($snapshot->snapshot_stem ?? '')) as $line) {
-                $paragraphs[] = $this->paragraph($line);
-            }
+            $stemBlocks = (array) data_get($metadata, 'rich_content.inline_content_blocks', []);
+            $paragraphs = array_merge($paragraphs, $this->contentParagraphs(
+                (string) ($snapshot->snapshot_stem ?? ''),
+                $stemBlocks,
+                $allowedMedia,
+                $images,
+                $imageRelationships
+            ));
 
             $options = is_array($snapshot->snapshot_options) ? $snapshot->snapshot_options : [];
             if ($type === 'MATCHING') {
@@ -72,9 +86,24 @@ final class TeacherExamDocxExporter
                 foreach ($left as $leftOption) {
                     $key = (string) $leftOption['option_key'];
                     $answer = $rightByKey[$key] ?? null;
-                    $leftText = $this->plainText((string) ($leftOption['content'] ?? ''));
-                    $rightText = $this->plainText((string) ($answer['content'] ?? 'Pasangan tidak tersedia'));
-                    $paragraphs[] = $this->paragraph($key.'. '.$leftText.'  →  '.$rightText, true);
+                    $paragraphs[] = $this->paragraph($key.'. ');
+                    $paragraphs = array_merge($paragraphs, $this->contentParagraphs(
+                        (string) ($leftOption['content'] ?? ''),
+                        (array) data_get($leftOption, 'metadata.inline_content_blocks', []),
+                        $allowedMedia,
+                        $images,
+                        $imageRelationships
+                    ));
+                    if (is_array($answer)) {
+                        $paragraphs[] = $this->paragraph('→ ');
+                        $paragraphs = array_merge($paragraphs, $this->contentParagraphs(
+                            (string) ($answer['content'] ?? ''),
+                            (array) data_get($answer, 'metadata.inline_content_blocks', []),
+                            $allowedMedia,
+                            $images,
+                            $imageRelationships
+                        ));
+                    }
                 }
             } elseif ($type === 'TRUE_FALSE_GROUP') {
                 foreach ((array) ($metadata['statement_items'] ?? []) as $statement) {
@@ -94,13 +123,19 @@ final class TeacherExamDocxExporter
                         continue;
                     }
                     $key = (string) ($option['option_key'] ?? chr(65 + $optionIndex));
-                    $text = $this->plainText((string) ($option['content'] ?? ''));
                     $correct = ($option['is_correct'] ?? false) === true || ($option['is_correct'] ?? false) === 1;
                     $paragraphs[] = $this->paragraph(
-                        $key.'. '.$text.($correct ? '  [KUNCI JAWABAN ✓]' : ''),
+                        $key.'.'.($correct ? '  [KUNCI JAWABAN ✓]' : ''),
                         $correct,
                         $correct
                     );
+                    $paragraphs = array_merge($paragraphs, $this->contentParagraphs(
+                        (string) ($option['content'] ?? ''),
+                        (array) data_get($option, 'metadata.inline_content_blocks', []),
+                        $allowedMedia,
+                        $images,
+                        $imageRelationships
+                    ));
                 }
             } elseif (in_array($type, ['ESSAY', 'SHORT_ANSWER'], true)) {
                 $key = $metadata['answer_key']
@@ -124,7 +159,174 @@ final class TeacherExamDocxExporter
             $paragraphs[] = $this->paragraph('');
         }
 
-        return $this->makePackage(implode('', $paragraphs));
+        return $this->makePackage(implode('', $paragraphs), $images, $imageRelationships);
+    }
+
+    private function snapshotMediaIndex(mixed $rows): array
+    {
+        $index = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $id = strtolower((string) ($row['id'] ?? ''));
+            $path = (string) ($row['storage_path'] ?? '');
+            if (preg_match('/^[0-9a-f-]{36}$/D', $id) !== 1 || $path === '' || str_contains($path, '..') || str_starts_with($path, '/')) {
+                continue;
+            }
+            $index[$id] = $row;
+        }
+        return $index;
+    }
+
+    private function contentParagraphs(string $html, array $blocks, array $allowedMedia, array &$images, array &$relationships): array
+    {
+        if ($blocks !== []) {
+            $paragraphs = [];
+            foreach ($blocks as $block) {
+                if (!is_array($block) || ($block['type'] ?? null) !== 'paragraph') {
+                    continue;
+                }
+                $runs = '';
+                foreach ((array) ($block['runs'] ?? []) as $run) {
+                    if (!is_array($run)) {
+                        continue;
+                    }
+                    if (($run['type'] ?? null) === 'text') {
+                        $text = (string) ($run['text'] ?? '');
+                        if ($text !== '') {
+                            $runs .= '<w:r><w:t xml:space="preserve">'.$this->xml($text).'</w:t></w:r>';
+                        }
+                    } elseif (($run['type'] ?? null) === 'break') {
+                        $runs .= '<w:r><w:br/></w:r>';
+                    } elseif (($run['type'] ?? null) === 'image') {
+                        $drawing = $this->drawingForMedia((string) ($run['media_id'] ?? ''), $allowedMedia, $images, $relationships);
+                        if ($drawing !== '') {
+                            $runs .= '<w:r>'.$drawing.'</w:r>';
+                        }
+                    }
+                }
+                if ($runs !== '') {
+                    $paragraphs[] = '<w:p>'.$runs.'</w:p>';
+                }
+            }
+            return $paragraphs;
+        }
+
+        if (trim($html) === '') {
+            return [];
+        }
+        $document = new DOMDocument('1.0', 'UTF-8');
+        $previous = libxml_use_internal_errors(true);
+        $document->loadHTML('<?xml encoding="UTF-8"><div id="docx-root">'.$html.'</div>', LIBXML_NONET | LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        $root = $document->getElementsByTagName('div')->item(0);
+        if (!$root instanceof DOMElement) {
+            return [$this->paragraph($this->plainFallback($html))];
+        }
+        $runs = $this->htmlRuns($root, $allowedMedia, $images, $relationships);
+        return $runs === '' ? [] : ['<w:p>'.$runs.'</w:p>'];
+    }
+
+    private function htmlRuns(DOMNode $node, array $allowedMedia, array &$images, array &$relationships): string
+    {
+        if ($node instanceof DOMText) {
+            $text = $node->nodeValue ?? '';
+            return $text === '' ? '' : '<w:r><w:t xml:space="preserve">'.$this->xml($text).'</w:t></w:r>';
+        }
+        if (!$node instanceof DOMElement) {
+            return '';
+        }
+        $tag = strtolower($node->tagName);
+        if (in_array($tag, ['script', 'style', 'iframe', 'object', 'embed', 'svg', 'form', 'input', 'button'], true)) {
+            return '';
+        }
+        if ($tag === 'br') {
+            return '<w:r><w:br/></w:r>';
+        }
+        if ($tag === 'img') {
+            $id = strtolower((string) ($node->getAttribute('data-media-id') ?: $this->uuidFromUrl($node->getAttribute('src'))));
+            $drawing = $this->drawingForMedia($id, $allowedMedia, $images, $relationships);
+            return $drawing === '' ? '' : '<w:r>'.$drawing.'</w:r>';
+        }
+        $runs = '';
+        foreach ($node->childNodes as $child) {
+            $runs .= $this->htmlRuns($child, $allowedMedia, $images, $relationships);
+        }
+        if (in_array($tag, ['strong', 'b', 'em', 'i', 'u'], true) && $runs !== '') {
+            $property = match ($tag) {
+                'strong', 'b' => '<w:b/>',
+                'em', 'i' => '<w:i/>',
+                'u' => '<w:u w:val="single"/>',
+            };
+            $runs = preg_replace('/<w:r>/', '<w:r><w:rPr>'.$property.'</w:rPr>', $runs) ?? $runs;
+        }
+        if (in_array($tag, ['p', 'div', 'li', 'tr', 'h1', 'h2', 'h3', 'blockquote'], true)) {
+            $runs .= '<w:r><w:br/></w:r>';
+        }
+        return $runs;
+    }
+
+    private function drawingForMedia(string $mediaId, array $allowedMedia, array &$images, array &$relationships): string
+    {
+        $id = strtolower($mediaId);
+        if (!isset($allowedMedia[$id])) {
+            return '';
+        }
+        if (!isset($relationships[$id])) {
+            $row = $allowedMedia[$id];
+            $path = (string) $row['storage_path'];
+            $disk = (string) ($row['disk'] ?? 'local');
+            try {
+                $binary = Storage::disk($disk)->get($path);
+            } catch (\Throwable) {
+                return '';
+            }
+            if (!is_string($binary) || $binary === '') {
+                return '';
+            }
+            $mime = strtolower((string) ($row['mime_type'] ?? ''));
+            $extension = match ($mime) {
+                'image/jpeg', 'image/jpg' => 'jpeg',
+                'image/png' => 'png',
+                'image/gif' => 'gif',
+                'image/bmp' => 'bmp',
+                'image/tiff' => 'tiff',
+                default => '',
+            };
+            if ($extension === '') {
+                return '';
+            }
+            $number = count($images) + 1;
+            $fileName = 'image'.$number.'.'.$extension;
+            $relationshipId = 'rId'.($number + 1);
+            $images['word/media/'.$fileName] = $binary;
+            $relationships[$id] = [
+                'id' => $relationshipId,
+                'target' => 'media/'.$fileName,
+                'mime' => $mime,
+                'extension' => $extension,
+            ];
+        }
+        $relationshipId = $relationships[$id]['id'];
+        $drawingId = ++$this->drawingSequence;
+        return '<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'
+            .'<wp:extent cx="3810000" cy="2540000"/><wp:docPr id="'.$drawingId.'" name="Ilustrasi soal"/>'
+            .'<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>'
+            .'<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+            .'<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+            .'<pic:nvPicPr><pic:cNvPr id="'.$drawingId.'" name="Ilustrasi soal"/><pic:cNvPicPr/></pic:nvPicPr>'
+            .'<pic:blipFill><a:blip r:embed="'.$relationshipId.'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+            .'<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3810000" cy="2540000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
+            .'</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>';
+    }
+
+    private function uuidFromUrl(string $url): string
+    {
+        return preg_match('/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i', $url, $matches) === 1
+            ? strtolower($matches[1])
+            : '';
     }
 
     private function typeLabel(string $type): string
@@ -145,28 +347,18 @@ final class TeacherExamDocxExporter
         if (trim($html) === '') {
             return [''];
         }
-
         $document = new DOMDocument('1.0', 'UTF-8');
         $previous = libxml_use_internal_errors(true);
         $document->loadHTML('<?xml encoding="UTF-8"><div id="docx-root">'.$html.'</div>', LIBXML_NONET | LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
         libxml_clear_errors();
         libxml_use_internal_errors($previous);
-
-        $root = $document->getElementsByTagName('div')->item(0);
+        $root = $document->getElementById('docx-root');
         if (!$root instanceof DOMElement) {
             return [$this->plainFallback($html)];
         }
-
-        foreach (iterator_to_array($root->getElementsByTagName('*')) as $element) {
-            if (in_array(strtolower($element->tagName), ['script', 'style', 'iframe', 'object', 'embed', 'svg', 'form', 'input', 'button'], true)) {
-                $element->parentNode?->removeChild($element);
-            }
-        }
-
         $text = $this->nodeText($root);
         $lines = preg_split('/\R/u', $text) ?: [];
         $lines = array_map(fn (string $line): string => trim(preg_replace('/[\t ]+/u', ' ', $line) ?? $line), $lines);
-
         return array_values(array_filter($lines, fn (string $line): bool => $line !== ''));
     }
 
@@ -175,17 +367,14 @@ final class TeacherExamDocxExporter
         if ($node instanceof DOMText) {
             return $node->nodeValue ?? '';
         }
-
         $tag = strtolower($node->nodeName);
         if ($tag === 'br') {
             return "\n";
         }
-
         $text = '';
         foreach ($node->childNodes ?? [] as $child) {
             $text .= $this->nodeText($child);
         }
-
         if ($tag === 'li') {
             return '• '.$text."\n";
         }
@@ -195,7 +384,6 @@ final class TeacherExamDocxExporter
         if (in_array($tag, ['p', 'div', 'tr', 'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'table', 'blockquote'], true)) {
             return $text."\n";
         }
-
         return $text;
     }
 
@@ -215,53 +403,63 @@ final class TeacherExamDocxExporter
         if ($bold || $highlight) {
             $runProperties = '<w:rPr>'.($bold ? '<w:b/>' : '').($highlight ? '<w:highlight w:val="yellow"/>' : '').'</w:rPr>';
         }
-
         return '<w:p><w:r>'.$runProperties.'<w:t xml:space="preserve">'.$this->xml($text).'</w:t></w:r></w:p>';
     }
 
     private function xml(string $value): string
     {
         $value = preg_replace('/[^\x{9}\x{A}\x{D}\x{20}-\x{D7FF}\x{E000}-\x{FFFD}\x{10000}-\x{10FFFF}]/u', '', $value) ?? '';
-
         return htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
     }
 
-    private function makePackage(string $body): string
+    private function makePackage(string $body, array $images = [], array $imageRelationships = []): string
     {
         $documentXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            .'<w:document xmlns:w="'.self::WORD_NS.'"><w:body>'.$body
+            .'<w:document xmlns:w="'.self::WORD_NS.'" xmlns:r="'.self::REL_NS.'" xmlns:wp="'.self::DRAWING_NS.'" xmlns:a="'.self::A_NS.'"><w:body>'.$body
             .'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>';
         $contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
             .'<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
             .'<Default Extension="xml" ContentType="application/xml"/>'
-            .'<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
-            .'</Types>';
-        $relationships = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            .'<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>';
+        $packageRelationships = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             .'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
             .'</Relationships>';
+        $documentRelationships = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            .'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">';
+        $declaredExtensions = [];
+        foreach ($imageRelationships as $relationship) {
+            $documentRelationships .= '<Relationship Id="'.$this->xml($relationship['id']).'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="'.$this->xml($relationship['target']).'"/>';
+            if (!isset($declaredExtensions[$relationship['extension']])) {
+                $contentTypes .= '<Default Extension="'.$this->xml($relationship['extension']).'" ContentType="'.$this->xml($relationship['mime']).'"/>';
+                $declaredExtensions[$relationship['extension']] = true;
+            }
+        }
+        $contentTypes .= '</Types>';
+        $documentRelationships .= '</Relationships>';
 
         $path = tempnam(sys_get_temp_dir(), 'niskala-docx-');
         if ($path === false) {
             throw new RuntimeException('Tidak dapat membuat berkas sementara DOCX.');
         }
-
         try {
             $zip = new ZipArchive();
             if ($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
                 throw new RuntimeException('Tidak dapat membangun arsip DOCX.');
             }
             $zip->addFromString('[Content_Types].xml', $contentTypes);
-            $zip->addFromString('_rels/.rels', $relationships);
+            $zip->addFromString('_rels/.rels', $packageRelationships);
+            $zip->addFromString('word/_rels/document.xml.rels', $documentRelationships);
             $zip->addFromString('word/document.xml', $documentXml);
+            foreach ($images as $imagePath => $binary) {
+                $zip->addFromString($imagePath, $binary);
+            }
             $zip->close();
-
             $binary = file_get_contents($path);
             if (!is_string($binary) || $binary === '') {
                 throw new RuntimeException('DOCX gagal dibaca setelah dibuat.');
             }
-
             return $binary;
         } finally {
             @unlink($path);
