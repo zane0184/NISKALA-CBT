@@ -155,7 +155,7 @@ class ItemAnalysisExportTest extends TestCase
             @unlink($resultsPath);
         }
 
-        $logoDataUri = 'data:image/png;base64,' . base64_encode('shared-letterhead-logo');
+        $logoDataUri = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=';
         $header = Mockery::mock(ReportHeaderService::class);
         $header->shouldReceive('getLocalLogoDataUri')
             ->once()
