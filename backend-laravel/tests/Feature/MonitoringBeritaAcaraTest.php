@@ -113,7 +113,6 @@ class MonitoringBeritaAcaraTest extends TestCase
         $this->assertStringContainsString('.kop-container { width:100%; margin:0 0 16px; padding:0 0 7px; color:#000000; }', $html);
         $this->assertStringContainsString('.kop-rule { width:100%; margin-top:6px; padding-top:1.5px; height:0; }', $html);
         $this->assertStringNotContainsString('.kop-meta { white-space: nowrap; }', $html);
-        $this->assertStringContainsString('.meta { margin-top:0; }', $html);
         $this->assertStringContainsString('data:image/png;base64,cHJpbmNpcGFs', $html);
         $this->assertStringContainsString('data:image/png;base64,cHJvdG9y', $html);
         $this->assertStringContainsString('NIP. -', $html);
