@@ -678,7 +678,7 @@ class KamadDashboard extends Component
                     }
                 }
 
-                return rtrim($excerpt, " \\t\\n\\r\\0\\x0B.,;:-").'…';
+                return rtrim($excerpt, " \t\n\r\0\x0B.,;:-").'…';
             };
 
             return [
