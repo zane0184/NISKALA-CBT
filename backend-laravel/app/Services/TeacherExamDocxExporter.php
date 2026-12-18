@@ -40,6 +40,7 @@ final class TeacherExamDocxExporter
         $imageRelationships = [];
         $paragraphs = [
             $this->paragraph('ARSIP GURU — DILENGKAPI KUNCI JAWABAN', true, true),
+            '<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t xml:space="preserve">[KUNCI JAWABAN</w:t></w:r></w:p>',
             $this->paragraph('Nama Madrasah: '.$schoolName, true),
             $this->paragraph('Judul Ujian: '.$exam->title, true),
             $this->paragraph('Mata Pelajaran: '.$subjectName),
