@@ -607,7 +607,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
 
     public function test_public_verification_pages_render_responsive_layout_for_school_names_and_pdf_results(): void
     {
-        $this->withoutMiddleware(\Illuminate\\Routing\\Middleware\\ThrottleRequests::class);
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
         Storage::fake('local');
         $schoolName = 'Madrasah Ibtidaiyah Negeri Contoh Nama Madrasah Panjang';
         $profile = new SchoolProfile();
@@ -624,7 +624,7 @@ class PdfSignatureAndQrVerificationTest extends TestCase
             ->assertSee('@media(max-width:560px)', false);
 
         $this->post('/v/'.$token.'/verify-pdf', [
-            'document' => UploadedFile::fake()->createWithContent('original.pdf', "%PDF-1.4\nresponsive layout test\\n%%EOF"),
+            'document' => UploadedFile::fake()->createWithContent('original.pdf', "%PDF-1.4\nresponsive layout test\n%%EOF"),
         ])->assertOk()
             ->assertSee($schoolName)
             ->assertSee('class="result-card"', false)
