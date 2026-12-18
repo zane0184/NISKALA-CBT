@@ -26,25 +26,23 @@
     $lineColor = strtoupper($ownership) === 'SWASTA' && (bool) ($letterheadSettings['color_rule'] ?? true) ? $titleColor : '#000000';
 @endphp
 <style>
-    .kop-container { width:100%; margin:0 0 15px; padding:0 0 6px; color:#000000; }
-    .kop-table { width:100%; border-collapse:collapse; border:0; table-layout:fixed; }
+    .kop-container { width:100%; margin:0 0 16px; padding:0 0 7px; color:#000000; }
+    .kop-table { width:100%; border-collapse:collapse; border:0; }
     .kop-table td { border:0; padding:0; vertical-align:middle; }
-    .kop-logo { width:88px; min-width:88px; text-align:center; }
-    .kop-logo img { display:block; width:76px; height:76px; max-width:76px; max-height:76px; margin:0 auto; object-fit:contain; }
+    .kop-logo { width:92px; min-width:92px; text-align:center; }
+    .kop-logo img { width:82px; height:82px; object-fit:contain; vertical-align:middle; }
     .kop-fallback { width:64px; height:64px; margin:auto; border:1px solid #333; display:table; text-align:center; }
     .kop-fallback span { display:table-cell; vertical-align:middle; font-size:12px; font-weight:bold; }
     .kop-text { width:auto; text-align:center; color:#000000; }
-    .kop-institution { margin:0; font-size:12.5pt; line-height:1.16; font-weight:700; text-transform:uppercase; color:#000000; }
-    .kop-name { margin:0; font-size:11.5pt; line-height:1.16; font-weight:700; letter-spacing:0; text-transform:uppercase; color:#000000; }
-    .kop-subtitle { margin:0; font-size:10pt; line-height:1.18; font-weight:600; }
-    .kop-address { margin:1px 0 0; font-size:9pt; line-height:1.2; font-weight:400; color:#000000; overflow-wrap:break-word; }
-    .kop-meta, .kop-extra { margin:2px 0 0; font-size:7pt; line-height:1.15; font-weight:400; color:#000000; }
-    .kop-meta { white-space:nowrap; letter-spacing:-.12px; }
-    .kop-extra { overflow-wrap:break-word; }
+    .kop-institution { margin:0; font-size:12.5pt; line-height:1.2; font-weight:700; text-transform:uppercase; color:#000000; }
+    .kop-name { margin:0; font-size:11.5pt; line-height:1.2; font-weight:700; letter-spacing:0; text-transform:uppercase; color:#000000; }
+    .kop-subtitle { margin:0; font-size:10pt; line-height:1.2; font-weight:600; }
+    .kop-address { margin:0; font-size:9pt; line-height:1.3; font-weight:400; color:#000000; }
+    .kop-meta, .kop-extra { margin:2px 0 0; font-size:8.5pt; line-height:1.3; font-weight:400; color:#000000; }
     .kop-government .kop-institution:first-child { font-size:14pt; letter-spacing:.3px; }
     .kop-government .kop-institution + .kop-institution { font-size:12.5pt; }
-    .kop-private .kop-institution { font-size:12pt; line-height:1.16; }
-    .kop-private .kop-name { font-size:15.5pt; line-height:1.14; font-weight:800; letter-spacing:.2px; }
+    .kop-private .kop-institution { font-size:12pt; line-height:1.2; }
+    .kop-private .kop-name { font-size:15.5pt; line-height:1.18; font-weight:800; letter-spacing:.2px; }
     .kop-private .kop-subtitle { font-size:10pt; font-weight:600; }
     .kop-rule { width:100%; margin-top:6px; padding-top:1.5px; height:0; }
     .kop-blank { height:28mm; }
