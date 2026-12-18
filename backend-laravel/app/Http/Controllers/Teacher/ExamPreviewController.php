@@ -26,7 +26,8 @@ final class ExamPreviewController extends Controller
             'snapshots' => fn ($query) => $query->orderBy('sequence')->orderBy('id'),
         ]);
         $binary = $exporter->export($exam);
-        $filename = 'Arsip-Soal-'.(Str::slug((string) $exam->title) ?: 'ujian').'.docx';
+        $slug = Str::slug((string) $exam->title) ?: 'ujian';
+        $filename = 'Arsip-Soal-'.substr($slug, 0, 40).'.docx';
 
         return response($binary, 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',

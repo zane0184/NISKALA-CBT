@@ -19,25 +19,64 @@ final class DocxInlineContentRenderer
     private const C = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
     private const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
     private const V = 'urn:schemas-microsoft-com:vml';
+    private const M = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
 
     /** @return array<int, array<string, mixed>> */
     public function render(array $sourceBlocks): array
     {
         $rendered = [];
         foreach ($sourceBlocks as $sourceBlock) {
-            if (!is_array($sourceBlock) || ($sourceBlock['type'] ?? null) !== 'DOCX_PARAGRAPH') {
+            if (!is_array($sourceBlock) || !in_array(($sourceBlock['type'] ?? null), ['DOCX_PARAGRAPH', 'DOCX_TABLE', 'DOCX_CHART', 'DOCX_DIAGRAM', 'DOCX_MATH'], true)) {
                 continue;
             }
             $xml = (string) ($sourceBlock['source_xml'] ?? '');
             if ($xml === '' || strlen($xml) > 256 * 1024) {
                 continue;
             }
+            if (preg_match('/<(?:[A-Za-z0-9_]+:)?tbl\\b/i', $xml) === 1) {
+                $tableBlock = $this->renderTable($xml);
+                if ($tableBlock !== null) { $rendered[] = $tableBlock; continue; }
+            }
             $block = $this->renderParagraph($xml, $sourceBlock['inline_media'] ?? []);
             if ($block !== null) {
                 $rendered[] = $block;
+            } elseif (in_array($sourceBlock['type'] ?? null, ['DOCX_CHART', 'DOCX_DIAGRAM', 'DOCX_MATH'], true)) {
+                $label = ($sourceBlock['type'] ?? null) === 'DOCX_MATH' ? '[Rumus]' : '[Diagram/chart]';
+                $previous = libxml_use_internal_errors(true);
+                try {
+                    $fallbackDocument = new DOMDocument('1.0', 'UTF-8');
+                    $fallbackXml = '<root xmlns:w="'.self::W.'" xmlns:a="'.self::A.'" xmlns:c="'.self::C.'" xmlns:r="'.self::R.'" xmlns:m="'.self::M.'" xmlns:mathml="http://www.w3.org/1998/Math/MathML">'.$xml.'</root>';
+                    $text = $fallbackDocument->loadXML($fallbackXml, LIBXML_NONET | LIBXML_NOBLANKS)
+                        ? trim(preg_replace('/\\s+/u', ' ', $fallbackDocument->documentElement?->textContent ?? '') ?? '')
+                        : '';
+                    $rendered[] = ['type' => 'paragraph', 'dir' => 'auto', 'runs' => [['type' => 'text', 'text' => $label.' '.($text !== '' ? $text : 'konten tersimpan; representasi visual tidak tersedia')]]];
+                } finally {
+                    libxml_clear_errors();
+                    libxml_use_internal_errors($previous);
+                }
             }
         }
         return $rendered;
+    }
+
+    private function renderTable(string $xml): ?array
+    {
+        if (preg_match('/<!DOCTYPE|<!ENTITY/i', $xml)) throw new RuntimeException('Deklarasi XML tidak diizinkan pada konten soal.');
+        $previous = libxml_use_internal_errors(true);
+        try {
+            $document = new DOMDocument('1.0', 'UTF-8');
+            if (!$document->loadXML('<root xmlns:w="'.self::W.'" xmlns:a="'.self::A.'" xmlns:c="'.self::C.'" xmlns:r="'.self::R.'" xmlns:v="'.self::V.'" xmlns:m="'.self::M.'" xmlns:mathml="http://www.w3.org/1998/Math/MathML">'.$xml.'</root>', LIBXML_NONET | LIBXML_NOBLANKS | LIBXML_COMPACT)) return null;
+            $xpath = new DOMXPath($document); $xpath->registerNamespace('w', self::W);
+            $table = $xpath->query('/root/w:tbl')->item(0);
+            if (!$table instanceof DOMElement) return null;
+            $rows = [];
+            foreach ($xpath->query('./w:tr', $table) as $row) {
+                $cells = [];
+                foreach ($xpath->query('./w:tc', $row) as $cell) $cells[] = trim(preg_replace('/\\s+/u', ' ', $cell->textContent) ?? $cell->textContent);
+                if ($cells !== []) $rows[] = implode(' | ', $cells);
+            }
+            return ['type' => 'paragraph', 'dir' => 'auto', 'runs' => [['type' => 'text', 'text' => "Tabel:\n".($rows === [] ? '[Isi tabel tidak dapat dibaca]' : implode("\n", $rows))]]];
+        } finally { libxml_clear_errors(); libxml_use_internal_errors($previous); }
     }
 
     private function renderParagraph(string $xml, array $inlineMedia): ?array
@@ -48,7 +87,7 @@ final class DocxInlineContentRenderer
         $previous = libxml_use_internal_errors(true);
         try {
             $document = new DOMDocument('1.0', 'UTF-8');
-            $wrapped = '<root xmlns:w="' . self::W . '" xmlns:a="' . self::A . '" xmlns:c="' . self::C . '" xmlns:r="' . self::R . '" xmlns:v="' . self::V . '">' . $xml . '</root>';
+            $wrapped = '<root xmlns:w="' . self::W . '" xmlns:a="' . self::A . '" xmlns:c="' . self::C . '" xmlns:r="' . self::R . '" xmlns:v="' . self::V . '" xmlns:m="' . self::M . '" xmlns:mathml="http://www.w3.org/1998/Math/MathML">' . $xml . '</root>';
             if (!$document->loadXML($wrapped, LIBXML_NONET | LIBXML_NOBLANKS | LIBXML_COMPACT)) {
                 throw new RuntimeException('Paragraf DOCX tidak dapat dibaca.');
             }
@@ -117,12 +156,21 @@ final class DocxInlineContentRenderer
                 $runs[] = ['type' => 'break'];
                 continue;
             }
+            if (in_array($child->localName, ['oMath', 'math'], true) && (str_contains((string) $child->namespaceURI, 'math') || str_contains((string) $child->namespaceURI, 'officeDocument'))) {
+                $formula = trim(preg_replace('/\\s+/u', ' ', $child->textContent) ?? $child->textContent);
+                if ($formula !== '') $this->appendText($runs, '[Rumus] '.$formula, $format);
+                continue;
+            }
             if (($child->namespaceURI === self::W && in_array($child->localName, ['drawing', 'pict'], true))) {
                 $relationshipId = null;
                 $attribute = $xpath->query('.//a:blip/@r:embed | .//a:blip/@r:link | .//v:imagedata/@r:id | .//c:chart/@r:id', $child)->item(0);
                 if ($attribute) $relationshipId = (string) $attribute->nodeValue;
                 $mediaId = $relationshipId !== null ? ($mediaMap[$relationshipId] ?? null) : null;
                 if ($mediaId !== null) $runs[] = ['type' => 'image', 'media_id' => $mediaId, 'alt' => 'Ilustrasi soal'];
+                else {
+                    $diagramText = trim(implode(' ', array_map(static fn ($node): string => trim((string) $node->nodeValue), iterator_to_array($xpath->query('.//a:t | .//c:v', $child)))));
+                    $this->appendText($runs, $diagramText !== '' ? '[Diagram/chart] '.$diagramText : '[Diagram/chart tersimpan; pratinjau grafis tidak tersedia]', $format);
+                }
                 continue;
             }
             $nextFormat = $format;
