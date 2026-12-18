@@ -158,7 +158,7 @@ class TeacherExamInlineMediaExportRegressionTest extends TestCase
     public function test_exporter_normalizes_raw_docx_paragraphs_for_stem_options_and_fallback_and_parses_package_xml(): void
     {
         Storage::fake('local');
-        Storage::disk('local')->put('exam-inline/allowed.png', "\\x89PNG\\r\\n\\x1a\\nfixture-binary");
+        Storage::disk('local')->put('exam-inline/allowed.png', "\x89PNG\r\n\x1a\nfixture-binary");
         $mediaId = 'a12b3456-c789-4abc-8def-1234567890ab';
         $service = new TeacherExamDocxExporter();
         $content = new ReflectionMethod($service, 'contentParagraphs');
