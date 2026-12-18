@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Exam;
 use App\Models\Tenant;
+use App\Services\Questions\DocxInlineContentRenderer;
 use DOMDocument;
 use DOMElement;
 use DOMNode;
@@ -181,38 +182,48 @@ final class TeacherExamDocxExporter
 
     private function contentParagraphs(string $html, array $blocks, array $allowedMedia, array &$images, array &$relationships): array
     {
-        if ($blocks !== []) {
-            $paragraphs = [];
-            foreach ($blocks as $block) {
-                if (!is_array($block) || ($block['type'] ?? null) !== 'paragraph') {
-                    continue;
-                }
-                $runs = '';
-                foreach ((array) ($block['runs'] ?? []) as $run) {
-                    if (!is_array($run)) {
-                        continue;
-                    }
-                    if (($run['type'] ?? null) === 'text') {
-                        $text = (string) ($run['text'] ?? '');
-                        if ($text !== '') {
-                            $runs .= '<w:r><w:t xml:space="preserve">'.$this->xml($text).'</w:t></w:r>';
-                        }
-                    } elseif (($run['type'] ?? null) === 'break') {
-                        $runs .= '<w:r><w:br/></w:r>';
-                    } elseif (($run['type'] ?? null) === 'image') {
-                        $drawing = $this->drawingForMedia((string) ($run['media_id'] ?? ''), $allowedMedia, $images, $relationships);
-                        if ($drawing !== '') {
-                            $runs .= '<w:r>'.$drawing.'</w:r>';
-                        }
-                    }
-                }
-                if ($runs !== '') {
-                    $paragraphs[] = '<w:p>'.$runs.'</w:p>';
-                }
-            }
-            return $paragraphs;
+        // Normalize raw snapshot OOXML through the same safe renderer used by Preview.
+        $hasRawDocxBlocks = collect($blocks)->contains(
+            static fn ($block): bool => is_array($block) && ($block['type'] ?? null) === 'DOCX_PARAGRAPH'
+        );
+        if ($hasRawDocxBlocks) {
+            $blocks = app(DocxInlineContentRenderer::class)->render($blocks);
         }
 
+        $paragraphs = [];
+        foreach ($blocks as $block) {
+            if (!is_array($block) || ($block['type'] ?? null) !== 'paragraph') {
+                continue;
+            }
+            $runs = '';
+            foreach ((array) ($block['runs'] ?? []) as $run) {
+                if (!is_array($run)) {
+                    continue;
+                }
+                if (($run['type'] ?? null) === 'text') {
+                    $text = (string) ($run['text'] ?? '');
+                    if ($text !== '') {
+                        $runs .= '<w:r><w:t xml:space="preserve">'.$this->xml($text).'</w:t></w:r>';
+                    }
+                } elseif (($run['type'] ?? null) === 'break') {
+                    $runs .= '<w:r><w:br/></w:r>';
+                } elseif (($run['type'] ?? null) === 'image') {
+                    $drawing = $this->drawingForMedia((string) ($run['media_id'] ?? ''), $allowedMedia, $images, $relationships);
+                    if ($drawing !== '') {
+                        $runs .= '<w:r>'.$drawing.'</w:r>';
+                    }
+                }
+            }
+            if ($runs !== '') {
+                $paragraphs[] = '<w:p>'.$runs.'</w:p>';
+            }
+        }
+
+        // Non-empty source metadata can still normalize to no usable content.
+        // In that case retain the legacy HTML snapshot instead of dropping it.
+        if ($paragraphs !== []) {
+            return $paragraphs;
+        }
         if (trim($html) === '') {
             return [];
         }
