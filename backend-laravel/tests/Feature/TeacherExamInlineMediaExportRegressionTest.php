@@ -223,9 +223,9 @@ class TeacherExamInlineMediaExportRegressionTest extends TestCase
             $this->assertTrue($zip->open($path) === true);
             $documentXml = (string) $zip->getFromName('word/document.xml');
             $relsXml = (string) $zip->getFromName('word/_rels/document.xml.rels');
-            $xml = new \\DOMDocument();
+            $xml = new \DOMDocument();
             $this->assertTrue($xml->loadXML($documentXml, LIBXML_NONET));
-            $xpath = new \\DOMXPath($xml);
+            $xpath = new \DOMXPath($xml);
             $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
             $xpath->registerNamespace('a', 'http://schemas.openxmlformats.org/drawingml/2006/main');
             $this->assertGreaterThanOrEqual(5, $xpath->query('//w:t')->length);
