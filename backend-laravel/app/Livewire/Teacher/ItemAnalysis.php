@@ -6,7 +6,7 @@ use App\Exports\FormattedAssessmentExport;
 use App\Models\Exam;
 use App\Models\ExamParticipant;
 use App\Services\Analytics\ItemAnalysisService;
-use App\Services\TenantBrandingService;
+use App\Services\Reporting\ReportHeaderService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Livewire\Component;
 use Maatwebsite\Excel\Facades\Excel;
@@ -53,15 +53,8 @@ class ItemAnalysis extends Component
         );
 
         $items = app(ItemAnalysisService::class)->getAnalysis($exam);
-        $branding = app(TenantBrandingService::class);
-        $school = $branding->currentSchoolProfile();
-        $logoDataUri = null;
-        $logoPath = $school?->logoPath ? $branding->localPath($school->logoPath) : null;
-
-        if (is_string($logoPath) && is_readable($logoPath)) {
-            $mime = mime_content_type($logoPath) ?: 'image/png';
-            $logoDataUri = 'data:'.$mime.';base64,'.base64_encode(file_get_contents($logoPath));
-        }
+        $school = app(\App\Services\TenantBrandingService::class)->currentSchoolProfile();
+        $logoDataUri = app(ReportHeaderService::class)->getLocalLogoDataUri($school);
 
         $participantQuery = ExamParticipant::query()
             ->where('tenant_id', $exam->tenant_id)
@@ -86,15 +79,8 @@ class ItemAnalysis extends Component
     {
         $this->authorize('viewExamResults', $this->exam);
 
-        $branding = app(TenantBrandingService::class);
-        $school = $branding->currentSchoolProfile();
-        $logoDataUri = null;
-        $logoPath = $school?->logoPath ? $branding->localPath($school->logoPath) : null;
-
-        if (is_string($logoPath) && is_readable($logoPath)) {
-            $mime = mime_content_type($logoPath) ?: 'image/png';
-            $logoDataUri = 'data:'.$mime.';base64,'.base64_encode(file_get_contents($logoPath));
-        }
+        $school = app(\App\Services\TenantBrandingService::class)->currentSchoolProfile();
+        $logoDataUri = app(ReportHeaderService::class)->getLocalLogoDataUri($school);
 
         $participantQuery = ExamParticipant::query()
             ->where('tenant_id', $this->exam->tenant_id)
