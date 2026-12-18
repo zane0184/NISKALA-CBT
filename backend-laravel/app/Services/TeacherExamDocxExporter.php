@@ -195,7 +195,7 @@ final class TeacherExamDocxExporter
     {
         // Normalize raw snapshot OOXML through the same safe renderer used by Preview.
         $hasRawDocxBlocks = collect($blocks)->contains(
-            static fn ($block): bool => is_array($block) && ($block['type'] ?? null) === 'DOCX_PARAGRAPH'
+            static fn ($block): bool => is_array($block) && in_array(($block['type'] ?? null), ['DOCX_PARAGRAPH', 'DOCX_TABLE', 'DOCX_CHART', 'DOCX_DIAGRAM', 'DOCX_MATH'], true)
         );
         if ($hasRawDocxBlocks) {
             $blocks = app(DocxInlineContentRenderer::class)->render($blocks);
