@@ -294,6 +294,9 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
         $controllerSource = file_get_contents(app_path('Livewire/Kamad/KamadDashboard.php'));
         $this->assertStringContainsString("'coachingSummaries' => \$coachingSummaries", $controllerSource);
         $this->assertStringContainsString("array_slice(array_reverse(\$notes), 0, 2)", $controllerSource);
+        $this->assertStringContainsString("mb_strrpos($excerpt, ' ')", $controllerSource);
+        $this->assertStringContainsString("translatedFormat('d M Y H:i')", $controllerSource);
+        $this->assertStringContainsString("margin-top: 10px", $template);
         $this->assertStringContainsString("pkg_indicator_mapping", $template);
         $this->assertStringContainsString("pkg_pedagogical", $template);
         $this->assertStringContainsString("pkg_final_score", $template);
