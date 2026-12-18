@@ -191,7 +191,7 @@ class TeacherExamInlineMediaExportRegressionTest extends TestCase
         foreach (['A', 'B', 'C', 'D'] as $letter) {
             $paragraphs = $content->invokeArgs($service, [
                 '<p>Legacy option '.$letter.'</p>',
-                [$raw('Opsi '.$letter.($letter === 'C' ? ' [KUNCI JAWABAN ✓]' : ''))],
+                [$raw('Opsi '.$letter.($letter === 'C' ? ' [KUNCI JAWABAN ✓]' : ''), $letter === 'D' ? 'rIdOptionD' : '')],
                 $index, &$images, &$relationships,
             ]);
             $optionXml .= implode('', $paragraphs);
@@ -199,6 +199,17 @@ class TeacherExamInlineMediaExportRegressionTest extends TestCase
         foreach (['Opsi A', 'Opsi B', 'Opsi C', 'Opsi D', '[KUNCI JAWABAN ✓]'] as $expected) {
             $this->assertStringContainsString($expected, $optionXml);
         }
+
+        $matchingLeft = $content->invokeArgs($service, [
+            '<p>Legacy matching left</p>', [$raw('Pasangan kiri')],
+            $index, &$images, &$relationships,
+        ]);
+        $matchingRight = $content->invokeArgs($service, [
+            '<p>Legacy matching right</p>', [$raw('Pasangan kanan')],
+            $index, &$images, &$relationships,
+        ]);
+        $this->assertStringContainsString('Pasangan kiri', implode('', $matchingLeft));
+        $this->assertStringContainsString('Pasangan kanan', implode('', $matchingRight));
 
         $fallback = $content->invokeArgs($service, [
             '<p>Fallback HTML tetap tampil</p>', [['type' => 'UNSUPPORTED_BLOCK']],
@@ -214,7 +225,7 @@ class TeacherExamInlineMediaExportRegressionTest extends TestCase
         $this->assertStringNotContainsString('w:drawing', implode('', $unlisted));
 
         $package = (new ReflectionMethod($service, 'makePackage'))->invoke(
-            $service, implode('', array_merge($stem, [$optionXml], $fallback, $unlisted)), $images, $relationships
+            $service, implode('', array_merge($stem, [$optionXml], $matchingLeft, $matchingRight, $fallback, $unlisted)), $images, $relationships
         );
         $path = tempnam(sys_get_temp_dir(), 'raw-inline-docx-');
         try {
