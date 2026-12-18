@@ -155,6 +155,89 @@ class TeacherExamInlineMediaExportRegressionTest extends TestCase
         $this->assertSame([], $empty);
     }
 
+    public function test_exporter_normalizes_raw_docx_paragraphs_for_stem_options_and_fallback_and_parses_package_xml(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('exam-inline/allowed.png', "\\x89PNG\\r\\n\\x1a\\nfixture-binary");
+        $mediaId = 'a12b3456-c789-4abc-8def-1234567890ab';
+        $service = new TeacherExamDocxExporter();
+        $content = new ReflectionMethod($service, 'contentParagraphs');
+        $index = $this->mediaIndex($service, [[
+            'id' => $mediaId,
+            'storage_path' => 'exam-inline/allowed.png',
+            'mime_type' => 'image/png',
+        ]]);
+        $images = [];
+        $relationships = [];
+        $raw = static fn (string $text, string $rid = ''): array => [
+            'type' => 'DOCX_PARAGRAPH',
+            'source_xml' => '<w:p><w:r><w:t>'.htmlspecialchars($text, ENT_XML1).'</w:t></w:r>'
+                .($rid !== '' ? '<w:r><w:drawing><a:blip r:embed="'.$rid.'"/></w:drawing></w:r>' : '')
+                .'</w:p>',
+            'inline_media' => $rid !== '' ? [[
+                'relationship_id' => $rid,
+                'media_asset_id' => $mediaId,
+            ]] : [],
+        ];
+
+        $stem = $content->invokeArgs($service, [
+            '<p>Legacy stem fallback</p>', [$raw('Stem mentah', 'rIdStem')],
+            $index, &$images, &$relationships,
+        ]);
+        $this->assertStringContainsString('Stem mentah', implode('', $stem));
+        $this->assertStringContainsString('w:drawing', implode('', $stem));
+
+        $optionXml = '';
+        foreach (['A', 'B', 'C', 'D'] as $letter) {
+            $paragraphs = $content->invokeArgs($service, [
+                '<p>Legacy option '.$letter.'</p>',
+                [$raw('Opsi '.$letter.($letter === 'C' ? ' [KUNCI JAWABAN ✓]' : ''))],
+                $index, &$images, &$relationships,
+            ]);
+            $optionXml .= implode('', $paragraphs);
+        }
+        foreach (['Opsi A', 'Opsi B', 'Opsi C', 'Opsi D', '[KUNCI JAWABAN ✓]'] as $expected) {
+            $this->assertStringContainsString($expected, $optionXml);
+        }
+
+        $fallback = $content->invokeArgs($service, [
+            '<p>Fallback HTML tetap tampil</p>', [['type' => 'UNSUPPORTED_BLOCK']],
+            $index, &$images, &$relationships,
+        ]);
+        $this->assertStringContainsString('Fallback HTML tetap tampil', implode('', $fallback));
+
+        $unlisted = $content->invokeArgs($service, [
+            '', [$raw('Teks tanpa media allowlist', 'rIdUnlisted')],
+            [], &$images, &$relationships,
+        ]);
+        $this->assertStringContainsString('Teks tanpa media allowlist', implode('', $unlisted));
+        $this->assertStringNotContainsString('w:drawing', implode('', $unlisted));
+
+        $package = (new ReflectionMethod($service, 'makePackage'))->invoke(
+            $service, implode('', array_merge($stem, [$optionXml], $fallback, $unlisted)), $images, $relationships
+        );
+        $path = tempnam(sys_get_temp_dir(), 'raw-inline-docx-');
+        try {
+            file_put_contents($path, $package);
+            $zip = new ZipArchive();
+            $this->assertTrue($zip->open($path) === true);
+            $documentXml = (string) $zip->getFromName('word/document.xml');
+            $relsXml = (string) $zip->getFromName('word/_rels/document.xml.rels');
+            $xml = new \\DOMDocument();
+            $this->assertTrue($xml->loadXML($documentXml, LIBXML_NONET));
+            $xpath = new \\DOMXPath($xml);
+            $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+            $xpath->registerNamespace('a', 'http://schemas.openxmlformats.org/drawingml/2006/main');
+            $this->assertGreaterThanOrEqual(5, $xpath->query('//w:t')->length);
+            $this->assertGreaterThanOrEqual(1, $xpath->query('//w:drawing/a:graphic')->length);
+            $this->assertStringContainsString('relationships/image', $relsXml);
+            $this->assertNotFalse($zip->locateName('word/media/image1.png'));
+            $zip->close();
+        } finally {
+            @unlink($path);
+        }
+    }
+
     private function mediaIndex(TeacherExamDocxExporter $service, array $rows): array
     {
         return (new ReflectionMethod($service, 'snapshotMediaIndex'))->invoke($service, $rows);
