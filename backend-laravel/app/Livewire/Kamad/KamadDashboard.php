@@ -615,7 +615,7 @@ class KamadDashboard extends Component
             public function array(): array { return $this->rows; }
             public function headings(): array { return ['Nama','NIP/NUPTK','Mata Pelajaran','Paket Soal','Pemetaan CP/TP (%)','Ujian Terlaksana','Analisis Butir','Rata-Rata Nilai','Ketuntasan (%)','Predikat Kinerja CBT']; }
         };
-        return Excel::download($export, 'rekap-kinerja-cbt-pengawas.xlsx');
+        return Excel::download($export, 'rekap-pkg-evaluasi.xlsx');
     }
 
     public function downloadPkkmEvidenceZipHttp(\Illuminate\Http\Request $request)
