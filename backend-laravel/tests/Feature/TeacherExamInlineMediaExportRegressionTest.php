@@ -240,7 +240,7 @@ class TeacherExamInlineMediaExportRegressionTest extends TestCase
             $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
             $xpath->registerNamespace('a', 'http://schemas.openxmlformats.org/drawingml/2006/main');
             $this->assertGreaterThanOrEqual(5, $xpath->query('//w:t')->length);
-            $this->assertGreaterThanOrEqual(1, $xpath->query('//w:drawing/a:graphic')->length);
+            $this->assertGreaterThanOrEqual(1, $xpath->query('//w:drawing//a:graphic')->length);
             $this->assertStringContainsString('relationships/image', $relsXml);
             $this->assertNotFalse($zip->locateName('word/media/image1.png'));
             $zip->close();
