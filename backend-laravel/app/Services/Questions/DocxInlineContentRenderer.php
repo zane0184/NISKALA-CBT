@@ -40,6 +40,20 @@ final class DocxInlineContentRenderer
             $block = $this->renderParagraph($xml, $sourceBlock['inline_media'] ?? []);
             if ($block !== null) {
                 $rendered[] = $block;
+            } elseif (in_array($sourceBlock['type'] ?? null, ['DOCX_CHART', 'DOCX_DIAGRAM', 'DOCX_MATH'], true)) {
+                $label = ($sourceBlock['type'] ?? null) === 'DOCX_MATH' ? '[Rumus]' : '[Diagram/chart]';
+                $previous = libxml_use_internal_errors(true);
+                try {
+                    $fallbackDocument = new DOMDocument('1.0', 'UTF-8');
+                    $fallbackXml = '<root xmlns:w="'.self::W.'" xmlns:a="'.self::A.'" xmlns:c="'.self::C.'" xmlns:r="'.self::R.'" xmlns:m="'.self::M.'" xmlns:mathml="http://www.w3.org/1998/Math/MathML">'.$xml.'</root>';
+                    $text = $fallbackDocument->loadXML($fallbackXml, LIBXML_NONET | LIBXML_NOBLANKS)
+                        ? trim(preg_replace('/\\s+/u', ' ', $fallbackDocument->documentElement?->textContent ?? '') ?? '')
+                        : '';
+                    $rendered[] = ['type' => 'paragraph', 'dir' => 'auto', 'runs' => [['type' => 'text', 'text' => $label.' '.($text !== '' ? $text : 'konten tersimpan; representasi visual tidak tersedia')]]];
+                } finally {
+                    libxml_clear_errors();
+                    libxml_use_internal_errors($previous);
+                }
             }
         }
         return $rendered;
