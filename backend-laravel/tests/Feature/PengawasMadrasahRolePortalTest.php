@@ -317,13 +317,45 @@ class PengawasMadrasahRolePortalTest extends TestCase
             ->assertDontSee('bg-red-50 px-4 py-2 text-sm font-semibold text-red-700');
 
 
-        Livewire::actingAs($pengawas)
-            ->test(\App\Livewire\Kamad\KamadDashboard::class)
+        $supervisionPortal = Livewire::actingAs($pengawas)->test(\\App\\Livewire\\Kamad\\KamadDashboard::class)
+            ->assertSee('Detail & Catatan')
+            ->assertSeeHtml('wire:key="teacher-'.$teacher->user_id.'"')
+            ->call('selectTeacher', (string) $teacher->user_id)
+            ->assertSet('noteTeacherId', (string) $teacher->user_id)
+            ->assertSee('Riwayat Pembinaan')
+            ->assertSee('Tutup')
+            ->assertSee('Sisipkan draf rekomendasi')
+            ->assertSee('Sisipkan draf tindak lanjut')
+            ->call('insertSupervisionDraft')->assertHasNoErrors();
+
+        $generatedRecommendation = $supervisionPortal->get('note');
+        $this->assertStringContainsString('Hasil pemantauan CBT', $generatedRecommendation);
+        $this->assertStringContainsString('Rekomendasi supervisi', $generatedRecommendation);
+        $this->assertCount(0, SupervisionNotesStore::forTeacher((string) $teacher->user_id), 'Menyisipkan draf tidak boleh menyimpan catatan otomatis.');
+
+        $supervisionPortal->set('note', $generatedRecommendation."\\nCatatan manual pengawas.")
+            ->set('followUpDraftPreset', 'analisis')->call('insertFollowUpDraft')->assertHasNoErrors();
+        $this->assertStringContainsString('Catatan manual pengawas.', $supervisionPortal->get('note'));
+        $this->assertStringContainsString('Tindak lanjut:', $supervisionPortal->get('followUp'));
+        $supervisionPortal->set('note', 'Revisi manual rekomendasi pengawas.')
+            ->set('followUp', 'Revisi manual rencana tindak lanjut.')
+            ->assertSet('note', 'Revisi manual rekomendasi pengawas.')
+            ->assertSet('followUp', 'Revisi manual rencana tindak lanjut.')
+            ->set('teacherSearch', 'nama-yang-tidak-ada')
+            ->assertSet('noteTeacherId', '')
+            ->assertDontSee('Riwayat Pembinaan');
+        $supervisionPortal->set('teacherSearch', '')
+            ->call('selectTeacher', (string) $teacher->user_id)
+            ->assertSee('Riwayat Pembinaan')
+            ->call('closeTeacherDetails')
+            ->assertSet('noteTeacherId', '')
+            ->assertDontSee('Riwayat Pembinaan');
+
+        Livewire::actingAs($pengawas)->test(\\App\\Livewire\\Kamad\\KamadDashboard::class)
             ->call('selectTeacher', (string) $teacher->user_id)
             ->set('note', 'Rekomendasi supervisi: perkuat asesmen formatif.')
             ->set('followUp', 'Tinjau tindak lanjut pada supervisi berikutnya.')
-            ->call('saveSupervisionNote')
-            ->assertHasNoErrors();
+            ->call('saveSupervisionNote')->assertHasNoErrors();
 
         $savedNotes = SupervisionNotesStore::forTeacher((string) $teacher->user_id);
         $this->assertCount(1, $savedNotes);
