@@ -8,13 +8,6 @@ h1 { text-align:center; font-size:14px; line-height:1.35; margin:8px 0 10px; pad
 .notes{border:1px solid #777;min-height:45px;padding:7px;margin:8px 0 14px}
 </style></head><body>
 @include('reports.pdf.header')
-<style>
-/* Keep the double rule and report content aligned to the same 12mm page inset. */
-.kop-container { margin-bottom:8px; padding-bottom:3px; }
-.kop-rule { width:100%; box-sizing:border-box; margin-top:3px; padding-top:1px; }
-.kop-meta { white-space: nowrap; }
-.meta { margin-top:0; }
-</style>
 <h1>BERITA ACARA PELAKSANAAN UJIAN</h1>
 <table class="meta">
 <tr><td width="22%">Nama asesmen / ujian</td><td width="2%">:</td><td>{{ $exam->title }}</td></tr>
