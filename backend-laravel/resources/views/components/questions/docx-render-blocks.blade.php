@@ -1,5 +1,5 @@
 @props(['blocks' => [], 'optionTexts' => [], 'mediaRoute' => 'teacher.questions.media.show', 'mediaRouteParameters' => [], 'direction' => 'auto'])
-<div dir="{{ in_array($direction, ['rtl', 'ltr'], true) ? $direction : 'ltr' }}" class="docx-render-blocks break-words [overflow-wrap:anywhere]" style="direction: {{ in_array($direction, ['rtl', 'ltr'], true) ? $direction : 'auto' }} !important; unicode-bidi: plaintext; text-align: start !important; align-self: stretch !important; justify-content: flex-start !important; width: 100% !important; display: flex !important; flex-direction: column !important; gap: .375rem !important; min-height: 0 !important;">
+<div dir="ltr"" class="docx-render-blocks break-words [overflow-wrap:anywhere]" style="direction: {{ in_array($direction, ['rtl', 'ltr'], true) ? $direction : 'auto' }} !important; unicode-bidi: plaintext; text-align: start !important; align-self: stretch !important; justify-content: flex-start !important; width: 100% !important; display: flex !important; flex-direction: column !important; gap: .375rem !important; min-height: 0 !important;">
     <style>
         .docx-render-blocks > p,
         .docx-render-blocks > div,
