@@ -117,6 +117,41 @@ class KamadPkgSupervisionWorkflowTest extends TestCase
             ->assertSeeHtml('wire:submit="savePkgAssessment"');
     }
 
+    public function test_kamad_can_append_editable_presets_to_all_pkg_and_coaching_fields(): void
+    {
+        $kamad = $this->userWithRole('KAMAD', true);
+        $teacher = $this->teacher();
+
+        Livewire::actingAs($kamad)
+            ->test(\App\Livewire\Kamad\KamadDashboard::class, ['pageName' => 'kamad.teachers'])
+            ->call('selectTeacher', (string) $teacher->user_id)
+            ->assertSee('1 — Perlu bimbingan intensif')
+            ->assertSee('2 — Mulai berkembang')
+            ->assertSee('3 — Sesuai harapan')
+            ->assertSee('4 — Sangat baik / menjadi teladan')
+            ->set('pkgPriority', 'Prioritas manual')
+            ->call('insertKamadTextPreset', 'pkgPriority', 'analisis')
+            ->assertSet('pkgPriority', fn ($value) => str_starts_with($value, 'Prioritas manual') && str_contains($value, 'analisis butir soal'))
+            ->set('pkgCoachingNote', 'Catatan Kamad manual')
+            ->call('insertKamadTextPreset', 'pkgCoachingNote', 'refleksi')
+            ->assertSet('pkgCoachingNote', fn ($value) => str_starts_with($value, 'Catatan Kamad manual') && str_contains($value, 'refleksi berkala'))
+            ->set('note', 'Catatan pembinaan manual')
+            ->call('insertKamadTextPreset', 'note', 'pendampingan')
+            ->assertSet('note', fn ($value) => str_starts_with($value, 'Catatan pembinaan manual') && str_contains($value, 'pendampingan'))
+            ->set('followUp', 'Rencana manual')
+            ->call('insertKamadTextPreset', 'followUp', 'monitoring')
+            ->assertSet('followUp', fn ($value) => str_starts_with($value, 'Rencana manual') && str_contains($value, 'memantau progres'))
+            ->set('pkgPriority', 'Teks prioritas hasil edit manual')
+            ->set('pkgCoachingNote', 'Teks catatan hasil edit manual')
+            ->set('note', 'Teks pembinaan hasil edit manual')
+            ->set('followUp', 'Teks tindak lanjut hasil edit manual')
+            ->assertSet('pkgPriority', 'Teks prioritas hasil edit manual')
+            ->assertSet('pkgCoachingNote', 'Teks catatan hasil edit manual')
+            ->assertSet('note', 'Teks pembinaan hasil edit manual')
+            ->assertSet('followUp', 'Teks tindak lanjut hasil edit manual')
+            ->assertHasNoErrors();
+    }
+
     public function test_kamad_saves_cbt_pkg_assessment_with_stable_pkg_id(): void
     {
         $kamad = $this->userWithRole('KAMAD', true);
