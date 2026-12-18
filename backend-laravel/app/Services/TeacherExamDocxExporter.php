@@ -421,9 +421,13 @@ final class TeacherExamDocxExporter
         $relationships = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             .'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>';
+        $declaredExtensions = [];
         foreach ($imageRelationships as $relationship) {
             $relationships .= '<Relationship Id="'.$this->xml($relationship['id']).'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="'.$this->xml($relationship['target']).'"/>';
-            $contentTypes .= '<Default Extension="'.$this->xml($relationship['extension']).'" ContentType="'.$this->xml($relationship['mime']).'"/>';
+            if (!isset($declaredExtensions[$relationship['extension']])) {
+                $contentTypes .= '<Default Extension="'.$this->xml($relationship['extension']).'" ContentType="'.$this->xml($relationship['mime']).'"/>';
+                $declaredExtensions[$relationship['extension']] = true;
+            }
         }
         $contentTypes .= '</Types>';
         $relationships .= '</Relationships>';
