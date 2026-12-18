@@ -694,8 +694,8 @@ class KamadDashboard extends Component
                         'date' => filled($entry['created_at'] ?? null)
                             ? (static function ($value) use ($compact): string {
                                 try {
-                                    return \\Illuminate\\Support\\Carbon::parse($value)->locale('id')->translatedFormat('d M Y H:i');
-                                } catch (\\Throwable) {
+                                    return \Illuminate\Support\Carbon::parse($value)->locale('id')->translatedFormat('d M Y H:i');
+                                } catch (\Throwable) {
                                     return $compact($value, 40);
                                 }
                             })($entry['created_at'])
