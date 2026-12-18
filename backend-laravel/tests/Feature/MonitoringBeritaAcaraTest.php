@@ -109,7 +109,8 @@ class MonitoringBeritaAcaraTest extends TestCase
 
         $this->assertStringContainsString('Jumat, 04 Desember 2026', $html);
         $this->assertStringContainsString('kop-container', $html);
-        $this->assertStringContainsString('body { margin-top:0;', $html);
+        $this->assertStringContainsString('@page { margin: 18mm 12mm 20mm; }', $html);
+        $this->assertStringContainsString('body { margin:0;', $html);
         $this->assertStringContainsString('margin:8px 0 10px', $html);
         $this->assertStringContainsString('.kop-container { width:100%; margin:0 0 16px; padding:0 0 7px; color:#000000; }', $html);
         $this->assertStringContainsString('.kop-rule { width:100%; margin-top:6px; padding-top:1.5px; height:0; }', $html);
