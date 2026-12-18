@@ -73,7 +73,7 @@
                 </div>
                 <div class="flex flex-wrap gap-2">
                     <a href="{{ route('pengawas.teachers.performance.pdf', ['search' => $teacherSearch ?: null, 'subject' => $teacherSubjectFilter ?: null, 'performance' => $performanceFilter ?: null, 'academic_year_id' => $selectedAcademicYearId ?: null]) }}" class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Unduh Rekap Rapor Kinerja Seluruh Guru (PDF)</a>
-                    <a href="{{ route('pengawas.teachers.performance.excel', ['search' => $teacherSearch ?: null, 'subject' => $teacherSubjectFilter ?: null, 'performance' => $performanceFilter ?: null]) }}" class="rounded-lg border border-emerald-700 px-4 py-2 text-sm font-bold text-emerald-800">Ekspor Rekap PKG Evaluasi (.xlsx)</a>
+                    <a href="{{ route('pengawas.teachers.performance.excel', ['search' => $teacherSearch ?: null, 'subject' => $teacherSubjectFilter ?: null, 'performance' => $performanceFilter ?: null, 'academic_year_id' => $selectedAcademicYearId ?: null]) }}" class="rounded-lg border border-emerald-700 px-4 py-2 text-sm font-bold text-emerald-800">Ekspor Kinerja CBT (.xlsx)</a>
                 </div>
             </section>
         @endif
