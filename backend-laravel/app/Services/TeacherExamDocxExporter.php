@@ -19,8 +19,11 @@ final class TeacherExamDocxExporter
     private const DRAWING_NS = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
     private const A_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 
+    private int $drawingSequence = 0;
+
     public function export(Exam $exam): string
     {
+        $this->drawingSequence = 0;
         if (!class_exists(ZipArchive::class)) {
             throw new RuntimeException('Ekstensi PHP ZipArchive wajib tersedia untuk ekspor DOCX.');
         }
@@ -218,7 +221,7 @@ final class TeacherExamDocxExporter
         $document->loadHTML('<?xml encoding="UTF-8"><div id="docx-root">'.$html.'</div>', LIBXML_NONET | LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
         libxml_clear_errors();
         libxml_use_internal_errors($previous);
-        $root = $document->getElementById('docx-root');
+        $root = $document->getElementsByTagName('div')->item(0);
         if (!$root instanceof DOMElement) {
             return [$this->paragraph($this->plainFallback($html))];
         }
@@ -307,12 +310,13 @@ final class TeacherExamDocxExporter
             ];
         }
         $relationshipId = $relationships[$id]['id'];
+        $drawingId = ++$this->drawingSequence;
         return '<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'
-            .'<wp:extent cx="3810000" cy="2540000"/><wp:docPr id="'.(count($images) + 1).'" name="Ilustrasi soal"/>'
+            .'<wp:extent cx="3810000" cy="2540000"/><wp:docPr id="'.$drawingId.'" name="Ilustrasi soal"/>'
             .'<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>'
             .'<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
             .'<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
-            .'<pic:nvPicPr><pic:cNvPr id="'.(count($images) + 1).'" name="Ilustrasi soal"/><pic:cNvPicPr/></pic:nvPicPr>'
+            .'<pic:nvPicPr><pic:cNvPr id="'.$drawingId.'" name="Ilustrasi soal"/><pic:cNvPicPr/></pic:nvPicPr>'
             .'<pic:blipFill><a:blip r:embed="'.$relationshipId.'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
             .'<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3810000" cy="2540000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
             .'</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>';
