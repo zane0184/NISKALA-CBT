@@ -688,10 +688,29 @@ class KamadDashboard extends Component
             $row['completion'],
             $row['predicate'],
         ], $this->reportRows());
-        $export = new class($rows) implements \Maatwebsite\Excel\Concerns\FromArray, \Maatwebsite\Excel\Concerns\WithHeadings, \Maatwebsite\Excel\Concerns\ShouldAutoSize {
+        $export = new class($rows) extends \PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder implements \Maatwebsite\Excel\Concerns\FromArray, \Maatwebsite\Excel\Concerns\WithHeadings, \Maatwebsite\Excel\Concerns\ShouldAutoSize, \Maatwebsite\Excel\Concerns\WithCustomValueBinder, \Maatwebsite\Excel\Concerns\WithStrictNullComparison {
             public function __construct(private array $rows) {}
-            public function array(): array { return $this->rows; }
-            public function headings(): array { return ['Nama','NIP/NUPTK','Mata Pelajaran','Paket Soal','Pemetaan CP/TP (%)','Ujian Terlaksana','Analisis Butir','Rata-Rata Nilai','Ketuntasan (%)','Predikat Kinerja CBT']; }
+
+            public function array(): array
+            {
+                return $this->rows;
+            }
+
+            public function headings(): array
+            {
+                return ['Nama','NIP/NUPTK','Mata Pelajaran','Paket Soal','Pemetaan CP/TP (%)','Ujian Terlaksana','Analisis Butir','Rata-Rata Nilai','Ketuntasan (%)','Predikat Kinerja CBT'];
+            }
+
+            public function bindValue(\PhpOffice\PhpSpreadsheet\Cell\Cell $cell, $value): bool
+            {
+                if ($cell->getColumn() === 'B' && $cell->getRow() > 1) {
+                    $cell->setValueExplicit((string) $value, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+
+                    return true;
+                }
+
+                return parent::bindValue($cell, $value);
+            }
         };
         return Excel::download($export, 'rekap-pkg-evaluasi.xlsx');
     }
