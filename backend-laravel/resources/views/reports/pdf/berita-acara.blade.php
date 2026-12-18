@@ -10,7 +10,6 @@ h1 { text-align:center; font-size:14px; line-height:1.35; margin:8px 0 10px; pad
 @include('reports.pdf.header')
 <style>
 /* Use the shared report header spacing, double rule, and natural contact wrapping. */
-.meta { margin-top:0; }
 </style>
 <h1>BERITA ACARA PELAKSANAAN UJIAN</h1>
 <table class="meta">
