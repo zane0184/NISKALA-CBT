@@ -9,6 +9,7 @@ use App\Livewire\Teacher\ItemAnalysis;
 use App\Models\Exam;
 use App\Models\User;
 use App\Services\Analytics\ItemAnalysisService;
+use App\Services\Reporting\ReportHeaderService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
@@ -153,6 +154,14 @@ class ItemAnalysisExportTest extends TestCase
         } finally {
             @unlink($resultsPath);
         }
+
+        $logoDataUri = 'data:image/png;base64,' . base64_encode('shared-letterhead-logo');
+        $header = Mockery::mock(ReportHeaderService::class);
+        $header->shouldReceive('getLocalLogoDataUri')
+            ->once()
+            ->with(Mockery::type(\App\Data\School\ResolvedSchoolProfile::class))
+            ->andReturn($logoDataUri);
+        $this->app->instance(ReportHeaderService::class, $header);
 
         $pdfFilename = 'Analisis_Butir_Soal_asesmen_sumatif_semua_kelas.pdf';
         $component->call('exportPdf')->assertFileDownloaded($pdfFilename);
