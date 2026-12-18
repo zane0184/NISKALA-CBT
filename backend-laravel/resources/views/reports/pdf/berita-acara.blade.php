@@ -10,6 +10,7 @@ h1 { text-align:center; font-size:14px; line-height:1.35; margin:12px 0 18px; pa
 @include('reports.pdf.header')
 <style>
 /* Match the result-summary PDF width and keep the complete contact row intact. */
+.kop-container { margin-bottom:20px; }
 .kop-meta { white-space: nowrap; }
 .meta { margin-top:2px; }
 </style>
