@@ -1,14 +1,14 @@
 @props(['blocks' => [], 'optionTexts' => [], 'mediaRoute' => 'teacher.questions.media.show', 'mediaRouteParameters' => [], 'direction' => 'auto'])
-<div dir="ltr" class="docx-render-blocks break-words [overflow-wrap:anywhere]" style="direction: ltr !important; text-align: left !important; align-self: stretch !important; justify-content: flex-start !important; width: 100% !important; display: flex !important; flex-direction: column !important; gap: .375rem !important; min-height: 0 !important;">
+<div dir="{{ in_array($direction, ['rtl', 'ltr'], true) ? $direction : 'auto' }}" class="docx-render-blocks break-words [overflow-wrap:anywhere]" style="direction: {{ in_array($direction, ['rtl', 'ltr'], true) ? $direction : 'auto' }} !important; unicode-bidi: plaintext; text-align: start !important; align-self: stretch !important; justify-content: flex-start !important; width: 100% !important; display: flex !important; flex-direction: column !important; gap: .375rem !important; min-height: 0 !important;">
     <style>
         .docx-render-blocks > p,
         .docx-render-blocks > div,
         .docx-render-blocks p,
         .docx-render-blocks div,
         .docx-render-blocks span {
-            direction: ltr !important;
+            direction: inherit !important;
             unicode-bidi: plaintext !important;
-            text-align: left !important;
+            text-align: start !important;
             align-self: stretch !important;
             justify-content: flex-start !important;
             width: 100% !important;
@@ -83,7 +83,8 @@
                 }
                 $runs = $normalizedRuns;
             @endphp
-            <p class="whitespace-pre-wrap leading-relaxed" dir="ltr" style="direction: ltr !important; text-align: left !important; align-self: stretch !important; justify-content: flex-start !important; width: 100% !important; margin: 0 !important;">
+            @php($blockDirection = in_array($block['dir'] ?? null, ['rtl', 'ltr'], true) ? $block['dir'] : (in_array($direction, ['rtl', 'ltr'], true) ? $direction : 'auto'))
+            <p class="whitespace-pre-wrap leading-relaxed" dir="{{ $blockDirection }}" style="direction: {{ $blockDirection }} !important; unicode-bidi: plaintext; text-align: start !important; align-self: stretch !important; justify-content: flex-start !important; width: 100% !important; margin: 0 !important;">
                 @foreach($runs as $run)
                     @if(is_array($run) && ($run['type'] ?? null) === 'text')
                         @php
@@ -99,7 +100,7 @@
                         @if(!empty($run['bold']))<strong>@endif
                         @if(!empty($run['italic']))<em>@endif
                         @if(!empty($run['underline']))<u>@endif
-                        <span dir="ltr" style="direction: ltr !important; text-align: left !important; align-self: stretch !important; justify-content: flex-start !important; width: 100% !important;" @if($runLanguage) lang="{{ $runLanguage }}" @endif>{{ $runText }}</span>
+                        <span @if($runDirection) dir="{{ $runDirection }}" @endif style="unicode-bidi: plaintext; text-align: start !important;" @if($runLanguage) lang="{{ $runLanguage }}" @endif>{{ $runText }}</span>
                         @if(!empty($run['underline']))</u>@endif
                         @if(!empty($run['italic']))</em>@endif
                         @if(!empty($run['bold']))</strong>@endif
