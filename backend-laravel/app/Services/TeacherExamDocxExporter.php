@@ -125,18 +125,9 @@ final class TeacherExamDocxExporter
                     }
                     $key = (string) ($option['option_key'] ?? chr(65 + $optionIndex));
                     $correct = ($option['is_correct'] ?? false) === true || ($option['is_correct'] ?? false) === 1;
-                    $paragraphs[] = $this->paragraph(
-                        $key.'.'.($correct ? '  [KUNCI JAWABAN ✓]' : ''),
-                        $correct,
-                        $correct
-                    );
-                    $paragraphs = array_merge($paragraphs, $this->contentParagraphs(
-                        (string) ($option['content'] ?? ''),
-                        (array) data_get($option, 'metadata.inline_content_blocks', []),
-                        $allowedMedia,
-                        $images,
-                        $imageRelationships
-                    ));
+                    $optionParagraphs = $this->contentParagraphs((string) ($option['content'] ?? ''), (array) data_get($option, 'metadata.inline_content_blocks', []), $allowedMedia, $images, $imageRelationships);
+                    if ($optionParagraphs === []) $optionParagraphs = [$this->paragraph($this->plainText((string) ($option['content'] ?? '')))];
+                    $paragraphs = array_merge($paragraphs, $this->decorateOptionParagraphs($optionParagraphs, $key, $correct));
                 }
             } elseif (in_array($type, ['ESSAY', 'SHORT_ANSWER'], true)) {
                 $key = $metadata['answer_key']
@@ -161,6 +152,26 @@ final class TeacherExamDocxExporter
         }
 
         return $this->makePackage(implode('', $paragraphs), $images, $imageRelationships);
+    }
+
+    private function decorateOptionParagraphs(array $paragraphs, string $key, bool $correct): array
+    {
+        $paragraphs = array_values($paragraphs);
+        if ($paragraphs === []) return [$this->paragraph($key.'. ', false, $correct)];
+        if ($correct) {
+            foreach ($paragraphs as &$paragraph) {
+                $paragraph = preg_replace_callback('/<w:r>(.*?)<\\/w:r>/s', static function (array $match): string {
+                    $run = $match[1];
+                    $run = str_contains($run, '<w:rPr>') ? (preg_replace('/<w:rPr>/', '<w:rPr><w:highlight w:val="yellow"/>', $run, 1) ?? $run) : '<w:rPr><w:highlight w:val="yellow"/></w:rPr>'.$run;
+                    return '<w:r>'.$run.'</w:r>';
+                }, $paragraph) ?? $paragraph;
+            }
+            unset($paragraph);
+        }
+        $mark = $correct ? '<w:highlight w:val="yellow"/>' : '';
+        $label = '<w:r><w:rPr>'.$mark.'</w:rPr><w:t xml:space="preserve">'.$this->xml($key.'. ').'</w:t></w:r>';
+        $paragraphs[0] = preg_replace('/<w:p>/', '<w:p>'.$label, $paragraphs[0], 1) ?? $paragraphs[0];
+        return $paragraphs;
     }
 
     private function snapshotMediaIndex(mixed $rows): array
@@ -203,7 +214,8 @@ final class TeacherExamDocxExporter
                 if (($run['type'] ?? null) === 'text') {
                     $text = (string) ($run['text'] ?? '');
                     if ($text !== '') {
-                        $runs .= '<w:r><w:t xml:space="preserve">'.$this->xml($text).'</w:t></w:r>';
+                        $rtl = ($run['dir'] ?? null) === 'rtl' ? '<w:rPr><w:rtl/></w:rPr>' : '';
+                        $runs .= '<w:r>'.$rtl.'<w:t xml:space="preserve">'.$this->xml($text).'</w:t></w:r>';
                     }
                 } elseif (($run['type'] ?? null) === 'break') {
                     $runs .= '<w:r><w:br/></w:r>';
@@ -215,7 +227,8 @@ final class TeacherExamDocxExporter
                 }
             }
             if ($runs !== '') {
-                $paragraphs[] = '<w:p>'.$runs.'</w:p>';
+                $paragraphProperties = ($block['dir'] ?? null) === 'rtl' ? '<w:pPr><w:bidi/></w:pPr>' : '';
+                $paragraphs[] = '<w:p>'.$paragraphProperties.$runs.'</w:p>';
             }
         }
 
