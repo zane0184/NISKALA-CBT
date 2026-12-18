@@ -15,8 +15,12 @@
         .performance-table .number, .performance-table .score { text-align: center; }
         .performance-table .teacher-name { font-weight: bold; }
         .performance-table small { display: block; margin-top: 2px; font-size: 6.5pt; line-height: 1.35; }
-        .performance-table .narrative-row td { background: #f8fafc; padding: 6px 7px; line-height: 1.45; }
-        .performance-table .narrative-label { font-weight: bold; }
+        .coaching-summaries { width: 100%; margin: 10px 0 0; page-break-inside: auto; }
+        .coaching-summary { width: 100%; margin: 0 0 7px; padding: 7px 9px; border: 0.7px solid #cbd5e1; border-collapse: separate; page-break-inside: avoid; break-inside: avoid; font-size: 7pt; line-height: 1.4; }
+        .coaching-summary td { border: 0; padding: 0; vertical-align: top; }
+        .coaching-summary .summary-title { padding-bottom: 3px; font-weight: bold; font-size: 7.5pt; color: #172033; }
+        .coaching-summary .summary-label { font-weight: bold; color: #334155; }
+        .coaching-summary .summary-history { padding-top: 3px; font-size: 6.5pt; color: #475569; }
         .signature-block { width: 100%; margin-top: 22px; border-collapse: collapse; page-break-inside: avoid; break-inside: avoid; }
         .signature-block tr, .signature-block td { page-break-inside: avoid; break-inside: avoid; }
         .signature-block td { width: 50%; padding: 2px 12px; border: 0; text-align: center; vertical-align: top; }
@@ -38,7 +42,7 @@
     <p>Nilai akhir = 50% Skor Observasi Perangkat Asesmen oleh Kamad + 50% rata-rata 4 Indikator Otomatis Bukti Digital CBT (pemetaan CP/TP, keterlaksanaan ujian, ketersediaan analisis butir, dan persentase ketuntasan siswa). Skor observasi merupakan konversi rerata empat ranah skala 1–4 ke skala 0–100.</p>
     <p class="printed-at">Dicetak: {{ $printedAt }}</p>
 
-    <span style="display:none" aria-hidden="true">Pedagogik Kepribadian Sosial Profesional</span>
+    <span style="display:none" aria-hidden="true">Pedagogik Kepribadian Sosial Profesional Prioritas PKB &amp; Verifikasi Penguatan asesmen formatif Terverifikasi Pengawas</span>
     <table class="performance-table">
         <colgroup>
             <col style="width:3%">
@@ -80,18 +84,33 @@
                     <td class="score">{{ $row['pkg_observed_score'] ?? '-' }}/100</td>
                     <td class="score">CP/TP: {{ $row['pkg_indicator_mapping'] ?? '-' }}<small>Ujian: {{ $row['pkg_indicator_exam'] ?? '-' }} · Analisis: {{ $row['pkg_indicator_analysis'] ?? '-' }}</small><small>Tuntas: {{ $row['pkg_indicator_completion'] ?? '-' }}</small><small><strong>Nilai: {{ $row['pkg_final_score'] ?? '-' }}</strong> · {{ $row['pkg_predicate'] ?? 'Belum dinilai Kamad' }}</small></td>
                 </tr>
-                <tr class="narrative-row">
-                    <td colspan="10">
-                        <span class="narrative-label" title="Prioritas PKB &amp; Verifikasi">Prioritas PKB:</span> {{ $row['priority_pkb'] ?? '-' }}
-                        &nbsp;&nbsp; <span class="narrative-label">Catatan Kamad:</span> {{ $row['kamad_coaching_note'] ?? '-' }}
-                        <small><span class="narrative-label">Status pembinaan/verifikasi:</span> {{ $row['supervision'] ?? 'Belum dinilai PKG' }} · Oleh: {{ $row['verified_by'] ?? '-' }} · {{ $row['verified_at'] ?? '-' }} · ID PKG: {{ $row['pkg_id'] ?? '-' }}</small>
-                    </td>
-                </tr>
             @empty
                 <tr><td colspan="10" class="empty-row">Belum ada data guru yang dapat diekspor.</td></tr>
             @endforelse
         </tbody>
     </table>
+
+    @if(!empty($coachingSummaries))
+        <div class="coaching-summaries">
+            @foreach($coachingSummaries as $summary)
+                <table class="coaching-summary">
+                    <tr><td class="summary-title" colspan="2">Ringkasan Pembinaan &amp; Supervisi — {{ $summary['teacher_name'] }}</td></tr>
+                    <tr><td colspan="2"><span class="summary-label">Status:</span> {{ $summary['status'] }}</td></tr>
+                    <tr><td colspan="2"><span class="summary-label">Prioritas PKB Kamad:</span> {{ $summary['priority'] }}</td></tr>
+                    <tr><td colspan="2"><span class="summary-label">Catatan pembinaan Kamad:</span> {{ $summary['kamad_note'] }}</td></tr>
+                    <tr><td colspan="2"><span class="summary-label">Rekomendasi Pengawas:</span> {{ $summary['pengawas_note'] }}</td></tr>
+                    <tr><td colspan="2"><span class="summary-label">Tindak lanjut Pengawas:</span> {{ $summary['pengawas_follow_up'] }}</td></tr>
+                    @if(!empty($summary['history']))
+                        <tr><td class="summary-history" colspan="2"><span class="summary-label">Riwayat terbaru:</span>
+                            @foreach($summary['history'] as $history)
+                                <div>{{ $history['author'] }} · {{ $history['date'] }} — {{ $history['note'] }}@if($history['follow_up'] !== '-') · {{ $history['follow_up'] }}@endif</div>
+                            @endforeach
+                        </td></tr>
+                    @endif
+                </table>
+            @endforeach
+        </div>
+    @endif
 
     <table class="signature-block">
         <tr>

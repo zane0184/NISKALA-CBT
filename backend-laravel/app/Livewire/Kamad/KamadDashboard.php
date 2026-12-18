@@ -537,6 +537,7 @@ class KamadDashboard extends Component
                     'kamad_coaching_note' => data_get($m, 'pkg_assessment.kamad_coaching_note', '-'),
                     'pkg_id' => $m['pkg_id'],
                     'supervision' => $m['verification_status'],
+                    'coaching_notes' => $m['notes'],
                     'verified_by' => $m['verified_by'],
                     'verified_at' => $m['verified_at'],
                 ];
@@ -649,6 +650,40 @@ class KamadDashboard extends Component
         // supplied only as the legacy header fallback when no profile exists.
         $tenant = $school->exists ? null : Tenant::query()->first();
 
+        $coachingSummaries = array_values(array_map(static function (array $row): array {
+            $notes = is_array($row['coaching_notes'] ?? null) ? $row['coaching_notes'] : [];
+            $latestNotes = array_slice(array_reverse($notes), 0, 2);
+            $pengawasEntry = collect($notes)->reverse()->first(
+                static fn (array $entry): bool => ($entry['author_role'] ?? null) === 'PENGAWAS_MADRASAH'
+            );
+
+            $compact = static fn ($value, int $limit = 220): string => filled($value)
+                ? \Illuminate\Support\Str::limit(trim(strip_tags((string) $value)), $limit, '…')
+                : '-';
+
+            return [
+                'teacher_name' => $row['name'],
+                'status' => $row['supervision'] ?: 'Belum dinilai PKG',
+                'priority' => $compact($row['priority_pkb']),
+                'kamad_note' => $compact($row['kamad_coaching_note']),
+                'pengawas_note' => $compact($pengawasEntry['note'] ?? null),
+                'pengawas_follow_up' => $compact($pengawasEntry['follow_up'] ?? null),
+                'history' => array_map(static function (array $entry) use ($compact): array {
+                    return [
+                        'author' => $compact(($entry['author_role'] ?? 'Pembinaan').' · '.($entry['author_name'] ?? '-'), 90),
+                        'date' => $compact($entry['created_at'] ?? '-', 40),
+                        'note' => $compact($entry['note'] ?? '-', 150),
+                        'follow_up' => $compact($entry['follow_up'] ?? '', 150),
+                    ];
+                }, $latestNotes),
+            ];
+        }, array_filter($rows, static fn (array $row): bool =>
+            ($row['pkg_id'] ?? null) !== null
+            || ($row['coaching_notes'] ?? []) !== []
+            || filled($row['priority_pkb'] ?? null)
+            || filled($row['kamad_coaching_note'] ?? null)
+        )));
+
         $pdfRows = array_map(static function (array $row): array {
             $formatNumber = static fn ($value, int $precision = 1): string => is_numeric($value)
                 ? number_format((float) $value, $precision, ',', '.')
@@ -687,6 +722,7 @@ class KamadDashboard extends Component
 
         $html = view('reports.pdf.teacher-performance', [
             'rows' => $pdfRows,
+            'coachingSummaries' => $coachingSummaries,
             'school' => $school,
             'tenant' => $tenant,
             'logoDataUri' => $logoDataUri,
