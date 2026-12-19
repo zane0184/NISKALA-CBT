@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin;
 
+use App\Contexts\TenantContext;
 use App\Models\AcademicYear;
 use App\Models\AssessmentTaxonomyOption;
 use App\Models\Assessment;
@@ -824,30 +825,50 @@ class ExamManagement extends Component
         $this->dispatch('notify', ['type' => 'success', 'message' => $message]);
     }
 
-    /** Remove an unused draft exam without touching published or attempted exam history. */
+    /** Remove only an unused, unlocked DRAFT owned by this Guru in the active madrasah. */
     public function deleteExam(string $examId): void
     {
         $this->assertCanAccess();
-        DB::transaction(function () use ($examId): void {
+
+        $user = auth()->user();
+        abort_unless($user && filled($user->tenant_id), 403, 'Tenant pengguna tidak dapat diverifikasi.');
+
+        $activeTenantId = app(TenantContext::class)->getTenantId();
+        abort_unless(
+            $activeTenantId !== null
+                && (string) $user->tenant_id === (string) $activeTenantId
+                && Tenant::query()->whereKey($activeTenantId)
+                    ->whereRaw('LOWER(status) = ?', ['active'])->exists(),
+            403,
+            'Pengguna tidak berada pada tenant madrasah yang aktif.'
+        );
+
+        DB::transaction(function () use ($examId, $activeTenantId): void {
             $exam = Exam::query()
-                    ->whereKey($examId)
+                ->whereKey($examId)
+                ->where('tenant_id', $activeTenantId)
                 ->lockForUpdate()
                 ->firstOrFail();
 
             Gate::authorize('delete', $exam);
-            if (!$exam->canBeEdited()) {
+
+            // Do not infer DRAFT from the card label: persisted status and lock
+            // timestamp are authoritative and must both permit deletion.
+            if ($exam->status !== 'DRAFT' || $exam->locked_at !== null) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
-                    'exam' => 'Hanya ujian draf yang belum diterbitkan yang dapat dihapus.',
+                    'exam' => 'Hanya ujian berstatus DRAFT yang belum dikunci yang dapat dihapus.',
                 ]);
             }
+
+            // Any attempt is historical activity, regardless of its current status.
             if ($exam->attempts()->exists()) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
-                    'exam' => 'Ujian sudah memiliki Attempt sehingga riwayatnya tidak dapat dihapus.',
+                    'exam' => 'Ujian sudah memiliki Attempt/jawaban siswa sehingga riwayatnya tidak dapat dihapus.',
                 ]);
             }
 
             $before = ['status' => $exam->status, 'title' => $exam->title];
-            $exam->delete(); // Exam uses SoftDeletes; related audit/history rows remain intact.
+            $exam->delete(); // Soft delete preserves snapshots, participants, and assessment history.
 
             app(AuditService::class)->log(
                 'EXAM_DELETED', 'Exam', $exam->id, $before,
@@ -855,7 +876,7 @@ class ExamManagement extends Component
             );
         }, 3);
 
-        $this->dispatch('notify', ['type' => 'success', 'message' => 'Ujian draf berhasil dihapus.']);
+        $this->dispatch('notify', ['type' => 'success', 'message' => 'Jadwal ujian DRAFT berhasil dihapus.']);
     }
 
     public function generateToken($examId)
