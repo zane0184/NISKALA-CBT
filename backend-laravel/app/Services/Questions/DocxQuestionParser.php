@@ -2774,13 +2774,7 @@ class DocxQuestionParser
             }
             unset($statement);
 
-            return [
-            'options' => $options,
-            'statements' => $statements,
-            'valid' => true,
-            'warning' => null,
-            'normalized_answer' => implode(', ', $resolvedKeys),
-        ];
+            return ['options' => $options, 'statements' => $statements, 'valid' => true, 'warning' => null];
         }
 
         if (!in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE'], true)) {
@@ -2870,7 +2864,13 @@ class DocxQuestionParser
         }
         unset($option);
 
-        return ['options' => $options, 'statements' => $statements, 'valid' => true, 'warning' => null];
+        return [
+            'options' => $options,
+            'statements' => $statements,
+            'valid' => true,
+            'warning' => null,
+            'normalized_answer' => implode(', ', $resolvedKeys),
+        ];
     }
 
     private function answerTokens(string $answer): array
