@@ -114,7 +114,7 @@
                         <svg data-fullscreen-icon xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
                         <span data-fullscreen-label>Layar Penuh</span>
                     </button>
-                    <button type="button" wire:click="closeStudentPreviewModal" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Tutup Preview <span class="text-slate-400">(Esc)</span></button>
+                    <button type="button" data-student-preview-close wire:click="closeStudentPreviewModal" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Tutup Preview <span class="text-slate-400">(Esc)</span></button>
                 </div>
             </header>
             <div class="flex min-h-0 flex-1 items-center justify-center overflow-auto py-3" data-student-preview-stage>
@@ -762,6 +762,31 @@
             // Fullscreen can be denied by browser policy; leave the preview unchanged.
         }
     });
+
+    const exitStudentPreviewFullscreen = () => {
+        if (!document.fullscreenElement) return;
+        try {
+            Promise.resolve(document.exitFullscreen()).catch(() => {
+                // The browser may reject fullscreen exit; closing the preview must still proceed.
+            });
+        } catch (_) {
+            // Ignore synchronous browser errors so Livewire can still close the preview.
+        }
+    };
+
+    // Capture before Livewire's wire:click handler so fullscreen exit starts first.
+    document.addEventListener('click', (event) => {
+        if (event.target.closest('[data-student-preview-close]')) {
+            exitStudentPreviewFullscreen();
+        }
+    }, true);
+
+    // The Escape shortcut closes the same modal and must leave fullscreen as well.
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && document.querySelector('[data-student-preview-shell]')) {
+            exitStudentPreviewFullscreen();
+        }
+    }, true);
 
     document.addEventListener('fullscreenchange', syncStudentPreviewFullscreen);
 

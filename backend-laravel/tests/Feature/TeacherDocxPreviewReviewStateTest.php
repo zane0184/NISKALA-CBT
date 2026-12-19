@@ -399,7 +399,12 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'Fullscreen control must appear before the close control.'
         );
         $this->assertStringContainsString('document.documentElement.requestFullscreen()', $view);
+        $this->assertStringContainsString('data-student-preview-close', $view);
+        $this->assertStringContainsString('document.exitFullscreen()', $view);
+        $this->assertStringContainsString("document.addEventListener('click', (event) => {", $view);
         $this->assertStringContainsString("document.addEventListener('fullscreenchange', syncStudentPreviewFullscreen)", $view);
+        $this->assertStringContainsString('Promise.resolve(document.exitFullscreen()).catch', $view);
+        $this->assertStringContainsString("event.key === 'Escape'", $view);
         $this->assertStringContainsString('width: 340px; min-width: 320px; max-width: 92vw; height: min(740px, calc(100vh - 115px)); max-height: calc(100vh - 115px);', $view);
         $this->assertStringContainsString('absolute bottom-full left-3 right-3 z-40 mb-2', $view);
         $this->assertStringContainsString('max-height: min(55vh, 360px); overflow-y: auto;', $view);
