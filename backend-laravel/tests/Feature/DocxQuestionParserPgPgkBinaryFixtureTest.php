@@ -160,6 +160,45 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
         $this->assertSame('pilihan empat pada baris berikutnya', $third['options'][3]['content']);
     }
 
+    public function test_word_auto_numbered_label_only_paragraph_keeps_following_option_text(): void
+    {
+        $numbering = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            . '<w:abstractNum w:abstractNumId="4"><w:lvl w:ilvl="0">'
+            . '<w:start w:val="1"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum>'
+            . '<w:num w:numId="9"><w:abstractNumId w:val="4"/></w:num></w:numbering>';
+        $path = $this->createDocx([
+            $this->paragraph('1. (PG) Pilih jawaban yang tepat.'),
+            $this->paragraph('', $this->numPr(9)),
+            $this->paragraph('Opsi pertama'),
+            $this->paragraph('', $this->numPr(9)),
+            $this->paragraph('Opsi kedua'),
+            $this->paragraph('', $this->numPr(9)),
+            $this->paragraph('Opsi ketiga'),
+            $this->paragraph('', $this->numPr(9)),
+            $this->paragraph('Opsi keempat'),
+        ], $numbering);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+
+        $this->assertSame(1, $parsed['total']);
+        $this->assertSame(
+            [
+                ['option_key' => 'A', 'content' => 'Opsi pertama'],
+                ['option_key' => 'B', 'content' => 'Opsi kedua'],
+                ['option_key' => 'C', 'content' => 'Opsi ketiga'],
+                ['option_key' => 'D', 'content' => 'Opsi keempat'],
+            ],
+            array_map(
+                fn (array $option): array => [
+                    'option_key' => $option['option_key'],
+                    'content' => $option['content'],
+                ],
+                $parsed['questions'][0]['options']
+            )
+        );
+    }
+
     public function test_unformatted_question_and_options_are_retained_as_review_candidates(): void
     {
         $path = $this->createDocx([
