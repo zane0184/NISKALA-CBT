@@ -542,7 +542,10 @@ class DocxQuestionParser
                     $hasMath = $xpath->query('.//m:oMath | .//m:oMathPara', $node)->length > 0;
                     $sourceFragments = $this->extractSourceFragments($node, $xpath, $relationships, $zip);
                     $automaticNumber = $this->paragraphAutomaticNumber($node, $xpath, $numberingDefinitions, $numberingCounters);
-                    if (trim($text) !== '' || $hasMedia || $hasMath) {
+                    // Retain empty paragraphs carrying automatic numbering: Word may
+                    // place a list label (a., b., ...) on its own paragraph and
+                    // put the option text in the following paragraph.
+                    if (trim($text) !== '' || $hasMedia || $hasMath || is_array($automaticNumber)) {
                         $blocks[] = [
                             'text' => $text,
                             'has_media' => $hasMedia,
