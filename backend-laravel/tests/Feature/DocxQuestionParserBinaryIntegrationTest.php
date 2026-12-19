@@ -468,6 +468,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
 
         $parsed = app(DocxQuestionParser::class)->parse($path);
         $this->assertSame(5, $parsed['total']);
+        $this->assertSame([1, 2, 3, 4, 5], array_column($parsed['questions'], 'source_number'));
 
         $pgk = $parsed['questions'][0];
         $this->assertSame('MULTIPLE_RESPONSE', $pgk['question_type']);
@@ -710,23 +711,19 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
                     ['Sampah harus dibuang ke sungai.', '', ''],
                     ['Air perlu dijaga kebersihannya.', '', ''],
                 ]),
-                $paragraph('C. Kunci Jawaban Bahasa Indonesia'),
-                $table([['1', 'A', '2', 'Pernyataan 1 & 3', '3', 'B – S – B']]),
+                $table([['Nomor', 'Kunci Jawaban'], ['1', 'A'], ['2', 'Pernyataan 1 & 3'], ['3', 'B – S – B']]),
             ]);
             $parsed = app(DocxQuestionParser::class)->parse($path);
             $this->assertSame(3, $parsed['total']);
             $questions = $parsed['questions'];
             $this->assertSame([
-                $tagged ? 'MULTIPLE_CHOICE' : 'UNSUPPORTED',
+                'MULTIPLE_CHOICE',
                 'MULTIPLE_RESPONSE',
                 'TRUE_FALSE_GROUP',
             ], array_column($questions, 'question_type'));
             if (!$tagged) {
-                $this->assertSame('NEEDS_REVIEW', $questions[0]['status'], 'Markerless type detection remains fail-closed.');
-                $this->assertContains(
-                    'Jenis soal belum dapat dipastikan karena marker tipe tidak ditemukan dan struktur jawaban tidak cukup untuk inferensi aman.',
-                    $questions[0]['errors']
-                );
+                $this->assertSame('READY', $questions[0]['status'], 'A complete A-D option structure and a single source key infer markerless PG.');
+                $this->assertSame('DETECTED_NEEDS_TEACHER_CONFIRMATION', $questions[0]['source_answer_key']['status']);
             }
             $this->assertSame('Apa manfaat air bersih?', $questions[0]['stem']);
             $this->assertStringContainsString('Air bersih penting', (string) ($questions[0]['stimulus']['content'] ?? ''));
@@ -744,9 +741,8 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             );
             foreach ($questions as $index => $question) {
                 if (!$tagged && $index === 0) {
-                    // The markerless PG remains UNSUPPORTED and fail-closed.
-                    $this->assertSame('NEEDS_REVIEW', $question['status']);
-                    $this->assertNotEmpty($question['errors']);
+                    $this->assertSame('READY', $question['status']);
+                    $this->assertSame([], $question['errors']);
                 } else {
                     $this->assertSame('READY', $question['status']);
                     $this->assertSame([], $question['errors']);
@@ -1013,6 +1009,136 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $questionSix = $parsed['questions'][2];
         $this->assertSame(6, $questionSix['source_number']);
         $this->assertStringContainsString('Zahra akan pergi ke masjid.', $questionSix['stem']);
+    }
+
+    public function test_real_docx_binary_recovers_options_from_unlabelled_first_choice_and_compact_lowercase_labels(): void
+    {
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', true);
+        $paragraph = static fn (string $text, string $extra = ''): string =>
+            '<w:p><w:r><w:t xml:space="preserve">' . htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8')
+            . '</w:t></w:r>' . $extra . '</w:p>';
+        $image = '<w:r><w:drawing><a:blip r:embed="rIdQuestionImage"/></w:drawing></w:r>';
+
+        $path = $this->createRawDocx([
+            // Question 1: the first multi-column choice has no "A." prefix.
+            $paragraph('1. Pilih sifat yang sesuai dengan tokoh berikut?'),
+            '<w:tbl><w:tr>'
+                . '<w:tc><w:p><w:r><w:t>cerdas</w:t></w:r>'
+                . '<w:r><w:drawing><a:blip r:embed="rIdQuestionImage"/></w:drawing></w:r></w:p></w:tc>'
+                . '<w:tc><w:p><w:r><w:t>b. rajin</w:t></w:r></w:p></w:tc>'
+                . '<w:tc><w:p><w:r><w:t>c. malas</w:t></w:r></w:p></w:tc>'
+                . '<w:tc><w:p><w:r><w:t>d. sombong</w:t></w:r></w:p></w:tc>'
+                . '</w:tr></w:tbl>',
+
+            // Question 2: an image is present in the stem; the first option is
+            // still unlabelled while the remaining choices use B-D labels.
+            '<w:p><w:r><w:t>2. Perhatikan gambar berikut! Apa yang terlihat?</w:t></w:r>' . $image . '</w:p>',
+            $paragraph('tanaman'),
+            $paragraph('B. hewan'),
+            $paragraph('C. manusia'),
+            $paragraph('D. benda'),
+
+            // Question 6: compact lower-case labels without a space after ".".
+            $paragraph('6. Pilih kata yang tepat.'),
+            $paragraph('a.diberhentikan'),
+            $paragraph('b.rendah hati'),
+            $paragraph('c.menolong'),
+            $paragraph('d.menghormati'),
+
+            // Question 18: tab-separated choices in one paragraph.
+            $paragraph('18. Pilih jawaban yang benar.'),
+            '<w:p><w:r><w:t>a.diberhentikan</w:t></w:r><w:r><w:tab/></w:r>'
+                . '<w:r><w:t>b.rendah hati</w:t></w:r><w:r><w:tab/></w:r>'
+                . '<w:r><w:t>c.menolong</w:t></w:r><w:r><w:tab/></w:r>'
+                . '<w:r><w:t>d.menghormati</w:t></w:r></w:p>',
+
+            // Question 35: conventional, explicitly labelled control case.
+            // Question 19: unlabelled A followed by lowercase pipe-separated labels.
+            $paragraph('19. Pilih sikap yang tepat.'),
+            $paragraph('cerdas | b. rendah hati | c. menolong | d. menghormati'),
+
+            // Question 35: conventional, explicitly labelled control case.
+            $paragraph('35. (PG) Pilih jawaban yang benar.'),
+            $paragraph('A. satu'),
+            $paragraph('B. dua'),
+            $paragraph('C. tiga'),
+            $paragraph('D. empat'),
+        ], [
+            'word/media/question.png' => $png,
+        ], [
+            'rIdQuestionImage' => 'media/question.png',
+        ]);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+
+        $this->assertSame(6, $parsed['total']);
+        $this->assertSame([1, 2, 6, 18, 19, 35], array_column($parsed['questions'], 'source_number'));
+        $expected = [
+            1 => ['cerdas', 'rajin', 'malas', 'sombong'],
+            2 => ['tanaman', 'hewan', 'manusia', 'benda'],
+            6 => ['diberhentikan', 'rendah hati', 'menolong', 'menghormati'],
+            18 => ['diberhentikan', 'rendah hati', 'menolong', 'menghormati'],
+            19 => ['cerdas', 'rendah hati', 'menolong', 'menghormati'],
+            35 => ['satu', 'dua', 'tiga', 'empat'],
+        ];
+
+        foreach ($parsed['questions'] as $question) {
+            $number = (int) $question['source_number'];
+            $this->assertArrayHasKey($number, $expected);
+            $this->assertSame('MULTIPLE_CHOICE', $question['question_type'], 'Question ' . $number . ' must expose a PG preview. Debug=' . json_encode(['options' => $question['options'], 'stem' => $question['stem'], 'errors' => $question['errors'], 'table_rows' => $question['table_rows']]));
+            $this->assertSame(['A', 'B', 'C', 'D'], array_column($question['options'], 'option_key'));
+            $this->assertSame($expected[$number], array_column($question['options'], 'content'));
+        }
+
+        $questionOne = collect($parsed['questions'])->firstWhere('source_number', 1);
+        $questionTwo = collect($parsed['questions'])->firstWhere('source_number', 2);
+        $this->assertGreaterThan(0, $questionOne['option_media_count']);
+        $this->assertGreaterThan(0, $questionTwo['stem_media_count']);
+    }
+
+    public function test_markerless_short_answer_essay_and_matching_are_inferred_and_answer_table_is_detached(): void
+    {
+        $paragraph = static fn (string $value): string => '<w:p><w:r><w:t xml:space="preserve">'
+            . htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</w:t></w:r></w:p>';
+        $table = static function (array $rows) use ($paragraph): string {
+            $xml = '<w:tbl>';
+            foreach ($rows as $row) {
+                $xml .= '<w:tr>';
+                foreach ($row as $cell) {
+                    $xml .= '<w:tc>' . $paragraph((string) $cell) . '</w:tc>';
+                }
+                $xml .= '</w:tr>';
+            }
+            return $xml . '</w:tbl>';
+        };
+
+        $path = $this->createRawDocx([
+            $paragraph('1. Isilah titik-titik berikut: Ibu kota Indonesia adalah ....'),
+            $paragraph('2. Jelaskan manfaat menjaga kebersihan lingkungan.'),
+            $paragraph('3. Pasangkan hewan dengan makanannya.'),
+            $table([
+                ['Hewan', 'Makanan'],
+                ['Kucing', 'Ikan'],
+                ['Sapi', 'Rumput'],
+            ]),
+            $table([
+                ['Nomor', 'Kunci Jawaban'],
+                ['1', 'Jakarta'],
+                ['2', 'Menjaga kesehatan dan mencegah penyakit.'],
+                ['3', '1-Ikan, 2-Rumput'],
+            ]),
+        ]);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+        $this->assertSame(3, $parsed['total']);
+        $this->assertSame(['SHORT_ANSWER', 'ESSAY', 'MATCHING'], array_column($parsed['questions'], 'question_type'));
+        $this->assertSame('Jakarta', $parsed['questions'][0]['source_answer_key']['text']);
+        $this->assertSame('Menjaga kesehatan dan mencegah penyakit.', $parsed['questions'][1]['source_answer_key']['text']);
+        $this->assertSame(2, count($parsed['questions'][2]['matching_pairs']));
+        foreach ($parsed['questions'] as $question) {
+            $this->assertStringNotContainsString('Kunci Jawaban', $question['stem']);
+            $this->assertSame('DETECTED_NEEDS_TEACHER_CONFIRMATION', $question['source_answer_key']['status']);
+        }
     }
 
     private function createRawDocx(array $paragraphXml, array $media = [], array $imageRelationships = [], ?string $numberingXml = null, array $chartRelationships = []): string

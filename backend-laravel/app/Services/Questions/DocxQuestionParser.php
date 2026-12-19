@@ -1484,8 +1484,15 @@ class DocxQuestionParser
             $isExplicitStimulusStart = preg_match('/^STIMULUS(?:\s*\[[A-Z0-9_-]+\])?\s*:?/iu', $primaryText) === 1;
             $isReadingPrompt = !$isQuestionStart
                 && preg_match('/^(?:BACA(?:LAH)?|CERMATI|SIMAK|PERHATIKAN)\b|^TEKS\s+BERIKUT\s+(?:UNTUK|DIGUNAKAN)\b/iu', $primaryText) === 1;
-            $isAnswerKeyLine = preg_match('/^(?:KUNCI(?:\s+JAWABAN)?|JAWABAN)\s*[:=]/iu', $primaryText) === 1;
-            $isAnswerSectionHeading = !$isAnswerKeyLine && preg_match('/^(?:[A-Z0-9][.)]\s*)?(?:KUNCI\s+JAWABAN\s+DAN\s+PEDOMAN\s+PENSKORAN|PEDOMAN\s+PENSKORAN|KUNCI(?:\s+JAWABAN)?|DAFTAR\s+JAWABAN|JAWABAN\s+SOAL|ANSWER\s+KEY)\b.*$/iu', $primaryText) === 1;
+            $answerSectionText = $isTableRow ? trim(implode(' ', array_filter(array_map('trim', $cells)))) : $primaryText;
+            $isAnswerKeyTableHeader = $isTableRow
+                && preg_match('/\\b(?:NOMOR|NO\\.?|SOAL)\\b/iu', $answerSectionText) === 1
+                && preg_match('/\\b(?:KUNCI|JAWABAN|ANSWER)\\b/iu', $answerSectionText) === 1;
+            $isAnswerKeyLine = preg_match('/^(?:KUNCI(?:\\s+JAWABAN)?|JAWABAN)\\s*[:=]/iu', $answerSectionText) === 1;
+            $isAnswerSectionHeading = !$isAnswerKeyLine && (
+                $isAnswerKeyTableHeader
+                || preg_match('/^(?:[A-Z0-9][.)]\\s*)?(?:KUNCI\\s+JAWABAN\\s+DAN\\s+PEDOMAN\\s+PENSKORAN|PEDOMAN\\s+PENSKORAN|KUNCI(?:\\s+JAWABAN)?|DAFTAR\\s+JAWABAN|JAWABAN\\s+SOAL|ANSWER\\s+KEY)\\b.*$/iu', $answerSectionText) === 1
+            );
 
             if ($isAnswerSectionHeading) {
                 if ($active !== null) {
@@ -2020,18 +2027,14 @@ class DocxQuestionParser
                     $tableOptions = $this->extractTableOptions($optionCells, $hint);
                     if ($tableOptions !== []) {
                         foreach ($tableOptions as $tableOption) {
-                            $optionKey = strtoupper((string) ($tableOption['option_key'] ?? ''));
-                            foreach ($cells as $cellIndex => $cellText) {
-                                if (preg_match('/^' . preg_quote($optionKey, '/') . '\\s*[.)=:]/iu', trim((string) $cellText)) !== 1) {
-                                    continue;
-                                }
-                                $cellFragments = $block['cell_source_fragments'][$cellIndex] ?? [];
-                                $tableOption['source_fragments'] = array_values(array_filter(
-                                    $cellFragments,
-                                    fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE'
-                                ));
-                                break;
-                            }
+                            $cellIndex = (int) ($tableOption['_source_cell_index'] ?? -1)
+                                + ($tableHeaderContainsQuestion ? 1 : 0);
+                            unset($tableOption['_source_cell_index']);
+                            $cellFragments = $block['cell_source_fragments'][$cellIndex] ?? [];
+                            $tableOption['source_fragments'] = array_values(array_filter(
+                                $cellFragments,
+                                fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE'
+                            ));
                             $active['options'][] = $tableOption;
                         }
                     } elseif (count(array_filter($optionCells, fn ($cell) => trim((string) $cell) !== '')) > 0) {
@@ -2198,23 +2201,19 @@ class DocxQuestionParser
                         $tableOptions[] = [
                             'option_key' => $imageOptionKey,
                             'content' => '',
+                            '_source_cell_index' => $cellIndex,
                         ];
                     }
                 }
                 if ($tableOptions !== []) {
                     foreach ($tableOptions as $tableOption) {
-                        $optionKey = strtoupper((string) ($tableOption['option_key'] ?? ''));
-                        foreach ($cells as $cellIndex => $cellText) {
-                            if (preg_match('/^' . preg_quote($optionKey, '/') . '\\s*[.)=:]/iu', trim((string) $cellText)) !== 1) {
-                                continue;
-                            }
-                            $cellFragments = $block['cell_source_fragments'][$cellIndex] ?? [];
-                            $tableOption['source_fragments'] = array_values(array_filter(
-                                $cellFragments,
-                                fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE'
-                            ));
-                            break;
-                        }
+                        $cellIndex = (int) ($tableOption['_source_cell_index'] ?? -1);
+                        unset($tableOption['_source_cell_index']);
+                        $cellFragments = $block['cell_source_fragments'][$cellIndex] ?? [];
+                        $tableOption['source_fragments'] = array_values(array_filter(
+                            $cellFragments,
+                            fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE'
+                        ));
                         $active['options'][] = $tableOption;
                     }
                     continue;
@@ -2280,6 +2279,60 @@ class DocxQuestionParser
         foreach ($rawQuestions as $raw) {
             $number = $raw['number'];
             $sourceKeyForInference = trim((string) ($answerKeys[(int) $number] ?? ''));
+            // Some Word table-to-paragraph fallbacks flatten a multi-column row
+            // into "unlabelled A | B. ... | C. ...". Recover only the strong
+            // trailing-pipe pattern when the remaining labels are a complete
+            // ordered B-E run; ordinary stem prose is never promoted to an option.
+            $lastStemPart = trim((string) end($raw['stem_parts']));
+            $rawOptionKeys = array_map(
+                static fn (array $option): string => strtoupper(trim((string) ($option['option_key'] ?? ''))),
+                $raw['options'] ?? []
+            );
+            $expectedFollowingKeys = count($rawOptionKeys) >= 2 && count($rawOptionKeys) <= 4
+                ? range('B', chr(ord('B') + count($rawOptionKeys) - 1))
+                : [];
+            $sortedFollowingKeys = $rawOptionKeys;
+            sort($sortedFollowingKeys);
+            if ($lastStemPart !== ''
+                && preg_match('/^(.+?)\\s*\\|$/u', $lastStemPart, $unlabelledFirstMatch) === 1
+                && $expectedFollowingKeys !== []
+                && $sortedFollowingKeys === $expectedFollowingKeys
+                && count($rawOptionKeys) === count(array_unique($rawOptionKeys))
+                && trim($unlabelledFirstMatch[1]) !== '') {
+                $firstOptionFragments = array_values(array_filter(
+                    $raw['source_fragments'] ?? [],
+                    static fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE'
+                        && (int) ($fragment['table_cell_index'] ?? 0) === 1
+                ));
+                if ($firstOptionFragments === []) {
+                    $unlocatedImages = array_values(array_filter(
+                        $raw['source_fragments'] ?? [],
+                        static fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE'
+                    ));
+                    if (count($unlocatedImages) === 1) {
+                        $firstOptionFragments = $unlocatedImages;
+                    }
+                }
+                $raw['options'][] = [
+                    'option_key' => 'A',
+                    'content' => trim($unlabelledFirstMatch[1]),
+                    'source_fragments' => $firstOptionFragments,
+                ];
+                array_pop($raw['stem_parts']);
+                if ($firstOptionFragments !== []) {
+                    $firstOptionTargets = array_fill_keys(array_map(
+                        static fn (array $fragment): string => (string) ($fragment['target'] ?? ''),
+                        $firstOptionFragments
+                    ), true);
+                    $raw['source_fragments'] = array_values(array_filter(
+                        $raw['source_fragments'] ?? [],
+                        static fn (array $fragment): bool => !(
+                            ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE'
+                            && isset($firstOptionTargets[(string) ($fragment['target'] ?? '')])
+                        )
+                    ));
+                }
+            }
             $inferenceText = mb_strtoupper(implode(' ', $raw['stem_parts'] ?? []));
             if (!isset($raw['expected_selections'])) {
                 $raw['expected_selections'] = $this->extractExpectedSelections($inferenceText);
@@ -2305,6 +2358,32 @@ class DocxQuestionParser
                 // even when the document's generic type marker says only PG.
                 $raw['hint'] = 'PGK';
                 $raw['inferred_type'] = true;
+            }
+            if (empty($raw['hint']) && count($raw['options'] ?? []) >= 2 && count($raw['options'] ?? []) <= 5) {
+                $optionKeys = array_map(
+                    static fn (array $option): string => strtoupper(trim((string) ($option['option_key'] ?? ''))),
+                    $raw['options']
+                );
+                $sortedOptionKeys = $optionKeys;
+                sort($sortedOptionKeys);
+                $expectedOptionKeys = range('A', chr(ord('A') + count($sortedOptionKeys) - 1));
+                if ($sortedOptionKeys === $expectedOptionKeys
+                    && count($optionKeys) === count(array_unique($optionKeys))
+                    && collect($raw['options'])->every(
+                        static fn (array $option): bool => trim((string) ($option['content'] ?? '')) !== ''
+                    )) {
+                    // A complete A-E labelled sequence is sufficient evidence
+                    // to expose a PG preview even when the source omits [PG].
+                    $raw['hint'] = 'PG';
+                    $raw['inferred_type'] = true;
+                }
+            }
+            if (empty($raw['hint'])) {
+                $inferredHint = $this->inferQuestionTypeHintFromStructure($raw, $sourceKeyForInference);
+                if ($inferredHint !== null) {
+                    $raw['hint'] = $inferredHint;
+                    $raw['inferred_type'] = true;
+                }
             }
             if ($this->isTrueFalseGroupHint($raw['hint'] ?? null)
                 && count($raw['statements'] ?? []) === 0
@@ -2394,8 +2473,8 @@ class DocxQuestionParser
                     }
                     $left = trim((string) ($cells[0] ?? ''));
                     $right = trim((string) ($cells[1] ?? ''));
-                    if (preg_match('/^(?:premis|pernyataan|kolom kiri|soal)$/iu', $left) === 1
-                        && preg_match('/^(?:pasangan|target|jawaban|kolom kanan)$/iu', $right) === 1) {
+                    if (preg_match('/^(?:premis|pernyataan|kolom kiri|soal|hewan|nama|objek|istilah)$/iu', $left) === 1
+                        && preg_match('/^(?:pasangan|target|jawaban|kolom kanan|makanan|arti|keterangan)$/iu', $right) === 1) {
                         continue;
                     }
                     if ($left !== '' && $right !== '') {
@@ -2447,7 +2526,7 @@ class DocxQuestionParser
             if (!empty($raw['has_table_content']) || !empty($raw['stimulus']['has_table_content'])) {
                 $warningsForQuestion[] = 'Konten berasal dari tabel Word. Sistem membaca urutan baris dan sel; periksa kembali susunan tabel pada preview.';
             }
-            if (!empty($raw['table_unclassified'])) {
+            if (!empty($raw['table_unclassified']) && $type !== 'MATCHING') {
                 $errors[] = 'Struktur tabel belum dapat diklasifikasikan secara otomatis. Periksa dan koreksi isi tabel pada preview.';
             }
             if (!empty($raw['inferred_type'])) {
@@ -2796,30 +2875,105 @@ class DocxQuestionParser
      */
     private function isUnformattedPgOptionRun(array $blocks, int $startIndex): bool
     {
-        $count = 0;
+        $firstBlock = $blocks[$startIndex] ?? null;
+        if (!is_array($firstBlock)
+            || ($firstBlock['locator']['kind'] ?? null) === 'table-row'
+            || is_array($firstBlock['automatic_number'] ?? null)) {
+            return false;
+        }
+
+        $firstValue = trim((string) ($firstBlock['text'] ?? ''));
+        if ($firstValue === ''
+            || preg_match('/^[A-Ea-e][\\s\\p{Z}]*[.)=:]/u', $firstValue) === 1
+            || preg_match('/^(?:(?:SOAL|NOMOR)\\s*)?\\d{1,3}[.):=-]/iu', $firstValue) === 1
+            || preg_match('/^(?:KUNCI(?:\\s+JAWABAN)?|JAWABAN|STIMULUS|AKHIR\\s+STIMULUS)\\b/iu', $firstValue) === 1) {
+            return false;
+        }
+
+        // A common Word layout leaves the first choice unlabelled ("cerdas")
+        // and labels only the following columns B., C., D. Treat that first
+        // plain segment as A only when the remaining labels form an ordered run.
+        $count = 1;
+        $expectedLabel = 'B';
         $total = count($blocks);
-        for ($index = $startIndex; $index < $total && $index < $startIndex + 5; $index++) {
+        for ($index = $startIndex + 1; $index < $total && $index < $startIndex + 5; $index++) {
             $block = $blocks[$index];
             if (($block['locator']['kind'] ?? null) === 'table-row'
                 || is_array($block['automatic_number'] ?? null)) {
                 break;
             }
+
             $value = trim((string) ($block['text'] ?? ''));
             if ($value === ''
-                || preg_match('/^[A-Ea-e][\\s\\p{Z}]*[.)=:]/u', $value) === 1
                 || preg_match('/^(?:(?:SOAL|NOMOR)\\s*)?\\d{1,3}[.):=-]/iu', $value) === 1
                 || preg_match('/^(?:KUNCI(?:\\s+JAWABAN)?|JAWABAN|STIMULUS|AKHIR\\s+STIMULUS)\\b/iu', $value) === 1) {
                 break;
             }
+
+            if (preg_match('/^([A-Ea-e])[\\s\\p{Z}]*[.)=:]/u', $value, $labelMatch) === 1) {
+                $label = strtoupper($labelMatch[1]);
+                if ($label !== $expectedLabel) {
+                    break;
+                }
+                $count++;
+                $expectedLabel = chr(ord($expectedLabel) + 1);
+                continue;
+            }
+
+            // Preserve the legacy all-unformatted run, but do not mix arbitrary
+            // prose into a partially labelled sequence.
+            if ($expectedLabel !== 'B') {
+                break;
+            }
             $count++;
         }
+
         return $count >= 2 && $count <= 5;
+    }
+
+    private function hasUnlabelledFirstTableOption(array $cells): bool
+    {
+        $first = trim((string) ($cells[0] ?? ''));
+        if ($first === '' || preg_match('/^[A-E]\\s*[.)=:]/iu', $first) === 1) {
+            return false;
+        }
+
+        $following = array_values(array_filter(
+            array_map(static fn ($cell): string => trim((string) $cell), array_slice($cells, 1)),
+            static fn (string $cell): bool => $cell !== ''
+        ));
+        if ($following === [] || count($following) > 4) {
+            return false;
+        }
+
+        $expected = 'B';
+        foreach ($following as $value) {
+            if (preg_match('/^([B-E])\\s*[.)=:]\\s*(.+)$/iu', $value, $match) !== 1
+                || strtoupper($match[1]) !== $expected
+                || trim($match[2]) === '') {
+                return false;
+            }
+            $expected = chr(ord($expected) + 1);
+        }
+
+        return true;
     }
 
     private function extractTableOptions(array $cells, ?string $hint): array
     {
         $options = [];
-        foreach ($cells as $cell) {
+        if ($this->hasUnlabelledFirstTableOption($cells)) {
+            $options[] = [
+                'option_key' => 'A',
+                'content' => trim((string) $cells[0]),
+                '_source_cell_index' => 0,
+            ];
+        }
+
+        foreach ($cells as $cellIndex => $cell) {
+            if ($cellIndex === 0 && isset($options[0]) && ($options[0]['_source_cell_index'] ?? null) === 0) {
+                continue;
+            }
             $value = trim((string) $cell);
             if ($value === '') {
                 continue;
@@ -2828,7 +2982,7 @@ class DocxQuestionParser
             if ($hasCheckbox) {
                 $value = trim($checkboxMatch[1]);
             }
-            if (preg_match('/^([A-E])\s*[.)=:]\s*(.+)$/iu', $value, $optionMatch) === 1) {
+            if (preg_match('/^([A-E])\\s*[.)=:]\\s*(.+)$/iu', $value, $optionMatch) === 1) {
                 $key = strtoupper($optionMatch[1]);
                 $content = trim($optionMatch[2]);
                 // A trailing cell separator can survive when Word list text is
@@ -2841,7 +2995,11 @@ class DocxQuestionParser
                 continue;
             }
             if ($content !== '') {
-                $options[] = ['option_key' => $key, 'content' => $content];
+                $options[] = [
+                    'option_key' => $key,
+                    'content' => $content,
+                    '_source_cell_index' => $cellIndex,
+                ];
             }
         }
         return $options;
@@ -2899,8 +3057,97 @@ class DocxQuestionParser
             return 'UNSUPPORTED';
         }
 
-        // Fail closed: a missing marker is not evidence that the question is PG.
+        $inferredHint = $this->inferQuestionTypeHintFromStructure($raw, (string) ($raw['source_answer_key']['text'] ?? ''));
+        if ($inferredHint !== null) {
+            return $this->resolveType(['hint' => $inferredHint]);
+        }
+
+        // Truly ambiguous or empty structures remain fail-closed.
         return 'UNSUPPORTED';
+    }
+
+    /**
+     * Infer markerless question types only from converging structural evidence.
+     * @param array<string, mixed> $raw
+     */
+    private function inferQuestionTypeHintFromStructure(array $raw, string $sourceAnswerKey = ''): ?string
+    {
+        $stem = mb_strtoupper(trim(implode(' ', array_map('strval', $raw['stem_parts'] ?? []))));
+        $options = array_values(array_filter(
+            $raw['options'] ?? [],
+            static fn (array $option): bool => trim((string) ($option['content'] ?? '')) !== ''
+        ));
+        $statements = array_values(array_filter(
+            $raw['statements'] ?? [],
+            static fn (array $statement): bool => trim((string) ($statement['text'] ?? '')) !== ''
+        ));
+        $key = mb_strtoupper(trim($sourceAnswerKey));
+        $keyWithoutLabel = preg_replace('/\\bPERNYATAAN\\s*/iu', '', $key) ?? $key;
+        $booleanTokens = $this->answerTokens($keyWithoutLabel);
+        $booleanValues = array_map(fn (string $token): ?bool => $this->booleanToken($token), $booleanTokens);
+        $keyTokens = preg_split('/(?:\\s*[,;|&+–—-]\\s*|\\s+DAN\\s+|\\s+)/u', $keyWithoutLabel, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        if ($this->isTrueFalseHeaderRowFromRaw($raw)
+            || ($statements !== [] && count($booleanTokens) === count($statements)
+                && $booleanTokens !== [] && !in_array(null, $booleanValues, true))) {
+            return 'B/S';
+        }
+
+        $tableRows = array_values($raw['table_rows'] ?? []);
+        $hasMatchingHeader = false;
+        foreach ($tableRows as $row) {
+            $rowText = mb_strtoupper(implode(' ', array_map('strval', $row)));
+            if (preg_match('/\\b(?:PREMIS|PERNYATAAN|KOLOM\\s+KIRI)\\b/u', $rowText) === 1
+                && preg_match('/\\b(?:PASANGAN|TARGET|JAWABAN|KOLOM\\s+KANAN)\\b/u', $rowText) === 1) {
+                $hasMatchingHeader = true;
+                break;
+            }
+        }
+        if (($hasMatchingHeader || preg_match('/\\b(?:JODOHKAN|PASANGKAN|CARI\\s+PASANGAN)\\b/u', $stem) === 1)
+            && count($tableRows) >= 2 && $options === []) {
+            return 'MATCHING';
+        }
+
+        if (count($options) >= 2 && count($options) <= 5) {
+            $keys = array_map(
+                static fn (array $option): string => strtoupper(trim((string) ($option['option_key'] ?? ''))),
+                $options
+            );
+            $expected = range('A', chr(ord('A') + count($options) - 1));
+            $sorted = $keys;
+            sort($sorted);
+            $completeOptions = count($keys) === count(array_unique($keys))
+                && !in_array('', $keys, true) && $sorted === $expected;
+            if ($completeOptions) {
+                $hasMultipleKeyTokens = count($keyTokens) > 1
+                    && count($keyTokens) <= count($options)
+                    && in_array(null, $booleanValues, true);
+                if ($hasMultipleKeyTokens
+                    || preg_match('/\\b(?:PILIH\\s+(?:DUA|2)|LEBIH\\s+DARI\\s+SATU|SEMUA\\s+JAWABAN)\\b/u', $stem) === 1) {
+                    return 'PGK';
+                }
+                return 'PG';
+            }
+        }
+
+        if ($options === [] && preg_match('/\\b(?:ISILAH|LENGKAPI\\s+(?:TITIK|KALIMAT)|JAWAB\\s+SINGKAT|ISIAN\\s+SINGKAT)\\b/u', $stem) === 1) {
+            return 'ISIAN';
+        }
+        if ($options === [] && preg_match('/\\b(?:JELASKAN|URAIKAN|CERITAKAN|PAPARKAN|TULISKAN\\s+PENDAPAT|MENGAPA\\s+DEMIKIAN)\\b/u', $stem) === 1) {
+            return 'ESSAY';
+        }
+
+        return null;
+    }
+
+    private function isTrueFalseHeaderRowFromRaw(array $raw): bool
+    {
+        foreach (($raw['table_rows'] ?? []) as $row) {
+            if ($this->isTrueFalseHeaderRow(array_values($row))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -2914,7 +3161,7 @@ class DocxQuestionParser
         array $statements,
         ?int $expectedSelections
     ): array {
-        if (in_array($type, ['MATCHING', 'SHORT_ANSWER'], true)) {
+        if (in_array($type, ['MATCHING', 'SHORT_ANSWER', 'ESSAY'], true)) {
             return [
                 'options' => $options,
                 'statements' => $statements,
