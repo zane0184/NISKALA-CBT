@@ -67,7 +67,7 @@
                 <h2 class="text-lg font-bold text-navy-900">Daftar Peserta Ujian</h2>
                 <div class="flex items-center gap-3">
                     <input id="search-student" type="search" maxlength="100" placeholder="Cari nama siswa…" aria-label="Cari nama siswa" class="w-full md:w-64 border border-cardBorder rounded-xl px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-600 focus:outline-none">
-                    <select id="filter-status" aria-label="Filter status ujian" class="border border-cardBorder rounded-xl px-4 py-2 text-sm font-medium focus:ring-2 focus:ring-emerald-600 focus:outline-none"><option value="">Semua status ujian</option><option value="ATTENTION">Perlu Perhatian</option><option value="IN_PROGRESS">Sedang Mengerjakan</option><option value="NOT_STARTED">Belum Mulai</option><option value="SUBMITTED">Selesai</option></select>
+                    <select id="filter-status" aria-label="Filter status ujian" class="border border-cardBorder rounded-xl px-4 py-2 text-sm font-medium focus:ring-2 focus:ring-emerald-600 focus:outline-none"><option value="">Semua status ujian</option><option value="ATTENTION">Perlu Perhatian</option><option value="RESET">Reset</option><option value="IN_PROGRESS">Sedang Mengerjakan</option><option value="NOT_STARTED">Belum Mulai</option><option value="SUBMITTED">Selesai</option></select>
                     <select id="filter-attendance" aria-label="Filter status kehadiran" class="border border-cardBorder rounded-xl px-4 py-2 text-sm font-medium focus:ring-2 focus:ring-emerald-600 focus:outline-none"><option value="">Semua kehadiran</option><option value="PRESENT">Hadir</option><option value="ABSENT">Tidak Hadir</option><option value="EXCUSED">Izin/Sakit</option><option value="UNMARKED">Belum Ditandai</option></select>
                     <select id="filter-room" aria-label="Filter ruang ujian" class="border border-cardBorder rounded-xl px-4 py-2 text-sm font-medium focus:ring-2 focus:ring-emerald-600 focus:outline-none"><option value="">Semua ruang</option><option value="__UNASSIGNED__">Belum ditentukan</option></select>
                 </div>
@@ -106,7 +106,8 @@
         <section class="overflow-hidden rounded-2xl border border-cardBorder bg-white shadow-sm"><div class="flex flex-wrap items-center justify-between gap-2 border-b border-cardBorder bg-gray-50/70 p-5"><div><h2 class="font-bold text-navy-900">Log Aktivitas Ruang Ujian</h2><p class="mt-1 text-xs text-textSecondary">Riwayat aktivitas yang aman ditampilkan untuk pemantauan Pengawas / Guru Pengawas.</p></div><span id="event-log-updated" class="text-xs text-textSecondary">Memuat aktivitas…</span></div><ol id="room-event-list" class="max-h-96 space-y-3 overflow-y-auto p-5" aria-live="polite"><li class="text-sm text-textSecondary">Memuat log aktivitas…</li></ol></section>
     </div>
 
-    <div id="monitoring-error" class="hidden mx-auto mt-4 max-w-7xl rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-800" role="alert" aria-live="polite"></div>
+    <div id="summary-error" class="hidden mx-auto mt-4 max-w-7xl rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-800" role="alert" aria-live="polite"></div>
+    <div id="participants-error" class="hidden mx-auto mt-4 max-w-7xl rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-800" role="alert" aria-live="polite"></div>
     <div id="control-action-feedback" class="hidden mx-auto mt-4 max-w-7xl rounded-xl border p-4 text-sm font-semibold" role="status" aria-live="polite"></div>
     <div id="makeup-exam-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="makeup-exam-title">
         <form id="makeup-exam-form" class="w-full max-w-xl space-y-4 rounded-2xl border border-cardBorder bg-white p-6 shadow-2xl">
@@ -186,14 +187,14 @@
         let currentPage = 1;
         let searchDebounce = null;
 
-        function showMonitoringError(message) {
-            const panel = document.getElementById('monitoring-error');
+        function showFetchError(panelId, message) {
+            const panel = document.getElementById(panelId);
             panel.textContent = message;
             panel.classList.remove('hidden');
         }
 
-        function clearMonitoringError() {
-            document.getElementById('monitoring-error').classList.add('hidden');
+        function clearFetchError(panelId) {
+            document.getElementById(panelId).classList.add('hidden');
         }
 
         async function fetchMonitoringJson(url) {
@@ -213,10 +214,10 @@
             try {
                 const result = await fetchMonitoringJson(apiBase);
                 updateSummaryUI(result.data);
-                clearMonitoringError();
+                clearFetchError('summary-error');
             } catch (e) {
                 console.error("Summary fetch error", e);
-                showMonitoringError(`Ringkasan monitoring tidak dapat dimuat: ${e.message}`);
+                showFetchError('summary-error', `Ringkasan monitoring tidak dapat dimuat: ${e.message}`);
             }
         }
 
@@ -238,10 +239,10 @@
                 updateParticipantsUI(result.data);
                 updateRoomFilter(result.meta.room_names || []);
                 updatePaginationUI(result.meta);
-                clearMonitoringError();
+                clearFetchError('participants-error');
             } catch (e) {
                 console.error("Participants fetch error", e);
-                showMonitoringError(`Daftar peserta tidak dapat dimuat: ${e.message}`);
+                showFetchError('participants-error', `Daftar peserta tidak dapat dimuat: ${e.message}`);
             }
         }
 
@@ -338,6 +339,12 @@
 
         function updateParticipantsUI(participants) {
             const tbody = document.getElementById('participant-table-body');
+            if (!Array.isArray(participants) || participants.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" class="px-6 py-10 text-center"><p class="font-bold text-navy-900">Tidak ada peserta yang cocok.</p><p class="mt-1 text-sm text-textSecondary">Belum ada peserta terdaftar, atau filter status, kehadiran, ruang, dan pencarian tidak menemukan hasil. Coba ubah atau hapus filter.</p></td></tr>';
+                document.getElementById('select-all-participants').checked = false;
+                updateSelectedParticipantCount();
+                return;
+            }
             tbody.innerHTML = participants.map(p => {
                 const attempt = p.attempt;
                 const attemptStatus = attempt?.status || 'NOT_STARTED';
