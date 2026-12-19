@@ -467,7 +467,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         ]);
 
         $parsed = app(DocxQuestionParser::class)->parse($path);
-        $this->assertSame(5, $parsed['total']);
+        $this->assertSame(6, $parsed['total']);
 
         $pgk = $parsed['questions'][0];
         $this->assertSame('MULTIPLE_RESPONSE', $pgk['question_type']);
@@ -1024,9 +1024,9 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             '<w:tbl><w:tr>'
                 . '<w:tc><w:p><w:r><w:t>cerdas</w:t></w:r>'
                 . '<w:r><w:drawing><a:blip r:embed="rIdQuestionImage"/></w:drawing></w:r></w:p></w:tc>'
-                . '<w:tc><w:p><w:r><w:t>B. rajin</w:t></w:r></w:p></w:tc>'
-                . '<w:tc><w:p><w:r><w:t>C. malas</w:t></w:r></w:p></w:tc>'
-                . '<w:tc><w:p><w:r><w:t>D. sombong</w:t></w:r></w:p></w:tc>'
+                . '<w:tc><w:p><w:r><w:t>b. rajin</w:t></w:r></w:p></w:tc>'
+                . '<w:tc><w:p><w:r><w:t>c. malas</w:t></w:r></w:p></w:tc>'
+                . '<w:tc><w:p><w:r><w:t>d. sombong</w:t></w:r></w:p></w:tc>'
                 . '</w:tr></w:tbl>',
 
             // Question 2: an image is present in the stem; the first option is
@@ -1052,6 +1052,11 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
                 . '<w:r><w:t>d.menghormati</w:t></w:r></w:p>',
 
             // Question 35: conventional, explicitly labelled control case.
+            // Question 19: unlabelled A followed by lowercase pipe-separated labels.
+            $paragraph('19. Pilih sikap yang tepat.'),
+            $paragraph('cerdas | b. rendah hati | c. menolong | d. menghormati'),
+
+            // Question 35: conventional, explicitly labelled control case.
             $paragraph('35. (PG) Pilih jawaban yang benar.'),
             $paragraph('A. satu'),
             $paragraph('B. dua'),
@@ -1071,6 +1076,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             2 => ['tanaman', 'hewan', 'manusia', 'benda'],
             6 => ['diberhentikan', 'rendah hati', 'menolong', 'menghormati'],
             18 => ['diberhentikan', 'rendah hati', 'menolong', 'menghormati'],
+            19 => ['cerdas', 'rendah hati', 'menolong', 'menghormati'],
             35 => ['satu', 'dua', 'tiga', 'empat'],
         ];
 
