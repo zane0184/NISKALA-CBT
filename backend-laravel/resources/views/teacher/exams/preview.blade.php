@@ -53,6 +53,12 @@
         <section class="stack">
             @foreach($snapshots as $snapshot)
                 @php
+                    // Remove a leading option key only from the option body: the
+                    // visible badge below remains the single source of the label.
+                    $stripOptionPrefix = static function (string $text, string $key): string {
+                        $label = preg_quote(trim($key), '/');
+                        return preg_replace('/^\\s*'.$label.'\\s*[.)=:]\\s*/iu', '', $text, 1) ?? $text;
+                    };
                     $stemSource = (string) ($snapshot->snapshot_stem ?? '');
                     $stemHtml = $richContent->withTeacherImageUrls($stemSource, (string) $exam->id);
                     $inlineIds = array_map('strtolower', $richContent->imageIds($stemSource));
@@ -117,6 +123,51 @@
                                         $optionHtml = $richContent->withTeacherImageUrls($optionSource, (string) $exam->id);
                                         $optionBlocks = $optionBlocksByIndex[$loop->index] ?? [];
                                         $optionKey = (string) data_get($option, 'option_key', chr(65 + $loop->index));
+
+                                        // Structured DOCX blocks: edit only the first text run.
+                                        // Image runs, paragraph direction, tables and formulas stay intact.
+                                        $prefixRemoved = false;
+                                        foreach ($optionBlocks as &$optionBlock) {
+                                            if ($prefixRemoved || !is_array($optionBlock) || ($optionBlock['type'] ?? null) !== 'paragraph') {
+                                                continue;
+                                            }
+                                            foreach (($optionBlock['runs'] ?? []) as $runIndex => $optionRun) {
+                                                if (!is_array($optionRun) || ($optionRun['type'] ?? null) !== 'text') {
+                                                    continue;
+                                                }
+                                                $runText = (string) ($optionRun['text'] ?? '');
+                                                if (trim($runText) === '') {
+                                                    continue;
+                                                }
+                                                $cleanText = $stripOptionPrefix($runText, $optionKey);
+                                                $optionBlock['runs'][$runIndex]['text'] = $cleanText;
+                                                $prefixRemoved = $cleanText !== $runText;
+                                                break;
+                                            }
+                                        }
+                                        unset($optionBlock);
+
+                                        // HTML fallback: preserve the original markup and remove the
+                                        // prefix from its first text node only.
+                                        if (!$prefixRemoved && $optionHtml !== '') {
+                                            $previousLibxmlState = libxml_use_internal_errors(true);
+                                            $optionDocument = new \DOMDocument('1.0', 'UTF-8');
+                                            $optionDocument->loadHTML('<?xml encoding="UTF-8"><div>'.$optionHtml.'</div>', LIBXML_NONET | LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
+                                            $optionXPath = new \DOMXPath($optionDocument);
+                                            $firstTextNode = $optionXPath->query('//text()[normalize-space(.) != ""]')->item(0);
+                                            if ($firstTextNode instanceof \DOMText) {
+                                                $firstTextNode->nodeValue = $stripOptionPrefix($firstTextNode->nodeValue, $optionKey);
+                                            }
+                                            $container = $optionXPath->query('//div')->item(0);
+                                            if ($container instanceof \DOMElement) {
+                                                $optionHtml = '';
+                                                foreach ($container->childNodes as $childNode) {
+                                                    $optionHtml .= $optionDocument->saveHTML($childNode);
+                                                }
+                                            }
+                                            libxml_clear_errors();
+                                            libxml_use_internal_errors($previousLibxmlState);
+                                        }
                                     @endphp
                                     <div class="option"><span class="okey">{{ $optionKey }}.</span><div class="content">
                                         @if($optionBlocks !== [])
