@@ -710,8 +710,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
                     ['Sampah harus dibuang ke sungai.', '', ''],
                     ['Air perlu dijaga kebersihannya.', '', ''],
                 ]),
-                $paragraph('C. Kunci Jawaban Bahasa Indonesia'),
-                $table([['1', 'A', '2', 'Pernyataan 1 & 3', '3', 'B – S – B']]),
+                $table([['Nomor', 'Kunci Jawaban'], ['1', 'A'], ['2', 'Pernyataan 1 & 3'], ['3', 'B – S – B']]),
             ]);
             $parsed = app(DocxQuestionParser::class)->parse($path);
             $this->assertSame(3, $parsed['total']);
@@ -1087,6 +1086,51 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $questionTwo = collect($parsed['questions'])->firstWhere('source_number', 2);
         $this->assertGreaterThan(0, $questionOne['option_media_count']);
         $this->assertGreaterThan(0, $questionTwo['stem_media_count']);
+    }
+
+    public function test_markerless_short_answer_essay_and_matching_are_inferred_and_answer_table_is_detached(): void
+    {
+        $paragraph = static fn (string $value): string => '<w:p><w:r><w:t xml:space="preserve">'
+            . htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</w:t></w:r></w:p>';
+        $table = static function (array $rows) use ($paragraph): string {
+            $xml = '<w:tbl>';
+            foreach ($rows as $row) {
+                $xml .= '<w:tr>';
+                foreach ($row as $cell) {
+                    $xml .= '<w:tc>' . $paragraph((string) $cell) . '</w:tc>';
+                }
+                $xml .= '</w:tr>';
+            }
+            return $xml . '</w:tbl>';
+        };
+
+        $path = $this->createRawDocx([
+            $paragraph('1. Isilah titik-titik berikut: Ibu kota Indonesia adalah ....'),
+            $paragraph('2. Jelaskan manfaat menjaga kebersihan lingkungan.'),
+            $paragraph('3. Pasangkan hewan dengan makanannya.'),
+            $table([
+                ['Hewan', 'Makanan'],
+                ['Kucing', 'Ikan'],
+                ['Sapi', 'Rumput'],
+            ]),
+            $table([
+                ['Nomor', 'Kunci Jawaban'],
+                ['1', 'Jakarta'],
+                ['2', 'Menjaga kesehatan dan mencegah penyakit.'],
+                ['3', '1-Ikan, 2-Rumput'],
+            ]),
+        ]);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+        $this->assertSame(3, $parsed['total']);
+        $this->assertSame(['SHORT_ANSWER', 'ESSAY', 'MATCHING'], array_column($parsed['questions'], 'question_type'));
+        $this->assertSame('Jakarta', $parsed['questions'][0]['source_answer_key']['text']);
+        $this->assertSame('Menjaga kesehatan dan mencegah penyakit.', $parsed['questions'][1]['source_answer_key']['text']);
+        $this->assertSame(2, count($parsed['questions'][2]['matching_pairs']));
+        foreach ($parsed['questions'] as $question) {
+            $this->assertStringNotContainsString('Kunci Jawaban', $question['stem']);
+            $this->assertSame('DETECTED_NEEDS_TEACHER_CONFIRMATION', $question['source_answer_key']['status']);
+        }
     }
 
     private function createRawDocx(array $paragraphXml, array $media = [], array $imageRelationships = [], ?string $numberingXml = null, array $chartRelationships = []): string
