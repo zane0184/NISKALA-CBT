@@ -53,6 +53,8 @@
                         <option value="MULTIPLE_RESPONSE">Pilihan Ganda Kompleks</option>
                         <option value="TRUE_FALSE">Benar / Salah</option>
                         <option value="TRUE_FALSE_GROUP">Benar / Salah Kelompok</option>
+                        <option value="MATCHING">Menjodohkan</option>
+                        <option value="SHORT_ANSWER">Jawaban Singkat</option>
                         <option value="ESSAY">Uraian / Esai</option>
                     </select>
                     @error('form.question_type')<span class="text-xs text-red-600">{{ $message }}</span>@enderror
@@ -116,6 +118,51 @@
                     <label class="flex items-center gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
                         <input wire:model="form.answer_key_confirmed" type="checkbox"> Saya sudah memastikan seluruh kunci pernyataan.
                     </label>
+                </div>
+            @endif
+
+            @if(($form['question_type'] ?? '') === 'MATCHING')
+                <div class="space-y-3">
+                    <div>
+                        <h3 class="font-bold text-sm">Pasangan menjodohkan</h3>
+                        <p class="text-xs text-textSecondary">Isi pernyataan di kolom kiri dan pasangan jawaban yang benar di kolom kanan.</p>
+                    </div>
+                    @foreach(($form['matching_pairs'] ?? []) as $index => $pair)
+                        <div class="grid gap-2 rounded-xl border border-cardBorder p-3 md:grid-cols-[90px_1fr_1fr_auto] md:items-start">
+                            <label class="space-y-1 text-xs font-semibold">Kode
+                                <input wire:model="form.matching_pairs.{{ $index }}.key" type="text" class="w-full rounded-lg border border-cardBorder p-2" maxlength="40">
+                            </label>
+                            <label class="space-y-1 text-xs font-semibold">Pernyataan
+                                <textarea wire:model="form.matching_pairs.{{ $index }}.left" rows="2" class="w-full rounded-lg border border-cardBorder p-2 text-sm"></textarea>
+                            </label>
+                            <label class="space-y-1 text-xs font-semibold">Pasangan jawaban
+                                <textarea wire:model="form.matching_pairs.{{ $index }}.right" rows="2" class="w-full rounded-lg border border-cardBorder p-2 text-sm"></textarea>
+                            </label>
+                            <button type="button" wire:click="removeMatchingPair({{ $index }})" class="text-xs font-semibold text-red-700">Hapus</button>
+                        </div>
+                    @endforeach
+                    <button type="button" wire:click="addMatchingPair" class="rounded-lg border border-indigo-200 px-3 py-2 text-xs font-semibold text-indigo-800">Tambah pasangan</button>
+                    @error('form.matching_pairs')<span class="text-xs text-red-600">{{ $message }}</span>@enderror
+                    @error('form.matching_pairs.*.left')<span class="text-xs text-red-600">{{ $message }}</span>@enderror
+                    @error('form.matching_pairs.*.right')<span class="text-xs text-red-600">{{ $message }}</span>@enderror
+                </div>
+            @endif
+
+            @if(($form['question_type'] ?? '') === 'SHORT_ANSWER')
+                <div class="space-y-3">
+                    <div>
+                        <h3 class="font-bold text-sm">Variasi jawaban yang diterima</h3>
+                        <p class="text-xs text-textSecondary">Masukkan setiap variasi sebagai satu jawaban. Periksa ejaan dan makna sebelum menyimpan.</p>
+                    </div>
+                    @foreach(($form['accepted_answers'] ?? []) as $index => $answer)
+                        <div class="flex items-center gap-2">
+                            <input wire:model="form.accepted_answers.{{ $index }}" type="text" class="w-full rounded-lg border border-cardBorder p-2 text-sm" placeholder="Variasi jawaban {{ $index + 1 }}">
+                            <button type="button" wire:click="removeAcceptedAnswer({{ $index }})" class="shrink-0 text-xs font-semibold text-red-700">Hapus</button>
+                        </div>
+                    @endforeach
+                    <button type="button" wire:click="addAcceptedAnswer" class="rounded-lg border border-indigo-200 px-3 py-2 text-xs font-semibold text-indigo-800">Tambah variasi jawaban</button>
+                    @error('form.accepted_answers')<span class="text-xs text-red-600">{{ $message }}</span>@enderror
+                    @error('form.accepted_answers.*')<span class="text-xs text-red-600">{{ $message }}</span>@enderror
                 </div>
             @endif
 

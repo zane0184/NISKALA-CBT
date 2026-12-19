@@ -1052,7 +1052,7 @@ class DocxQuestionParser
         $expandedBlocks = [];
         foreach ($blocks as $block) {
             $blockText = (string) ($block['text'] ?? '');
-            $segments = preg_split('/(?:\\t+| {3,})(?=[A-Ea-e][.)=:]\\s*)/u', $blockText) ?: [$blockText];
+            $segments = preg_split('/(?:\\t+| {2,})(?=[A-Ea-e][.)=:]\\s*)/u', $blockText) ?: [$blockText];
             if (count($segments) < 2 || ($block['locator']['kind'] ?? null) === 'table-row') {
                 $expandedBlocks[] = $block;
                 continue;
@@ -1170,6 +1170,9 @@ class DocxQuestionParser
             $blockUnsupported = [];
             $blockUnsupportedFeatures = [];
             $blockWarnings = [];
+            if (!$isTableRow && preg_match('/^\\s*\\|.*\\|\\s*$/u', $primaryText) === 1) {
+                $blockUnsupported[] = 'Baris menyerupai tabel pipe terdeteksi sebagai teks paragraph, bukan tabel Word OOXML. Buat ulang menggunakan Insert Table di Word atau perbaiki struktur soal secara manual.';
+            }
             if (!empty($block['has_media'])) {
                 $imageFragments = array_values(array_filter(
                     $blockSourceFragments,
@@ -1212,7 +1215,7 @@ class DocxQuestionParser
             // Recognize the current AKM/TKA type tags before their optional question number.
             $taggedQuestionMatch = [];
             $isTaggedQuestionStart = !$isTableRow
-                && preg_match('/^\s*(?:\((?:PGK|PG|B\s*\/\s*S|BS|BENAR\s*\/\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\s+SINGKAT)?|SHORT\s+ANSWER)\b[^)]*\)|\[(?:PGK|PG|B\s*\/\s*S|BS|BENAR\s*\/\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\s+SINGKAT)?|SHORT\s+ANSWER)\b[^]]*\])\s*\S/iu', $primaryText, $taggedQuestionMatch) === 1;
+                && preg_match('/(?:\\((?:PGK|PG|B\\s*\\/\\s*S|BS|BENAR\\s*\\/\\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\\s+SINGKAT)?|SHORT\\s+ANSWER)\\b[^)]*\\)|\\[(?:PGK|PG|B\\s*\\/\\s*S|BS|BENAR\\s*\\/\\s*SALAH|ESSAY|URAIAN|MENJODOHKAN|MATCHING|ISIAN(?:\\s+SINGKAT)?|SHORT\\s+ANSWER)\\b[^]]*\\])/iu', $primaryText, $taggedQuestionMatch) === 1;
             // A leading inline image with a stem is a valid first question even
             // when the teacher omitted its literal question number.
             if (!$isTableRow && $active === null && $rawQuestions === [] && $stimulus === null
@@ -1257,7 +1260,8 @@ class DocxQuestionParser
             $isNumericOptionParagraph = !$isPrimaryQuestionListParagraph
                 && $active !== null
                 && !$isTableRow
-                && $this->resolveType($active) === 'MULTIPLE_CHOICE'
+                && in_array($this->resolveType($active), ['MULTIPLE_CHOICE', 'UNSUPPORTED'], true)
+                && ($this->resolveType($active) !== 'UNSUPPORTED' || trim((string) ($active['hint'] ?? '')) === '')
                 && $this->isNumericChoiceStem($active)
                 && $this->belongsToNumericChoiceSequence($blocks, $blockIndex);
             if ($isNumericOptionParagraph) {
@@ -1411,6 +1415,14 @@ class DocxQuestionParser
                     $answerSection = false;
                 } else {
                     $answerLine = $primaryText;
+                    $answerNumbering = $block['automatic_number'] ?? null;
+                    if (is_array($answerNumbering)
+                        && ($answerNumbering['format'] ?? null) === 'decimal'
+                        && (int) ($answerNumbering['number'] ?? 0) > 0) {
+                        $answerLabel = (string) ($answerNumbering['label'] ?? $answerNumbering['number']);
+                        $answerSuffix = (string) ($answerNumbering['suffix'] ?? '.');
+                        $answerLine = $answerLabel . ($answerSuffix !== '' ? $answerSuffix : '.') . ' ' . $answerLine;
+                    }
                     $answerPairs = [];
                     if ($isTableRow && count($cells) >= 2) {
                         // Support answer-key tables with several number/key
@@ -2164,12 +2176,7 @@ class DocxQuestionParser
                     $raw['options'] = [];
                 }
             }
-            if (trim((string) ($raw['hint'] ?? '')) === ''
-                && count($raw['options'] ?? []) >= 2
-                && count($raw['options'] ?? []) <= 4) {
-                $raw['hint'] = 'PG';
-                $raw['inferred_type'] = true;
-            }
+            // Missing type markers are not silently treated as PG. A complete, explicitly labelled option structure may still be inferred above; otherwise the type remains UNSUPPORTED for teacher review.
             $type = $this->resolveType($raw);
             $mappedOptions = array_values($raw['options'] ?? []);
             $normalizedOptionTexts = array_values(array_unique(array_filter(array_map(
@@ -2191,16 +2198,26 @@ class DocxQuestionParser
                 fn (array $fragment): bool => !$this->sourceFragmentMatchesOptionText($fragment, $normalizedOptionTexts)
             ));
             $errors = [];
-            if (in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE'], true)) {
+            if (in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'UNSUPPORTED'], true)
+                && count($mappedOptions) >= 2
+                && count($mappedOptions) <= 4) {
                 // Word tables are traversed row-by-row, while teachers commonly
                 // place A/C on the first row and B/D on the second. Restore the
                 // logical option order before assigning normalized option keys.
-                usort($mappedOptions, static fn (array $left, array $right): int =>
-                    strcmp(
-                        strtoupper((string) ($left['option_key'] ?? '')),
-                        strtoupper((string) ($right['option_key'] ?? ''))
-                    )
+                $optionKeysBeforeNormalization = array_map(
+                    fn (array $option): string => strtoupper((string) ($option['option_key'] ?? '')),
+                    $mappedOptions
                 );
+                $hasUniqueExplicitLabels = count($optionKeysBeforeNormalization) === count(array_unique($optionKeysBeforeNormalization))
+                    && !in_array('', $optionKeysBeforeNormalization, true);
+                if ($hasUniqueExplicitLabels) {
+                    usort($mappedOptions, static fn (array $left, array $right): int =>
+                        strcmp(
+                            strtoupper((string) ($left['option_key'] ?? '')),
+                            strtoupper((string) ($right['option_key'] ?? ''))
+                        )
+                    );
+                }
                 foreach ($mappedOptions as $optionIndex => &$option) {
                     $content = (string) ($option['content'] ?? '');
                     $content = preg_replace('/^[A-E]\\s*[.)=:]\\s*/iu', '', $content) ?? $content;
@@ -2261,6 +2278,8 @@ class DocxQuestionParser
                     $sourceAnswerKey['status'] = 'INVALID';
                     $sourceAnswerKey['warning'] = $mapping['warning'];
                     $errors[] = $mapping['warning'];
+                } elseif (isset($mapping['normalized_answer'])) {
+                    $sourceAnswerKey['text'] = $mapping['normalized_answer'];
                 }
             } elseif ($sourceAnswerKey['status'] === 'AMBIGUOUS') {
                 $errors[] = $sourceAnswerKey['warning'];
@@ -2289,6 +2308,11 @@ class DocxQuestionParser
                 $detectedTypeLabel = $type === 'MULTIPLE_RESPONSE' ? 'PGK' : 'PG';
                 $warningsForQuestion[] = 'Jenis soal ' . $detectedTypeLabel . ' dikenali otomatis dari struktur pilihan jawaban. Guru tetap dapat mengubah jenis soal.';
             }
+            if ($type === 'UNSUPPORTED') {
+                $errors[] = trim((string) ($raw['hint'] ?? '')) !== ''
+                    ? 'Marker jenis soal tidak dikenali. Gunakan [PG], [PGK], [B/S], [MATCHING], [ISIAN], atau [ESSAY].'
+                    : 'Jenis soal belum dapat dipastikan karena marker tipe tidak ditemukan dan struktur jawaban tidak cukup untuk inferensi aman.';
+            }
             if ($stem === '') {
                 $errors[] = 'Teks soal belum ditemukan.';
             }
@@ -2304,8 +2328,8 @@ class DocxQuestionParser
                 ];
             }
             if ($type === 'MULTIPLE_CHOICE' || $type === 'MULTIPLE_RESPONSE') {
-                if (count($raw['options']) < 2 || count($raw['options']) > 5) {
-                    $errors[] = 'Pilihan ganda harus memiliki 2 sampai 5 opsi A-E.';
+                if (count($raw['options']) < 2 || count($raw['options']) > 4) {
+                    $errors[] = 'Pilihan ganda harus memiliki 2 sampai 4 opsi A-D.';
                 }
                 $keys = array_column($raw['options'], 'option_key');
                 if (count($keys) !== count(array_unique($keys))) {
@@ -2647,7 +2671,7 @@ class DocxQuestionParser
 
     private function extractInlineOptions(string $text): ?array
     {
-        $count = preg_match_all('/(?<![A-Za-z0-9])([A-E])\s*[.)=:]\s*/iu', $text, $matches, PREG_OFFSET_CAPTURE);
+        $count = preg_match_all('/(?<!\\S)([A-E])\s*[.)=:]\s*/iu', $text, $matches, PREG_OFFSET_CAPTURE);
         if ($count < 2) {
             return null;
         }
@@ -2697,8 +2721,8 @@ class DocxQuestionParser
             return 'UNSUPPORTED';
         }
 
-        // Without an explicit marker, PG and PGK cannot safely be distinguished.
-        return 'MULTIPLE_CHOICE';
+        // Fail closed: a missing marker is not evidence that the question is PG.
+        return 'UNSUPPORTED';
     }
 
     /**
@@ -2840,7 +2864,13 @@ class DocxQuestionParser
         }
         unset($option);
 
-        return ['options' => $options, 'statements' => $statements, 'valid' => true, 'warning' => null];
+        return [
+            'options' => $options,
+            'statements' => $statements,
+            'valid' => true,
+            'warning' => null,
+            'normalized_answer' => implode(', ', $resolvedKeys),
+        ];
     }
 
     private function answerTokens(string $answer): array

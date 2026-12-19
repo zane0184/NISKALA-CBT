@@ -796,7 +796,7 @@ class DocxQuestionDraftImporter
                 'Soal ini memuat gambar/media DOCX. Perbaikan otomatis ditahan agar media tidak hilang; gunakan alur pemulihan media dengan dokumen sumber.'
             );
 
-            $allowed = ['question_type', 'stem', 'difficulty', 'options', 'statements', 'default_points', 'explanation', 'answer_key_confirmed'];
+            $allowed = ['question_type', 'stem', 'difficulty', 'options', 'statements', 'matching_pairs', 'accepted_answers', 'default_points', 'explanation', 'answer_key_confirmed'];
             foreach ($allowed as $key) {
                 if (array_key_exists($key, $changes)) {
                     $source[$key] = $changes[$key];
