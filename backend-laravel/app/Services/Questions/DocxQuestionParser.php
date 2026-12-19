@@ -2200,7 +2200,6 @@ class DocxQuestionParser
                 }
                 if ($tableOptions !== []) {
                     foreach ($tableOptions as $tableOption) {
-                        $optionKey = strtoupper((string) ($tableOption['option_key'] ?? ''));
                         $cellIndex = (int) ($tableOption['_source_cell_index'] ?? -1);
                         unset($tableOption['_source_cell_index']);
                         $cellFragments = $block['cell_source_fragments'][$cellIndex] ?? [];
