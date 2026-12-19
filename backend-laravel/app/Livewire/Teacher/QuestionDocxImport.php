@@ -258,7 +258,7 @@ class QuestionDocxImport extends Component
             if (str_contains($reason, 'pilihan jawaban belum lengkap')
                 || str_contains($reason, 'Pilihan ganda harus memiliki')) {
                 return in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE'], true)
-                    && (count($options) < 2 || count($options) > 5);
+                    && (count($options) < 2 || count($options) > 4);
             }
             if (str_contains($reason, 'Soal menjodohkan memerlukan')) {
                 return $type === 'MATCHING' && count($question['matching_pairs'] ?? []) < 2;
