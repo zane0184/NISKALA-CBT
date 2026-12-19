@@ -717,16 +717,13 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             $this->assertSame(3, $parsed['total']);
             $questions = $parsed['questions'];
             $this->assertSame([
-                $tagged ? 'MULTIPLE_CHOICE' : 'UNSUPPORTED',
+                'MULTIPLE_CHOICE',
                 'MULTIPLE_RESPONSE',
                 'TRUE_FALSE_GROUP',
             ], array_column($questions, 'question_type'));
             if (!$tagged) {
-                $this->assertSame('NEEDS_REVIEW', $questions[0]['status'], 'Markerless type detection remains fail-closed.');
-                $this->assertContains(
-                    'Jenis soal belum dapat dipastikan karena marker tipe tidak ditemukan dan struktur jawaban tidak cukup untuk inferensi aman.',
-                    $questions[0]['errors']
-                );
+                $this->assertSame('READY', $questions[0]['status'], 'A complete A-D option structure and a single source key infer markerless PG.');
+                $this->assertSame('DETECTED_NEEDS_TEACHER_CONFIRMATION', $questions[0]['source_answer_key']['status']);
             }
             $this->assertSame('Apa manfaat air bersih?', $questions[0]['stem']);
             $this->assertStringContainsString('Air bersih penting', (string) ($questions[0]['stimulus']['content'] ?? ''));
@@ -744,9 +741,8 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             );
             foreach ($questions as $index => $question) {
                 if (!$tagged && $index === 0) {
-                    // The markerless PG remains UNSUPPORTED and fail-closed.
-                    $this->assertSame('NEEDS_REVIEW', $question['status']);
-                    $this->assertNotEmpty($question['errors']);
+                    $this->assertSame('READY', $question['status']);
+                    $this->assertSame([], $question['errors']);
                 } else {
                     $this->assertSame('READY', $question['status']);
                     $this->assertSame([], $question['errors']);
@@ -1082,7 +1078,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         foreach ($parsed['questions'] as $question) {
             $number = (int) $question['source_number'];
             $this->assertArrayHasKey($number, $expected);
-            $this->assertSame('MULTIPLE_CHOICE', $question['question_type'], 'Question ' . $number . ' must expose a PG preview.');
+            $this->assertSame('MULTIPLE_CHOICE', $question['question_type'], 'Question ' . $number . ' must expose a PG preview. Debug=' . json_encode(['options' => $question['options'], 'stem' => $question['stem'], 'errors' => $question['errors'], 'table_rows' => $question['table_rows']]));
             $this->assertSame(['A', 'B', 'C', 'D'], array_column($question['options'], 'option_key'));
             $this->assertSame($expected[$number], array_column($question['options'], 'content'));
         }
