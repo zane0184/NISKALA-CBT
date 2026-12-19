@@ -217,6 +217,50 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
         $this->assertStringContainsString('tanpa format', mb_strtolower(implode(' ', $question['errors'])));
     }
 
+    public function test_style_numbered_pg_options_wrapped_text_and_numbered_answer_key_survive_parse(): void
+    {
+        $numbering = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            . '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum>'
+            . '<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum>'
+            . '<w:num w:numId="21"><w:abstractNumId w:val="0"/></w:num>'
+            . '<w:num w:numId="22"><w:abstractNumId w:val="1"/></w:num>'
+            . '</w:numbering>';
+        $styles = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            . '<w:style w:type="paragraph" w:styleId="OptionBase"><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="21"/></w:numPr></w:pPr></w:style>'
+            . '<w:style w:type="paragraph" w:styleId="OptionStyle"><w:basedOn w:val="OptionBase"/></w:style>'
+            . '<w:style w:type="paragraph" w:styleId="AnswerKeyStyle"><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="22"/></w:numPr></w:pPr></w:style>'
+            . '</w:styles>';
+        $path = $this->createDocx([
+            $this->paragraph('1. (PG) Pilih jawaban yang tepat.'),
+            $this->paragraph('Opsi alfa bagian awal', $this->stylePr('OptionStyle')),
+            $this->paragraph('lanjutan opsi alfa pada baris berikutnya'),
+            $this->paragraph('Opsi beta', $this->stylePr('OptionStyle')),
+            $this->paragraph('Opsi gama', $this->stylePr('OptionStyle')),
+            $this->paragraph('Opsi delta', $this->stylePr('OptionStyle')),
+            $this->paragraph('KUNCI JAWABAN'),
+            $this->paragraph('A', $this->stylePr('AnswerKeyStyle')),
+        ], $numbering, $styles);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+
+        $this->assertSame(1, $parsed['total']);
+        $question = $parsed['questions'][0];
+        $this->assertSame(['A', 'B', 'C', 'D'], array_column($question['options'], 'option_key'));
+        $this->assertSame([
+            'Opsi alfa bagian awal lanjutan opsi alfa pada baris berikutnya',
+            'Opsi beta', 'Opsi gama', 'Opsi delta',
+        ], array_column($question['options'], 'content'));
+        $this->assertSame('A', $question['source_answer_key']['text']);
+        $this->assertSame('DETECTED_NEEDS_TEACHER_CONFIRMATION', $question['source_answer_key']['status']);
+    }
+
+    private function stylePr(string $styleId): string
+    {
+        return '<w:pPr><w:pStyle w:val="' . htmlspecialchars($styleId, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '"/></w:pPr>';
+    }
+
     private function paragraph(string $text, string $properties = ''): string
     {
         return '<w:p>' . $properties . '<w:r><w:t xml:space="preserve">'
@@ -239,7 +283,7 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
             . '<w:num w:numId="8"><w:abstractNumId w:val="3"/></w:num></w:numbering>';
     }
 
-    private function createDocx(array $blocks, ?string $numbering = null): string
+    private function createDocx(array $blocks, ?string $numbering = null, ?string $styles = null): string
     {
         $path = tempnam(sys_get_temp_dir(), 'cbt-pg-pgk-');
         if ($path === false) {
@@ -272,6 +316,9 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
         $zip->addFromString('word/document.xml', $document);
         if ($numbering !== null) {
             $zip->addFromString('word/numbering.xml', $numbering);
+        }
+        if ($styles !== null) {
+            $zip->addFromString('word/styles.xml', $styles);
         }
         $zip->close();
 
