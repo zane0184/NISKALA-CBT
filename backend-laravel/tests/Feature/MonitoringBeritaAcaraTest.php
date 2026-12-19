@@ -133,6 +133,51 @@ class MonitoringBeritaAcaraTest extends TestCase
         $this->postJson('/api/v1/exams/'.$exam->id.'/monitoring/participants/'.$participant->id.'/attendance',['attendance_status'=>'ABSENT'])->assertForbidden();
     }
 
+
+    public function test_reset_status_filter_returns_reset_attempt_without_hiding_attempt_history(): void
+    {
+        $tenant = $this->createTenant();
+        $admin = $this->createUserWithRole($tenant, 'ADMIN_MADRASAH', ['exam.monitor']);
+        $student = User::factory()->create(['name' => 'Peserta Reset']);
+        $unstartedStudent = User::factory()->create(['name' => 'Peserta Belum Attempt']);
+        $exam = Exam::factory()->create(['created_by' => $admin->id, 'status' => 'PUBLISHED', 'locked_at' => now()->subMinute(), 'start_at' => now()->subHour(), 'end_at' => now()->addHour()]);
+        $participant = ExamParticipant::factory()->create(['exam_id' => $exam->id, 'user_id' => $student->id]);
+        ExamParticipant::factory()->create(['exam_id' => $exam->id, 'user_id' => $unstartedStudent->id]);
+        $attempt = ExamAttempt::factory()->create(['exam_id' => $exam->id, 'participant_id' => $participant->id, 'status' => 'RESET']);
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/v1/exams/'.$exam->id.'/monitoring/participants?status=RESET')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.participant_id', $participant->id)
+            ->assertJsonPath('data.0.attempt.id', $attempt->id)
+            ->assertJsonPath('data.0.attempt.status', 'RESET');
+    }
+
+    public function test_requires_attention_filter_uses_started_at_when_last_activity_is_null(): void
+    {
+        $tenant = $this->createTenant();
+        $admin = $this->createUserWithRole($tenant, 'ADMIN_MADRASAH', ['exam.monitor']);
+        $student = User::factory()->create(['name' => 'Peserta Aktivitas Lama']);
+        $exam = Exam::factory()->create(['created_by' => $admin->id, 'status' => 'PUBLISHED', 'locked_at' => now()->subMinute(), 'start_at' => now()->subHour(), 'end_at' => now()->addHour()]);
+        $participant = ExamParticipant::factory()->create(['exam_id' => $exam->id, 'user_id' => $student->id]);
+        $attempt = ExamAttempt::factory()->create([
+            'exam_id' => $exam->id,
+            'participant_id' => $participant->id,
+            'status' => 'IN_PROGRESS',
+            'started_at' => now()->subMinutes(10),
+            'last_activity_at' => null,
+            'expires_at' => now()->addMinutes(30),
+        ]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/v1/exams/'.$exam->id.'/monitoring/participants?requires_attention=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.attempt.id', $attempt->id)
+            ->assertJsonPath('data.0.requires_attention', true);
+    }
+
     private function createTenant(): Tenant
     {
         $tenant=Tenant::factory()->create();

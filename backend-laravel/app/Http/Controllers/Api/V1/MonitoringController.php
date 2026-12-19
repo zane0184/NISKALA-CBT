@@ -126,7 +126,7 @@ class MonitoringController extends Controller
         $this->authorize('monitor', $exam);
 
         $filters = $request->validate([
-            'status' => ['nullable', 'string', 'in:NOT_STARTED,IN_PROGRESS,SUBMITTED,EXPIRED,LOCKED'],
+            'status' => ['nullable', 'string', 'in:NOT_STARTED,IN_PROGRESS,SUBMITTED,EXPIRED,LOCKED,RESET'],
             'search' => ['nullable', 'string', 'max:100'],
             'attendance_status' => ['nullable', 'string', 'in:UNMARKED,PRESENT,ABSENT,EXCUSED'],
             'room_name' => ['nullable', 'string', 'max:64'],
@@ -230,7 +230,7 @@ class MonitoringController extends Controller
             $query->where('exam_attempts.status', 'IN_PROGRESS')
                 ->where(function ($subQuery) use ($serverNow) {
                     $subQuery->where('exam_attempts.expires_at', '<', $serverNow)
-                        ->orWhere('exam_attempts.last_activity_at', '<', $serverNow->copy()->subMinutes(5));
+                        ->orWhereRaw('COALESCE(exam_attempts.last_activity_at, exam_attempts.started_at) < ?', [$serverNow->copy()->subMinutes(5)]);
                 });
         }
 
