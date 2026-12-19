@@ -143,6 +143,7 @@ class ExamManagement extends Component
     {
         if ($value === '__MANUAL__') {
             $this->activityName = trim((string) $this->manualActivityName);
+            $this->syncAutoExamTitle();
             return;
         }
 
