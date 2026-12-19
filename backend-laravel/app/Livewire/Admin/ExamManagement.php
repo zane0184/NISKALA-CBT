@@ -643,7 +643,23 @@ class ExamManagement extends Component
                     ->firstOrFail();
                 Gate::authorize('update', $exam);
                 abort_unless($exam->canBeEdited(), 403, 'Ujian yang telah diterbitkan tidak dapat diubah.');
-                abort_unless($exam->assessment?->teacher_subject_assignment_id === $lockedAssignment->id, 409, 'Penugasan ujian tidak dapat diganti setelah dibuat.');
+                $previousAssignmentId = $exam->assessment?->teacher_subject_assignment_id;
+                $previousAssignment = $previousAssignmentId
+                    ? TeacherSubjectAssignment::query()->whereKey($previousAssignmentId)->lockForUpdate()->first()
+                    : null;
+
+                // A DRAFT may change subject while retaining the same class and
+                // academic period. This keeps the participant roster stable while
+                // allowing a Guru to correct a mistaken subject selection.
+                abort_unless(
+                    $previousAssignment
+                    && (string) $previousAssignment->teacher_profile_id === (string) $lockedAssignment->teacher_profile_id
+                    && (string) $previousAssignment->rombel_id === (string) $lockedAssignment->rombel_id
+                    && (string) $previousAssignment->academic_year_id === (string) $lockedAssignment->academic_year_id
+                    && (string) $previousAssignment->semester_id === (string) $lockedAssignment->semester_id,
+                    409,
+                    'Penugasan hanya dapat diganti untuk mapel lain pada Guru, kelas, tahun ajaran, dan semester yang sama.'
+                );
 
                 $assessment = $exam->assessment;
                 $assessment->update($assessmentAttributes);
