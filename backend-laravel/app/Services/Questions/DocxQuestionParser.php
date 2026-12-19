@@ -2198,16 +2198,26 @@ class DocxQuestionParser
                 fn (array $fragment): bool => !$this->sourceFragmentMatchesOptionText($fragment, $normalizedOptionTexts)
             ));
             $errors = [];
-            if (in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE'], true)) {
+            if (in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'UNSUPPORTED'], true)
+                && count($mappedOptions) >= 2
+                && count($mappedOptions) <= 4) {
                 // Word tables are traversed row-by-row, while teachers commonly
                 // place A/C on the first row and B/D on the second. Restore the
                 // logical option order before assigning normalized option keys.
-                usort($mappedOptions, static fn (array $left, array $right): int =>
-                    strcmp(
-                        strtoupper((string) ($left['option_key'] ?? '')),
-                        strtoupper((string) ($right['option_key'] ?? ''))
-                    )
+                $optionKeysBeforeNormalization = array_map(
+                    fn (array $option): string => strtoupper((string) ($option['option_key'] ?? '')),
+                    $mappedOptions
                 );
+                $hasUniqueExplicitLabels = count($optionKeysBeforeNormalization) === count(array_unique($optionKeysBeforeNormalization))
+                    && !in_array('', $optionKeysBeforeNormalization, true);
+                if ($hasUniqueExplicitLabels) {
+                    usort($mappedOptions, static fn (array $left, array $right): int =>
+                        strcmp(
+                            strtoupper((string) ($left['option_key'] ?? '')),
+                            strtoupper((string) ($right['option_key'] ?? ''))
+                        )
+                    );
+                }
                 foreach ($mappedOptions as $optionIndex => &$option) {
                     $content = (string) ($option['content'] ?? '');
                     $content = preg_replace('/^[A-E]\\s*[.)=:]\\s*/iu', '', $content) ?? $content;
@@ -2268,6 +2278,8 @@ class DocxQuestionParser
                     $sourceAnswerKey['status'] = 'INVALID';
                     $sourceAnswerKey['warning'] = $mapping['warning'];
                     $errors[] = $mapping['warning'];
+                } elseif (isset($mapping['normalized_answer'])) {
+                    $sourceAnswerKey['text'] = $mapping['normalized_answer'];
                 }
             } elseif ($sourceAnswerKey['status'] === 'AMBIGUOUS') {
                 $errors[] = $sourceAnswerKey['warning'];
@@ -2762,7 +2774,13 @@ class DocxQuestionParser
             }
             unset($statement);
 
-            return ['options' => $options, 'statements' => $statements, 'valid' => true, 'warning' => null];
+            return [
+            'options' => $options,
+            'statements' => $statements,
+            'valid' => true,
+            'warning' => null,
+            'normalized_answer' => implode(', ', $resolvedKeys),
+        ];
         }
 
         if (!in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE'], true)) {
