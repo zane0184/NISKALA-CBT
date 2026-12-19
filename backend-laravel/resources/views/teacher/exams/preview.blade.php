@@ -151,15 +151,15 @@
                                         // prefix from its first text node only.
                                         if (!$prefixRemoved && $optionHtml !== '') {
                                             $previousLibxmlState = libxml_use_internal_errors(true);
-                                            $optionDocument = new \\DOMDocument('1.0', 'UTF-8');
+                                            $optionDocument = new \DOMDocument('1.0', 'UTF-8');
                                             $optionDocument->loadHTML('<?xml encoding="UTF-8"><div>'.$optionHtml.'</div>', LIBXML_NONET | LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
-                                            $optionXPath = new \\DOMXPath($optionDocument);
+                                            $optionXPath = new \DOMXPath($optionDocument);
                                             $firstTextNode = $optionXPath->query('//text()[normalize-space(.) != ""]')->item(0);
-                                            if ($firstTextNode instanceof \\DOMText) {
+                                            if ($firstTextNode instanceof \DOMText) {
                                                 $firstTextNode->nodeValue = $stripOptionPrefix($firstTextNode->nodeValue, $optionKey);
                                             }
                                             $container = $optionXPath->query('//div')->item(0);
-                                            if ($container instanceof \\DOMElement) {
+                                            if ($container instanceof \DOMElement) {
                                                 $optionHtml = '';
                                                 foreach ($container->childNodes as $childNode) {
                                                     $optionHtml .= $optionDocument->saveHTML($childNode);
