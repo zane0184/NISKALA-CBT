@@ -154,6 +154,15 @@ class QuestionDocxImportRepair extends Component
                 'text' => (string) ($statement['text'] ?? ''),
                 'is_true' => $statement['is_true'] ?? null,
             ], (array) ($payload['statements'] ?? []))),
+            'matching_pairs' => array_values(array_map(fn (array $pair): array => [
+                'key' => (string) ($pair['key'] ?? ''),
+                'left' => (string) ($pair['left'] ?? ''),
+                'right' => (string) ($pair['right'] ?? ''),
+            ], (array) ($payload['matching_pairs'] ?? []))),
+            'accepted_answers' => array_values(array_filter(
+                (array) ($payload['accepted_answers'] ?? []),
+                fn ($answer): bool => is_string($answer) && trim($answer) !== ''
+            )),
         ];
     }
 
@@ -199,7 +208,7 @@ class QuestionDocxImportRepair extends Component
         abort_unless($this->editingItemId, 422, 'Pilih item yang akan diperbaiki.');
 
         $validated = validator(['form' => $this->form], [
-            'form.question_type' => ['required', 'in:MULTIPLE_CHOICE,MULTIPLE_RESPONSE,TRUE_FALSE,TRUE_FALSE_GROUP,ESSAY'],
+            'form.question_type' => ['required', 'in:MULTIPLE_CHOICE,MULTIPLE_RESPONSE,TRUE_FALSE,TRUE_FALSE_GROUP,MATCHING,SHORT_ANSWER,ESSAY'],
             'form.stem' => ['required', 'string', 'max:12000'],
             'form.difficulty' => ['required', 'in:EASY,MEDIUM,HARD'],
             'form.default_points' => ['required', 'numeric', 'min:0', 'max:1000'],
@@ -213,14 +222,26 @@ class QuestionDocxImportRepair extends Component
             'form.statements.*.id' => ['required', 'string', 'max:40'],
             'form.statements.*.text' => ['required', 'string', 'max:12000'],
             'form.statements.*.is_true' => ['required', 'boolean'],
+            'form.matching_pairs' => ['sometimes', 'array', 'max:50'],
+            'form.matching_pairs.*.key' => ['required', 'string', 'max:40'],
+            'form.matching_pairs.*.left' => ['required', 'string', 'max:12000'],
+            'form.matching_pairs.*.right' => ['required', 'string', 'max:12000'],
+            'form.accepted_answers' => ['sometimes', 'array', 'max:20'],
+            'form.accepted_answers.*' => ['required', 'string', 'max:12000'],
         ])->validate();
 
         $payload = $validated['form'];
-        if (in_array($payload['question_type'], ['ESSAY', 'TRUE_FALSE_GROUP'], true)) {
+        if (in_array($payload['question_type'], ['ESSAY', 'TRUE_FALSE_GROUP', 'MATCHING', 'SHORT_ANSWER'], true)) {
             $payload['options'] = [];
         }
         if ($payload['question_type'] !== 'TRUE_FALSE_GROUP') {
             $payload['statements'] = [];
+        }
+        if ($payload['question_type'] !== 'MATCHING') {
+            $payload['matching_pairs'] = [];
+        }
+        if ($payload['question_type'] !== 'SHORT_ANSWER') {
+            $payload['accepted_answers'] = [];
         }
         try {
             $result = app(DocxQuestionDraftImporter::class)->repairItem($this->editingItemId, $payload);
