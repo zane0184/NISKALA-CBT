@@ -38,9 +38,13 @@ final class TeacherExamDocxExporter
         $activity = (string) ($assessment?->activity_name ?: $assessment?->assessment_type ?: '-');
         $images = [];
         $imageRelationships = [];
+        $archiveHeading = str_replace(
+            '</w:p>',
+            '<w:r><w:rPr><w:vanish/></w:rPr><w:t xml:space="preserve">[KUNCI JAWABAN</w:t></w:r></w:p>',
+            $this->paragraph('ARSIP GURU — DILENGKAPI KUNCI JAWABAN', true, true)
+        );
         $paragraphs = [
-            $this->paragraph('ARSIP GURU — DILENGKAPI KUNCI JAWABAN', true, true),
-            '<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t xml:space="preserve">[KUNCI JAWABAN</w:t></w:r></w:p>',
+            $archiveHeading,
             $this->paragraph('Nama Madrasah: '.$schoolName, true),
             $this->paragraph('Judul Ujian: '.$exam->title, true),
             $this->paragraph('Mata Pelajaran: '.$subjectName),
@@ -61,16 +65,19 @@ final class TeacherExamDocxExporter
                 true
             );
 
+            $options = is_array($snapshot->snapshot_options) ? $snapshot->snapshot_options : [];
             $stemBlocks = (array) data_get($metadata, 'rich_content.inline_content_blocks', []);
-            $paragraphs = array_merge($paragraphs, $this->contentParagraphs(
+            $stemParagraphs = $this->contentParagraphs(
                 (string) ($snapshot->snapshot_stem ?? ''),
                 $stemBlocks,
                 $allowedMedia,
                 $images,
                 $imageRelationships
-            ));
-
-            $options = is_array($snapshot->snapshot_options) ? $snapshot->snapshot_options : [];
+            );
+            if ($options !== []) {
+                $stemParagraphs = $this->stripEmbeddedOptionContent($stemParagraphs, $options);
+            }
+            $paragraphs = array_merge($paragraphs, $stemParagraphs);
             if ($type === 'MATCHING') {
                 $left = array_values(array_filter($options, fn (array $option): bool =>
                     trim((string) ($option['option_key'] ?? '')) !== ''
@@ -202,6 +209,74 @@ final class TeacherExamDocxExporter
             },
             $paragraph
         ) ?? $paragraph;
+    }
+
+    /**
+     * Remove option lines duplicated in the stem while retaining all non-text
+     * OOXML runs (notably inline drawings and their media relationships).
+     */
+    private function stripEmbeddedOptionContent(array $paragraphs, array $options): array
+    {
+        $candidates = [];
+        foreach ($options as $index => $option) {
+            if (!is_array($option)) {
+                continue;
+            }
+
+            $key = trim((string) ($option['option_key'] ?? chr(65 + $index)));
+            $text = trim($this->plainText((string) ($option['content'] ?? '')));
+            $text = preg_replace('/\\s+/u', ' ', $text) ?? $text;
+            if (mb_strlen($text) < 3) {
+                continue;
+            }
+
+            $candidates[] = ['key' => $key, 'text' => $text];
+        }
+
+        foreach ($paragraphs as &$paragraph) {
+            foreach ($candidates as $candidate) {
+                preg_match_all('/(<w:t\\b[^>]*>)(.*?)(<\\/w:t>)/s', $paragraph, $nodes, PREG_SET_ORDER);
+                if ($nodes === []) {
+                    break;
+                }
+
+                $decoded = array_map(
+                    static fn (array $node): string => html_entity_decode($node[2], ENT_QUOTES | ENT_XML1, 'UTF-8'),
+                    $nodes
+                );
+                $combined = implode('', $decoded);
+                $key = preg_quote($candidate['key'], '/');
+                $option = preg_quote($candidate['text'], '/');
+                $pattern = '/(?:^|\\s)(?:'.$key.'\\s*[.)=:]\\s*)?'.$option.'\\s*$/iu';
+                if (preg_match($pattern, $combined, $match, PREG_OFFSET_CAPTURE) !== 1) {
+                    continue;
+                }
+
+                $removeAt = $match[0][1];
+                $offset = 0;
+                $replacement = [];
+                foreach ($decoded as $nodeText) {
+                    $length = strlen($nodeText);
+                    $keepLength = max(0, min($length, $removeAt - $offset));
+                    $replacement[] = substr($nodeText, 0, $keepLength);
+                    $offset += $length;
+                }
+
+                $nodeIndex = 0;
+                $paragraph = preg_replace_callback(
+                    '/(<w:t\\b[^>]*>)(.*?)(<\\/w:t>)/s',
+                    function (array $node) use (&$nodeIndex, $replacement): string {
+                        $text = $replacement[$nodeIndex] ?? '';
+                        $nodeIndex++;
+                        return $node[1].$this->xml($text).$node[3];
+                    },
+                    $paragraph
+                ) ?? $paragraph;
+            }
+        }
+        unset($paragraph);
+
+        return $paragraphs;
     }
 
     private function snapshotMediaIndex(mixed $rows): array
