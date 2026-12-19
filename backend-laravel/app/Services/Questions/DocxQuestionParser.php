@@ -1484,8 +1484,15 @@ class DocxQuestionParser
             $isExplicitStimulusStart = preg_match('/^STIMULUS(?:\s*\[[A-Z0-9_-]+\])?\s*:?/iu', $primaryText) === 1;
             $isReadingPrompt = !$isQuestionStart
                 && preg_match('/^(?:BACA(?:LAH)?|CERMATI|SIMAK|PERHATIKAN)\b|^TEKS\s+BERIKUT\s+(?:UNTUK|DIGUNAKAN)\b/iu', $primaryText) === 1;
-            $isAnswerKeyLine = preg_match('/^(?:KUNCI(?:\s+JAWABAN)?|JAWABAN)\s*[:=]/iu', $primaryText) === 1;
-            $isAnswerSectionHeading = !$isAnswerKeyLine && preg_match('/^(?:[A-Z0-9][.)]\s*)?(?:KUNCI\s+JAWABAN\s+DAN\s+PEDOMAN\s+PENSKORAN|PEDOMAN\s+PENSKORAN|KUNCI(?:\s+JAWABAN)?|DAFTAR\s+JAWABAN|JAWABAN\s+SOAL|ANSWER\s+KEY)\b.*$/iu', $primaryText) === 1;
+            $answerSectionText = $isTableRow ? trim(implode(' ', array_filter(array_map('trim', $cells)))) : $primaryText;
+            $isAnswerKeyTableHeader = $isTableRow
+                && preg_match('/\\b(?:NOMOR|NO\\.?|SOAL)\\b/iu', $answerSectionText) === 1
+                && preg_match('/\\b(?:KUNCI|JAWABAN|ANSWER)\\b/iu', $answerSectionText) === 1;
+            $isAnswerKeyLine = preg_match('/^(?:KUNCI(?:\\s+JAWABAN)?|JAWABAN)\\s*[:=]/iu', $answerSectionText) === 1;
+            $isAnswerSectionHeading = !$isAnswerKeyLine && (
+                $isAnswerKeyTableHeader
+                || preg_match('/^(?:[A-Z0-9][.)]\\s*)?(?:KUNCI\\s+JAWABAN\\s+DAN\\s+PEDOMAN\\s+PENSKORAN|PEDOMAN\\s+PENSKORAN|KUNCI(?:\\s+JAWABAN)?|DAFTAR\\s+JAWABAN|JAWABAN\\s+SOAL|ANSWER\\s+KEY)\\b.*$/iu', $answerSectionText) === 1
+            );
 
             if ($isAnswerSectionHeading) {
                 if ($active !== null) {
@@ -2317,6 +2324,13 @@ class DocxQuestionParser
                     $raw['inferred_type'] = true;
                 }
             }
+            if (empty($raw['hint'])) {
+                $inferredHint = $this->inferQuestionTypeHintFromStructure($raw, $sourceKeyForInference);
+                if ($inferredHint !== null) {
+                    $raw['hint'] = $inferredHint;
+                    $raw['inferred_type'] = true;
+                }
+            }
             if ($this->isTrueFalseGroupHint($raw['hint'] ?? null)
                 && count($raw['statements'] ?? []) === 0
                 && count($raw['options'] ?? []) >= 3) {
@@ -2989,8 +3003,97 @@ class DocxQuestionParser
             return 'UNSUPPORTED';
         }
 
-        // Fail closed: a missing marker is not evidence that the question is PG.
+        $inferredHint = $this->inferQuestionTypeHintFromStructure($raw, (string) ($raw['source_answer_key']['text'] ?? ''));
+        if ($inferredHint !== null) {
+            return $this->resolveType(['hint' => $inferredHint]);
+        }
+
+        // Truly ambiguous or empty structures remain fail-closed.
         return 'UNSUPPORTED';
+    }
+
+    /**
+     * Infer markerless question types only from converging structural evidence.
+     * @param array<string, mixed> $raw
+     */
+    private function inferQuestionTypeHintFromStructure(array $raw, string $sourceAnswerKey = ''): ?string
+    {
+        $stem = mb_strtoupper(trim(implode(' ', array_map('strval', $raw['stem_parts'] ?? []))));
+        $options = array_values(array_filter(
+            $raw['options'] ?? [],
+            static fn (array $option): bool => trim((string) ($option['content'] ?? '')) !== ''
+        ));
+        $statements = array_values(array_filter(
+            $raw['statements'] ?? [],
+            static fn (array $statement): bool => trim((string) ($statement['text'] ?? '')) !== ''
+        ));
+        $key = mb_strtoupper(trim($sourceAnswerKey));
+        $keyWithoutLabel = preg_replace('/\\bPERNYATAAN\\s*/iu', '', $key) ?? $key;
+        $booleanTokens = $this->answerTokens($keyWithoutLabel);
+        $booleanValues = array_map(fn (string $token): ?bool => $this->booleanToken($token), $booleanTokens);
+        $keyTokens = preg_split('/(?:\\s*[,;|&+–—-]\\s*|\\s+DAN\\s+|\\s+)/u', $keyWithoutLabel, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        if ($this->isTrueFalseHeaderRowFromRaw($raw)
+            || ($statements !== [] && count($booleanTokens) === count($statements)
+                && $booleanTokens !== [] && !in_array(null, $booleanValues, true))) {
+            return 'B/S';
+        }
+
+        $tableRows = array_values($raw['table_rows'] ?? []);
+        $hasMatchingHeader = false;
+        foreach ($tableRows as $row) {
+            $rowText = mb_strtoupper(implode(' ', array_map('strval', $row)));
+            if (preg_match('/\\b(?:PREMIS|PERNYATAAN|KOLOM\\s+KIRI)\\b/u', $rowText) === 1
+                && preg_match('/\\b(?:PASANGAN|TARGET|JAWABAN|KOLOM\\s+KANAN)\\b/u', $rowText) === 1) {
+                $hasMatchingHeader = true;
+                break;
+            }
+        }
+        if (($hasMatchingHeader || preg_match('/\\b(?:JODOHKAN|PASANGKAN|CARI\\s+PASANGAN)\\b/u', $stem) === 1)
+            && count($tableRows) >= 2 && $options === []) {
+            return 'MATCHING';
+        }
+
+        if (count($options) >= 2 && count($options) <= 5) {
+            $keys = array_map(
+                static fn (array $option): string => strtoupper(trim((string) ($option['option_key'] ?? ''))),
+                $options
+            );
+            $expected = range('A', chr(ord('A') + count($options) - 1));
+            $sorted = $keys;
+            sort($sorted);
+            $completeOptions = count($keys) === count(array_unique($keys))
+                && !in_array('', $keys, true) && $sorted === $expected;
+            if ($completeOptions) {
+                $hasMultipleKeyTokens = count($keyTokens) > 1
+                    && count($keyTokens) <= count($options)
+                    && in_array(null, $booleanValues, true);
+                if ($hasMultipleKeyTokens
+                    || preg_match('/\\b(?:PILIH\\s+(?:DUA|2)|LEBIH\\s+DARI\\s+SATU|SEMUA\\s+JAWABAN)\\b/u', $stem) === 1) {
+                    return 'PGK';
+                }
+                return 'PG';
+            }
+        }
+
+        if ($options === [] && preg_match('/\\b(?:ISILAH|LENGKAPI\\s+(?:TITIK|KALIMAT)|JAWAB\\s+SINGKAT|ISIAN\\s+SINGKAT)\\b/u', $stem) === 1) {
+            return 'ISIAN';
+        }
+        if ($options === [] && preg_match('/\\b(?:JELASKAN|URAIKAN|CERITAKAN|PAPARKAN|TULISKAN\\s+PENDAPAT|MENGAPA\\s+DEMIKIAN)\\b/u', $stem) === 1) {
+            return 'ESSAY';
+        }
+
+        return null;
+    }
+
+    private function isTrueFalseHeaderRowFromRaw(array $raw): bool
+    {
+        foreach (($raw['table_rows'] ?? []) as $row) {
+            if ($this->isTrueFalseHeaderRow(array_values($row))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
