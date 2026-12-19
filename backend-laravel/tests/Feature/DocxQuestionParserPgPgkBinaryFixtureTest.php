@@ -115,6 +115,69 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
         $this->assertSame('DETECTED_NEEDS_TEACHER_CONFIRMATION', $question['source_answer_key']['status']);
     }
 
+    public function test_soal_b_indo_word_numbering_horizontal_lowercase_and_wrapped_options_are_recovered(): void
+    {
+        $numbering = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            . '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum>'
+            . '<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum>'
+            . '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>'
+            . '<w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num>'
+            . '<w:num w:numId="3"><w:abstractNumId w:val="1"/></w:num>'
+            . '<w:num w:numId="4"><w:abstractNumId w:val="1"/></w:num>'
+            . '<w:num w:numId="5"><w:abstractNumId w:val="1"/></w:num>'
+            . '</w:numbering>';
+        $path = $this->createDocx([
+            $this->paragraph('(PG) Pilih jawaban yang tepat.', $this->numPr(1)),
+            $this->paragraph('tanaman senang karena dirawat setiap hari                 c. tanaman paling baik disiram setiap pagi', $this->numPr(2)),
+            $this->paragraph('anak perempuan sedang menyiram tanaman                 d. seorang anak berkebun bersama ibunya', $this->numPr(2)),
+            $this->paragraph('(PG) Kata sifat yang tepat untuk mendeskripsikan kegiatan adalah ...', $this->numPr(1)),
+            $this->paragraph('a. cerdas' . "\t" . 'b. lincah' . "\u{00A0}\u{00A0}" . 'c. rajin' . "\t" . 'd. malas', $this->numPr(3)),
+            $this->paragraph('(PGK) Pilih dua jawaban yang benar.', $this->numPr(1)),
+            $this->paragraph('a. pilihan satu', $this->numPr(4)),
+            $this->paragraph('b.rendah hati', $this->numPr(4)),
+            $this->paragraph('c. pilihan tiga'),
+            $this->paragraph('d.'),
+            $this->paragraph('pilihan empat pada baris berikutnya'),
+            $this->paragraph('e. pilihan lima', $this->numPr(5)),
+        ], $numbering);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+        $this->assertSame(3, $parsed['total']);
+        $first = $parsed['questions'][0];
+        $this->assertSame(1, $first['source_number']);
+        $this->assertSame('WORD_AUTOMATIC_NUMBERING', $first['source_number_source']);
+        $this->assertSame(['A', 'B', 'C', 'D'], array_column($first['options'], 'option_key'));
+        $this->assertSame('tanaman senang karena dirawat setiap hari', $first['options'][0]['content']);
+        $this->assertSame('anak perempuan sedang menyiram tanaman', $first['options'][1]['content']);
+        $this->assertSame('tanaman paling baik disiram setiap pagi', $first['options'][2]['content']);
+        $this->assertSame('seorang anak berkebun bersama ibunya', $first['options'][3]['content']);
+        $this->assertSame(['cerdas', 'lincah', 'rajin', 'malas'], array_column($parsed['questions'][1]['options'], 'content'));
+        $third = $parsed['questions'][2];
+        $this->assertSame('MULTIPLE_RESPONSE', $third['question_type']);
+        $this->assertSame(['A', 'B', 'C', 'D', 'E'], array_column($third['options'], 'option_key'));
+        $this->assertSame('rendah hati', $third['options'][1]['content']);
+        $this->assertSame('pilihan empat pada baris berikutnya', $third['options'][3]['content']);
+    }
+
+    public function test_unformatted_question_and_options_are_retained_as_review_candidates(): void
+    {
+        $path = $this->createDocx([
+            $this->paragraph('Pilih jawaban yang paling tepat?'),
+            $this->paragraph('Pilihan pertama tanpa label'),
+            $this->paragraph('Pilihan kedua tanpa label'),
+            $this->paragraph('Pilihan ketiga tanpa label'),
+            $this->paragraph('Pilihan keempat tanpa label'),
+        ]);
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+        $this->assertSame(1, $parsed['total']);
+        $question = $parsed['questions'][0];
+        $this->assertSame('MULTIPLE_CHOICE', $question['question_type']);
+        $this->assertSame(['A', 'B', 'C', 'D'], array_column($question['options'], 'option_key'));
+        $this->assertSame('NEEDS_REVIEW', $question['status']);
+        $this->assertStringContainsString('tanpa format', mb_strtolower(implode(' ', $question['errors'])));
+    }
+
     private function paragraph(string $text, string $properties = ''): string
     {
         return '<w:p>' . $properties . '<w:r><w:t xml:space="preserve">'
