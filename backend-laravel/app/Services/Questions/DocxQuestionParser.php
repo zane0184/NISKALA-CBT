@@ -1790,7 +1790,7 @@ class DocxQuestionParser
                 $nextBlockIsAutomaticOption = is_array($automaticOptionCandidate)
                     && in_array(($automaticOptionCandidate['format'] ?? null), ['lowerLetter', 'upperLetter'], true)
                     && in_array((int) ($automaticOptionCandidate['number'] ?? 0), [1, 2, 3, 4, 5], true);
-                if ($pendingKey !== '' && !$isQuestionStart && !$answerSection
+                if ($pendingKey !== '' && !$isQuestionStart && !$answerSection && !$isReadingPrompt
                     && !$nextBlockIsAutomaticOption
                     && !preg_match('/^(?:KUNCI(?:\\s+JAWABAN)?|JAWABAN|STIMULUS|AKHIR\\s+STIMULUS)\\b/iu', $primaryText)) {
                     foreach ($active['options'] as &$pendingOption) {
