@@ -2279,6 +2279,51 @@ class DocxQuestionParser
         foreach ($rawQuestions as $raw) {
             $number = $raw['number'];
             $sourceKeyForInference = trim((string) ($answerKeys[(int) $number] ?? ''));
+            // Some Word table-to-paragraph fallbacks flatten a multi-column row
+            // into "unlabelled A | B. ... | C. ...". Recover only the strong
+            // trailing-pipe pattern when the remaining labels are a complete
+            // ordered B-E run; ordinary stem prose is never promoted to an option.
+            $lastStemPart = trim((string) end($raw['stem_parts']));
+            $rawOptionKeys = array_map(
+                static fn (array $option): string => strtoupper(trim((string) ($option['option_key'] ?? ''))),
+                $raw['options'] ?? []
+            );
+            $expectedFollowingKeys = count($rawOptionKeys) >= 2 && count($rawOptionKeys) <= 4
+                ? range('B', chr(ord('B') + count($rawOptionKeys) - 1))
+                : [];
+            $sortedFollowingKeys = $rawOptionKeys;
+            sort($sortedFollowingKeys);
+            if ($lastStemPart !== ''
+                && preg_match('/^(.+?)\\s*\\|$/u', $lastStemPart, $unlabelledFirstMatch) === 1
+                && $expectedFollowingKeys !== []
+                && $sortedFollowingKeys === $expectedFollowingKeys
+                && count($rawOptionKeys) === count(array_unique($rawOptionKeys))
+                && trim($unlabelledFirstMatch[1]) !== '') {
+                $firstOptionFragments = array_values(array_filter(
+                    $raw['source_fragments'] ?? [],
+                    static fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE'
+                        && (int) ($fragment['table_cell_index'] ?? 0) === 1
+                ));
+                $raw['options'][] = [
+                    'option_key' => 'A',
+                    'content' => trim($unlabelledFirstMatch[1]),
+                    'source_fragments' => $firstOptionFragments,
+                ];
+                array_pop($raw['stem_parts']);
+                if ($firstOptionFragments !== []) {
+                    $firstOptionTargets = array_fill_keys(array_map(
+                        static fn (array $fragment): string => (string) ($fragment['target'] ?? ''),
+                        $firstOptionFragments
+                    ), true);
+                    $raw['source_fragments'] = array_values(array_filter(
+                        $raw['source_fragments'] ?? [],
+                        static fn (array $fragment): bool => !(
+                            ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE'
+                            && isset($firstOptionTargets[(string) ($fragment['target'] ?? '')])
+                        )
+                    ));
+                }
+            }
             $inferenceText = mb_strtoupper(implode(' ', $raw['stem_parts'] ?? []));
             if (!isset($raw['expected_selections'])) {
                 $raw['expected_selections'] = $this->extractExpectedSelections($inferenceText);
@@ -2419,8 +2464,8 @@ class DocxQuestionParser
                     }
                     $left = trim((string) ($cells[0] ?? ''));
                     $right = trim((string) ($cells[1] ?? ''));
-                    if (preg_match('/^(?:premis|pernyataan|kolom kiri|soal)$/iu', $left) === 1
-                        && preg_match('/^(?:pasangan|target|jawaban|kolom kanan)$/iu', $right) === 1) {
+                    if (preg_match('/^(?:premis|pernyataan|kolom kiri|soal|hewan|nama|objek|istilah)$/iu', $left) === 1
+                        && preg_match('/^(?:pasangan|target|jawaban|kolom kanan|makanan|arti|keterangan)$/iu', $right) === 1) {
                         continue;
                     }
                     if ($left !== '' && $right !== '') {
@@ -2472,7 +2517,7 @@ class DocxQuestionParser
             if (!empty($raw['has_table_content']) || !empty($raw['stimulus']['has_table_content'])) {
                 $warningsForQuestion[] = 'Konten berasal dari tabel Word. Sistem membaca urutan baris dan sel; periksa kembali susunan tabel pada preview.';
             }
-            if (!empty($raw['table_unclassified'])) {
+            if (!empty($raw['table_unclassified']) && $type !== 'MATCHING') {
                 $errors[] = 'Struktur tabel belum dapat diklasifikasikan secara otomatis. Periksa dan koreksi isi tabel pada preview.';
             }
             if (!empty($raw['inferred_type'])) {
