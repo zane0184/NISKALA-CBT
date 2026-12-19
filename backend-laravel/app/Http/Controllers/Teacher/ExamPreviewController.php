@@ -30,15 +30,27 @@ final class ExamPreviewController extends Controller
         $activityName = trim((string) ($assessment?->activity_name ?? ''));
         $assessmentType = trim((string) ($assessment?->assessment_type ?? ''));
         $activity = $this->compactActivityName($activityName, $assessmentType);
-        $subject = $this->compactSubjectName((string) ($assessment?->subject?->name ?? ''));
-        $rombel = $this->compactRombelName((string) ($assessment?->teacherSubjectAssignment?->rombel?->name ?? ''));
-        $parts = array_filter([
-            'Arsip-soal',
-            $this->filenameToken(Str::lower($activity)),
-            $this->filenameToken($subject),
-            $this->filenameToken($rombel),
-        ], static fn (string $part): bool => $part !== '');
-        $filename = implode('-', $parts).'.docx';
+        $normalizedActivity = Str::lower($activityName.' '.$assessmentType);
+        $isManualActivity = str_contains($normalizedActivity, 'lainnya')
+            || str_contains($normalizedActivity, 'input manual');
+        $isMappedActivity = in_array($activity, ['Harian', 'ASTS', 'ASAS', 'ASAT', 'AM', 'TA.AM'], true);
+
+        if (!$isMappedActivity && !$isManualActivity) {
+            // Keep the legacy title-only filename for unclassified/legacy exams.
+            // Only recognized assessment activities use the compact schedule format.
+            $slug = Str::slug((string) $exam->title) ?: 'ujian';
+            $filename = 'Arsip-Soal-'.substr($slug, 0, 40).'.docx';
+        } else {
+            $subject = $this->compactSubjectName((string) ($assessment?->subject?->name ?? ''));
+            $rombel = $this->compactRombelName((string) ($assessment?->teacherSubjectAssignment?->rombel?->name ?? ''));
+            $parts = array_filter([
+                'Arsip-soal',
+                $this->filenameToken(Str::lower($activity)),
+                $this->filenameToken($subject),
+                $this->filenameToken($rombel),
+            ], static fn (string $part): bool => $part !== '');
+            $filename = implode('-', $parts).'.docx';
+        }
 
         return response($binary, 200, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
