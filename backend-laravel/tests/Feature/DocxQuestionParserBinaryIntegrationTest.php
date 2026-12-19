@@ -742,9 +742,15 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
                     'expected_selections' => $questions[1]['expected_selections'] ?? null,
                 ])
             );
-            foreach ($questions as $question) {
-                $this->assertSame('READY', $question['status']);
-                $this->assertSame([], $question['errors']);
+            foreach ($questions as $index => $question) {
+                if (!$tagged && $index === 0) {
+                    // The markerless PG remains UNSUPPORTED and fail-closed.
+                    $this->assertSame('NEEDS_REVIEW', $question['status']);
+                    $this->assertNotEmpty($question['errors']);
+                } else {
+                    $this->assertSame('READY', $question['status']);
+                    $this->assertSame([], $question['errors']);
+                }
                 $this->assertStringNotContainsString('Kunci Jawaban', $question['stem']);
             }
         }
