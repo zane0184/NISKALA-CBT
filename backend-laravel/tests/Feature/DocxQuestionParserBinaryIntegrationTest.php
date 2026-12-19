@@ -716,12 +716,18 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             $parsed = app(DocxQuestionParser::class)->parse($path);
             $this->assertSame(3, $parsed['total']);
             $questions = $parsed['questions'];
-            $this->assertSame(['UNSUPPORTED', 'MULTIPLE_RESPONSE', 'TRUE_FALSE_GROUP'], array_column($questions, 'question_type'));
-            $this->assertSame('NEEDS_REVIEW', $questions[0]['status'], 'Markerless type detection remains fail-closed.');
-            $this->assertContains(
-                'Jenis soal belum dapat dipastikan karena marker tipe tidak ditemukan dan struktur jawaban tidak cukup untuk inferensi aman.',
-                $questions[0]['errors']
-            );
+            $this->assertSame([
+                $tagged ? 'MULTIPLE_CHOICE' : 'UNSUPPORTED',
+                'MULTIPLE_RESPONSE',
+                'TRUE_FALSE_GROUP',
+            ], array_column($questions, 'question_type'));
+            if (!$tagged) {
+                $this->assertSame('NEEDS_REVIEW', $questions[0]['status'], 'Markerless type detection remains fail-closed.');
+                $this->assertContains(
+                    'Jenis soal belum dapat dipastikan karena marker tipe tidak ditemukan dan struktur jawaban tidak cukup untuk inferensi aman.',
+                    $questions[0]['errors']
+                );
+            }
             $this->assertSame('Apa manfaat air bersih?', $questions[0]['stem']);
             $this->assertStringContainsString('Air bersih penting', (string) ($questions[0]['stimulus']['content'] ?? ''));
             $this->assertSame($questions[0]['stimulus']['id'], $questions[1]['stimulus']['id']);
