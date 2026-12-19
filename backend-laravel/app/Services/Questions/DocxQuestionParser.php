@@ -2020,14 +2020,14 @@ class DocxQuestionParser
                     $tableOptions = $this->extractTableOptions($optionCells, $hint);
                     if ($tableOptions !== []) {
                         foreach ($tableOptions as $tableOption) {
-                            $optionKey = strtoupper((string) ($tableOption['option_key'] ?? ''));
-                            $cellIndex = (int) ($tableOption['_source_cell_index'] ?? -1) + ($tableHeaderContainsQuestion ? 1 : 0);
-                        unset($tableOption['_source_cell_index']);
-                        $cellFragments = $block['cell_source_fragments'][$cellIndex] ?? [];
-                        $tableOption['source_fragments'] = array_values(array_filter(
-                            $cellFragments,
-                            fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE'
-                        ));
+                            $cellIndex = (int) ($tableOption['_source_cell_index'] ?? -1)
+                                + ($tableHeaderContainsQuestion ? 1 : 0);
+                            unset($tableOption['_source_cell_index']);
+                            $cellFragments = $block['cell_source_fragments'][$cellIndex] ?? [];
+                            $tableOption['source_fragments'] = array_values(array_filter(
+                                $cellFragments,
+                                fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE'
+                            ));
                             $active['options'][] = $tableOption;
                         }
                     } elseif (count(array_filter($optionCells, fn ($cell) => trim((string) $cell) !== '')) > 0) {
