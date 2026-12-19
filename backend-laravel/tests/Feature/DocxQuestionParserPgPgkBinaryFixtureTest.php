@@ -131,7 +131,7 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
             $this->paragraph('tanaman senang karena dirawat setiap hari                 c. tanaman paling baik disiram setiap pagi', $this->numPr(2)),
             $this->paragraph('anak perempuan sedang menyiram tanaman                 d. seorang anak berkebun bersama ibunya', $this->numPr(2)),
             $this->paragraph('(PG) Kata sifat yang tepat untuk mendeskripsikan kegiatan adalah ...', $this->numPr(1)),
-            $this->paragraph('a. cerdas' . "\\t" . 'b. lincah' . "\\u{00A0}\\u{00A0}" . 'c. rajin' . "\\t" . 'd. malas'),
+            $this->paragraph('a. cerdas' . "\t" . 'b. lincah' . "\u{00A0}\u{00A0}" . 'c. rajin' . "\t" . 'd. malas'),
             $this->paragraph('(PGK) Pilih dua jawaban yang benar.', $this->numPr(1)),
             $this->paragraph('a. pilihan satu'),
             $this->paragraph('b.rendah hati'),
