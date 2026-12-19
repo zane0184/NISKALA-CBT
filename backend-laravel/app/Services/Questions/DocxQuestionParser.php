@@ -1052,7 +1052,7 @@ class DocxQuestionParser
         $expandedBlocks = [];
         foreach ($blocks as $block) {
             $blockText = (string) ($block['text'] ?? '');
-            $segments = preg_split('/(?:\\t+| {2,})(?=[A-Ea-e][.)=:]\\s*)/u', $blockText) ?: [$blockText];
+            $segments = preg_split('/(?:\\t+|[ \\x{00A0}\\p{Z}]{2,})(?=[A-Ea-e][.)=:][\\s\\p{Z}]*)/u', $blockText) ?: [$blockText];
             if (count($segments) < 2 || ($block['locator']['kind'] ?? null) === 'table-row') {
                 $expandedBlocks[] = $block;
                 continue;
@@ -1301,6 +1301,20 @@ class DocxQuestionParser
                     && preg_match($questionPattern, $primaryText, $tableQuestionMatch) === 1
                     && trim((string) ($tableQuestionMatch[3] ?? '')) !== '')
                 : ($isExplicitQuestionStart || $isAutomaticQuestionStart);
+            $isUnformattedQuestionCandidate = !$isTableRow && !$answerSection && $primaryText !== ''
+                && preg_match('/(?:\\?|…|\\.\\.\\.|\\b(?:adalah|ialah|yaitu))\\s*$/iu', $primaryText) === 1
+                && $this->isUnformattedPgOptionRun($blocks, $blockIndex + 1);
+            if (!$isQuestionStart && $isUnformattedQuestionCandidate
+                && ($active === null || !empty($active['unformatted_option_candidates']))) {
+                if ($active !== null) {
+                    $rawQuestions[] = $active;
+                    $active = null;
+                }
+                $isTaggedQuestionStart = true;
+                $isExplicitQuestionStart = true;
+                $questionMatch = ['', '', (string) ($lastDetectedQuestionNumber + 1), $primaryText];
+                $isQuestionStart = true;
+            }
             if ($isAutomaticQuestionStart) {
                 $questionMatch = ['', '', (string) $automaticNumber['number'], $primaryText];
             }
@@ -1679,6 +1693,21 @@ class DocxQuestionParser
             }
 
             if ($active !== null && !$isOptionParagraph) {
+                $pendingKey = strtoupper((string) ($active['pending_option_media_key'] ?? ''));
+                if ($pendingKey !== '' && !$isQuestionStart && !$answerSection
+                    && !preg_match('/^(?:KUNCI(?:\\s+JAWABAN)?|JAWABAN|STIMULUS|AKHIR\\s+STIMULUS)\\b/iu', $primaryText)) {
+                    foreach ($active['options'] as &$pendingOption) {
+                        if (strtoupper((string) ($pendingOption['option_key'] ?? '')) === $pendingKey
+                            && trim((string) ($pendingOption['content'] ?? '')) === '') {
+                            $pendingOption['content'] = trim($primaryText);
+                            $pendingOption['source_fragments'] = array_merge($pendingOption['source_fragments'] ?? [], $blockSourceFragments);
+                            unset($pendingOption);
+                            unset($active['pending_option_media_key']);
+                            continue 2;
+                        }
+                    }
+                    unset($pendingOption);
+                }
                 unset($active['pending_option_media_key']);
             }
 
@@ -1929,7 +1958,7 @@ class DocxQuestionParser
             if ($active !== null
                 && is_array($automaticOption)
                 && in_array(($automaticOption['format'] ?? null), ['lowerLetter', 'upperLetter'], true)
-                && in_array((int) ($automaticOption['number'] ?? 0), [1, 2, 3, 4], true)
+                && in_array((int) ($automaticOption['number'] ?? 0), [1, 2, 3, 4, 5], true)
                 && $primaryText !== ''
                 && !preg_match('/^[A-E]\s*[.)=:]\s*/iu', $primaryText)) {
                 $optionKey = chr(64 + (int) $automaticOption['number']);
@@ -2117,6 +2146,27 @@ class DocxQuestionParser
                 $active['pending_option_media_key'] = $optionKey;
                 continue;
             }
+            if ($active !== null && !$isTableRow && ($active['options'] ?? []) === []
+                && in_array(mb_strtoupper(trim((string) ($active['hint'] ?? ''))), ['', 'PG', 'PGK'], true)
+                && preg_match('/(?:\\?|…|\\.\\.\\.|\\b(?:adalah|ialah|yaitu))\\s*$/iu', trim((string) end($active['stem_parts']))) === 1
+                && $this->isUnformattedPgOptionRun($blocks, $blockIndex)) {
+                $active['hint'] = $active['hint'] ?: 'PG';
+                $active['inferred_type'] = true;
+                $active['unformatted_option_candidates'] = true;
+                $active['options'][] = ['option_key' => 'A', 'content' => $text, 'source_fragments' => $blockSourceFragments];
+                continue;
+            }
+            if ($active !== null && !empty($active['unformatted_option_candidates'])
+                && !$isQuestionStart && !$isTableRow && $primaryText !== ''
+                && count($active['options'] ?? []) < 5
+                && !preg_match('/^(?:KUNCI(?:\\s+JAWABAN)?|JAWABAN|STIMULUS|AKHIR\\s+STIMULUS)\\b/iu', $primaryText)) {
+                $active['options'][] = [
+                    'option_key' => chr(65 + count($active['options'])),
+                    'content' => $primaryText,
+                    'source_fragments' => $blockSourceFragments,
+                ];
+                continue;
+            }
             $active['stem_parts'][] = $text;
         }
 
@@ -2200,7 +2250,7 @@ class DocxQuestionParser
             $errors = [];
             if (in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'UNSUPPORTED'], true)
                 && count($mappedOptions) >= 2
-                && count($mappedOptions) <= 4) {
+                && count($mappedOptions) <= 5) {
                 // Word tables are traversed row-by-row, while teachers commonly
                 // place A/C on the first row and B/D on the second. Restore the
                 // logical option order before assigning normalized option keys.
@@ -2308,6 +2358,9 @@ class DocxQuestionParser
                 $detectedTypeLabel = $type === 'MULTIPLE_RESPONSE' ? 'PGK' : 'PG';
                 $warningsForQuestion[] = 'Jenis soal ' . $detectedTypeLabel . ' dikenali otomatis dari struktur pilihan jawaban. Guru tetap dapat mengubah jenis soal.';
             }
+            if (!empty($raw['unformatted_option_candidates'])) {
+                $errors[] = 'Pilihan PG/PGK tanpa format nomor atau huruf dipisahkan sebagai kandidat dan wajib ditinjau Guru.';
+            }
             if ($type === 'UNSUPPORTED') {
                 $errors[] = trim((string) ($raw['hint'] ?? '')) !== ''
                     ? 'Marker jenis soal tidak dikenali. Gunakan [PG], [PGK], [B/S], [MATCHING], [ISIAN], atau [ESSAY].'
@@ -2328,8 +2381,8 @@ class DocxQuestionParser
                 ];
             }
             if ($type === 'MULTIPLE_CHOICE' || $type === 'MULTIPLE_RESPONSE') {
-                if (count($raw['options']) < 2 || count($raw['options']) > 4) {
-                    $errors[] = 'Pilihan ganda harus memiliki 2 sampai 4 opsi A-D.';
+                if (count($raw['options']) < 2 || count($raw['options']) > 5) {
+                    $errors[] = 'Pilihan ganda harus memiliki 2 sampai 5 opsi A-E.';
                 }
                 $keys = array_column($raw['options'], 'option_key');
                 if (count($keys) !== count(array_unique($keys))) {
@@ -2636,6 +2689,32 @@ class DocxQuestionParser
     {
         $hint = mb_strtoupper((string) $hint);
         return str_contains($hint, 'PGK') || str_contains($hint, 'MULTIPLE RESPONSE');
+    }
+
+    /**
+     * Detect consecutive plain paragraphs that are plausible PG/PGK options.
+     * They remain review candidates rather than being treated as a trusted key.
+     */
+    private function isUnformattedPgOptionRun(array $blocks, int $startIndex): bool
+    {
+        $count = 0;
+        $total = count($blocks);
+        for ($index = $startIndex; $index < $total && $index < $startIndex + 5; $index++) {
+            $block = $blocks[$index];
+            if (($block['locator']['kind'] ?? null) === 'table-row'
+                || is_array($block['automatic_number'] ?? null)) {
+                break;
+            }
+            $value = trim((string) ($block['text'] ?? ''));
+            if ($value === ''
+                || preg_match('/^[A-Ea-e][\\s\\p{Z}]*[.)=:]/u', $value) === 1
+                || preg_match('/^(?:(?:SOAL|NOMOR)\\s*)?\\d{1,3}[.):=-]/iu', $value) === 1
+                || preg_match('/^(?:KUNCI(?:\\s+JAWABAN)?|JAWABAN|STIMULUS|AKHIR\\s+STIMULUS)\\b/iu', $value) === 1) {
+                break;
+            }
+            $count++;
+        }
+        return $count >= 2 && $count <= 5;
     }
 
     private function extractTableOptions(array $cells, ?string $hint): array
