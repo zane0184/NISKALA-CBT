@@ -169,15 +169,11 @@ class ExamManagement extends Component
         $this->titleManuallyEdited = true;
     }
 
-    private function syncAutoExamTitle(?TeacherSubjectAssignment $assignment = null): void
+    private function buildAutoExamTitle(?TeacherSubjectAssignment $assignment, ?string $activityName = null): ?string
     {
-        if ($this->titleManuallyEdited || trim((string) $this->activityName) === '' || ($assignment === null && trim((string) $this->selectedAssignmentId) === '')) {
-            return;
-        }
-
-        $assignment ??= $this->activeAssignmentForCurrentTeacher();
-        if (!$assignment) {
-            return;
+        $activityName = trim((string) ($activityName ?? $this->activityName));
+        if (!$assignment || $activityName === '') {
+            return null;
         }
 
         $assignment->loadMissing(['subject', 'rombel.gradeLevel']);
@@ -192,8 +188,21 @@ class ExamManagement extends Component
             $class = $rombelName !== '' ? $rombelName : $gradeName;
         }
 
-        if ($subject !== '' && $class !== '') {
-            $this->title = trim($this->activityName) . ' ' . $subject . ' - ' . $class;
+        return $subject !== '' && $class !== ''
+            ? $activityName . ' ' . $subject . ' - ' . $class
+            : null;
+    }
+
+    private function syncAutoExamTitle(?TeacherSubjectAssignment $assignment = null): void
+    {
+        if ($this->titleManuallyEdited || trim((string) $this->activityName) === '' || ($assignment === null && trim((string) $this->selectedAssignmentId) === '')) {
+            return;
+        }
+
+        $assignment ??= $this->activeAssignmentForCurrentTeacher();
+        $generatedTitle = $this->buildAutoExamTitle($assignment);
+        if ($generatedTitle !== null) {
+            $this->title = $generatedTitle;
         }
     }
 
@@ -213,6 +222,7 @@ class ExamManagement extends Component
     {
         if ($this->selectedActivityPreset === '__MANUAL__') {
             $this->activityName = trim((string) $value);
+            $this->syncAutoExamTitle();
         }
     }
 
@@ -325,6 +335,12 @@ class ExamManagement extends Component
             : '__MANUAL__';
         $this->manualActivityName = $this->selectedActivityPreset === '__MANUAL__' ? $savedActivityName : '';
         $this->activityName = $savedActivityName;
+        // Treat an existing generated title as automatic so a subject change
+        // refreshes it; preserve titles that differ because a user customized them.
+        $savedAssignment = $this->activeAssignmentForCurrentTeacher();
+        $savedGeneratedTitle = $this->buildAutoExamTitle($savedAssignment, $savedActivityName);
+        $this->titleManuallyEdited = $savedGeneratedTitle === null
+            || trim((string) $this->title) !== $savedGeneratedTitle;
         $this->assessmentPurpose = $assessment->description ?? '';
         $this->autoFilledAssessmentPurpose = '';
         $this->assessmentOrigin = $assessment->assessment_origin ?? 'INTERNAL';
