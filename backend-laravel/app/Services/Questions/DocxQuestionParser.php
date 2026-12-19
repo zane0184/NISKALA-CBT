@@ -2304,6 +2304,15 @@ class DocxQuestionParser
                     static fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE'
                         && (int) ($fragment['table_cell_index'] ?? 0) === 1
                 ));
+                if ($firstOptionFragments === []) {
+                    $unlocatedImages = array_values(array_filter(
+                        $raw['source_fragments'] ?? [],
+                        static fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE'
+                    ));
+                    if (count($unlocatedImages) === 1) {
+                        $firstOptionFragments = $unlocatedImages;
+                    }
+                }
                 $raw['options'][] = [
                     'option_key' => 'A',
                     'content' => trim($unlabelledFirstMatch[1]),
