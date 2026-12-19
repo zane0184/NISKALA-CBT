@@ -24,7 +24,6 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
     public function test_pg_reads_word_auto_numbering_for_question_and_answer_key(): void
     {
         $numbering = $this->numberingXml();
-        $numPr = $this->numPr();
         $path = $this->createDocx([
             $this->paragraph('(PG) Pilih jawaban yang tepat.', $numPr(7)),
             $this->paragraph('a. Opsi pertama'),
