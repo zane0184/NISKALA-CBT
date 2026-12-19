@@ -50,7 +50,8 @@ class DocxQuestionParser
             $xml = $this->validatePackage($zip);
             $relationships = $this->readDocumentRelationshipMap($zip);
             $numberingDefinitions = $this->readNumberingDefinitions($zip);
-            $blocks = $this->readOrderedBlocks($xml, $relationships, $zip, $numberingDefinitions);
+            $styleNumberingDefinitions = $this->readStyleNumberingDefinitions($zip);
+            $blocks = $this->readOrderedBlocks($xml, $relationships, $zip, $numberingDefinitions, $styleNumberingDefinitions);
         } finally {
             $zip->close();
             @unlink($safePath);
@@ -455,10 +456,74 @@ class DocxQuestionParser
         return $definitions;
     }
 
-    private function paragraphAutomaticNumber(DOMElement $paragraph, \DOMXPath $xpath, array $definitions, array &$counters): ?array
+    private function readStyleNumberingDefinitions(ZipArchive $zip): array
     {
-        $numId = trim((string) ($xpath->query('./w:pPr/w:numPr/w:numId/@w:val', $paragraph)->item(0)?->nodeValue ?? ''));
-        $level = (int) ($xpath->query('./w:pPr/w:numPr/w:ilvl/@w:val', $paragraph)->item(0)?->nodeValue ?? 0);
+        $xml = $zip->getFromName('word/styles.xml');
+        if (!is_string($xml) || $xml === '') {
+            return [];
+        }
+        if (strlen($xml) > 1024 * 1024) {
+            throw ValidationException::withMessages(['docx' => 'Definisi gaya Word terlalu besar.']);
+        }
+        $this->assertSafeXml($xml);
+        $document = new DOMDocument();
+        if (!$document->loadXML($xml, LIBXML_NONET | LIBXML_NOBLANKS | LIBXML_COMPACT)) {
+            throw ValidationException::withMessages(['docx' => 'Definisi gaya Word tidak dapat dibaca.']);
+        }
+
+        $wordNs = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+        $xpath = new \DOMXPath($document);
+        $styles = [];
+        foreach ($xpath->query('//*[local-name()="style"]') as $styleNode) {
+            if (!$styleNode instanceof DOMElement || $styleNode->getAttributeNS($wordNs, 'type') !== 'paragraph') {
+                continue;
+            }
+            $styleId = trim($styleNode->getAttributeNS($wordNs, 'styleId'));
+            if ($styleId === '') {
+                continue;
+            }
+            $basedOnNode = $xpath->query('./*[local-name()="basedOn"]', $styleNode)->item(0);
+            $numIdNode = $xpath->query('./*[local-name()="pPr"]/*[local-name()="numPr"]/*[local-name()="numId"]', $styleNode)->item(0);
+            $levelNode = $xpath->query('./*[local-name()="pPr"]/*[local-name()="numPr"]/*[local-name()="ilvl"]', $styleNode)->item(0);
+            $styles[$styleId] = [
+                'based_on' => $basedOnNode instanceof DOMElement ? trim($basedOnNode->getAttributeNS($wordNs, 'val')) : '',
+                'num_id' => $numIdNode instanceof DOMElement ? trim($numIdNode->getAttributeNS($wordNs, 'val')) : '',
+                'level' => $levelNode instanceof DOMElement ? (int) $levelNode->getAttributeNS($wordNs, 'val') : null,
+            ];
+        }
+        return $styles;
+    }
+
+    private function paragraphAutomaticNumber(
+        DOMElement $paragraph,
+        \DOMXPath $xpath,
+        array $definitions,
+        array &$counters,
+        array $styleDefinitions = []
+    ): ?array {
+        $directNumId = trim((string) ($xpath->query('./w:pPr/w:numPr/w:numId/@w:val', $paragraph)->item(0)?->nodeValue ?? ''));
+        $directLevelNode = $xpath->query('./w:pPr/w:numPr/w:ilvl/@w:val', $paragraph)->item(0);
+        $numId = $directNumId;
+        $level = $directLevelNode !== null ? (int) $directLevelNode->nodeValue : 0;
+        if ($numId === '') {
+            $styleId = trim((string) ($xpath->query('./w:pPr/w:pStyle/@w:val', $paragraph)->item(0)?->nodeValue ?? ''));
+            $visited = [];
+            for ($depth = 0; $styleId !== '' && $depth < 32 && !isset($visited[$styleId]); $depth++) {
+                $visited[$styleId] = true;
+                $style = $styleDefinitions[$styleId] ?? null;
+                if (!is_array($style)) {
+                    break;
+                }
+                if (($style['num_id'] ?? '') !== '') {
+                    $numId = (string) $style['num_id'];
+                    if ($directLevelNode === null && isset($style['level'])) {
+                        $level = (int) $style['level'];
+                    }
+                    break;
+                }
+                $styleId = (string) ($style['based_on'] ?? '');
+            }
+        }
         if ($numId === '' || !isset($definitions[$numId][$level])) {
             return null;
         }
@@ -508,7 +573,13 @@ class DocxQuestionParser
         ];
     }
 
-    private function readOrderedBlocks(string $xml, array $relationships, ZipArchive $zip, array $numberingDefinitions = []): array
+    private function readOrderedBlocks(
+        string $xml,
+        array $relationships,
+        ZipArchive $zip,
+        array $numberingDefinitions = [],
+        array $styleNumberingDefinitions = []
+    ): array
     {
         $previous = libxml_use_internal_errors(true);
         try {
@@ -541,7 +612,7 @@ class DocxQuestionParser
                     $hasMedia = $xpath->query('.//w:drawing[.//a:blip or .//c:chart] | .//w:pict[.//v:imagedata]', $node)->length > 0;
                     $hasMath = $xpath->query('.//m:oMath | .//m:oMathPara', $node)->length > 0;
                     $sourceFragments = $this->extractSourceFragments($node, $xpath, $relationships, $zip);
-                    $automaticNumber = $this->paragraphAutomaticNumber($node, $xpath, $numberingDefinitions, $numberingCounters);
+                    $automaticNumber = $this->paragraphAutomaticNumber($node, $xpath, $numberingDefinitions, $numberingCounters, $styleNumberingDefinitions);
                     // Retain empty paragraphs carrying automatic numbering: Word may
                     // place a list label (a., b., ...) on its own paragraph and
                     // put the option text in the following paragraph.
@@ -578,7 +649,8 @@ class DocxQuestionParser
                                     $paragraph,
                                     $xpath,
                                     $numberingDefinitions,
-                                    $numberingCounters
+                                    $numberingCounters,
+                                    $styleNumberingDefinitions
                                 );
                                 if (trim($cellText) !== '' && is_array($cellAutomaticNumber)
                                     && in_array(($cellAutomaticNumber['format'] ?? null), ['lowerLetter', 'upperLetter'], true)) {
@@ -1715,12 +1787,18 @@ class DocxQuestionParser
 
             if ($active !== null && !$isOptionParagraph) {
                 $pendingKey = strtoupper((string) ($active['pending_option_media_key'] ?? ''));
+                $nextBlockIsAutomaticOption = is_array($automaticOptionCandidate)
+                    && in_array(($automaticOptionCandidate['format'] ?? null), ['lowerLetter', 'upperLetter'], true)
+                    && in_array((int) ($automaticOptionCandidate['number'] ?? 0), [1, 2, 3, 4, 5], true);
                 if ($pendingKey !== '' && !$isQuestionStart && !$answerSection
+                    && !$nextBlockIsAutomaticOption
                     && !preg_match('/^(?:KUNCI(?:\\s+JAWABAN)?|JAWABAN|STIMULUS|AKHIR\\s+STIMULUS)\\b/iu', $primaryText)) {
                     foreach ($active['options'] as &$pendingOption) {
-                        if (strtoupper((string) ($pendingOption['option_key'] ?? '')) === $pendingKey
-                            && trim((string) ($pendingOption['content'] ?? '')) === '') {
-                            $pendingOption['content'] = trim($primaryText);
+                        if (strtoupper((string) ($pendingOption['option_key'] ?? '')) === $pendingKey) {
+                            $existingOptionText = trim((string) ($pendingOption['content'] ?? ''));
+                            $pendingOption['content'] = trim($existingOptionText === ''
+                                ? $primaryText
+                                : $existingOptionText . ' ' . $primaryText);
                             $pendingOption['source_fragments'] = array_merge($pendingOption['source_fragments'] ?? [], $blockSourceFragments);
                             unset($pendingOption);
                             unset($active['pending_option_media_key']);
