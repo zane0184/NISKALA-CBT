@@ -202,6 +202,39 @@ class QuestionDocxImportRepair extends Component
         }
     }
 
+    public function addMatchingPair(): void
+    {
+        abort_unless(count($this->form['matching_pairs'] ?? []) < 50, 422, 'Maksimal 50 pasangan.');
+        $index = count($this->form['matching_pairs'] ?? []) + 1;
+        $this->form['matching_pairs'][] = [
+            'key' => 'P' . $index,
+            'left' => '',
+            'right' => '',
+        ];
+    }
+
+    public function removeMatchingPair(int $index): void
+    {
+        if (isset($this->form['matching_pairs'][$index])) {
+            unset($this->form['matching_pairs'][$index]);
+            $this->form['matching_pairs'] = array_values($this->form['matching_pairs']);
+        }
+    }
+
+    public function addAcceptedAnswer(): void
+    {
+        abort_unless(count($this->form['accepted_answers'] ?? []) < 20, 422, 'Maksimal 20 variasi jawaban.');
+        $this->form['accepted_answers'][] = '';
+    }
+
+    public function removeAcceptedAnswer(int $index): void
+    {
+        if (isset($this->form['accepted_answers'][$index])) {
+            unset($this->form['accepted_answers'][$index]);
+            $this->form['accepted_answers'] = array_values($this->form['accepted_answers']);
+        }
+    }
+
     public function saveRepair(): void
     {
         $this->authorizeAccess();
