@@ -542,7 +542,10 @@ class DocxQuestionParser
                     $hasMath = $xpath->query('.//m:oMath | .//m:oMathPara', $node)->length > 0;
                     $sourceFragments = $this->extractSourceFragments($node, $xpath, $relationships, $zip);
                     $automaticNumber = $this->paragraphAutomaticNumber($node, $xpath, $numberingDefinitions, $numberingCounters);
-                    if (trim($text) !== '' || $hasMedia || $hasMath) {
+                    // Retain empty paragraphs carrying automatic numbering: Word may
+                    // place a list label (a., b., ...) on its own paragraph and
+                    // put the option text in the following paragraph.
+                    if (trim($text) !== '' || $hasMedia || $hasMath || is_array($automaticNumber)) {
                         $blocks[] = [
                             'text' => $text,
                             'has_media' => $hasMedia,
@@ -1658,6 +1661,24 @@ class DocxQuestionParser
                 } elseif ($stimulus !== null && !$answerSection) {
                     $stimulus['source_fragments'] = array_merge($stimulus['source_fragments'] ?? [], $blockSourceFragments);
                 }
+            }
+
+            // Word can keep an automatically generated option label on an
+            // otherwise empty paragraph and place the option text in the next
+            // paragraph. Preserve that list item as a pending option before the
+            // empty-paragraph early return below.
+            if ($active !== null
+                && $primaryText === ''
+                && is_array($automaticOptionCandidate)
+                && in_array(($automaticOptionCandidate['format'] ?? null), ['lowerLetter', 'upperLetter'], true)
+                && in_array((int) ($automaticOptionCandidate['number'] ?? 0), [1, 2, 3, 4, 5], true)) {
+                $pendingOptionKey = chr(64 + (int) $automaticOptionCandidate['number']);
+                $active['options'][] = [
+                    'option_key' => $pendingOptionKey,
+                    'content' => '',
+                    'source_fragments' => [],
+                ];
+                $active['pending_option_media_key'] = $pendingOptionKey;
             }
 
             if ($primaryText === '') {
