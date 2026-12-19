@@ -2021,17 +2021,13 @@ class DocxQuestionParser
                     if ($tableOptions !== []) {
                         foreach ($tableOptions as $tableOption) {
                             $optionKey = strtoupper((string) ($tableOption['option_key'] ?? ''));
-                            foreach ($cells as $cellIndex => $cellText) {
-                                if (preg_match('/^' . preg_quote($optionKey, '/') . '\\s*[.)=:]/iu', trim((string) $cellText)) !== 1) {
-                                    continue;
-                                }
-                                $cellFragments = $block['cell_source_fragments'][$cellIndex] ?? [];
-                                $tableOption['source_fragments'] = array_values(array_filter(
-                                    $cellFragments,
-                                    fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE'
-                                ));
-                                break;
-                            }
+                            $cellIndex = (int) ($tableOption['_source_cell_index'] ?? -1) + ($tableHeaderContainsQuestion ? 1 : 0);
+                        unset($tableOption['_source_cell_index']);
+                        $cellFragments = $block['cell_source_fragments'][$cellIndex] ?? [];
+                        $tableOption['source_fragments'] = array_values(array_filter(
+                            $cellFragments,
+                            fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE'
+                        ));
                             $active['options'][] = $tableOption;
                         }
                     } elseif (count(array_filter($optionCells, fn ($cell) => trim((string) $cell) !== '')) > 0) {
@@ -2198,23 +2194,20 @@ class DocxQuestionParser
                         $tableOptions[] = [
                             'option_key' => $imageOptionKey,
                             'content' => '',
+                            '_source_cell_index' => $cellIndex,
                         ];
                     }
                 }
                 if ($tableOptions !== []) {
                     foreach ($tableOptions as $tableOption) {
                         $optionKey = strtoupper((string) ($tableOption['option_key'] ?? ''));
-                        foreach ($cells as $cellIndex => $cellText) {
-                            if (preg_match('/^' . preg_quote($optionKey, '/') . '\\s*[.)=:]/iu', trim((string) $cellText)) !== 1) {
-                                continue;
-                            }
-                            $cellFragments = $block['cell_source_fragments'][$cellIndex] ?? [];
-                            $tableOption['source_fragments'] = array_values(array_filter(
-                                $cellFragments,
-                                fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE'
-                            ));
-                            break;
-                        }
+                        $cellIndex = (int) ($tableOption['_source_cell_index'] ?? -1);
+                        unset($tableOption['_source_cell_index']);
+                        $cellFragments = $block['cell_source_fragments'][$cellIndex] ?? [];
+                        $tableOption['source_fragments'] = array_values(array_filter(
+                            $cellFragments,
+                            fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE'
+                        ));
                         $active['options'][] = $tableOption;
                     }
                     continue;
@@ -2871,10 +2864,49 @@ class DocxQuestionParser
         return $count >= 2 && $count <= 5;
     }
 
+    private function hasUnlabelledFirstTableOption(array $cells): bool
+    {
+        $first = trim((string) ($cells[0] ?? ''));
+        if ($first === '' || preg_match('/^[A-E]\\s*[.)=:]/iu', $first) === 1) {
+            return false;
+        }
+
+        $following = array_values(array_filter(
+            array_map(static fn ($cell): string => trim((string) $cell), array_slice($cells, 1)),
+            static fn (string $cell): bool => $cell !== ''
+        ));
+        if ($following === [] || count($following) > 4) {
+            return false;
+        }
+
+        $expected = 'B';
+        foreach ($following as $value) {
+            if (preg_match('/^([B-E])\\s*[.)=:]\\s*(.+)$/iu', $value, $match) !== 1
+                || strtoupper($match[1]) !== $expected
+                || trim($match[2]) === '') {
+                return false;
+            }
+            $expected = chr(ord($expected) + 1);
+        }
+
+        return true;
+    }
+
     private function extractTableOptions(array $cells, ?string $hint): array
     {
         $options = [];
-        foreach ($cells as $cell) {
+        if ($this->hasUnlabelledFirstTableOption($cells)) {
+            $options[] = [
+                'option_key' => 'A',
+                'content' => trim((string) $cells[0]),
+                '_source_cell_index' => 0,
+            ];
+        }
+
+        foreach ($cells as $cellIndex => $cell) {
+            if ($cellIndex === 0 && isset($options[0]) && ($options[0]['_source_cell_index'] ?? null) === 0) {
+                continue;
+            }
             $value = trim((string) $cell);
             if ($value === '') {
                 continue;
@@ -2883,7 +2915,7 @@ class DocxQuestionParser
             if ($hasCheckbox) {
                 $value = trim($checkboxMatch[1]);
             }
-            if (preg_match('/^([A-E])\s*[.)=:]\s*(.+)$/iu', $value, $optionMatch) === 1) {
+            if (preg_match('/^([A-E])\\s*[.)=:]\\s*(.+)$/iu', $value, $optionMatch) === 1) {
                 $key = strtoupper($optionMatch[1]);
                 $content = trim($optionMatch[2]);
                 // A trailing cell separator can survive when Word list text is
@@ -2896,7 +2928,11 @@ class DocxQuestionParser
                 continue;
             }
             if ($content !== '') {
-                $options[] = ['option_key' => $key, 'content' => $content];
+                $options[] = [
+                    'option_key' => $key,
+                    'content' => $content,
+                    '_source_cell_index' => $cellIndex,
+                ];
             }
         }
         return $options;
