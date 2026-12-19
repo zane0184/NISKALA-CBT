@@ -2671,7 +2671,7 @@ class DocxQuestionParser
 
     private function extractInlineOptions(string $text): ?array
     {
-        $count = preg_match_all('/(?<![A-Za-z0-9])([A-E])\s*[.)=:]\s*/iu', $text, $matches, PREG_OFFSET_CAPTURE);
+        $count = preg_match_all('/(?<!\\S)([A-E])\s*[.)=:]\s*/iu', $text, $matches, PREG_OFFSET_CAPTURE);
         if ($count < 2) {
             return null;
         }
