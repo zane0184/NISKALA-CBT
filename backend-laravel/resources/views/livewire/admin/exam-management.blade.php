@@ -70,6 +70,7 @@
                         @endcan
                     @elseif($cardStatus === 'DRAFT')
                         @can('update', $exam)<button wire:click="openEditModal('{{ $exam->id }}')" class="rounded-lg bg-blue-600 px-3 py-2 font-bold text-white">Edit</button>@endcan
+                        @can('delete', $exam)<button wire:click="deleteExam('{{ $exam->id }}')" wire:confirm="Hapus jadwal ujian DRAFT ini? Tindakan ini hanya mengarsipkan jadwal tanpa menghapus arsip penilaian." wire:loading.attr="disabled" wire:target="deleteExam" class="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 font-bold text-rose-700 hover:bg-rose-100">Hapus</button>@endcan
                         @if($exam->snapshots->isNotEmpty())<a href="{{ route('teacher.exams.preview',['exam'=>$exam->id]) }}" class="rounded-lg bg-indigo-600 px-3 py-2 font-bold text-white">Soal</a>@endif
                         <button wire:click="openParticipantsModal('{{ $exam->id }}')" class="rounded-lg border border-slate-400 bg-white px-3 py-2 font-semibold text-slate-900 hover:bg-slate-100">Peserta</button>
                         @can('lock', $exam)<button wire:click="lockExam('{{ $exam->id }}')" wire:confirm="Publikasikan dan kunci ujian ini?" class="rounded-lg bg-emerald-600 px-3 py-2 font-bold text-white">Publikasikan</button>@endcan
