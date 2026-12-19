@@ -25,13 +25,13 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
     {
         $numbering = $this->numberingXml();
         $path = $this->createDocx([
-            $this->paragraph('(PG) Pilih jawaban yang tepat.', $numPr(7)),
+            $this->paragraph('(PG) Pilih jawaban yang tepat.', $this->numPr(7)),
             $this->paragraph('a. Opsi pertama'),
             $this->paragraph('b. Opsi kedua'),
             $this->paragraph('c. Opsi ketiga'),
             $this->paragraph('d. Opsi keempat'),
             $this->paragraph('KUNCI JAWABAN'),
-            $this->paragraph('A', $numPr(8)),
+            $this->paragraph('A', $this->numPr(8)),
         ], $numbering);
 
         $parsed = app(DocxQuestionParser::class)->parse($path);
