@@ -1488,10 +1488,6 @@ class DocxQuestionParser
             $isAnswerKeyTableHeader = $isTableRow
                 && preg_match('/\\b(?:NOMOR|NO\\.?|SOAL)\\b/iu', $answerSectionText) === 1
                 && preg_match('/\\b(?:KUNCI|JAWABAN|ANSWER)\\b/iu', $answerSectionText) === 1;
-            $answerSectionText = $isTableRow ? trim(implode(' ', array_filter(array_map('trim', $cells)))) : $primaryText;
-            $isAnswerKeyTableHeader = $isTableRow
-                && preg_match('/\\b(?:NOMOR|NO\\.?|SOAL)\\b/iu', $answerSectionText) === 1
-                && preg_match('/\\b(?:KUNCI|JAWABAN|ANSWER)\\b/iu', $answerSectionText) === 1;
             $isAnswerKeyLine = preg_match('/^(?:KUNCI(?:\\s+JAWABAN)?|JAWABAN)\\s*[:=]/iu', $answerSectionText) === 1;
             $isAnswerSectionHeading = !$isAnswerKeyLine && (
                 $isAnswerKeyTableHeader
