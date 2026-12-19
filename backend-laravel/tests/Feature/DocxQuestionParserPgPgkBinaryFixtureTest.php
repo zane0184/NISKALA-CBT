@@ -26,13 +26,13 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
         $numbering = $this->numberingXml();
         $numPr = $this->numPr();
         $path = $this->createDocx([
-            $this->paragraph('(PG) Pilih jawaban yang tepat.', $numPr),
+            $this->paragraph('(PG) Pilih jawaban yang tepat.', $numPr(7)),
             $this->paragraph('a. Opsi pertama'),
             $this->paragraph('b. Opsi kedua'),
             $this->paragraph('c. Opsi ketiga'),
             $this->paragraph('d. Opsi keempat'),
             $this->paragraph('KUNCI JAWABAN'),
-            $this->paragraph('A', $numPr),
+            $this->paragraph('A', $numPr(8)),
         ], $numbering);
 
         $parsed = app(DocxQuestionParser::class)->parse($path);
@@ -64,6 +64,7 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
         $this->assertSame(1, $question['source_number']);
         $this->assertSame(['A', 'B', 'C', 'D'], array_column($question['options'], 'option_key'));
         $this->assertSame('D', $question['source_answer_key']['text']);
+        $this->assertSame('DETECTED_NEEDS_TEACHER_CONFIRMATION', $question['source_answer_key']['status']);
     }
 
     public function test_pg_reads_uppercase_options_when_answer_key_uses_lowercase_label(): void
@@ -111,7 +112,8 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
         $question = $parsed['questions'][0];
         $this->assertSame(['A', 'B', 'C', 'D'], array_column($question['options'], 'option_key'));
         $this->assertSame('MULTIPLE_RESPONSE', $question['question_type']);
-        $this->assertSame(['A', 'C'], $question['source_answer_key']['values'] ?? []);
+        $this->assertSame('A, C', $question['source_answer_key']['text']);
+        $this->assertSame('DETECTED_NEEDS_TEACHER_CONFIRMATION', $question['source_answer_key']['status']);
     }
 
     private function paragraph(string $text, string $properties = ''): string
@@ -121,9 +123,9 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
             . '</w:t></w:r></w:p>';
     }
 
-    private function numPr(): string
+    private function numPr(int $numId): string
     {
-        return '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="7"/></w:numPr></w:pPr>';
+        return '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="' . $numId . '"/></w:numPr></w:pPr>';
     }
 
     private function numberingXml(): string
@@ -132,7 +134,8 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
             . '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
             . '<w:abstractNum w:abstractNumId="3"><w:lvl w:ilvl="0">'
             . '<w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum>'
-            . '<w:num w:numId="7"><w:abstractNumId w:val="3"/></w:num></w:numbering>';
+            . '<w:num w:numId="7"><w:abstractNumId w:val="3"/></w:num>'
+            . '<w:num w:numId="8"><w:abstractNumId w:val="3"/></w:num></w:numbering>';
     }
 
     private function createDocx(array $blocks, ?string $numbering = null): string
