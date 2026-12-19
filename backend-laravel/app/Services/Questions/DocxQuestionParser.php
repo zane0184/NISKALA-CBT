@@ -1660,6 +1660,24 @@ class DocxQuestionParser
                 }
             }
 
+            // Word can keep an automatically generated option label on an
+            // otherwise empty paragraph and place the option text in the next
+            // paragraph. Preserve that list item as a pending option before the
+            // empty-paragraph early return below.
+            if ($active !== null
+                && $primaryText === ''
+                && is_array($automaticOptionCandidate)
+                && in_array(($automaticOptionCandidate['format'] ?? null), ['lowerLetter', 'upperLetter'], true)
+                && in_array((int) ($automaticOptionCandidate['number'] ?? 0), [1, 2, 3, 4, 5], true)) {
+                $pendingOptionKey = chr(64 + (int) $automaticOptionCandidate['number']);
+                $active['options'][] = [
+                    'option_key' => $pendingOptionKey,
+                    'content' => '',
+                    'source_fragments' => [],
+                ];
+                $active['pending_option_media_key'] = $pendingOptionKey;
+            }
+
             if ($primaryText === '') {
                 // Word often stores the option label (e.g. "A.") and its picture
                 // in separate paragraphs. Bind a following image-only paragraph
