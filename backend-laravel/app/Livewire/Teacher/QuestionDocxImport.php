@@ -188,7 +188,8 @@ class QuestionDocxImport extends Component
             && count(array_diff($resolvedKeys, $availableKeys)) === 0
             && (in_array($type, ['MULTIPLE_CHOICE', 'TRUE_FALSE'], true)
                 ? count($resolvedKeys) === 1
-                : ($expectedSelections === null || count($resolvedKeys) === (int) $expectedSelections));
+                : (count($resolvedKeys) >= 2
+                    && ($expectedSelections === null || count($resolvedKeys) === (int) $expectedSelections)));
 
         if ($type === 'TRUE_FALSE_GROUP') {
             $statements = array_values($question['statements'] ?? []);
