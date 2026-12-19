@@ -2306,6 +2306,25 @@ class DocxQuestionParser
                 $raw['hint'] = 'PGK';
                 $raw['inferred_type'] = true;
             }
+            if (empty($raw['hint']) && count($raw['options'] ?? []) >= 2 && count($raw['options'] ?? []) <= 5) {
+                $optionKeys = array_map(
+                    static fn (array $option): string => strtoupper(trim((string) ($option['option_key'] ?? ''))),
+                    $raw['options']
+                );
+                $sortedOptionKeys = $optionKeys;
+                sort($sortedOptionKeys);
+                $expectedOptionKeys = range('A', chr(ord('A') + count($sortedOptionKeys) - 1));
+                if ($sortedOptionKeys === $expectedOptionKeys
+                    && count($optionKeys) === count(array_unique($optionKeys))
+                    && collect($raw['options'])->every(
+                        static fn (array $option): bool => trim((string) ($option['content'] ?? '')) !== ''
+                    )) {
+                    // A complete A-E labelled sequence is sufficient evidence
+                    // to expose a PG preview even when the source omits [PG].
+                    $raw['hint'] = 'PG';
+                    $raw['inferred_type'] = true;
+                }
+            }
             if ($this->isTrueFalseGroupHint($raw['hint'] ?? null)
                 && count($raw['statements'] ?? []) === 0
                 && count($raw['options'] ?? []) >= 3) {
@@ -2796,23 +2815,59 @@ class DocxQuestionParser
      */
     private function isUnformattedPgOptionRun(array $blocks, int $startIndex): bool
     {
-        $count = 0;
+        $firstBlock = $blocks[$startIndex] ?? null;
+        if (!is_array($firstBlock)
+            || ($firstBlock['locator']['kind'] ?? null) === 'table-row'
+            || is_array($firstBlock['automatic_number'] ?? null)) {
+            return false;
+        }
+
+        $firstValue = trim((string) ($firstBlock['text'] ?? ''));
+        if ($firstValue === ''
+            || preg_match('/^[A-Ea-e][\\s\\p{Z}]*[.)=:]/u', $firstValue) === 1
+            || preg_match('/^(?:(?:SOAL|NOMOR)\\s*)?\\d{1,3}[.):=-]/iu', $firstValue) === 1
+            || preg_match('/^(?:KUNCI(?:\\s+JAWABAN)?|JAWABAN|STIMULUS|AKHIR\\s+STIMULUS)\\b/iu', $firstValue) === 1) {
+            return false;
+        }
+
+        // A common Word layout leaves the first choice unlabelled ("cerdas")
+        // and labels only the following columns B., C., D. Treat that first
+        // plain segment as A only when the remaining labels form an ordered run.
+        $count = 1;
+        $expectedLabel = 'B';
         $total = count($blocks);
-        for ($index = $startIndex; $index < $total && $index < $startIndex + 5; $index++) {
+        for ($index = $startIndex + 1; $index < $total && $index < $startIndex + 5; $index++) {
             $block = $blocks[$index];
             if (($block['locator']['kind'] ?? null) === 'table-row'
                 || is_array($block['automatic_number'] ?? null)) {
                 break;
             }
+
             $value = trim((string) ($block['text'] ?? ''));
             if ($value === ''
-                || preg_match('/^[A-Ea-e][\\s\\p{Z}]*[.)=:]/u', $value) === 1
                 || preg_match('/^(?:(?:SOAL|NOMOR)\\s*)?\\d{1,3}[.):=-]/iu', $value) === 1
                 || preg_match('/^(?:KUNCI(?:\\s+JAWABAN)?|JAWABAN|STIMULUS|AKHIR\\s+STIMULUS)\\b/iu', $value) === 1) {
                 break;
             }
+
+            if (preg_match('/^([A-Ea-e])[\\s\\p{Z}]*[.)=:]/u', $value, $labelMatch) === 1) {
+                $label = strtoupper($labelMatch[1]);
+                if ($label !== $expectedLabel) {
+                    break;
+                }
+                $count++;
+                $expectedLabel = chr(ord($expectedLabel) + 1);
+                continue;
+            }
+
+            // Preserve the legacy all-unformatted run, but do not mix arbitrary
+            // prose into a partially labelled sequence.
+            if ($expectedLabel !== 'B') {
+                break;
+            }
             $count++;
         }
+
         return $count >= 2 && $count <= 5;
     }
 
