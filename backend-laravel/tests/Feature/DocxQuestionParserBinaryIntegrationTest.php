@@ -1026,10 +1026,13 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $path = $this->createRawDocx([
             // Question 1: the first multi-column choice has no "A." prefix.
             $paragraph('1. Pilih sifat yang sesuai dengan tokoh berikut?'),
-            '<w:p><w:r><w:t>cerdas</w:t></w:r><w:r><w:tab/></w:r>'
-                . '<w:r><w:t>B. rajin</w:t></w:r><w:r><w:tab/></w:r>'
-                . '<w:r><w:t>C. malas</w:t></w:r><w:r><w:tab/></w:r>'
-                . '<w:r><w:t>D. sombong</w:t></w:r></w:p>',
+            '<w:tbl><w:tr>'
+                . '<w:tc><w:p><w:r><w:t>cerdas</w:t></w:r>'
+                . '<w:r><w:drawing><a:blip r:embed="rIdQuestionImage"/></w:drawing></w:r></w:p></w:tc>'
+                . '<w:tc><w:p><w:r><w:t>B. rajin</w:t></w:r></w:p></w:tc>'
+                . '<w:tc><w:p><w:r><w:t>C. malas</w:t></w:r></w:p></w:tc>'
+                . '<w:tc><w:p><w:r><w:t>D. sombong</w:t></w:r></w:p></w:tc>'
+                . '</w:tr></w:tbl>',
 
             // Question 2: an image is present in the stem; the first option is
             // still unlabelled while the remaining choices use B-D labels.
@@ -1084,7 +1087,9 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             $this->assertSame($expected[$number], array_column($question['options'], 'content'));
         }
 
+        $questionOne = collect($parsed['questions'])->firstWhere('source_number', 1);
         $questionTwo = collect($parsed['questions'])->firstWhere('source_number', 2);
+        $this->assertGreaterThan(0, $questionOne['option_media_count']);
         $this->assertGreaterThan(0, $questionTwo['stem_media_count']);
     }
 
