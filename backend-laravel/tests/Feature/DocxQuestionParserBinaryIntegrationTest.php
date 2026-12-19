@@ -1015,6 +1015,79 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $this->assertStringContainsString('Zahra akan pergi ke masjid.', $questionSix['stem']);
     }
 
+    public function test_real_docx_binary_recovers_options_from_unlabelled_first_choice_and_compact_lowercase_labels(): void
+    {
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', true);
+        $paragraph = static fn (string $text, string $extra = ''): string =>
+            '<w:p><w:r><w:t xml:space="preserve">' . htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8')
+            . '</w:t></w:r>' . $extra . '</w:p>';
+        $image = '<w:r><w:drawing><a:blip r:embed="rIdQuestionImage"/></w:drawing></w:r>';
+
+        $path = $this->createRawDocx([
+            // Question 1: the first multi-column choice has no "A." prefix.
+            $paragraph('1. Pilih sifat yang sesuai dengan tokoh berikut?'),
+            '<w:p><w:r><w:t>cerdas</w:t></w:r><w:r><w:tab/></w:r>'
+                . '<w:r><w:t>B. rajin</w:t></w:r><w:r><w:tab/></w:r>'
+                . '<w:r><w:t>C. malas</w:t></w:r><w:r><w:tab/></w:r>'
+                . '<w:r><w:t>D. sombong</w:t></w:r></w:p>',
+
+            // Question 2: an image is present in the stem; the first option is
+            // still unlabelled while the remaining choices use B-D labels.
+            '<w:p><w:r><w:t>2. Perhatikan gambar berikut!</w:t></w:r>' . $image . '</w:p>',
+            $paragraph('tanaman'),
+            $paragraph('B. hewan'),
+            $paragraph('C. manusia'),
+            $paragraph('D. benda'),
+
+            // Question 6: compact lower-case labels without a space after ".".
+            $paragraph('6. Pilih kata yang tepat.'),
+            $paragraph('a.diberhentikan'),
+            $paragraph('b.rendah hati'),
+            $paragraph('c.menolong'),
+            $paragraph('d.menghormati'),
+
+            // Question 18: tab-separated choices in one paragraph.
+            $paragraph('18. Pilih jawaban yang benar.'),
+            '<w:p><w:r><w:t>a.diberhentikan</w:t></w:r><w:r><w:tab/></w:r>'
+                . '<w:r><w:t>b.rendah hati</w:t></w:r><w:r><w:tab/></w:r>'
+                . '<w:r><w:t>c.menolong</w:t></w:r><w:r><w:tab/></w:r>'
+                . '<w:r><w:t>d.menghormati</w:t></w:r></w:p>',
+
+            // Question 35: conventional, explicitly labelled control case.
+            $paragraph('35. (PG) Pilih jawaban yang benar.'),
+            $paragraph('A. satu'),
+            $paragraph('B. dua'),
+            $paragraph('C. tiga'),
+            $paragraph('D. empat'),
+        ], [
+            'word/media/question.png' => $png,
+        ], [
+            'rIdQuestionImage' => 'media/question.png',
+        ]);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+
+        $this->assertSame(5, $parsed['total']);
+        $expected = [
+            1 => ['cerdas', 'rajin', 'malas', 'sombong'],
+            2 => ['tanaman', 'hewan', 'manusia', 'benda'],
+            6 => ['diberhentikan', 'rendah hati', 'menolong', 'menghormati'],
+            18 => ['diberhentikan', 'rendah hati', 'menolong', 'menghormati'],
+            35 => ['satu', 'dua', 'tiga', 'empat'],
+        ];
+
+        foreach ($parsed['questions'] as $question) {
+            $number = (int) $question['source_number'];
+            $this->assertArrayHasKey($number, $expected);
+            $this->assertSame('MULTIPLE_CHOICE', $question['question_type'], 'Question ' . $number . ' must expose a PG preview.');
+            $this->assertSame(['A', 'B', 'C', 'D'], array_column($question['options'], 'option_key'));
+            $this->assertSame($expected[$number], array_column($question['options'], 'content'));
+        }
+
+        $questionTwo = collect($parsed['questions'])->firstWhere('source_number', 2);
+        $this->assertGreaterThan(0, $questionTwo['stem_media_count']);
+    }
+
     private function createRawDocx(array $paragraphXml, array $media = [], array $imageRelationships = [], ?string $numberingXml = null, array $chartRelationships = []): string
     {
         $path = tempnam(sys_get_temp_dir(), 'cbt-docx-');
