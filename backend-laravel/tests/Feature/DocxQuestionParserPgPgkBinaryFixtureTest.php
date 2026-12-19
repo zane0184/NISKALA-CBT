@@ -125,20 +125,21 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
             . '<w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num>'
             . '<w:num w:numId="3"><w:abstractNumId w:val="1"/></w:num>'
             . '<w:num w:numId="4"><w:abstractNumId w:val="1"/></w:num>'
+            . '<w:num w:numId="5"><w:abstractNumId w:val="1"/></w:num>'
             . '</w:numbering>';
         $path = $this->createDocx([
             $this->paragraph('(PG) Pilih jawaban yang tepat.', $this->numPr(1)),
             $this->paragraph('tanaman senang karena dirawat setiap hari                 c. tanaman paling baik disiram setiap pagi', $this->numPr(2)),
             $this->paragraph('anak perempuan sedang menyiram tanaman                 d. seorang anak berkebun bersama ibunya', $this->numPr(2)),
             $this->paragraph('(PG) Kata sifat yang tepat untuk mendeskripsikan kegiatan adalah ...', $this->numPr(1)),
-            $this->paragraph('a. cerdas' . "\t" . 'b. lincah' . "\u{00A0}\u{00A0}" . 'c. rajin' . "\t" . 'd. malas'),
+            $this->paragraph('a. cerdas' . "\t" . 'b. lincah' . "\u{00A0}\u{00A0}" . 'c. rajin' . "\t" . 'd. malas', $this->numPr(3)),
             $this->paragraph('(PGK) Pilih dua jawaban yang benar.', $this->numPr(1)),
-            $this->paragraph('a. pilihan satu'),
-            $this->paragraph('b.rendah hati'),
+            $this->paragraph('a. pilihan satu', $this->numPr(4)),
+            $this->paragraph('b.rendah hati', $this->numPr(4)),
             $this->paragraph('c. pilihan tiga'),
             $this->paragraph('d.'),
             $this->paragraph('pilihan empat pada baris berikutnya'),
-            $this->paragraph('e. pilihan lima'),
+            $this->paragraph('e. pilihan lima', $this->numPr(5)),
         ], $numbering);
 
         $parsed = app(DocxQuestionParser::class)->parse($path);
