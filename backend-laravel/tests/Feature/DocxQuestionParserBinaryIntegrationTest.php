@@ -467,7 +467,8 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         ]);
 
         $parsed = app(DocxQuestionParser::class)->parse($path);
-        $this->assertSame(6, $parsed['total']);
+        $this->assertSame(5, $parsed['total']);
+        $this->assertSame([1, 2, 3, 4, 5], array_column($parsed['questions'], 'source_number'));
 
         $pgk = $parsed['questions'][0];
         $this->assertSame('MULTIPLE_RESPONSE', $pgk['question_type']);
@@ -1070,7 +1071,8 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
 
         $parsed = app(DocxQuestionParser::class)->parse($path);
 
-        $this->assertSame(5, $parsed['total']);
+        $this->assertSame(6, $parsed['total']);
+        $this->assertSame([1, 2, 6, 18, 19, 35], array_column($parsed['questions'], 'source_number'));
         $expected = [
             1 => ['cerdas', 'rajin', 'malas', 'sombong'],
             2 => ['tanaman', 'hewan', 'manusia', 'benda'],
