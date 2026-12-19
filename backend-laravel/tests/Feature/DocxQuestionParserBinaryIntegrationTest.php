@@ -1033,7 +1033,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
 
             // Question 2: an image is present in the stem; the first option is
             // still unlabelled while the remaining choices use B-D labels.
-            '<w:p><w:r><w:t>2. Perhatikan gambar berikut!</w:t></w:r>' . $image . '</w:p>',
+            '<w:p><w:r><w:t>2. Perhatikan gambar berikut! Apa yang terlihat?</w:t></w:r>' . $image . '</w:p>',
             $paragraph('tanaman'),
             $paragraph('B. hewan'),
             $paragraph('C. manusia'),
