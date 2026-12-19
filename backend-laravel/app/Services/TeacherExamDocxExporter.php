@@ -159,6 +159,9 @@ final class TeacherExamDocxExporter
     {
         $paragraphs = array_values($paragraphs);
         if ($paragraphs === []) return [$this->paragraph($key.'. ', false, $correct)];
+        // Option labels are emitted centrally below; remove any label already
+        // present in imported content to avoid output such as "A. A. ...".
+        $paragraphs[0] = $this->stripLeadingOptionLabel($paragraphs[0], $key);
         if ($correct) {
             foreach ($paragraphs as &$paragraph) {
                 $paragraph = preg_replace_callback('/<w:r>(.*?)<\\/w:r>/s', static function (array $match): string {
@@ -173,6 +176,32 @@ final class TeacherExamDocxExporter
         $label = '<w:r><w:rPr>'.$mark.'</w:rPr><w:t xml:space="preserve">'.$this->xml($key.'. ').'</w:t></w:r>';
         $paragraphs[0] = preg_replace('/<w:p>/', '<w:p>'.$label, $paragraphs[0], 1) ?? $paragraphs[0];
         return $paragraphs;
+    }
+
+    private function stripLeadingOptionLabel(string $paragraph, string $key): string
+    {
+        $label = preg_quote(trim($key), '/');
+        return preg_replace_callback(
+            '/(<w:t\\b[^>]*>)(.*?)(<\\/w:t>)/s',
+            static function (array $match) use ($label): string {
+                $text = preg_replace('/^\\s*'.$label.'\\s*[.)=:]\\s*/iu', '', $match[2], 1);
+                return $match[1].($text ?? $match[2]).$match[3];
+            },
+            $paragraph,
+            1
+        ) ?? $paragraph;
+    }
+
+    private function stripExplicitAnswerKey(string $paragraph): string
+    {
+        return preg_replace_callback(
+            '/(<w:t\\b[^>]*>)(.*?)(<\\/w:t>)/s',
+            static function (array $match): string {
+                $text = preg_replace('/\\s*KUNCI\\s*:\\s*[A-E]\\s*$/iu', '', $match[2]);
+                return $match[1].($text ?? $match[2]).$match[3];
+            },
+            $paragraph
+        ) ?? $paragraph;
     }
 
     private function snapshotMediaIndex(mixed $rows): array
@@ -229,7 +258,7 @@ final class TeacherExamDocxExporter
             }
             if ($runs !== '') {
                 $paragraphProperties = ($block['dir'] ?? null) === 'rtl' ? '<w:pPr><w:bidi/></w:pPr>' : '';
-                $paragraphs[] = '<w:p>'.$paragraphProperties.$runs.'</w:p>';
+                $paragraphs[] = $this->stripExplicitAnswerKey('<w:p>'.$paragraphProperties.$runs.'</w:p>');
             }
         }
 
@@ -248,10 +277,10 @@ final class TeacherExamDocxExporter
         libxml_use_internal_errors($previous);
         $root = $document->getElementsByTagName('div')->item(0);
         if (!$root instanceof DOMElement) {
-            return [$this->paragraph($this->plainFallback($html))];
+            return [$this->stripExplicitAnswerKey($this->paragraph($this->plainFallback($html)))];
         }
         $runs = $this->htmlRuns($root, $allowedMedia, $images, $relationships);
-        return $runs === '' ? [] : ['<w:p>'.$runs.'</w:p>'];
+        return $runs === '' ? [] : [$this->stripExplicitAnswerKey('<w:p>'.$runs.'</w:p>')];
     }
 
     private function htmlRuns(DOMNode $node, array $allowedMedia, array &$images, array &$relationships): string
