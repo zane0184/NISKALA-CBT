@@ -478,9 +478,9 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $fileHash = hash_file('sha256', $filePath);
         $parser = \Mockery::mock(DocxQuestionParser::class);
         $parser->shouldReceive('parse')->twice()->andReturn([
-            'total' => 2,
+            'total' => 3,
             'valid' => 2,
-            'invalid' => 0,
+            'invalid' => 1,
             'file_sha256' => $fileHash,
             'questions' => [
                 [
@@ -525,6 +525,27 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                 'source_fragments' => [],
                 'errors' => [],
             ],
+                [
+                    'source_number' => 3,
+                    'source_locator' => ['sequence' => 3, 'kind' => 'paragraph', 'block_index' => 3],
+                    'question_type' => 'MULTIPLE_CHOICE',
+                    'stem' => 'Soal ketiga belum memiliki kunci.',
+                    'difficulty' => 'MEDIUM',
+                    'options' => [
+                        ['option_key' => 'A', 'content' => 'Opsi satu', 'is_correct' => false, 'source_fragments' => []],
+                        ['option_key' => 'B', 'content' => 'Opsi dua', 'is_correct' => false, 'source_fragments' => []],
+                    ],
+                    'statements' => [],
+                    'default_points' => 50,
+                    'explanation' => null,
+                    'answer_key_confirmed' => false,
+                    'source_answer_key' => ['text' => null, 'status' => 'NOT_FOUND'],
+                    'source_review_required' => true,
+                    'source_review_reasons' => ['Kunci jawaban pilihan ganda belum ditemukan.'],
+                    'blocked_features' => [],
+                    'source_fragments' => [],
+                    'errors' => ['Kunci jawaban pilihan ganda belum ditemukan.'],
+                ],
             ],
             'sections' => [],
             'requires_section_split' => false,
@@ -537,12 +558,22 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             ->call('preview')
             ->assertHasNoErrors()
             ->assertSet('hasPreview', true)
-            ->assertSet('summary.total', 2)
+            ->assertSet('summary.total', 3)
             // A second Livewire request invokes hydrate(), restoring protected
             // question payloads from the server-side batch cache.
             ->call('setStudentPreviewFontScale', 'lg')
             ->assertSet('studentPreviewFontScale', 'lg')
-            ->assertSet('summary.total', 2);
+            ->assertSet('summary.total', 3);
+        $this->assertTrue((bool) data_get($component->get('questions'), '0.included'));
+        $this->assertTrue((bool) data_get($component->get('questions'), '1.included'));
+        $this->assertFalse((bool) data_get($component->get('questions'), '2.included'));
+        $component->call('updateQuestionField', 0, 'included', false)->assertHasNoErrors();
+        $this->assertFalse((bool) data_get($component->get('questions'), '0.included'));
+        $component->call('updateQuestionField', 0, 'included', true)->assertHasNoErrors();
+        $component->call('updateQuestionField', 2, 'included', true)->assertHasNoErrors();
+        $this->assertTrue((bool) data_get($component->get('questions'), '2.included'));
+        $component->call('updateQuestionField', 2, 'included', false)->assertHasNoErrors();
+        $this->assertFalse((bool) data_get($component->get('questions'), '2.included'));
         $batchToken = $component->instance()->batchToken;
         $cacheKey = 'teacher-docx-import:' . (string) $fixture['user']->id . ':' . $batchToken;
         $cachedQuestions = \Illuminate\Support\Facades\Cache::get($cacheKey);
