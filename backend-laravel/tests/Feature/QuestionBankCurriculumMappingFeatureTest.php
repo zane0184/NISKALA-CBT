@@ -498,7 +498,7 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
             ->assertViewHas('cpOptions', fn ($options) => $options->pluck('id')->contains($fixture['cpIds'][$subjectA->id]))
             ->assertViewHas('outcomes', fn ($options) => $options->pluck('id')->contains($projectionA))
             ->set('selectedCpIds', [$fixture['cpIds'][$subjectA->id]])
-            ->set('selectedOutcomeIds', [$fixture['tpIds'][$subjectA->id]])
+            ->set('selectedOutcomeIds', [$projectionA])
             ->set('questionCode', 'INTEGRATION-CP-TP-CROSS-SUBJECT')
             ->set('questionType', 'MULTIPLE_CHOICE')
             ->set('stem', 'Hitung hasil penjumlahan dua bilangan.')
@@ -517,7 +517,7 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         ]);
         $this->assertDatabaseHas('question_version_tenant_outcome_mappings', [
             'question_version_id' => $version->id,
-            'tenant_learning_outcome_id' => $fixture['tpIds'][$subjectA->id],
+            'tenant_learning_outcome_id' => $projectionA,
         ]);
 
         // Edit rehydrates the persisted mapping, then switching assignments
@@ -527,7 +527,7 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
             ->assertSet('editingQuestionId', $question->id)
             ->assertSet('selectedAssignmentId', $assignmentA->id)
             ->assertSet('selectedCpIds', [$fixture['cpIds'][$subjectA->id]])
-            ->assertSet('selectedOutcomeIds', [$fixture['tpIds'][$subjectA->id]]);
+            ->assertSet('selectedOutcomeIds', [$projectionA]);
 
         $component->set('selectedAssignmentId', $assignmentB->id)
             ->assertSet('selectedSubjectId', $subjectB->id)
@@ -546,7 +546,7 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         ]);
         $this->assertDatabaseHas('question_version_tenant_outcome_mappings', [
             'question_version_id' => $editedVersion->id,
-            'tenant_learning_outcome_id' => $fixture['tpIds'][$subjectB->id],
+            'tenant_learning_outcome_id' => $projectionB,
         ]);
 
         // A subject with no verified master structure remains honestly empty.
