@@ -564,16 +564,18 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             ->call('setStudentPreviewFontScale', 'lg')
             ->assertSet('studentPreviewFontScale', 'lg')
             ->assertSet('summary.total', 3);
-        $this->assertTrue((bool) data_get($component->get('questions'), '0.included'));
-        $this->assertTrue((bool) data_get($component->get('questions'), '1.included'));
-        $this->assertFalse((bool) data_get($component->get('questions'), '2.included'));
+        $includedRows = static fn (): array => (new \\ReflectionProperty(QuestionDocxImport::class, 'questions'))
+            ->getValue($component->instance());
+        $this->assertTrue((bool) ($includedRows()[0]['included'] ?? false));
+        $this->assertTrue((bool) ($includedRows()[1]['included'] ?? false));
+        $this->assertFalse((bool) ($includedRows()[2]['included'] ?? false));
         $component->call('updateQuestionField', 0, 'included', false)->assertHasNoErrors();
-        $this->assertFalse((bool) data_get($component->get('questions'), '0.included'));
+        $this->assertFalse((bool) ($includedRows()[0]['included'] ?? false));
         $component->call('updateQuestionField', 0, 'included', true)->assertHasNoErrors();
         $component->call('updateQuestionField', 2, 'included', true)->assertHasNoErrors();
-        $this->assertTrue((bool) data_get($component->get('questions'), '2.included'));
+        $this->assertTrue((bool) ($includedRows()[2]['included'] ?? false));
         $component->call('updateQuestionField', 2, 'included', false)->assertHasNoErrors();
-        $this->assertFalse((bool) data_get($component->get('questions'), '2.included'));
+        $this->assertFalse((bool) ($includedRows()[2]['included'] ?? false));
         $batchToken = $component->instance()->batchToken;
         $cacheKey = 'teacher-docx-import:' . (string) $fixture['user']->id . ':' . $batchToken;
         $cachedQuestions = \Illuminate\Support\Facades\Cache::get($cacheKey);
