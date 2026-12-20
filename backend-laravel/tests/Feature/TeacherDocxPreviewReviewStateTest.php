@@ -464,6 +464,10 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertStringContainsString('scrollIntoView({ behavior: \'smooth\', block: \'center\' })', $view);
         $this->assertStringContainsString("'invalid' => \$reviewCount", $component);
         $this->assertStringContainsString("'valid' => \$validCount", $component);
+        $this->assertStringContainsString("wire:change=\"updateQuestionField({{ \$index }}, 'included', \$event.target.checked)\"", $view);
+        $this->assertStringContainsString("@checked(!empty(\$question['included']))", $view);
+        $this->assertStringContainsString("\$question['included'] ??= \$question['review_status'] === 'valid';", $component);
+        $this->assertStringContainsString("if (empty(\$previewRow['included']))", $component);
     }
 
 
