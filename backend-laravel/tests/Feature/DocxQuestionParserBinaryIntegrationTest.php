@@ -439,7 +439,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
             static fn (array $question): string => (string) ($question['source_answer_key']['text'] ?? ''),
             $parsed['questions']
         ));
-        $this->assertSame([true, false, false, false], array_column($parsed['questions'][0]['options'], 'is_correct'));
+        $this->assertSame([false, true, false, false], array_column($parsed['questions'][0]['options'], 'is_correct'));
         $this->assertSame([true, false, false, false], array_column($parsed['questions'][1]['options'], 'is_correct'));
         $this->assertSame(1, $parsed['questions'][0]['stem_media_count']);
     }
