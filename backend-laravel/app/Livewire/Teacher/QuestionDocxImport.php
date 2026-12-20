@@ -116,6 +116,8 @@ class QuestionDocxImport extends Component
             $reasons = $this->reviewReasons($question);
             $question['review_reasons'] = $reasons;
             $question['review_status'] = $reasons === [] ? 'valid' : 'needs_review';
+            // Valid rows are selected by default; preserve explicit teacher toggles.
+            $question['included'] ??= $question['review_status'] === 'valid';
             $question['status'] = $question['review_status'] === 'valid' ? 'READY' : 'NEEDS_REVIEW';
             $validCount += $question['review_status'] === 'valid' ? 1 : 0;
             $reviewCount += $question['review_status'] === 'needs_review' ? 1 : 0;
@@ -303,7 +305,7 @@ class QuestionDocxImport extends Component
 
         $allowed = [
             'question_type', 'stem', 'difficulty', 'explanation', 'answer_key_confirmed',
-            'publish_on_import', 'accepted_answers', 'stimulus.content',
+            'publish_on_import', 'included', 'accepted_answers', 'stimulus.content',
         ];
         $isNestedOption = preg_match('/^options\.\d+\.(?:content|is_correct)$/', $field) === 1;
         $isNestedStatement = preg_match('/^statements\.\d+\.(?:text|is_true)$/', $field) === 1;
@@ -891,8 +893,9 @@ class QuestionDocxImport extends Component
         }
 
         $candidateRows = collect($this->questions)
-            ->filter(fn (array $question): bool => !$this->requiresSectionSplit
-                || ($question['source_section'] ?? null) === $this->selectedSection)
+            ->filter(fn (array $question): bool => !empty($question['included'])
+                && (!$this->requiresSectionSplit
+                    || ($question['source_section'] ?? null) === $this->selectedSection))
             ->values()
             ->all();
         $dispositionGroups = app(DocxQuestionPublicationRules::class)->partitionByDisposition($candidateRows);
@@ -945,8 +948,11 @@ class QuestionDocxImport extends Component
                 ]);
             }
 
-            // Every successfully parsed row is retained. The checkbox only controls
-            // whether a valid row is published immediately or saved as DRAFT.
+            // Excluded rows are not imported. A selected repair row may still be
+            // saved as DRAFT; it must never block other selected, valid rows.
+            if (empty($previewRow['included'])) {
+                continue;
+            }
 
             // Only teacher-editable fields are accepted from the browser. Source
             // locators, media references, OOXML fragments, blocked features and
@@ -989,7 +995,6 @@ class QuestionDocxImport extends Component
             } elseif (($questionRow['question_type'] ?? null) === 'ESSAY') {
                 $questionRow['answer_key_confirmed'] = trim((string) ($questionRow['explanation'] ?? '')) !== '';
             }
-            $questionRow['included'] = true;
             $questionRow['source_review_required'] = !empty($sourceRow['errors']);
             $questionRow['source_review_reasons'] = array_values($sourceRow['errors'] ?? []);
             $questionsForImport[] = $questionRow;
