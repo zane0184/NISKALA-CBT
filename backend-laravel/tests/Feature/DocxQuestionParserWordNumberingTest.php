@@ -135,7 +135,7 @@ class DocxQuestionParserWordNumberingTest extends TestCase
         }
 
         $body[] = $this->numberedParagraphAtLevel('Manakah pilihan yang benar?', 1, 1);
-        foreach ([['a', 'Pilihan tabel A'], ['b', 'Pilihan tabel B'], ['c', 'Pilihan tabel C'], ['d', 'Pilihan tabel D']] as [$label, $content]) {
+        foreach ([['a', 'Pilihan tabel A'], ['b', 'Pilihan tabel B'], ['c', 'Pilihan tabel C'], ['d', 'Pilihan tabel D'], ['e', 'Pilihan tabel E']] as [$label, $content]) {
             $body[] = $this->bareLetterOptionRow($label, $content);
         }
 
@@ -173,12 +173,13 @@ class DocxQuestionParserWordNumberingTest extends TestCase
         $this->assertStringContainsString('3) Membuang sampah sembarangan', $parsed['questions'][0]['stem']);
         $this->assertSame(['Wajib', 'Sunnah', 'Makruh', 'Haram'], array_column($parsed['questions'][0]['options'], 'content'));
         $this->assertSame(
-            ['Pilihan tabel A', 'Pilihan tabel B', 'Pilihan tabel C', 'Pilihan tabel D'],
+            ['Pilihan tabel A', 'Pilihan tabel B', 'Pilihan tabel C', 'Pilihan tabel D', 'Pilihan tabel E'],
             array_column($parsed['questions'][4]['options'], 'content')
         );
-        $this->assertSame(['A', 'B', 'C', 'D'], array_column($parsed['questions'][4]['options'], 'option_key'));
-        foreach ($parsed['questions'] as $question) {
-            $this->assertSame(['A', 'B', 'C', 'D'], array_column($question['options'], 'option_key'));
+        $this->assertSame(['A', 'B', 'C', 'D', 'E'], array_column($parsed['questions'][4]['options'], 'option_key'));
+        foreach ($parsed['questions'] as $index => $question) {
+            $expectedOptionKeys = $index === 4 ? ['A', 'B', 'C', 'D', 'E'] : ['A', 'B', 'C', 'D'];
+            $this->assertSame($expectedOptionKeys, array_column($question['options'], 'option_key'));
         }
     }
 
