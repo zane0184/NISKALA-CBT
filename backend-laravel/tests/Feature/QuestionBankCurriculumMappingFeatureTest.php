@@ -360,6 +360,7 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         ]);
         $subjectA = Subject::factory()->create(['name' => 'Matematika', 'code' => 'MAT']);
         $subjectB = Subject::factory()->create(['name' => 'IPAS', 'code' => 'IPAS']);
+        $subjectC = Subject::factory()->create(['name' => 'Bahasa Inggris', 'code' => 'ENG']);
         $rombelA = Rombel::factory()->create([
             'academic_year_id' => $year->id,
             'grade_level_id' => $grade->id,
@@ -370,10 +371,16 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
             'grade_level_id' => $grade->id,
             'name' => 'IV-B',
         ]);
+        $rombelC = Rombel::factory()->create([
+            'academic_year_id' => $year->id,
+            'grade_level_id' => $grade->id,
+            'name' => 'IV-C',
+        ]);
         $fixture = $this->seedSyntheticVerifiedMasterOutcomes($tenant, $subjectA, $subjectB, 4);
 
         $makeAssignment = function (Subject $subject, Rombel $rombel) use ($profile, $year, $semester, $teacher, $fixture): TeacherSubjectAssignment {
-            $subjectNode = $fixture['subjectNodes'][$subject->id];
+            $subjectNode = $fixture['subjectNodes'][$subject->id] ?? null;
+            $subjectSnapshot = $subjectNode ? ['official_structure_id' => $subjectNode->id] : [];
 
             return TeacherSubjectAssignment::create([
                 'teacher_profile_id' => $profile->id,
@@ -393,12 +400,13 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
                     'grade' => ['level' => 4],
                     'curriculum_version_id' => $fixture['version']->id,
                     'curriculum_owner_id' => $fixture['registration']->curriculum_owner_id,
-                    'subject' => ['official_structure_id' => $subjectNode->id],
+                    'subject' => $subjectSnapshot,
                 ],
             ]);
         };
         $assignmentA = $makeAssignment($subjectA, $rombelA);
         $assignmentB = $makeAssignment($subjectB, $rombelB);
+        $assignmentC = $makeAssignment($subjectC, $rombelC);
 
         $this->actingAs($teacher);
         $component = Livewire::test(QuestionBank::class)
@@ -458,6 +466,14 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
             'question_version_id' => $editedVersion->id,
             'tenant_learning_outcome_id' => $fixture['tpIds'][$subjectB->id],
         ]);
+
+        // A subject with no verified master structure remains honestly empty.
+        Livewire::test(QuestionBank::class)
+            ->call('openCreateModal')
+            ->set('selectedAssignmentId', $assignmentC->id)
+            ->assertSet('selectedSubjectId', $subjectC->id)
+            ->assertViewHas('cpOptions', fn ($options) => $options->isEmpty())
+            ->assertViewHas('outcomes', fn ($options) => $options->isEmpty());
 
         // Permission is checked on submitted values even when a valid fixture exists.
         $role->permissions()->detach($permissions->firstWhere('name', 'curriculum.manage')->id);
