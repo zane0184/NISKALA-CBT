@@ -1257,7 +1257,12 @@ class DocxQuestionParser
 
             $listFamily = (string) ($candidateNumber['abstract_num_id'] ?? $candidateNumber['num_id'] ?? '');
             $listSuffix = (string) ($candidateNumber['suffix'] ?? '');
-            $listKey = $listFamily . '|' . $listSuffix;
+            // Numbering identity is the abstract definition plus level and
+            // suffix. Concrete numId values may differ for every question when
+            // Word restarts lists, while nested decimal statements use another
+            // level and must never join the primary question sequence.
+            $listLevel = (int) ($candidateNumber['level'] ?? 0);
+            $listKey = $listFamily . '|' . $listLevel . '|' . $listSuffix;
             if ($listFamily !== '') {
                 $decimalListCounts[$listKey] = ($decimalListCounts[$listKey] ?? 0) + 1;
             }
@@ -1430,6 +1435,7 @@ class DocxQuestionParser
                     && $primaryQuestionListKey === null
                     && (($dominantDecimalListFamily !== null
                         && ((string) ($automaticNumber['abstract_num_id'] ?? $automaticNumber['num_id'] ?? '')
+                            . '|' . (int) ($automaticNumber['level'] ?? 0)
                             . '|' . (string) ($automaticNumber['suffix'] ?? '')) === $dominantDecimalListFamily)
                         || ($active !== null && count($active['options'] ?? []) >= 2)));
             $isQuestionStart = $isTableRow
