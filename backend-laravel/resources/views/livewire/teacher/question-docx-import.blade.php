@@ -394,11 +394,17 @@
                                 </select>
                             </div>
                         </div>
-                        <label class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
-                            <input type="checkbox" wire:change="updateQuestionField({{ $index }}, 'publish_on_import', $event.target.value)" aria-label="Terbitkan soal nomor sumber {{ $question['source_number'] }} bila valid" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
-                            <span>Terbitkan jika valid</span>
-                        </label>
-                        <p class="text-[11px] text-slate-500">Tidak dicentang = tetap disimpan sebagai DRAFT. Semua soal tetap disimpan; tidak ada pilihan lewati.</p>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <label class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
+                                <input type="checkbox" wire:change="updateQuestionField({{ $index }}, 'included', $event.target.checked)" @checked(!empty($question['included'])) aria-label="Sertakan soal nomor sumber {{ $question['source_number'] }} dalam penyimpanan" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                                <span>Simpan soal ini</span>
+                            </label>
+                            <label class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
+                                <input type="checkbox" wire:change="updateQuestionField({{ $index }}, 'publish_on_import', $event.target.checked)" @checked(!empty($question['publish_on_import'])) aria-label="Terbitkan soal nomor sumber {{ $question['source_number'] }} bila valid" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                                <span>Terbitkan jika valid</span>
+                            </label>
+                        </div>
+                        <p class="text-[11px] text-slate-500">Soal valid otomatis dipilih. Soal Perlu Cek tidak dipilih; Guru dapat mengubah pilihan. Soal yang disertakan tetapi belum valid hanya dapat disimpan sebagai DRAFT.</p>
                     </div>
 
                     <div class="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3">
