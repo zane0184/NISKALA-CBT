@@ -351,6 +351,18 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
         $this->assertStringNotContainsString('<table', $html);
     }
 
+
+    public function test_teacher_preview_keeps_stem_and_option_media_rendering(): void
+    {
+        $view = file_get_contents(resource_path('views/livewire/teacher/question-docx-import.blade.php'));
+
+        $this->assertIsString($view);
+        $this->assertStringContainsString("@foreach(\$activeStudentQuestion['preview_stem_media'] as \$media)", $view);
+        $this->assertStringContainsString("@foreach(\$option['preview_media'] ?? [] as \$optionMedia)", $view);
+        $this->assertStringContainsString("<img src=\"{{ \$media['url'] }}\"", $view);
+        $this->assertStringContainsString("<img src=\"{{ \$optionMedia['url'] }}\"", $view);
+    }
+
     private function stylePr(string $styleId): string
     {
         return '<w:pPr><w:pStyle w:val="' . htmlspecialchars($styleId, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '"/></w:pPr>';
