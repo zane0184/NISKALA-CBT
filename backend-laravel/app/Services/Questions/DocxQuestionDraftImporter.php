@@ -1173,14 +1173,14 @@ class DocxQuestionDraftImporter
         }
 
         $options = $row['options'] ?? [];
-        if (count($options) < 2 || count($options) > 4) {
-            throw ValidationException::withMessages(['docx' => $prefix . 'PG/PGK wajib memiliki 2 sampai 4 opsi.']);
+        if (count($options) < 2 || count($options) > 5) {
+            throw ValidationException::withMessages(['docx' => $prefix . 'PG/PGK wajib memiliki 2 sampai 5 opsi.']);
         }
 
         $keys = [];
         foreach ($options as $option) {
             $key = strtoupper(trim((string) ($option['option_key'] ?? '')));
-            if (!in_array($key, ['A', 'B', 'C', 'D'], true)
+            if (!in_array($key, ['A', 'B', 'C', 'D', 'E'], true)
                 || isset($keys[$key])
                 || (trim((string) ($option['content'] ?? '')) === ''
                     && !count(array_filter(
