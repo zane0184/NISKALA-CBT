@@ -2083,6 +2083,7 @@ class DocxQuestionParser
                     'source_section' => $currentSection,
                     'table_rows' => [],
                     'table_unclassified' => false,
+                    'three_column_option_header' => null,
                     'inferred_type' => false,
                     'unsupported_blocks' => $blockUnsupported,
                     'unsupported_features' => $blockUnsupportedFeatures,
@@ -2101,6 +2102,10 @@ class DocxQuestionParser
                         $active['inferred_type'] = true;
                     }
                     $optionCells = $tableHeaderContainsQuestion ? array_slice($cells, 1) : $cells;
+                    if ($this->isThreeColumnOptionHeader($optionCells)) {
+                        $active['three_column_option_header'] = array_slice($optionCells, 1);
+                        continue;
+                    }
                     $tableOptions = $this->extractTableOptions($optionCells, $hint);
                     if ($tableOptions !== []) {
                         foreach ($tableOptions as $tableOption) {
@@ -2236,6 +2241,28 @@ class DocxQuestionParser
                     ];
                     $active['stem_parts'][] = $text;
                     continue;
+                }
+                if ($this->isThreeColumnOptionHeader($cells)) {
+                    $active['three_column_option_header'] = array_slice($cells, 1);
+                    continue;
+                }
+                if (is_array($active['three_column_option_header'] ?? null)) {
+                    $comparisonOption = $this->extractThreeColumnOption($cells, $active['three_column_option_header'], count($active['options'] ?? []));
+                    if ($comparisonOption !== null) {
+                        $comparisonFragments = [];
+                        foreach ([1, 2] as $comparisonCellIndex) {
+                            $comparisonFragments = array_merge(
+                                $comparisonFragments,
+                                $block['cell_source_fragments'][$comparisonCellIndex] ?? []
+                            );
+                        }
+                        $comparisonOption['source_fragments'] = array_values(array_filter(
+                            $comparisonFragments,
+                            fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE'
+                        ));
+                        $active['options'][] = $comparisonOption;
+                        continue;
+                    }
                 }
                 if ($this->isTrueFalseHeaderRow($cells)) {
                     if (empty($active['hint'])) {
@@ -3061,6 +3088,41 @@ class DocxQuestionParser
         return $optionCount < 5
             && strtoupper($match[1]) === chr(65 + $optionCount)
             && trim((string) $nonEmpty[1]['value']) !== '';
+    }
+
+    /**
+     * Recognize the explicit three-column comparison layout used for PG choices.
+     * Requiring a No/Nomor first header prevents ordinary three-column matrices
+     * from being reclassified as answer options.
+     */
+    private function isThreeColumnOptionHeader(array $cells): bool
+    {
+        $cells = array_values(array_map(static fn ($cell): string => trim((string) $cell), $cells));
+        return count($cells) === 3
+            && preg_match('/^(?:NO\\.?|NOMOR)$/iu', $cells[0]) === 1
+            && $cells[1] !== ''
+            && $cells[2] !== '';
+    }
+
+    /**
+     * Map a bare a-e row into one PG option while retaining both comparison
+     * columns with their original header labels.
+     */
+    private function extractThreeColumnOption(array $cells, array $headers, int $optionCount): ?array
+    {
+        $cells = array_values(array_map(static fn ($cell): string => trim((string) $cell), $cells));
+        if (count($cells) !== 3 || $optionCount >= 5
+            || preg_match('/^([A-E])$/iu', $cells[0], $label) !== 1
+            || strtoupper($label[1]) !== chr(65 + $optionCount)
+            || $cells[1] === '' || $cells[2] === '') {
+            return null;
+        }
+
+        return [
+            'option_key' => strtoupper($label[1]),
+            'content' => trim((string) ($headers[0] ?? 'Kolom 1')) . ': ' . $cells[1]
+                . ' | ' . trim((string) ($headers[1] ?? 'Kolom 2')) . ': ' . $cells[2],
+        ];
     }
 
     private function extractTableOptions(array $cells, ?string $hint, bool $allowBareLetterLabel = false): array
