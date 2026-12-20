@@ -473,7 +473,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $fixture = $this->createGuruAssignment();
         $this->actingAs($fixture['user']);
 
-        $file = UploadedFile::fake()->createWithContent('livewire-cycle.docx', 'DOCX livewire cycle fixture');
+        $file = UploadedFile::fake()->createWithContent('livewire-cycle.docx', (string) file_get_contents(resource_path('templates/TEMPLATE_IMPORT_SOAL_CBT_MADRASAH.docx')));
         $filePath = $file->getRealPath();
         $fileHash = hash_file('sha256', $filePath);
         $parser = \Mockery::mock(DocxQuestionParser::class);
@@ -585,7 +585,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $fixture = $this->createGuruAssignment();
         $this->actingAs($fixture['user']);
 
-        $file = UploadedFile::fake()->createWithContent('livewire-rollback.docx', 'DOCX rollback fixture');
+        $file = UploadedFile::fake()->createWithContent('livewire-rollback.docx', (string) file_get_contents(resource_path('templates/TEMPLATE_IMPORT_SOAL_CBT_MADRASAH.docx')));
         $filePath = $file->getRealPath();
         $fileHash = hash_file('sha256', $filePath);
         $parser = \Mockery::mock(DocxQuestionParser::class);
