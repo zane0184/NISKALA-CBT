@@ -478,8 +478,8 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $fileHash = hash_file('sha256', $filePath);
         $parser = \Mockery::mock(DocxQuestionParser::class);
         $parser->shouldReceive('parse')->twice()->with($filePath)->andReturn([
-            'total' => 1,
-            'valid' => 1,
+            'total' => 2,
+            'valid' => 2,
             'invalid' => 0,
             'file_sha256' => $fileHash,
             'questions' => [
@@ -545,10 +545,10 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             ->assertSet('summary.total', 2);
         $batchToken = $component->instance()->batchToken;
         $cacheKey = 'teacher-docx-import:' . (string) $fixture['user']->id . ':' . $batchToken;
-        $cachedQuestions = \\Illuminate\\Support\\Facades\\Cache::get($cacheKey);
-        $cachedQuestions[0]['mapping_cp_ids'] = [(string) \\Illuminate\\Support\\Str::uuid()];
+        $cachedQuestions = \Illuminate\Support\Facades\Cache::get($cacheKey);
+        $cachedQuestions[0]['mapping_cp_ids'] = [(string) \Illuminate\Support\Str::uuid()];
         $cachedQuestions[0]['mapping_manual'] = true;
-        \\Illuminate\\Support\\Facades\\Cache::put($cacheKey, $cachedQuestions, now()->addMinutes(60));
+        \Illuminate\Support\Facades\Cache::put($cacheKey, $cachedQuestions, now()->addMinutes(60));
 
         $component
             ->call('updateQuestionField', 0, 'publish_on_import', false)
