@@ -6,7 +6,12 @@ use App\Contexts\TenantContext;
 use App\Livewire\Admin\QuestionBank;
 use App\Models\AcademicYear;
 use App\Models\Curriculum;
+use App\Models\CurriculumReferenceSource;
 use App\Models\GradeLevel;
+use App\Models\MultiCurriculum;
+use App\Models\MultiCurriculumStructure;
+use App\Models\MultiCurriculumVersion;
+use App\Models\MultiLearningOutcome;
 use App\Models\Permission;
 use App\Models\Phase;
 use App\Models\Question;
@@ -16,6 +21,8 @@ use App\Models\Semester;
 use App\Models\Subject;
 use App\Models\TeacherProfile;
 use App\Models\Tenant;
+use App\Models\TenantCurriculumRegistration;
+use App\Models\TenantLearningOutcome;
 use App\Models\TeacherSubjectAssignment;
 use App\Models\User;
 use App\Services\Questions\CurriculumAutoMappingResolver;
@@ -363,8 +370,11 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
             'grade_level_id' => $grade->id,
             'name' => 'IV-B',
         ]);
+        $fixture = $this->seedSyntheticVerifiedMasterOutcomes($tenant, $subjectA, $subjectB, 4);
 
-        $makeAssignment = function (Subject $subject, Rombel $rombel) use ($profile, $year, $semester, $teacher): TeacherSubjectAssignment {
+        $makeAssignment = function (Subject $subject, Rombel $rombel) use ($profile, $year, $semester, $teacher, $fixture): TeacherSubjectAssignment {
+            $subjectNode = $fixture['subjectNodes'][$subject->id];
+
             return TeacherSubjectAssignment::create([
                 'teacher_profile_id' => $profile->id,
                 'subject_id' => $subject->id,
@@ -375,23 +385,30 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
                 'starts_at' => now()->subDay()->toDateString(),
                 'ends_at' => now()->addMonth()->toDateString(),
                 'created_by' => $teacher->id,
-                'tenant_curriculum_registration_id' => null,
-                'multi_curriculum_version_id' => null,
-                'curriculum_owner_id' => null,
+                'tenant_curriculum_registration_id' => $fixture['registration']->id,
+                'multi_curriculum_version_id' => $fixture['version']->id,
+                'curriculum_owner_id' => $fixture['registration']->curriculum_owner_id,
+                'curriculum_context_snapshot' => [
+                    'phase' => ['code' => 'B'],
+                    'grade' => ['level' => 4],
+                    'curriculum_version_id' => $fixture['version']->id,
+                    'curriculum_owner_id' => $fixture['registration']->curriculum_owner_id,
+                    'subject' => ['official_structure_id' => $subjectNode->id],
+                ],
             ]);
         };
         $assignmentA = $makeAssignment($subjectA, $rombelA);
         $assignmentB = $makeAssignment($subjectB, $rombelB);
 
         $this->actingAs($teacher);
-        // No official registration/master is seeded: the concrete resolver and
-        // render path must show empty CP/TP choices without blocking a draft.
         $component = Livewire::test(QuestionBank::class)
             ->call('openCreateModal')
             ->set('selectedAssignmentId', $assignmentA->id)
             ->assertSet('selectedSubjectId', $subjectA->id)
-            ->assertViewHas('cpOptions', fn ($options) => $options->isEmpty())
-            ->assertViewHas('outcomes', fn ($options) => $options->isEmpty())
+            ->assertViewHas('cpOptions', fn ($options) => $options->pluck('id')->contains($fixture['cpIds'][$subjectA->id]))
+            ->assertViewHas('outcomes', fn ($options) => $options->pluck('id')->contains($fixture['tpIds'][$subjectA->id]))
+            ->set('selectedCpIds', [$fixture['cpIds'][$subjectA->id]])
+            ->set('selectedOutcomeIds', [$fixture['tpIds'][$subjectA->id]])
             ->set('questionCode', 'INTEGRATION-CP-TP-CROSS-SUBJECT')
             ->set('questionType', 'MULTIPLE_CHOICE')
             ->set('stem', 'Hitung hasil penjumlahan dua bilangan.')
@@ -404,40 +421,28 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         $question = Question::query()->where('question_code', 'INTEGRATION-CP-TP-CROSS-SUBJECT')->firstOrFail();
         $this->assertSame($subjectA->id, $question->subject_id);
         $version = $question->currentVersion()->firstOrFail();
-        $this->assertDatabaseMissing('question_version_curriculum_mappings', ['question_version_id' => $version->id]);
-        $this->assertDatabaseMissing('question_version_tenant_outcome_mappings', ['question_version_id' => $version->id]);
+        $this->assertDatabaseHas('question_version_curriculum_mappings', [
+            'question_version_id' => $version->id,
+            'multi_learning_outcome_id' => $fixture['cpIds'][$subjectA->id],
+        ]);
+        $this->assertDatabaseHas('question_version_tenant_outcome_mappings', [
+            'question_version_id' => $version->id,
+            'tenant_learning_outcome_id' => $fixture['tpIds'][$subjectA->id],
+        ]);
 
-        // Rehydrate solely through the persisted question, version relations and metadata.
+        // Edit rehydrates the persisted mapping, then switching assignments
+        // resets it to the independently scoped IPAS master pair.
         $component->call('openEditModal', $question->id)
             ->assertSet('showModal', true)
             ->assertSet('editingQuestionId', $question->id)
             ->assertSet('selectedAssignmentId', $assignmentA->id)
-            ->assertSet('selectedCpIds', [])
-            ->assertSet('selectedOutcomeIds', [])
-            ->assertViewHas('cpOptions', fn ($options) => $options->isEmpty())
-            ->assertViewHas('outcomes', fn ($options) => $options->isEmpty());
-
-        // Removing only curriculum.manage must reject submitted mapping values,
-        // but no-mapping drafts remain editable and savable.
-        $role->permissions()->detach($permissions->firstWhere('name', 'curriculum.manage')->id);
-        $teacher->unsetRelation('roles');
-        $component->set('selectedCpIds', ['forged-cp'])
-            ->assertStatus(403);
-
-        // A forbidden Livewire update is an HTTP response, not a PHP exception.
-        // Start a fresh component snapshot before verifying that an unmapped
-        // draft remains editable after the curriculum permission is removed.
-        $component = Livewire::test(QuestionBank::class)
-            ->call('openEditModal', $question->id)
-            ->assertSet('showModal', true)
-            ->assertSet('selectedAssignmentId', $assignmentA->id)
-            ->assertSet('selectedCpIds', [])
-            ->assertSet('selectedOutcomeIds', []);
+            ->assertSet('selectedCpIds', [$fixture['cpIds'][$subjectA->id]])
+            ->assertSet('selectedOutcomeIds', [$fixture['tpIds'][$subjectA->id]]);
 
         $component->set('selectedAssignmentId', $assignmentB->id)
             ->assertSet('selectedSubjectId', $subjectB->id)
-            ->assertSet('selectedCpIds', [])
-            ->assertSet('selectedOutcomeIds', [])
+            ->assertSet('selectedCpIds', [$fixture['cpIds'][$subjectB->id]])
+            ->assertSet('selectedOutcomeIds', [$fixture['tpIds'][$subjectB->id]])
             ->set('stem', 'Soal setelah berpindah penugasan.')
             ->call('saveQuestion')
             ->assertHasNoErrors();
@@ -445,14 +450,21 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         $question->refresh();
         $this->assertSame($subjectB->id, $question->subject_id);
         $editedVersion = $question->currentVersion()->firstOrFail();
-        $this->assertDatabaseMissing('question_version_curriculum_mappings', ['question_version_id' => $editedVersion->id]);
-        $this->assertDatabaseMissing('question_version_tenant_outcome_mappings', ['question_version_id' => $editedVersion->id]);
+        $this->assertDatabaseHas('question_version_curriculum_mappings', [
+            'question_version_id' => $editedVersion->id,
+            'multi_learning_outcome_id' => $fixture['cpIds'][$subjectB->id],
+        ]);
+        $this->assertDatabaseHas('question_version_tenant_outcome_mappings', [
+            'question_version_id' => $editedVersion->id,
+            'tenant_learning_outcome_id' => $fixture['tpIds'][$subjectB->id],
+        ]);
 
+        // Permission is checked on submitted values even when a valid fixture exists.
+        $role->permissions()->detach($permissions->firstWhere('name', 'curriculum.manage')->id);
+        $teacher->unsetRelation('roles');
         $component->call('openEditModal', $question->id)
-            ->assertSet('selectedAssignmentId', $assignmentB->id)
-            ->assertSet('selectedSubjectId', $subjectB->id)
-            ->assertSet('selectedCpIds', [])
-            ->assertSet('selectedOutcomeIds', []);
+            ->set('selectedCpIds', ['forged-cp'])
+            ->assertStatus(403);
     }
 
 }
