@@ -310,7 +310,7 @@ class QuestionBank extends Component
             return;
         }
 
-        $resolved = app(CurriculumAutoMappingResolver::class)->resolve($assignment, (string) $this->stem);
+        $resolved = app(CurriculumAutoMappingResolver::class)->resolveValidated($assignment, (string) $this->stem);
         $this->selectedCpIds = $resolved['cp_ids'];
         $this->selectedOutcomeIds = $resolved['outcome_ids'];
     }
@@ -324,7 +324,7 @@ class QuestionBank extends Component
             return ['cp_options' => [], 'outcome_options' => []];
         }
 
-        return app(CurriculumAutoMappingResolver::class)->optionsForAssignment($assignment);
+        return app(CurriculumAutoMappingResolver::class)->validatedOptionsForAssignment($assignment);
     }
 
     public function updatedSelectedAssignmentId($value): void
@@ -345,8 +345,11 @@ class QuestionBank extends Component
 
     public function updatedSelectedCpIds($value): void
     {
-        abort_unless(auth()->user()?->hasPermission('curriculum.manage'), 403, 'Pemetaan CP/TP memerlukan permission curriculum.manage.');
         $this->curriculumSelectionManuallyChanged = true;
+        if ($this->selectedAssignmentId === '') {
+            return;
+        }
+        abort_unless(auth()->user()?->hasPermission('curriculum.manage'), 403, 'Pemetaan CP/TP memerlukan permission curriculum.manage.');
         $selectedIds = array_values(array_unique(array_map('strval', (array) $value)));
         $choices = $this->curriculumChoicesForSelectedAssignment();
         $allowedIds = collect($choices['cp_options'])->pluck('id')->map('strval')->all();
@@ -364,8 +367,11 @@ class QuestionBank extends Component
 
     public function updatedSelectedOutcomeIds($value): void
     {
-        abort_unless(auth()->user()?->hasPermission('curriculum.manage'), 403, 'Pemetaan CP/TP memerlukan permission curriculum.manage.');
         $this->curriculumSelectionManuallyChanged = true;
+        if ($this->selectedAssignmentId === '') {
+            return;
+        }
+        abort_unless(auth()->user()?->hasPermission('curriculum.manage'), 403, 'Pemetaan CP/TP memerlukan permission curriculum.manage.');
         $selectedIds = array_values(array_unique(array_map('strval', (array) $value)));
         $choices = $this->curriculumChoicesForSelectedAssignment();
         $allowedIds = collect($choices['outcome_options'])
@@ -884,7 +890,7 @@ class QuestionBank extends Component
                 && !$this->curriculumSelectionManuallyChanged
                 && $this->selectedCpIds === []
                 && $this->selectedOutcomeIds === []) {
-                $resolved = app(CurriculumAutoMappingResolver::class)->resolve($assignment, $this->stem);
+                $resolved = app(CurriculumAutoMappingResolver::class)->resolveValidated($assignment, $this->stem);
                 $this->selectedCpIds = $resolved['cp_ids'];
                 $this->selectedOutcomeIds = $resolved['outcome_ids'];
             }
