@@ -144,20 +144,40 @@ class CurriculumAutoMappingResolver
         }
 
         $tenantId = (string) $assignment->tenant_id;
-        $registration = TenantCurriculumRegistration::query()
+
+        // Older/manual assignments may not have a complete curriculum snapshot.
+        // Rebuild the same assignment-local context used by the Guru portal,
+        // rather than treating missing snapshot fields as proof that no master
+        // curriculum exists. Registration and ownership are still required.
+        $context = app(TeacherCurriculumContextService::class)->forAssignment($assignment);
+        $registrationId = $assignment->tenant_curriculum_registration_id
+            ?: data_get($context, 'registration_id');
+        $versionId = $assignment->multi_curriculum_version_id
+            ?: data_get($context, 'curriculum_version_id');
+        $ownerId = $assignment->curriculum_owner_id
+            ?: data_get($context, 'curriculum_owner_id');
+        $subjectStructureId = data_get($assignment->curriculum_context_snapshot, 'subject.official_structure_id')
+            ?: data_get($context, 'subject_node.id');
+
+        $registrationQuery = TenantCurriculumRegistration::query()
             ->where('tenant_id', $tenantId)
-            ->whereKey($assignment->tenant_curriculum_registration_id)
-            ->where('multi_curriculum_version_id', $assignment->multi_curriculum_version_id)
-            ->where('curriculum_owner_id', $assignment->curriculum_owner_id)
-            ->where('status', 'ACTIVE')
-            ->first();
+            ->where('status', 'ACTIVE');
 
-        $subjectStructureId = data_get(
-            $assignment->curriculum_context_snapshot,
-            'subject.official_structure_id'
-        );
+        if ($registrationId) {
+            $registrationQuery->whereKey($registrationId);
+        } elseif ($versionId && $ownerId) {
+            $registrationQuery
+                ->where('multi_curriculum_version_id', $versionId)
+                ->where('curriculum_owner_id', $ownerId);
+        } else {
+            return ['cp_options' => [], 'outcome_options' => []];
+        }
 
-        if (!$registration || !$subjectStructureId) {
+        $registration = $registrationQuery->first();
+
+        if (!$registration || !$subjectStructureId
+            || (string) $registration->multi_curriculum_version_id !== (string) ($versionId ?: $registration->multi_curriculum_version_id)
+            || (string) $registration->curriculum_owner_id !== (string) ($ownerId ?: $registration->curriculum_owner_id)) {
             return ['cp_options' => [], 'outcome_options' => []];
         }
 
