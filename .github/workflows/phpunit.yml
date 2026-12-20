@@ -173,6 +173,9 @@ jobs:
           tests/Feature/TenantBrandingLocalReadTest.php
           tests/Feature/TenantBrandingDualWriteTest.php
 
+      - name: Run focused Bank Soal curriculum mapping regression
+        run: ./vendor/bin/phpunit tests/Feature/QuestionBankCurriculumMappingFeatureTest.php
+
       - name: Run PHPUnit suite
         run: ./vendor/bin/phpunit
 
