@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Services\Questions\DocxQuestionParser;
+use Illuminate\Support\Facades\Blade;
 use Tests\TestCase;
 use ZipArchive;
 
