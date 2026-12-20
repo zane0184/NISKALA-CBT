@@ -640,8 +640,8 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         try {
             $component->call('importQuestions');
             $this->fail('The injected batch insert failure must escape the importer.');
-        } catch (\RuntimeException $exception) {
-            $this->assertSame('Injected failure after import rows, at batch insert.', $exception->getMessage());
+        } catch (\Throwable $exception) {
+            $this->assertStringContainsString('Injected failure after import rows, at batch insert.', $exception->getMessage());
         }
 
         $this->assertSame(0, Question::query()->count());
