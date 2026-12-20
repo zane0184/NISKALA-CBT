@@ -490,14 +490,14 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                 'stem' => 'Berapakah hasil 2 + 2?',
                 'difficulty' => 'MEDIUM',
                 'options' => [
-                    ['option_key' => 'A', 'content' => 'Empat', 'is_correct' => true, 'source_fragments' => []],
+                    ['option_key' => 'A', 'content' => 'Empat', 'is_correct' => false, 'source_fragments' => []],
                     ['option_key' => 'B', 'content' => 'Lima', 'is_correct' => false, 'source_fragments' => []],
                 ],
                 'statements' => [],
                 'default_points' => 50,
                 'explanation' => null,
-                'answer_key_confirmed' => true,
-                'source_answer_key' => ['text' => 'A', 'status' => 'APPLIED_AUTOMATICALLY'],
+                'answer_key_confirmed' => false,
+                'source_answer_key' => ['text' => 'B', 'status' => 'DETECTED_NEEDS_TEACHER_CONFIRMATION'],
                 'source_review_required' => false,
                 'source_review_reasons' => [],
                 'blocked_features' => [],
@@ -511,14 +511,14 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                 'stem' => 'Berapakah hasil 3 + 4?',
                 'difficulty' => 'MEDIUM',
                 'options' => [
-                    ['option_key' => 'A', 'content' => 'Tujuh', 'is_correct' => true, 'source_fragments' => []],
+                    ['option_key' => 'A', 'content' => 'Tujuh', 'is_correct' => false, 'source_fragments' => []],
                     ['option_key' => 'B', 'content' => 'Delapan', 'is_correct' => false, 'source_fragments' => []],
                 ],
                 'statements' => [],
                 'default_points' => 50,
                 'explanation' => null,
-                'answer_key_confirmed' => true,
-                'source_answer_key' => ['text' => 'A', 'status' => 'APPLIED_AUTOMATICALLY'],
+                'answer_key_confirmed' => false,
+                'source_answer_key' => ['text' => 'A', 'status' => 'DETECTED_NEEDS_TEACHER_CONFIRMATION'],
                 'source_review_required' => false,
                 'source_review_reasons' => [],
                 'blocked_features' => [],
@@ -561,6 +561,15 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertCount(2, $questions);
         $versions = QuestionVersion::query()->whereIn('question_id', $questions->pluck('id'))->get();
         $this->assertCount(2, $versions);
+        $versionByQuestion = $versions->keyBy('question_id');
+        $firstVersionId = $versionByQuestion->get($questions[0]->id)->id;
+        $secondVersionId = $versionByQuestion->get($questions[1]->id)->id;
+        $this->assertSame(['B'], DB::table('question_options')->where('question_version_id', $firstVersionId)
+            ->where('is_correct', true)->orderBy('option_key')->pluck('option_key')->all());
+        $this->assertSame(['A'], DB::table('question_options')->where('question_version_id', $secondVersionId)
+            ->where('is_correct', true)->orderBy('option_key')->pluck('option_key')->all());
+        $this->assertSame('B', data_get($versionByQuestion->get($questions[0]->id)->metadata, 'source_answer_key.text'));
+        $this->assertSame('A', data_get($versionByQuestion->get($questions[1]->id)->metadata, 'source_answer_key.text'));
         $this->assertSame(['DRAFT', 'PUBLISHED'], $questions->pluck('status')->sort()->values()->all());
         $this->assertSame(['DRAFT', 'PUBLISHED'], $versions->pluck('status')->sort()->values()->all());
         $mappingStates = $versions->map(fn (QuestionVersion $version): string =>
