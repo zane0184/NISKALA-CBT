@@ -255,9 +255,43 @@ class CurriculumAutoMappingResolver
         }
 
         $cpIds = $cpRows->pluck('id')->map('strval')->all();
+
+        // Nullable master TP/ATP rows are source records only. The final
+        // QuestionVersionCurriculumMappingService deliberately persists
+        // assignment-bound outcome rows, so expose only projections linked
+        // to a valid master while retaining its strict final validation.
+        $masterOutcomes = TenantLearningOutcome::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('subject_id', $subjectId)
+            ->where('multi_curriculum_version_id', $versionId)
+            ->where('curriculum_owner_id', $ownerId)
+            ->where('multi_curriculum_structure_id', $subjectStructure->id)
+            ->whereNull('teacher_subject_assignment_id')
+            ->whereNull('tenant_curriculum_registration_id')
+            ->whereIn('parent_cp_id', $cpIds)
+            ->whereIn('outcome_type', ['TP', 'ATP'])
+            ->where('status', 'PUBLISHED')
+            ->where('is_current', true)
+            ->get()
+            ->filter(function (TenantLearningOutcome $master) use ($gradeLevel, $phaseCode): bool {
+                $metadataGrade = strtoupper((string) data_get($master->metadata, 'grade_level', ''));
+                $metadataPhase = strtoupper((string) data_get($master->metadata, 'phase_code', ''));
+                $validGrades = array_filter([(string) $gradeLevel, 'MI_'.$gradeLevel]);
+                $validPhases = array_filter([$phaseCode, 'FASE'.$phaseCode]);
+
+                return $gradeLevel > 0
+                    && in_array($metadataGrade, $validGrades, true)
+                    && $phaseCode !== ''
+                    && in_array($metadataPhase, $validPhases, true);
+            })
+            ->values();
+
+        $masterIds = $masterOutcomes->pluck('id')->map('strval')->all();
         $outcomes = TenantLearningOutcome::withoutGlobalScopes()
             ->where('tenant_id', $tenantId)
             ->where('subject_id', $subjectId)
+            ->where('teacher_subject_assignment_id', $assignment->id)
+            ->where('tenant_curriculum_registration_id', $registration->id)
             ->where('multi_curriculum_version_id', $versionId)
             ->where('curriculum_owner_id', $ownerId)
             ->whereIn('parent_cp_id', $cpIds)
@@ -265,14 +299,6 @@ class CurriculumAutoMappingResolver
             ->where('status', 'PUBLISHED')
             ->where('is_current', true)
             ->where('multi_curriculum_structure_id', $subjectStructure->id)
-            ->where(function ($query) use ($assignment): void {
-                $query->where('teacher_subject_assignment_id', $assignment->id)
-                    ->orWhereNull('teacher_subject_assignment_id');
-            })
-            ->where(function ($query) use ($registration): void {
-                $query->where('tenant_curriculum_registration_id', $registration->id)
-                    ->orWhereNull('tenant_curriculum_registration_id');
-            })
             ->with(['parentCp.source', 'structureMappings.structure.source'])
             ->orderBy('outcome_type')
             ->orderBy('sequence_number')
@@ -280,59 +306,35 @@ class CurriculumAutoMappingResolver
             ->get()
             ->filter(function (TenantLearningOutcome $outcome) use (
                 $cpIds,
-                $assignment,
+                $masterIds,
                 $registration,
-                $subjectStructure,
-                $gradeLevel,
-                $phaseCode
+                $subjectStructure
             ): bool {
                 $parentCp = $outcome->parentCp;
-                $isMaster = $outcome->teacher_subject_assignment_id === null;
-                $metadataGrade = strtoupper((string) data_get($outcome->metadata, 'grade_level', ''));
-                $metadataPhase = strtoupper((string) data_get($outcome->metadata, 'phase_code', ''));
-
+                $masterId = (string) data_get($outcome->metadata, 'master_outcome_id', '');
                 if (!$parentCp
                     || !in_array((string) $parentCp->id, $cpIds, true)
                     || (string) $parentCp->multi_curriculum_version_id !== (string) $registration->multi_curriculum_version_id
                     || (string) $parentCp->tenant_id !== (string) $registration->curriculum_owner_id
-                    || (string) $outcome->multi_curriculum_structure_id !== (string) $subjectStructure->id) {
+                    || (string) $outcome->multi_curriculum_structure_id !== (string) $subjectStructure->id
+                    || ($masterIds !== [] && !in_array($masterId, $masterIds, true))
+                    || $outcome->structureMappings->isEmpty()) {
                     return false;
                 }
 
-                if ($isMaster) {
-                    $validGrades = array_filter([(string) $gradeLevel, 'MI_'.$gradeLevel]);
-                    $validPhases = array_filter([$phaseCode, 'FASE'.$phaseCode]);
-                    if ($gradeLevel < 1 || !in_array($metadataGrade, $validGrades, true)
-                        || ($phaseCode !== '' && !in_array($metadataPhase, $validPhases, true))) {
+                $roles = $outcome->structureMappings->pluck('mapping_role')->unique()->all();
+                foreach (['PANCA_CINTA', 'PM_PRINCIPLE', 'DIMENSI_PROFIL_LULUSAN'] as $requiredRole) {
+                    if (!in_array($requiredRole, $roles, true)) {
                         return false;
                     }
-                } elseif ((string) $outcome->teacher_subject_assignment_id !== (string) $assignment->id
-                    || ($outcome->tenant_curriculum_registration_id !== null
-                        && (string) $outcome->tenant_curriculum_registration_id !== (string) $registration->id)) {
-                    return false;
                 }
 
-                $parentSource = $parentCp->source;
-                $parentChecksum = (string) ($parentSource?->checksum_sha256 ?? '');
-                $parentOutcomeChecksum = (string) ($parentCp->source_checksum ?? '');
-                if (!$parentSource
-                    || $parentSource->verification_status !== 'ARTIFACT_CHECKSUM_VERIFIED'
-                    || preg_match('/^[a-f0-9]{64}$/i', $parentChecksum) !== 1
-                    || preg_match('/^[a-f0-9]{64}$/i', $parentOutcomeChecksum) !== 1
-                    || !hash_equals($parentChecksum, $parentOutcomeChecksum)) {
-                    return false;
-                }
-
-                // Nullable master rows are scoped by their official subject node and
-                // explicit grade/phase metadata; assignment rows may additionally
-                // carry structure mappings, which must remain inside this version.
-                return $outcome->structureMappings->every(function ($mapping) use ($registration, $subjectStructure): bool {
+                return $outcome->structureMappings->every(function ($mapping) use ($registration): bool {
                     $node = $mapping->structure;
 
                     return $node
                         && (string) $node->tenant_id === (string) $registration->curriculum_owner_id
                         && (string) $node->multi_curriculum_version_id === (string) $registration->multi_curriculum_version_id
-                        && (string) $node->id === (string) $subjectStructure->id
                         && $node->is_official
                         && !$node->is_editable
                         && $node->source
