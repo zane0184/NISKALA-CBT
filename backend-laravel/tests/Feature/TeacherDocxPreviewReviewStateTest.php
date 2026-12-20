@@ -476,7 +476,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $file = UploadedFile::fake()->createWithContent('livewire-cycle.docx', 'DOCX livewire cycle fixture');
         $filePath = $file->getRealPath();
         $fileHash = hash_file('sha256', $filePath);
-        $parser = \\Mockery::mock(DocxQuestionParser::class);
+        $parser = \Mockery::mock(DocxQuestionParser::class);
         $parser->shouldReceive('parse')->twice()->with($filePath)->andReturn([
             'total' => 1,
             'valid' => 1,
@@ -550,7 +550,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $file = UploadedFile::fake()->createWithContent('livewire-rollback.docx', 'DOCX rollback fixture');
         $filePath = $file->getRealPath();
         $fileHash = hash_file('sha256', $filePath);
-        $parser = \\Mockery::mock(DocxQuestionParser::class);
+        $parser = \Mockery::mock(DocxQuestionParser::class);
         $parser->shouldReceive('parse')->twice()->with($filePath)->andReturn([
             'total' => 1,
             'valid' => 1,
@@ -584,11 +584,11 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->app->instance(DocxQuestionParser::class, $parser);
 
         $armed = true;
-        DB::listen(function (\\Illuminate\\Database\\Events\\QueryExecuted $query) use (&$armed): void {
+        DB::listen(function (\Illuminate\Database\Events\QueryExecuted $query) use (&$armed): void {
             $sql = strtolower(ltrim($query->sql));
             if ($armed && str_starts_with($sql, 'insert') && str_contains($sql, 'question_docx_import_batches')) {
                 $armed = false;
-                throw new \\RuntimeException('Injected failure after import rows, at batch insert.');
+                throw new \RuntimeException('Injected failure after import rows, at batch insert.');
             }
         });
 
@@ -602,7 +602,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         try {
             $component->call('importQuestions');
             $this->fail('The injected batch insert failure must escape the importer.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertSame('Injected failure after import rows, at batch insert.', $exception->getMessage());
         }
 
