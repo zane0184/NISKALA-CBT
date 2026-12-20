@@ -115,6 +115,119 @@ class DocxQuestionParserWordNumberingTest extends TestCase
         );
     }
 
+    public function test_multilevel_decimal_level_one_questions_keep_nested_statements_and_automatic_options_attached(): void
+    {
+        $body = [];
+        $body[] = $this->numberedParagraphAtLevel('Apa hukum menjaga kebersihan?', 1, 1);
+        $body[] = $this->paragraph('Perhatikan pernyataan berikut!');
+        foreach (['Menjaga kebersihan badan', 'Membersihkan lingkungan', 'Membuang sampah sembarangan'] as $statement) {
+            $body[] = $this->numberedParagraphAtLevel($statement, 8, 0);
+        }
+        foreach (['Wajib', 'Sunnah', 'Makruh', 'Haram'] as $option) {
+            $body[] = $this->numberedParagraphAtLevel($option, 2, 0);
+        }
+
+        foreach ([2, 3, 4] as $number) {
+            $body[] = $this->numberedParagraphAtLevel('Pertanyaan nomor ' . $number . '?', 1, 1);
+            foreach (['Pilihan A ' . $number, 'Pilihan B ' . $number, 'Pilihan C ' . $number, 'Pilihan D ' . $number] as $option) {
+                $body[] = $this->numberedParagraphAtLevel($option, $number + 1, 0);
+            }
+        }
+
+        $body[] = $this->numberedParagraphAtLevel('Manakah pilihan yang benar?', 1, 1);
+        foreach ([['a', 'Pilihan tabel A'], ['b', 'Pilihan tabel B'], ['c', 'Pilihan tabel C'], ['d', 'Pilihan tabel D']] as [$label, $content]) {
+            $body[] = $this->bareLetterOptionRow($label, $content);
+        }
+
+        $body[] = $this->numberedParagraphAtLevel('Pertanyaan nomor 6?', 1, 1);
+        foreach (['Enam A', 'Enam B', 'Enam C', 'Enam D'] as $option) {
+            $body[] = $this->numberedParagraphAtLevel($option, 7, 0);
+        }
+
+        $numbering = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            . '<w:abstractNum w:abstractNumId="0">'
+            . '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="upperLetter"/><w:lvlText w:val="%1."/></w:lvl>'
+            . '<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%2."/></w:lvl>'
+            . '</w:abstractNum>'
+            . '<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum>'
+            . '<w:abstractNum w:abstractNumId="2"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1)"/></w:lvl></w:abstractNum>'
+            . '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>'
+            . '<w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num>'
+            . '<w:num w:numId="3"><w:abstractNumId w:val="1"/></w:num>'
+            . '<w:num w:numId="4"><w:abstractNumId w:val="1"/></w:num>'
+            . '<w:num w:numId="5"><w:abstractNumId w:val="1"/></w:num>'
+            . '<w:num w:numId="6"><w:abstractNumId w:val="1"/></w:num>'
+            . '<w:num w:numId="7"><w:abstractNumId w:val="1"/></w:num>'
+            . '<w:num w:numId="8"><w:abstractNumId w:val="2"/></w:num>'
+            . '</w:numbering>';
+
+        $path = $this->createNumberedRawDocx($body, $numbering);
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+
+        $this->assertSame(6, $parsed['total']);
+        $this->assertSame(range(1, 6), array_column($parsed['questions'], 'source_number'));
+        $this->assertSame('WORD_AUTOMATIC_NUMBERING', $parsed['questions'][0]['source_number_source']);
+        $this->assertStringContainsString('1) Menjaga kebersihan badan', $parsed['questions'][0]['stem']);
+        $this->assertStringContainsString('2) Membersihkan lingkungan', $parsed['questions'][0]['stem']);
+        $this->assertStringContainsString('3) Membuang sampah sembarangan', $parsed['questions'][0]['stem']);
+        $this->assertSame(['Wajib', 'Sunnah', 'Makruh', 'Haram'], array_column($parsed['questions'][0]['options'], 'content'));
+        $this->assertSame(
+            ['Pilihan tabel A', 'Pilihan tabel B', 'Pilihan tabel C', 'Pilihan tabel D'],
+            array_column($parsed['questions'][4]['options'], 'content')
+        );
+        $this->assertSame(['A', 'B', 'C', 'D'], array_column($parsed['questions'][4]['options'], 'option_key'));
+        foreach ($parsed['questions'] as $question) {
+            $this->assertSame(['A', 'B', 'C', 'D'], array_column($question['options'], 'option_key'));
+        }
+    }
+
+    private function createNumberedRawDocx(array $body, string $numbering): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'docx-multilevel-');
+        if ($path === false) {
+            $this->fail('Could not create multilevel DOCX fixture.');
+        }
+        $this->temporaryFiles[] = $path;
+
+        $documentXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            . '<w:body>' . implode('', $body) . '<w:sectPr/></w:body></w:document>';
+        $contentTypes = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            . '<Default Extension="xml" ContentType="application/xml"/>'
+            . '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+            . '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>'
+            . '</Types>';
+        $relationships = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+            . '</Relationships>';
+
+        $zip = new ZipArchive();
+        $this->assertTrue($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true);
+        $zip->addFromString('[Content_Types].xml', $contentTypes);
+        $zip->addFromString('_rels/.rels', $relationships);
+        $zip->addFromString('word/document.xml', $documentXml);
+        $zip->addFromString('word/numbering.xml', $numbering);
+        $zip->close();
+
+        return $path;
+    }
+
+    private function numberedParagraphAtLevel(string $text, int $numId, int $level): string
+    {
+        return '<w:p><w:pPr><w:numPr><w:ilvl w:val="' . $level . '"/><w:numId w:val="' . $numId . '"/></w:numPr></w:pPr>'
+            . '<w:r><w:t xml:space="preserve">' . $this->escapeXml($text) . '</w:t></w:r></w:p>';
+    }
+
+    private function bareLetterOptionRow(string $label, string $content): string
+    {
+        return '<w:tbl><w:tr><w:tc>' . $this->paragraph($label) . '</w:tc><w:tc>'
+            . $this->paragraph($content) . '</w:tc></w:tr></w:tbl>';
+    }
+
     private function makeExamDocument(): string
     {
         $body = [];

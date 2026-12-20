@@ -569,6 +569,7 @@ class DocxQuestionParser
             'abstract_num_id' => (string) ($definitions[$numId]['_abstract_num_id'] ?? $numId),
             'level' => $level,
             'format' => $format,
+            'parent_format' => (string) ($definitions[$numId][0]['format'] ?? ''),
             'suffix' => (string) ($definition['suffix'] ?? ''),
         ];
     }
@@ -1157,26 +1158,66 @@ class DocxQuestionParser
         $currentSection = null;
         $lastDetectedQuestionNumber = 0;
 
-        // Lock the primary question sequence to the first level-0 decimal
-        // Word list encountered. The identity is the concrete numId + ilvl,
-        // not abstractNumId: Word commonly uses separate concrete lists for
-        // nested numbered statements and answer options in the same document.
-        // Only paragraphs carrying this exact key may start automatic questions.
+        // Select one concrete decimal list as the primary question sequence.
+        // Level 0 remains the normal Word layout. Some templates place questions
+        // at level 1 beneath a letter-formatted parent; accept that shape only
+        // when its concrete list is a clear sequential run.
         $primaryQuestionListKey = null;
+        $primaryQuestionListLevel = null;
+        $primaryListCandidates = [];
         foreach ($blocks as $candidateBlock) {
             $candidateNumber = $candidateBlock['automatic_number'] ?? null;
             if (($candidateBlock['locator']['kind'] ?? null) === 'table-row'
                 || trim((string) ($candidateBlock['text'] ?? '')) === ''
                 || !is_array($candidateNumber)
                 || ($candidateNumber['format'] ?? null) !== 'decimal'
-                || (int) ($candidateNumber['level'] ?? -1) !== 0
                 || trim((string) ($candidateNumber['num_id'] ?? '')) === '') {
                 continue;
             }
 
-            $primaryQuestionListKey = (string) $candidateNumber['num_id']
-                . '|' . (int) $candidateNumber['level'];
-            break;
+            $level = (int) ($candidateNumber['level'] ?? -1);
+            $supportedLevel = $level === 0
+                || ($level === 1 && in_array(($candidateNumber['parent_format'] ?? null), ['lowerLetter', 'upperLetter'], true));
+            if (!$supportedLevel) {
+                continue;
+            }
+
+            $key = (string) $candidateNumber['num_id'] . '|' . $level;
+            $primaryListCandidates[$key] ??= ['level' => $level, 'numbers' => []];
+            $primaryListCandidates[$key]['numbers'][] = (int) ($candidateNumber['number'] ?? 0);
+        }
+
+        $rankedPrimaryLists = [];
+        foreach ($primaryListCandidates as $key => $candidate) {
+            $numbers = $candidate['numbers'];
+            if (count($numbers) < 3 || ($numbers[0] ?? 0) !== 1) {
+                continue;
+            }
+            $sequential = true;
+            foreach ($numbers as $index => $number) {
+                if ($number !== $index + 1) {
+                    $sequential = false;
+                    break;
+                }
+            }
+            if ($sequential) {
+                $rankedPrimaryLists[$key] = $candidate;
+            }
+        }
+
+        if ($rankedPrimaryLists !== []) {
+            uasort($rankedPrimaryLists, static function (array $left, array $right): int {
+                $countOrder = count($right['numbers']) <=> count($left['numbers']);
+                return $countOrder !== 0 ? $countOrder : ($left['level'] <=> $right['level']);
+            });
+            $rankedKeys = array_keys($rankedPrimaryLists);
+            $bestKey = $rankedKeys[0];
+            $bestCount = count($rankedPrimaryLists[$bestKey]['numbers']);
+            $secondCount = isset($rankedKeys[1]) ? count($rankedPrimaryLists[$rankedKeys[1]]['numbers']) : 0;
+            if ($bestCount > $secondCount) {
+                $primaryQuestionListKey = $bestKey;
+                $primaryQuestionListLevel = (int) $rankedPrimaryLists[$bestKey]['level'];
+            }
         }
 
         // Retain a compatibility fallback for legacy extracted blocks without
@@ -1328,7 +1369,7 @@ class DocxQuestionParser
             $isPrimaryQuestionListParagraph = !$isTableRow
                 && is_array($automaticNumber)
                 && ($automaticNumber['format'] ?? null) === 'decimal'
-                && (int) ($automaticNumber['level'] ?? -1) === 0
+                && (int) ($automaticNumber['level'] ?? -1) === $primaryQuestionListLevel
                 && $primaryQuestionListKey !== null
                 && ((string) ($automaticNumber['num_id'] ?? '') . '|' . (int) ($automaticNumber['level'] ?? -1)) === $primaryQuestionListKey;
 
@@ -1410,7 +1451,7 @@ class DocxQuestionParser
             $automaticNumber = $block['automatic_number'] ?? null;
             $automaticStatementNumber = is_array($automaticNumber)
                 && ($automaticNumber['format'] ?? null) === 'decimal'
-                && (int) ($automaticNumber['level'] ?? -1) === 0
+                && !$isPrimaryQuestionListParagraph
                 ? (int) ($automaticNumber['number'] ?? 0)
                 : 0;
             $numberedStatementNumber = $hasManualStatementLabel ? $manualStatementNumber : $automaticStatementNumber;
@@ -1628,7 +1669,7 @@ class DocxQuestionParser
             }
 
             $isTableOptionRow = $isTableRow && $active !== null
-                && $this->extractTableOptions($cells, $active['hint'] ?? null) !== [];
+                && $this->extractTableOptions($cells, $active['hint'] ?? null, $this->isBareLetterOptionRow($cells, $active)) !== [];
             $automaticOptionCandidate = $block['automatic_number'] ?? null;
             $isAutomaticOptionParagraph = $active !== null
                 && is_array($automaticOptionCandidate)
@@ -2180,7 +2221,7 @@ class DocxQuestionParser
                     $active['hint'] = 'PGK';
                     $active['inferred_type'] = true;
                 }
-                $tableOptions = $this->extractTableOptions($cells, $active['hint']);
+                $tableOptions = $this->extractTableOptions($cells, $active['hint'], $this->isBareLetterOptionRow($cells, $active));
                 // Image-only choices are sometimes represented by a cell
                 // containing just "A." plus an embedded drawing. Add them
                 // even when other cells in the same row contain text options.
@@ -2959,9 +3000,53 @@ class DocxQuestionParser
         return true;
     }
 
-    private function extractTableOptions(array $cells, ?string $hint): array
+    /**
+     * Bare a/b/c/d labels are accepted only for a two-cell row that continues
+     * the active option sequence. Wider matrix rows remain ordinary table data.
+     *
+     * @param array<string, mixed> $active
+     */
+    private function isBareLetterOptionRow(array $cells, array $active): bool
+    {
+        $nonEmpty = [];
+        foreach ($cells as $index => $cell) {
+            $value = trim((string) $cell);
+            if ($value !== '') {
+                $nonEmpty[] = ['index' => $index, 'value' => $value];
+            }
+        }
+
+        if (count($nonEmpty) !== 2
+            || preg_match('/^([A-E])$/iu', $nonEmpty[0]['value'], $match) !== 1) {
+            return false;
+        }
+
+        $optionCount = count($active['options'] ?? []);
+        return $optionCount < 5
+            && strtoupper($match[1]) === chr(65 + $optionCount)
+            && trim((string) $nonEmpty[1]['value']) !== '';
+    }
+
+    private function extractTableOptions(array $cells, ?string $hint, bool $allowBareLetterLabel = false): array
     {
         $options = [];
+        if ($allowBareLetterLabel) {
+            $nonEmpty = [];
+            foreach ($cells as $cellIndex => $cell) {
+                $value = trim((string) $cell);
+                if ($value !== '') {
+                    $nonEmpty[] = ['index' => $cellIndex, 'value' => $value];
+                }
+            }
+            if (count($nonEmpty) === 2
+                && preg_match('/^([A-E])$/iu', $nonEmpty[0]['value'], $bareLabel) === 1) {
+                return [[
+                    'option_key' => strtoupper($bareLabel[1]),
+                    'content' => $nonEmpty[1]['value'],
+                    '_source_cell_index' => $nonEmpty[1]['index'],
+                ]];
+            }
+        }
         if ($this->hasUnlabelledFirstTableOption($cells)) {
             $options[] = [
                 'option_key' => 'A',
