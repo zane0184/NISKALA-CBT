@@ -465,4 +465,152 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertStringContainsString("'invalid' => \$reviewCount", $component);
         $this->assertStringContainsString("'valid' => \$validCount", $component);
     }
+
+
+    public function test_livewire_upload_preview_hydration_and_save_persists_question_and_not_mapped_ledger(): void
+    {
+        $this->requireMySql8();
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+
+        $file = UploadedFile::fake()->createWithContent('livewire-cycle.docx', 'DOCX livewire cycle fixture');
+        $filePath = $file->getRealPath();
+        $fileHash = hash_file('sha256', $filePath);
+        $parser = \\Mockery::mock(DocxQuestionParser::class);
+        $parser->shouldReceive('parse')->twice()->with($filePath)->andReturn([
+            'total' => 1,
+            'valid' => 1,
+            'invalid' => 0,
+            'file_sha256' => $fileHash,
+            'questions' => [[
+                'source_number' => 1,
+                'source_locator' => ['sequence' => 1, 'kind' => 'paragraph', 'block_index' => 1],
+                'question_type' => 'MULTIPLE_CHOICE',
+                'stem' => 'Berapakah hasil 2 + 2?',
+                'difficulty' => 'MEDIUM',
+                'options' => [
+                    ['option_key' => 'A', 'content' => 'Empat', 'is_correct' => true, 'source_fragments' => []],
+                    ['option_key' => 'B', 'content' => 'Lima', 'is_correct' => false, 'source_fragments' => []],
+                ],
+                'statements' => [],
+                'default_points' => 100,
+                'explanation' => null,
+                'answer_key_confirmed' => true,
+                'source_answer_key' => ['text' => 'A', 'status' => 'APPLIED_AUTOMATICALLY'],
+                'source_review_required' => false,
+                'source_review_reasons' => [],
+                'blocked_features' => [],
+                'source_fragments' => [],
+                'errors' => [],
+            ]],
+            'sections' => [],
+            'requires_section_split' => false,
+            'excluded_content' => [],
+        ]);
+        $this->app->instance(DocxQuestionParser::class, $parser);
+
+        $component = Livewire::test(QuestionDocxImport::class)
+            ->set('file', $file)
+            ->call('preview')
+            ->assertHasNoErrors()
+            ->assertSet('hasPreview', true)
+            ->assertSet('summary.total', 1)
+            // A second Livewire request invokes hydrate(), restoring protected
+            // question payloads from the server-side batch cache.
+            ->call('setStudentPreviewFontScale', 'lg')
+            ->assertSet('studentPreviewFontScale', 'lg')
+            ->assertSet('summary.total', 1)
+            ->call('updateQuestionField', 0, 'publish_on_import', false)
+            ->assertHasNoErrors()
+            ->call('importQuestions')
+            ->assertHasNoErrors()
+            ->assertRedirect(route('teacher.questions.index'));
+
+        $question = Question::query()->sole();
+        $version = QuestionVersion::query()->where('question_id', $question->id)->sole();
+        $batch = DB::table('question_docx_import_batches')->sole();
+        $item = DB::table('question_docx_import_items')->where('batch_id', $batch->id)->sole();
+
+        $this->assertSame('DRAFT', $question->status);
+        $this->assertSame('DRAFT', $version->status);
+        $this->assertSame('NOT_MAPPED', data_get($version->metadata, 'curriculum_mapping.status'));
+        $this->assertSame($fileHash, $batch->file_sha256);
+        $this->assertSame(1, (int) $batch->imported_count);
+        $this->assertSame((string) $question->id, (string) $item->question_id);
+        $this->assertSame('DRAFT_BY_CHOICE', $item->state);
+        $this->assertSame(1, DB::table('question_docx_import_items')->count());
+    }
+
+    public function test_livewire_import_rolls_back_question_version_batch_and_ledger_when_batch_insert_fails(): void
+    {
+        $this->requireMySql8();
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+
+        $file = UploadedFile::fake()->createWithContent('livewire-rollback.docx', 'DOCX rollback fixture');
+        $filePath = $file->getRealPath();
+        $fileHash = hash_file('sha256', $filePath);
+        $parser = \\Mockery::mock(DocxQuestionParser::class);
+        $parser->shouldReceive('parse')->twice()->with($filePath)->andReturn([
+            'total' => 1,
+            'valid' => 1,
+            'invalid' => 0,
+            'file_sha256' => $fileHash,
+            'questions' => [[
+                'source_number' => 1,
+                'source_locator' => ['sequence' => 1, 'kind' => 'paragraph', 'block_index' => 1],
+                'question_type' => 'MULTIPLE_CHOICE',
+                'stem' => 'Berapakah hasil 3 + 4?',
+                'difficulty' => 'MEDIUM',
+                'options' => [
+                    ['option_key' => 'A', 'content' => 'Tujuh', 'is_correct' => true, 'source_fragments' => []],
+                    ['option_key' => 'B', 'content' => 'Delapan', 'is_correct' => false, 'source_fragments' => []],
+                ],
+                'statements' => [],
+                'default_points' => 100,
+                'explanation' => null,
+                'answer_key_confirmed' => true,
+                'source_answer_key' => ['text' => 'A', 'status' => 'APPLIED_AUTOMATICALLY'],
+                'source_review_required' => false,
+                'source_review_reasons' => [],
+                'blocked_features' => [],
+                'source_fragments' => [],
+                'errors' => [],
+            ]],
+            'sections' => [],
+            'requires_section_split' => false,
+            'excluded_content' => [],
+        ]);
+        $this->app->instance(DocxQuestionParser::class, $parser);
+
+        $armed = true;
+        DB::listen(function (\\Illuminate\\Database\\Events\\QueryExecuted $query) use (&$armed): void {
+            $sql = strtolower(ltrim($query->sql));
+            if ($armed && str_starts_with($sql, 'insert') && str_contains($sql, 'question_docx_import_batches')) {
+                $armed = false;
+                throw new \\RuntimeException('Injected failure after import rows, at batch insert.');
+            }
+        });
+
+        $component = Livewire::test(QuestionDocxImport::class)
+            ->set('file', $file)
+            ->call('preview')
+            ->assertHasNoErrors()
+            ->call('updateQuestionField', 0, 'publish_on_import', false)
+            ->assertHasNoErrors();
+
+        try {
+            $component->call('importQuestions');
+            $this->fail('The injected batch insert failure must escape the importer.');
+        } catch (\\RuntimeException $exception) {
+            $this->assertSame('Injected failure after import rows, at batch insert.', $exception->getMessage());
+        }
+
+        $this->assertSame(0, Question::query()->count());
+        $this->assertSame(0, QuestionVersion::query()->count());
+        $this->assertSame(0, DB::table('question_docx_import_batches')->count());
+        $this->assertSame(0, DB::table('question_docx_import_items')->count());
+        $this->assertSame(0, DB::table('audit_logs')->where('action', 'QUESTION_IMPORTED_FROM_DOCX')->count());
+    }
+
 }
