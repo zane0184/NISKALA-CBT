@@ -324,6 +324,32 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
         $this->assertNotEmpty($question['table_rows']);
     }
 
+
+    public function test_three_column_comparison_option_renders_as_a_semantic_table(): void
+    {
+        $html = Blade::render(
+            '<x-questions.docx-option-content :content="$content" />',
+            ['content' => 'Haid: Darah keluar saat masa tertentu | Istihadhoh: Darah keluar di luar masa haid']
+        );
+
+        $this->assertStringContainsString('<table', $html);
+        $this->assertStringContainsString('<th scope="col">Haid</th>', $html);
+        $this->assertStringContainsString('<th scope="col">Istihadhoh</th>', $html);
+        $this->assertStringContainsString('Darah keluar saat masa tertentu', $html);
+        $this->assertStringContainsString('Darah keluar di luar masa haid', $html);
+    }
+
+    public function test_regular_option_content_keeps_plain_text_rendering(): void
+    {
+        $html = Blade::render(
+            '<x-questions.docx-option-content :content="$content" />',
+            ['content' => 'Pilihan jawaban biasa']
+        );
+
+        $this->assertStringContainsString('Pilihan jawaban biasa', $html);
+        $this->assertStringNotContainsString('<table', $html);
+    }
+
     private function stylePr(string $styleId): string
     {
         return '<w:pPr><w:pStyle w:val="' . htmlspecialchars($styleId, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '"/></w:pPr>';
