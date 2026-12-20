@@ -223,7 +223,7 @@ class DocxQuestionParserWordNumberingTest extends TestCase
             );
             $this->assertSame($keys[$index], strtolower((string) ($question['source_answer_key']['text'] ?? '')));
             $this->assertSame(
-                ['A' => false, 'B' => false, 'C' => false],
+                ['A' => strtolower($keys[$index]) === 'a', 'B' => strtolower($keys[$index]) === 'b', 'C' => strtolower($keys[$index]) === 'c'],
                 array_column($question['options'], 'is_correct', 'option_key')
             );
         }
