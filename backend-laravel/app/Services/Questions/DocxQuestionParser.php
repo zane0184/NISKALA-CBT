@@ -1544,6 +1544,7 @@ class DocxQuestionParser
 
             $isExplicitStimulusStart = preg_match('/^STIMULUS(?:\s*\[[A-Z0-9_-]+\])?\s*:?/iu', $primaryText) === 1;
             $isReadingPrompt = !$isQuestionStart
+                && $active === null
                 && preg_match('/^(?:BACA(?:LAH)?|CERMATI|SIMAK|PERHATIKAN)\b|^TEKS\s+BERIKUT\s+(?:UNTUK|DIGUNAKAN)\b/iu', $primaryText) === 1;
             $answerSectionText = $isTableRow ? trim(implode(' ', array_filter(array_map('trim', $cells)))) : $primaryText;
             $isAnswerKeyTableHeader = $isTableRow
