@@ -519,14 +519,13 @@ class QuestionBank extends Component
         }
         $this->authorizeTeacherQuestionAccess($this->selectedSubjectId);
 
-        if (!$user->hasPermission('curriculum.manage')
-            && ($this->selectedCpIds !== [] || $this->selectedOutcomeIds !== [])) {
-            $persistedCpIds = $existingQuestion?->currentVersion?->curriculumMappings
+        if (!$user->hasPermission('curriculum.manage')) {
+            $persistedCpIds = collect($existingQuestion?->currentVersion?->curriculumMappings ?? [])
                 ->where('teacher_subject_assignment_id', $this->selectedAssignmentId)
-                ->pluck('multi_learning_outcome_id')->map('strval')->all() ?? [];
-            $persistedOutcomeIds = $existingQuestion?->currentVersion?->tenantOutcomeMappings
+                ->pluck('multi_learning_outcome_id')->map('strval')->all();
+            $persistedOutcomeIds = collect($existingQuestion?->currentVersion?->tenantOutcomeMappings ?? [])
                 ->where('teacher_subject_assignment_id', $this->selectedAssignmentId)
-                ->pluck('tenant_learning_outcome_id')->map('strval')->all() ?? [];
+                ->pluck('tenant_learning_outcome_id')->map('strval')->all();
             $submittedCpIds = array_map('strval', $this->selectedCpIds);
             $submittedOutcomeIds = array_map('strval', $this->selectedOutcomeIds);
             sort($persistedCpIds);
@@ -534,15 +533,23 @@ class QuestionBank extends Component
             sort($submittedCpIds);
             sort($submittedOutcomeIds);
 
-            abort_unless(
-                $existingQuestion
-                    && $submittedCpIds === $persistedCpIds
-                    && $submittedOutcomeIds === $persistedOutcomeIds,
-                403,
-                'Mengubah pemetaan CP/TP memerlukan permission curriculum.manage.'
-            );
+            if ($persistedCpIds !== [] || $persistedOutcomeIds !== []) {
+                abort_unless(
+                    $existingQuestion
+                        && $submittedCpIds === $persistedCpIds
+                        && $submittedOutcomeIds === $persistedOutcomeIds,
+                    403,
+                    'Mengubah pemetaan CP/TP memerlukan permission curriculum.manage.'
+                );
 
-            $preserveExistingCurriculumMapping = true;
+                $preserveExistingCurriculumMapping = true;
+            } else {
+                abort_unless(
+                    $submittedCpIds === [] && $submittedOutcomeIds === [],
+                    403,
+                    'Pemetaan CP/TP memerlukan permission curriculum.manage.'
+                );
+            }
         }
 
         if ($this->questionType === 'MULTIPLE_CHOICE') {
