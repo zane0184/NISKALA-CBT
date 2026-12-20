@@ -296,7 +296,7 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
             'Haid: Menghalangi salat | Istihadhoh: Tidak menghalangi salat',
             $question['options'][4]['content']
         );
-        $this->assertSame(false, $question['source_review_required']);
+        $this->assertSame('READY', $question['status']);
     }
 
     public function test_three_column_table_without_explicit_option_header_remains_review_data(): void
@@ -320,7 +320,7 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
         $this->assertSame(1, $parsed['total']);
         $question = $parsed['questions'][0];
         $this->assertSame([], $question['options']);
-        $this->assertTrue($question['source_review_required']);
+        $this->assertSame('NEEDS_REVIEW', $question['status']);
         $this->assertNotEmpty($question['table_rows']);
     }
 
