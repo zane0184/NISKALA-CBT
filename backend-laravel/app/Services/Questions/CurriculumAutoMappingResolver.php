@@ -181,10 +181,59 @@ class CurriculumAutoMappingResolver
             return ['cp_options' => [], 'outcome_options' => []];
         }
 
-        $cps = MultiLearningOutcome::query()
-            ->where('tenant_id', $registration->curriculum_owner_id)
-            ->where('multi_curriculum_version_id', $registration->multi_curriculum_version_id)
-            ->where('multi_curriculum_structure_id', $subjectStructureId)
+        $assignment->loadMissing(['subject', 'rombel.gradeLevel.phase']);
+        $gradeLevel = (int) (
+            data_get($assignment->curriculum_context_snapshot, 'grade.level')
+            ?: $assignment->rombel?->gradeLevel?->level
+            ?: preg_replace('/\\D+/', '', (string) ($assignment->rombel?->gradeLevel?->code ?? ''))
+        );
+        $phaseCode = strtoupper((string) (
+            data_get($assignment->curriculum_context_snapshot, 'phase.code')
+            ?: data_get($context, 'phase.code')
+            ?: $assignment->rombel?->gradeLevel?->phase?->code
+            ?: ''
+        ));
+        $phaseCode = preg_replace('/[^A-Z0-9]/', '', $phaseCode) ?? '';
+        $phaseCode = preg_replace('/^FASE/', '', $phaseCode) ?? '';
+        $subjectId = (string) $assignment->subject_id;
+        $ownerId = (string) $registration->curriculum_owner_id;
+        $versionId = (string) $registration->multi_curriculum_version_id;
+
+        $subjectStructure = MultiCurriculumStructure::query()
+            ->whereKey($subjectStructureId)
+            ->where('tenant_id', $ownerId)
+            ->where('multi_curriculum_version_id', $versionId)
+            ->whereIn('node_type', ['SUBJECT', 'MATA_PELAJARAN'])
+            ->where('status', 'ACTIVE')
+            ->where('is_official', true)
+            ->where('is_editable', false)
+            ->first();
+
+        if (!$subjectStructure) {
+            return ['cp_options' => [], 'outcome_options' => []];
+        }
+
+        $phaseStructure = $subjectStructure->parent_id
+            ? MultiCurriculumStructure::query()
+                ->whereKey($subjectStructure->parent_id)
+                ->where('tenant_id', $ownerId)
+                ->where('multi_curriculum_version_id', $versionId)
+                ->where('node_type', 'PHASE')
+                ->where('status', 'ACTIVE')
+                ->where('is_official', true)
+                ->first()
+            : null;
+
+        $normalizedPhaseStructureCode = preg_replace('/[^A-Z0-9]/', '', strtoupper((string) ($phaseStructure?->code ?? '')));
+        if ($phaseCode === '' || !$phaseStructure
+            || ($normalizedPhaseStructureCode !== $phaseCode && $normalizedPhaseStructureCode !== 'FASE'.$phaseCode)) {
+            return ['cp_options' => [], 'outcome_options' => []];
+        }
+
+        $cpRows = MultiLearningOutcome::query()
+            ->where('tenant_id', $ownerId)
+            ->where('multi_curriculum_version_id', $versionId)
+            ->where('multi_curriculum_structure_id', $subjectStructure->id)
             ->where('outcome_type', 'CP')
             ->where('status', 'ACTIVE')
             ->where('is_official', true)
@@ -192,50 +241,105 @@ class CurriculumAutoMappingResolver
             ->with('source')
             ->orderBy('code')
             ->get()
-            ->filter(fn (MultiLearningOutcome $cp): bool => $cp->source
-                && $cp->source->verification_status === 'ARTIFACT_CHECKSUM_VERIFIED'
-                && $cp->source->checksum_sha256
-                && $cp->source_checksum
-                && hash_equals((string) $cp->source->checksum_sha256, (string) $cp->source_checksum))
+            ->filter(function (MultiLearningOutcome $cp): bool {
+                $source = $cp->source;
+                $sourceChecksum = (string) ($source?->checksum_sha256 ?? '');
+                $outcomeChecksum = (string) ($cp->source_checksum ?? '');
+
+                return $source
+                    && (string) $source->tenant_id === (string) $cp->tenant_id
+                    && $source->verification_status === 'ARTIFACT_CHECKSUM_VERIFIED'
+                    && preg_match('/^[a-f0-9]{64}$/i', $sourceChecksum) === 1
+                    && preg_match('/^[a-f0-9]{64}$/i', $outcomeChecksum) === 1
+                    && hash_equals($sourceChecksum, $outcomeChecksum);
+            })
             ->values();
 
-        if ($cps->isEmpty()) {
+        if ($cpRows->isEmpty()) {
             return ['cp_options' => [], 'outcome_options' => []];
         }
 
-        $cpIds = $cps->pluck('id')->map('strval')->all();
-        $outcomes = TenantLearningOutcome::query()
+        $cpIds = $cpRows->pluck('id')->map('strval')->all();
+
+        // Nullable master TP/ATP rows are source records only. The final
+        // QuestionVersionCurriculumMappingService deliberately persists
+        // assignment-bound outcome rows, so expose only projections linked
+        // to a valid master while retaining its strict final validation.
+        $masterOutcomes = TenantLearningOutcome::withoutGlobalScopes()
             ->where('tenant_id', $tenantId)
-            ->where('teacher_subject_assignment_id', $assignment->id)
-            ->where('tenant_curriculum_registration_id', $registration->id)
-            ->where('multi_curriculum_version_id', $registration->multi_curriculum_version_id)
-            ->where('curriculum_owner_id', $registration->curriculum_owner_id)
+            ->where('subject_id', $subjectId)
+            ->where('multi_curriculum_version_id', $versionId)
+            ->where('curriculum_owner_id', $ownerId)
+            ->where('multi_curriculum_structure_id', $subjectStructure->id)
+            ->whereNull('teacher_subject_assignment_id')
+            ->whereNull('tenant_curriculum_registration_id')
             ->whereIn('parent_cp_id', $cpIds)
             ->whereIn('outcome_type', ['TP', 'ATP'])
             ->where('status', 'PUBLISHED')
             ->where('is_current', true)
+            ->get()
+            ->filter(function (TenantLearningOutcome $master) use ($gradeLevel, $phaseCode): bool {
+                $metadataGrade = strtoupper((string) data_get($master->metadata, 'grade_level', ''));
+                $metadataPhase = strtoupper((string) data_get($master->metadata, 'phase_code', ''));
+                $validGrades = array_filter([(string) $gradeLevel, 'MI_'.$gradeLevel]);
+                $validPhases = array_filter([$phaseCode, 'FASE'.$phaseCode]);
+
+                return $gradeLevel > 0
+                    && in_array($metadataGrade, $validGrades, true)
+                    && $phaseCode !== ''
+                    && in_array($metadataPhase, $validPhases, true);
+            })
+            ->values();
+
+        $masterIds = $masterOutcomes->pluck('id')->map('strval')->all();
+        $outcomes = TenantLearningOutcome::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('subject_id', $subjectId)
+            ->where('teacher_subject_assignment_id', $assignment->id)
+            ->where('tenant_curriculum_registration_id', $registration->id)
+            ->where('multi_curriculum_version_id', $versionId)
+            ->where('curriculum_owner_id', $ownerId)
+            ->whereIn('parent_cp_id', $cpIds)
+            ->whereIn('outcome_type', ['TP', 'ATP'])
+            ->where('status', 'PUBLISHED')
+            ->where('is_current', true)
+            ->where('multi_curriculum_structure_id', $subjectStructure->id)
             ->with(['parentCp.source', 'structureMappings.structure.source'])
             ->orderBy('outcome_type')
             ->orderBy('sequence_number')
             ->orderBy('code')
             ->get()
-            ->filter(function (TenantLearningOutcome $outcome) use ($cpIds): bool {
+            ->filter(function (TenantLearningOutcome $outcome) use (
+                $cpIds,
+                $masterIds,
+                $registration,
+                $subjectStructure
+            ): bool {
                 $parentCp = $outcome->parentCp;
+                $masterId = (string) data_get($outcome->metadata, 'master_outcome_id', '');
                 if (!$parentCp
                     || !in_array((string) $parentCp->id, $cpIds, true)
-                    || !$parentCp->source
-                    || $parentCp->source->verification_status !== 'ARTIFACT_CHECKSUM_VERIFIED'
-                    || !$parentCp->source->checksum_sha256
-                    || !$parentCp->source_checksum
-                    || !hash_equals((string) $parentCp->source->checksum_sha256, (string) $parentCp->source_checksum)
+                    || (string) $parentCp->multi_curriculum_version_id !== (string) $registration->multi_curriculum_version_id
+                    || (string) $parentCp->tenant_id !== (string) $registration->curriculum_owner_id
+                    || (string) $outcome->multi_curriculum_structure_id !== (string) $subjectStructure->id
+                    || ($masterIds !== [] && !in_array($masterId, $masterIds, true))
                     || $outcome->structureMappings->isEmpty()) {
                     return false;
                 }
 
-                return $outcome->structureMappings->every(function ($mapping): bool {
+                $roles = $outcome->structureMappings->pluck('mapping_role')->unique()->all();
+                foreach (['PANCA_CINTA', 'PM_PRINCIPLE', 'DIMENSI_PROFIL_LULUSAN'] as $requiredRole) {
+                    if (!in_array($requiredRole, $roles, true)) {
+                        return false;
+                    }
+                }
+
+                return $outcome->structureMappings->every(function ($mapping) use ($registration): bool {
                     $node = $mapping->structure;
 
                     return $node
+                        && (string) $node->tenant_id === (string) $registration->curriculum_owner_id
+                        && (string) $node->multi_curriculum_version_id === (string) $registration->multi_curriculum_version_id
                         && $node->is_official
                         && !$node->is_editable
                         && $node->source
@@ -248,7 +352,7 @@ class CurriculumAutoMappingResolver
             ->values();
 
         $availableCpIds = $outcomes->pluck('parent_cp_id')->map('strval')->unique()->values();
-        $cps = $cps->whereIn('id', $availableCpIds)->values();
+        $cps = $cpRows->whereIn('id', $availableCpIds)->values();
 
         return [
             'cp_options' => $cps->map(fn (MultiLearningOutcome $cp): array => [

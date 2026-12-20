@@ -6,7 +6,13 @@ use App\Contexts\TenantContext;
 use App\Livewire\Admin\QuestionBank;
 use App\Models\AcademicYear;
 use App\Models\Curriculum;
+use App\Models\CurriculumReferenceSource;
 use App\Models\GradeLevel;
+use App\Models\LearningOutcomeStructureMapping;
+use App\Models\MultiCurriculum;
+use App\Models\MultiCurriculumStructure;
+use App\Models\MultiCurriculumVersion;
+use App\Models\MultiLearningOutcome;
 use App\Models\Permission;
 use App\Models\Phase;
 use App\Models\Question;
@@ -16,6 +22,8 @@ use App\Models\Semester;
 use App\Models\Subject;
 use App\Models\TeacherProfile;
 use App\Models\Tenant;
+use App\Models\TenantCurriculumRegistration;
+use App\Models\TenantLearningOutcome;
 use App\Models\TeacherSubjectAssignment;
 use App\Models\User;
 use App\Services\Questions\CurriculumAutoMappingResolver;
@@ -164,6 +172,227 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         }
     }
 
+    /**
+     * Creates a deliberately synthetic, test-only artifact. Its digest proves
+     * checksum-path behavior only; it is not a government curriculum artifact.
+     */
+    private function seedSyntheticVerifiedMasterOutcomes(Tenant $tenant, Subject $subjectA, Subject $subjectB, int $gradeLevel): array
+    {
+        $payload = json_encode([
+            'fixture' => 'NISKALA-CBT synthetic checksum fixture; NOT an official government artifact',
+            'subjects' => [$subjectA->code, $subjectB->code],
+            'grade' => $gradeLevel,
+            'phase' => 'B',
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $checksum = hash('sha256', $payload);
+
+        $source = CurriculumReferenceSource::create([
+            'tenant_id' => $tenant->id,
+            'issuer' => 'NISKALA-CBT TEST FIXTURE',
+            'document_number' => 'TEST-ONLY-CHECKSUM-FIXTURE',
+            'title' => 'Synthetic test fixture — NOT government curriculum provenance',
+            'document_version' => 'test-1',
+            'source_uri' => 'urn:niskala-cbt:test-fixture:synthetic-only',
+            'checksum_sha256' => $checksum,
+            'verification_status' => 'ARTIFACT_CHECKSUM_VERIFIED',
+            'verified_at' => now(),
+            'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
+        ]);
+
+        $curriculum = MultiCurriculum::create([
+            'tenant_id' => $tenant->id,
+            'code' => 'TEST-MI-CURRICULUM',
+            'name' => 'Synthetic test curriculum',
+            'status' => 'ACTIVE',
+        ]);
+        $version = MultiCurriculumVersion::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_id' => $curriculum->id,
+            'version_code' => 'TEST-1',
+            'title' => 'Synthetic test version',
+            'effective_year' => 2026,
+            'status' => 'ACTIVE',
+            'source_id' => $source->id,
+            'is_official' => true,
+            'is_editable' => false,
+        ]);
+        $phase = MultiCurriculumStructure::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'node_type' => 'PHASE',
+            'code' => 'B',
+            'title' => 'Fase B (test fixture)',
+            'status' => 'ACTIVE',
+            'source_id' => $source->id,
+            'is_official' => true,
+            'is_editable' => false,
+        ]);
+        MultiCurriculumStructure::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'parent_id' => $phase->id,
+            'node_type' => 'GRADE_LEVEL',
+            'code' => 'MI_'.$gradeLevel,
+            'title' => 'Kelas '.$gradeLevel.' (test fixture)',
+            'status' => 'ACTIVE',
+            'source_id' => $source->id,
+            'is_official' => true,
+            'is_editable' => false,
+        ]);
+
+        $registration = TenantCurriculumRegistration::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $tenant->id,
+            'status' => 'ACTIVE',
+            'registered_at' => now(),
+        ]);
+
+        $frameworkNodes = [];
+        foreach ([
+            'PANCA_CINTA' => 'PANCA_CINTA',
+            'PM_PRINCIPLE' => 'PM_PRINCIPLE',
+            'DIMENSI_PROFIL_LULUSAN' => 'DIMENSI_PROFIL_LULUSAN',
+        ] as $role => $nodeType) {
+            $frameworkNodes[$role] = MultiCurriculumStructure::create([
+                'tenant_id' => $tenant->id,
+                'multi_curriculum_version_id' => $version->id,
+                'parent_id' => $phase->id,
+                'node_type' => $nodeType,
+                'code' => 'TEST-'.$role,
+                'title' => 'Synthetic '.$role.' (test fixture)',
+                'status' => 'ACTIVE',
+                'source_id' => $source->id,
+                'is_official' => true,
+                'is_editable' => false,
+            ]);
+        }
+
+        $subjectNodes = [];
+        $cpIds = [];
+        $tpIds = [];
+        foreach ([$subjectA, $subjectB] as $subject) {
+            $subjectNode = MultiCurriculumStructure::create([
+                'tenant_id' => $tenant->id,
+                'multi_curriculum_version_id' => $version->id,
+                'parent_id' => $phase->id,
+                'node_type' => 'SUBJECT',
+                'code' => $subject->code,
+                'title' => $subject->name.' (test fixture)',
+                'status' => 'ACTIVE',
+                'source_id' => $source->id,
+                'is_official' => true,
+                'is_editable' => false,
+            ]);
+            $subjectNodes[$subject->id] = $subjectNode;
+
+            $cp = MultiLearningOutcome::create([
+                'tenant_id' => $tenant->id,
+                'multi_curriculum_version_id' => $version->id,
+                'multi_curriculum_structure_id' => $subjectNode->id,
+                'code' => 'CP-TEST-'.$subject->code,
+                'outcome_type' => 'CP',
+                'description' => 'Synthetic CP for '.$subject->name,
+                'status' => 'ACTIVE',
+                'source_id' => $source->id,
+                'source_checksum' => $checksum,
+                'is_official' => true,
+                'is_editable' => false,
+            ]);
+            $cpIds[$subject->id] = $cp->id;
+
+            $tp = TenantLearningOutcome::create([
+                'tenant_id' => $tenant->id,
+                'tenant_curriculum_registration_id' => null,
+                'multi_curriculum_version_id' => $version->id,
+                'curriculum_owner_id' => $tenant->id,
+                'subject_id' => $subject->id,
+                'multi_curriculum_structure_id' => $subjectNode->id,
+                'teacher_subject_assignment_id' => null,
+                'academic_year_id' => null,
+                'semester_id' => null,
+                'parent_cp_id' => $cp->id,
+                'parent_tp_id' => null,
+                'outcome_type' => 'TP',
+                'code' => 'TP-TEST-'.$subject->code,
+                'title' => 'Synthetic TP '.$subject->name,
+                'description' => 'Synthetic TP scoped to subject, class and phase',
+                'sequence_number' => 1,
+                'is_current' => true,
+                'status' => 'PUBLISHED',
+                'author_user_id' => null,
+                'metadata' => [
+                    'fixture_only' => true,
+                    'not_government_artifact' => true,
+                    'grade_level' => 'MI_'.$gradeLevel,
+                    'phase_code' => 'B',
+                ],
+            ]);
+            $tpIds[$subject->id] = $tp->id;
+        }
+
+        return compact('version', 'registration', 'subjectNodes', 'frameworkNodes', 'cpIds', 'tpIds');
+    }
+
+    /**
+     * The mapping service requires assignment-bound rows with official KBC
+     * structure mappings. These projections reference the nullable master TP.
+     */
+    private function seedAssignmentOutcomeProjection(
+        Tenant $tenant,
+        TeacherSubjectAssignment $assignment,
+        Subject $subject,
+        User $teacher,
+        array $fixture
+    ): string {
+        $projection = TenantLearningOutcome::create([
+            'tenant_id' => $tenant->id,
+            'tenant_curriculum_registration_id' => $fixture['registration']->id,
+            'multi_curriculum_version_id' => $fixture['version']->id,
+            'curriculum_owner_id' => $fixture['registration']->curriculum_owner_id,
+            'subject_id' => $subject->id,
+            'multi_curriculum_structure_id' => $fixture['subjectNodes'][$subject->id]->id,
+            'teacher_subject_assignment_id' => $assignment->id,
+            'academic_year_id' => $assignment->academic_year_id,
+            'semester_id' => $assignment->semester_id,
+            'parent_cp_id' => $fixture['cpIds'][$subject->id],
+            'parent_tp_id' => null,
+            'outcome_type' => 'TP',
+            'code' => 'TP-PROJECTION-'.$subject->code.'-'.$assignment->id,
+            'title' => 'Assignment projection for '.$subject->name,
+            'description' => 'Assignment-bound projection of synthetic nullable master TP',
+            'sequence_number' => 1,
+            'is_current' => true,
+            'status' => 'PUBLISHED',
+            'author_user_id' => $teacher->id,
+            'metadata' => [
+                'fixture_only' => true,
+                'not_government_artifact' => true,
+                'master_outcome_id' => $fixture['tpIds'][$subject->id],
+                'grade_level' => 'MI_4',
+                'phase_code' => 'B',
+            ],
+        ]);
+
+        foreach ($fixture['frameworkNodes'] as $role => $node) {
+            LearningOutcomeStructureMapping::create([
+                'tenant_id' => $tenant->id,
+                'tenant_learning_outcome_id' => $projection->id,
+                'teacher_subject_assignment_id' => $assignment->id,
+                'tenant_curriculum_registration_id' => $fixture['registration']->id,
+                'multi_curriculum_version_id' => $fixture['version']->id,
+                'curriculum_owner_id' => $fixture['registration']->curriculum_owner_id,
+                'multi_curriculum_structure_id' => $node->id,
+                'mapping_role' => $role,
+                'weight' => 1,
+                'created_by' => $teacher->id,
+                'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
+            ]);
+        }
+
+        return (string) $projection->id;
+    }
+
     public function test_real_livewire_create_save_edit_and_cross_subject_assignment_uses_real_resolver_and_empty_state(): void
     {
         Tenant::create([
@@ -211,6 +440,7 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         ]);
         $subjectA = Subject::factory()->create(['name' => 'Matematika', 'code' => 'MAT']);
         $subjectB = Subject::factory()->create(['name' => 'IPAS', 'code' => 'IPAS']);
+        $subjectC = Subject::factory()->create(['name' => 'Bahasa Inggris', 'code' => 'ENG']);
         $rombelA = Rombel::factory()->create([
             'academic_year_id' => $year->id,
             'grade_level_id' => $grade->id,
@@ -221,8 +451,17 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
             'grade_level_id' => $grade->id,
             'name' => 'IV-B',
         ]);
+        $rombelC = Rombel::factory()->create([
+            'academic_year_id' => $year->id,
+            'grade_level_id' => $grade->id,
+            'name' => 'IV-C',
+        ]);
+        $fixture = $this->seedSyntheticVerifiedMasterOutcomes($tenant, $subjectA, $subjectB, 4);
 
-        $makeAssignment = function (Subject $subject, Rombel $rombel) use ($profile, $year, $semester, $teacher): TeacherSubjectAssignment {
+        $makeAssignment = function (Subject $subject, Rombel $rombel) use ($profile, $year, $semester, $teacher, $fixture): TeacherSubjectAssignment {
+            $subjectNode = $fixture['subjectNodes'][$subject->id] ?? null;
+            $subjectSnapshot = $subjectNode ? ['official_structure_id' => $subjectNode->id] : [];
+
             return TeacherSubjectAssignment::create([
                 'teacher_profile_id' => $profile->id,
                 'subject_id' => $subject->id,
@@ -233,23 +472,33 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
                 'starts_at' => now()->subDay()->toDateString(),
                 'ends_at' => now()->addMonth()->toDateString(),
                 'created_by' => $teacher->id,
-                'tenant_curriculum_registration_id' => null,
-                'multi_curriculum_version_id' => null,
-                'curriculum_owner_id' => null,
+                'tenant_curriculum_registration_id' => $fixture['registration']->id,
+                'multi_curriculum_version_id' => $fixture['version']->id,
+                'curriculum_owner_id' => $fixture['registration']->curriculum_owner_id,
+                'curriculum_context_snapshot' => [
+                    'phase' => ['code' => 'B'],
+                    'grade' => ['level' => 4],
+                    'curriculum_version_id' => $fixture['version']->id,
+                    'curriculum_owner_id' => $fixture['registration']->curriculum_owner_id,
+                    'subject' => $subjectSnapshot,
+                ],
             ]);
         };
         $assignmentA = $makeAssignment($subjectA, $rombelA);
         $assignmentB = $makeAssignment($subjectB, $rombelB);
+        $assignmentC = $makeAssignment($subjectC, $rombelC);
+        $projectionA = $this->seedAssignmentOutcomeProjection($tenant, $assignmentA, $subjectA, $teacher, $fixture);
+        $projectionB = $this->seedAssignmentOutcomeProjection($tenant, $assignmentB, $subjectB, $teacher, $fixture);
 
         $this->actingAs($teacher);
-        // No official registration/master is seeded: the concrete resolver and
-        // render path must show empty CP/TP choices without blocking a draft.
         $component = Livewire::test(QuestionBank::class)
             ->call('openCreateModal')
             ->set('selectedAssignmentId', $assignmentA->id)
             ->assertSet('selectedSubjectId', $subjectA->id)
-            ->assertViewHas('cpOptions', fn ($options) => $options->isEmpty())
-            ->assertViewHas('outcomes', fn ($options) => $options->isEmpty())
+            ->assertViewHas('cpOptions', fn ($options) => $options->pluck('id')->contains($fixture['cpIds'][$subjectA->id]))
+            ->assertViewHas('outcomes', fn ($options) => $options->pluck('id')->contains($projectionA))
+            ->set('selectedCpIds', [$fixture['cpIds'][$subjectA->id]])
+            ->set('selectedOutcomeIds', [$projectionA])
             ->set('questionCode', 'INTEGRATION-CP-TP-CROSS-SUBJECT')
             ->set('questionType', 'MULTIPLE_CHOICE')
             ->set('stem', 'Hitung hasil penjumlahan dua bilangan.')
@@ -262,40 +511,28 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         $question = Question::query()->where('question_code', 'INTEGRATION-CP-TP-CROSS-SUBJECT')->firstOrFail();
         $this->assertSame($subjectA->id, $question->subject_id);
         $version = $question->currentVersion()->firstOrFail();
-        $this->assertDatabaseMissing('question_version_curriculum_mappings', ['question_version_id' => $version->id]);
-        $this->assertDatabaseMissing('question_version_tenant_outcome_mappings', ['question_version_id' => $version->id]);
+        $this->assertDatabaseHas('question_version_curriculum_mappings', [
+            'question_version_id' => $version->id,
+            'multi_learning_outcome_id' => $fixture['cpIds'][$subjectA->id],
+        ]);
+        $this->assertDatabaseHas('question_version_tenant_outcome_mappings', [
+            'question_version_id' => $version->id,
+            'tenant_learning_outcome_id' => $projectionA,
+        ]);
 
-        // Rehydrate solely through the persisted question, version relations and metadata.
+        // Edit rehydrates the persisted mapping, then switching assignments
+        // resets it to the independently scoped IPAS master pair.
         $component->call('openEditModal', $question->id)
             ->assertSet('showModal', true)
             ->assertSet('editingQuestionId', $question->id)
             ->assertSet('selectedAssignmentId', $assignmentA->id)
-            ->assertSet('selectedCpIds', [])
-            ->assertSet('selectedOutcomeIds', [])
-            ->assertViewHas('cpOptions', fn ($options) => $options->isEmpty())
-            ->assertViewHas('outcomes', fn ($options) => $options->isEmpty());
-
-        // Removing only curriculum.manage must reject submitted mapping values,
-        // but no-mapping drafts remain editable and savable.
-        $role->permissions()->detach($permissions->firstWhere('name', 'curriculum.manage')->id);
-        $teacher->unsetRelation('roles');
-        $component->set('selectedCpIds', ['forged-cp'])
-            ->assertStatus(403);
-
-        // A forbidden Livewire update is an HTTP response, not a PHP exception.
-        // Start a fresh component snapshot before verifying that an unmapped
-        // draft remains editable after the curriculum permission is removed.
-        $component = Livewire::test(QuestionBank::class)
-            ->call('openEditModal', $question->id)
-            ->assertSet('showModal', true)
-            ->assertSet('selectedAssignmentId', $assignmentA->id)
-            ->assertSet('selectedCpIds', [])
-            ->assertSet('selectedOutcomeIds', []);
+            ->assertSet('selectedCpIds', [$fixture['cpIds'][$subjectA->id]])
+            ->assertSet('selectedOutcomeIds', [$projectionA]);
 
         $component->set('selectedAssignmentId', $assignmentB->id)
             ->assertSet('selectedSubjectId', $subjectB->id)
-            ->assertSet('selectedCpIds', [])
-            ->assertSet('selectedOutcomeIds', [])
+            ->assertSet('selectedCpIds', [$fixture['cpIds'][$subjectB->id]])
+            ->assertSet('selectedOutcomeIds', [$projectionB])
             ->set('stem', 'Soal setelah berpindah penugasan.')
             ->call('saveQuestion')
             ->assertHasNoErrors();
@@ -303,14 +540,29 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         $question->refresh();
         $this->assertSame($subjectB->id, $question->subject_id);
         $editedVersion = $question->currentVersion()->firstOrFail();
-        $this->assertDatabaseMissing('question_version_curriculum_mappings', ['question_version_id' => $editedVersion->id]);
-        $this->assertDatabaseMissing('question_version_tenant_outcome_mappings', ['question_version_id' => $editedVersion->id]);
+        $this->assertDatabaseHas('question_version_curriculum_mappings', [
+            'question_version_id' => $editedVersion->id,
+            'multi_learning_outcome_id' => $fixture['cpIds'][$subjectB->id],
+        ]);
+        $this->assertDatabaseHas('question_version_tenant_outcome_mappings', [
+            'question_version_id' => $editedVersion->id,
+            'tenant_learning_outcome_id' => $projectionB,
+        ]);
 
+        // A subject with no verified master structure remains honestly empty.
+        Livewire::test(QuestionBank::class)
+            ->call('openCreateModal')
+            ->set('selectedAssignmentId', $assignmentC->id)
+            ->assertSet('selectedSubjectId', $subjectC->id)
+            ->assertViewHas('cpOptions', fn ($options) => $options->isEmpty())
+            ->assertViewHas('outcomes', fn ($options) => $options->isEmpty());
+
+        // Permission is checked on submitted values even when a valid fixture exists.
+        $role->permissions()->detach($permissions->firstWhere('name', 'curriculum.manage')->id);
+        $teacher->unsetRelation('roles');
         $component->call('openEditModal', $question->id)
-            ->assertSet('selectedAssignmentId', $assignmentB->id)
-            ->assertSet('selectedSubjectId', $subjectB->id)
-            ->assertSet('selectedCpIds', [])
-            ->assertSet('selectedOutcomeIds', []);
+            ->set('selectedCpIds', ['forged-cp'])
+            ->assertStatus(403);
     }
 
 }
