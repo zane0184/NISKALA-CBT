@@ -280,7 +280,7 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         $role->permissions()->detach($permissions->firstWhere('name', 'curriculum.manage')->id);
         $teacher->unsetRelation('roles');
         try {
-            $component->call('updatedSelectedCpIds', ['forged-cp']);
+            $component->set('selectedCpIds', ['forged-cp']);
             $this->fail('Expected missing curriculum.manage to reject CP selection.');
         } catch (HttpException $exception) {
             $this->assertSame(403, $exception->getStatusCode());
