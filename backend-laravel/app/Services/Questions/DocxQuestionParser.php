@@ -1615,7 +1615,7 @@ class DocxQuestionParser
                     // Keep source values until every question has been parsed.
                     if ($answerPairs === [] && !is_array($answerNumbering)
                         && preg_match('/^(?:[A-Ea-e]|[1-5]|BENAR|SALAH|TRUE|FALSE|B|S)(?:\\s*[-–—,;&+]\\s*(?:[A-Ea-e]|[1-5]|BENAR|SALAH|TRUE|FALSE|B|S))*[.)]?$/iu', trim($answerLine)) === 1) {
-                        $sequentialAnswerKeys[] = trim($answerLine);
+                        $sequentialAnswerKeys[] = rtrim(trim($answerLine), '.)');
                     }
                     continue;
                 }
