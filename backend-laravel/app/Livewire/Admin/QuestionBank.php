@@ -505,20 +505,44 @@ class QuestionBank extends Component
         $user = auth()->user();
         $tenantId = $user->tenant_id ?? null;
 
+        $existingQuestion = null;
+        $preserveExistingCurriculumMapping = false;
         if ($this->editingQuestionId) {
-            $existing = Question::findOrFail($this->editingQuestionId);
-            Gate::authorize('update', $existing);
-            $this->authorizeTeacherQuestionAccess($existing->subject_id);
+            $existingQuestion = Question::with([
+                'currentVersion.curriculumMappings',
+                'currentVersion.tenantOutcomeMappings',
+            ])->findOrFail($this->editingQuestionId);
+            Gate::authorize('update', $existingQuestion);
+            $this->authorizeTeacherQuestionAccess($existingQuestion->subject_id);
         } else {
             Gate::authorize('create', Question::class);
         }
         $this->authorizeTeacherQuestionAccess($this->selectedSubjectId);
-        if ($this->selectedCpIds !== [] || $this->selectedOutcomeIds !== []) {
+
+        if (!$user->hasPermission('curriculum.manage')
+            && ($this->selectedCpIds !== [] || $this->selectedOutcomeIds !== [])) {
+            $persistedCpIds = $existingQuestion?->currentVersion?->curriculumMappings
+                ->where('teacher_subject_assignment_id', $this->selectedAssignmentId)
+                ->pluck('multi_learning_outcome_id')->map('strval')->all() ?? [];
+            $persistedOutcomeIds = $existingQuestion?->currentVersion?->tenantOutcomeMappings
+                ->where('teacher_subject_assignment_id', $this->selectedAssignmentId)
+                ->pluck('tenant_learning_outcome_id')->map('strval')->all() ?? [];
+            $submittedCpIds = array_map('strval', $this->selectedCpIds);
+            $submittedOutcomeIds = array_map('strval', $this->selectedOutcomeIds);
+            sort($persistedCpIds);
+            sort($persistedOutcomeIds);
+            sort($submittedCpIds);
+            sort($submittedOutcomeIds);
+
             abort_unless(
-                $user->hasPermission('curriculum.manage'),
+                $existingQuestion
+                    && $submittedCpIds === $persistedCpIds
+                    && $submittedOutcomeIds === $persistedOutcomeIds,
                 403,
-                'Pemetaan CP/TP memerlukan permission curriculum.manage.'
+                'Mengubah pemetaan CP/TP memerlukan permission curriculum.manage.'
             );
+
+            $preserveExistingCurriculumMapping = true;
         }
 
         if ($this->questionType === 'MULTIPLE_CHOICE') {
@@ -585,7 +609,7 @@ class QuestionBank extends Component
             }
         }
 
-        DB::transaction(function () use ($tenantId, $user) {
+        DB::transaction(function () use ($tenantId, $user, $preserveExistingCurriculumMapping) {
             // Lock and revalidate the exact operational assignment in the same
             // transaction that writes the question/version provenance.
             $profile = app(TeacherPortalAccess::class)->profile($user);
@@ -855,14 +879,16 @@ class QuestionBank extends Component
                 $this->selectedOutcomeIds = $resolved['outcome_ids'];
             }
 
-            $mappingResult = app(QuestionVersionCurriculumMappingService::class)->sync(
-                $version,
-                (string) $assignment->id,
-                $this->selectedCpIds,
-                $this->selectedOutcomeIds,
-                $this->selectedMaterialId !== '' ? (string) $this->selectedMaterialId : null,
-                $this->selectedMaterialTopicId !== '' ? (string) $this->selectedMaterialTopicId : null
-            );
+            if (!$preserveExistingCurriculumMapping) {
+                $mappingResult = app(QuestionVersionCurriculumMappingService::class)->sync(
+                    $version,
+                    (string) $assignment->id,
+                    $this->selectedCpIds,
+                    $this->selectedOutcomeIds,
+                    $this->selectedMaterialId !== '' ? (string) $this->selectedMaterialId : null,
+                    $this->selectedMaterialTopicId !== '' ? (string) $this->selectedMaterialTopicId : null
+                );
+            }
 
             $versionMetadata = $version->metadata ?? [];
             $markDocxRepairFixed = false;
