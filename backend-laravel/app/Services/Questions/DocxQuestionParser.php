@@ -1644,6 +1644,20 @@ class DocxQuestionParser
                 continue;
             }
 
+            // A completed question may be followed by an unnumbered reading
+            // prompt before the next tagged/automatically numbered question.
+            // Close that question first so the prompt and following paragraphs
+            // become the next stimulus instead of leaking into its stem.
+            $isReadingPromptCandidate = !$isQuestionStart
+                && preg_match('/^(?:BACA(?:LAH)?|CERMATI|SIMAK|PERHATIKAN)\\b|^TEKS\\s+BERIKUT\\s+(?:UNTUK|DIGUNAKAN)\\b/iu', $primaryText) === 1;
+            $activeQuestionComplete = $active !== null
+                && ((count($active['options'] ?? []) >= 2)
+                    || ($this->isTrueFalseGroupHint($active['hint'] ?? null) && count($active['statements'] ?? []) >= 3));
+            if ($activeQuestionComplete && $isReadingPromptCandidate) {
+                $rawQuestions[] = $active;
+                $active = null;
+            }
+
             // A paragraph or table after the final option/statement starts the
             // next reading stimulus; it must not be appended to the prior stem.
             $activeQuestionComplete = $active !== null
