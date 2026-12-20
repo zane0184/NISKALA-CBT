@@ -575,7 +575,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertCount(2, $items);
         $this->assertSame($questions->pluck('id')->map('strval')->sort()->values()->all(),
             $items->pluck('question_id')->map('strval')->sort()->values()->all());
-        $this->assertSame(['DRAFT_BY_CHOICE', 'DRAFT_BY_CHOICE'], $items->pluck('state')->all());
+        $this->assertSame(['DRAFT_BY_CHOICE', 'PUBLISHED_READY'], $items->pluck('state')->all());
         $this->assertSame(2, DB::table('question_docx_import_items')->count());
     }
 
