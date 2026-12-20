@@ -184,7 +184,7 @@ class CurriculumAutoMappingResolver
         $assignment->loadMissing(['subject', 'rombel.gradeLevel.phase']);
         $gradeLevel = (int) ($assignment->rombel?->gradeLevel?->level
             ?? preg_replace('/\\D+/', '', (string) ($assignment->rombel?->gradeLevel?->code ?? '')));
-        $phaseCode = strtoupper((string) ($assignment->rombel?->gradeLevel?->phase?->code ?? ''));
+        $phaseCode = strtoupper((string) ($assignment->rombel?->gradeLevel?->phase?->code\n            ?? data_get($context, 'phase.code')\n            ?? data_get($assignment->curriculum_context_snapshot, 'phase.code')\n            ?? ''));
         $phaseCode = preg_replace('/[^A-Z0-9]/', '', $phaseCode) ?? '';
         $phaseCode = preg_replace('/^FASE/', '', $phaseCode) ?? '';
         $subjectId = (string) $assignment->subject_id;
@@ -216,9 +216,9 @@ class CurriculumAutoMappingResolver
                 ->first()
             : null;
 
-        if ($phaseCode !== '' && $phaseStructure
-            && preg_replace('/[^A-Z0-9]/', '', strtoupper((string) $phaseStructure->code)) !== $phaseCode
-            && preg_replace('/[^A-Z0-9]/', '', strtoupper((string) $phaseStructure->code)) !== 'FASE'.$phaseCode) {
+        $normalizedPhaseStructureCode = preg_replace('/[^A-Z0-9]/', '', strtoupper((string) ($phaseStructure?->code ?? '')));
+        if ($phaseCode === '' || !$phaseStructure
+            || ($normalizedPhaseStructureCode !== $phaseCode && $normalizedPhaseStructureCode !== 'FASE'.$phaseCode)) {
             return ['cp_options' => [], 'outcome_options' => []];
         }
 
