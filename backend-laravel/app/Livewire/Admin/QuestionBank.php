@@ -2076,7 +2076,7 @@ class QuestionBank extends Component
 
         $canManageCurriculum = $user->hasPermission('curriculum.manage');
         $curriculumChoices = $selectedAssignment && $canManageCurriculum
-            ? app(CurriculumAutoMappingResolver::class)->optionsForAssignment($selectedAssignment)
+            ? app(CurriculumAutoMappingResolver::class)->validatedOptionsForAssignment($selectedAssignment)
             : ['cp_options' => [], 'outcome_options' => []];
         $cpOptions = collect($curriculumChoices['cp_options'] ?? []);
         $outcomes = collect($curriculumChoices['outcome_options'] ?? [])
