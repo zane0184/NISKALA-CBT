@@ -27,6 +27,38 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_detached_media_after_subject_boundary_is_not_bound_to_previous_question(): void
+    {
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', true);
+        $imageOnly = '<w:p><w:r><w:drawing><a:blip r:embed="rIdDetachedImage"/></w:drawing></w:r></w:p>';
+        $paragraph = static fn (string $text): string =>
+            '<w:p><w:r><w:t xml:space="preserve">' . htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</w:t></w:r></w:p>';
+
+        $path = $this->createRawDocx([
+            $paragraph('1. [PG] Apa hukum menjaga kebersihan?'),
+            $paragraph('A. Wajib'),
+            $paragraph('B. Sunnah'),
+            $paragraph('FIKIH KELAS 4'),
+            $imageOnly,
+            $paragraph('2. [PG] Apa sumber hukum Islam?'),
+            $paragraph('A. Al-Quran'),
+            $paragraph('B. Tradisi'),
+        ], [
+            'word/media/detached.png' => $png,
+        ], [
+            'rIdDetachedImage' => 'media/detached.png',
+        ]);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+
+        $this->assertSame(2, $parsed['total']);
+        $this->assertSame([1, 2], array_column($parsed['questions'], 'source_number'));
+        $this->assertSame(0, $parsed['questions'][0]['stem_media_count']);
+        $this->assertSame(0, $parsed['questions'][1]['stem_media_count']);
+        $this->assertSame(0, $parsed['questions'][0]['option_media_count']);
+        $this->assertSame(0, $parsed['questions'][1]['option_media_count']);
+    }
+
     public function test_real_docx_binary_extracts_images_inside_shared_stimulus_table_cells(): void
     {
         $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', true);

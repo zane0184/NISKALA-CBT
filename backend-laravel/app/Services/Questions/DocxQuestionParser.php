@@ -1787,26 +1787,6 @@ class DocxQuestionParser
                     $stimulus['unsupported_features'] = array_merge($stimulus['unsupported_features'] ?? [], $blockUnsupportedFeatures);
                     $stimulus['source_fragments'] = array_merge($stimulus['source_fragments'] ?? [], $blockSourceFragments);
                     $stimulus['source_warnings'] = array_merge($stimulus['source_warnings'] ?? [], $blockWarnings);
-                } elseif ($rawQuestions !== []) {
-                    // Word commonly places floating media/formulas after the answer-key paragraph.
-                    // Attach a contiguous trailing unsupported block to the last completed question.
-                    $lastIndex = array_key_last($rawQuestions);
-                    $rawQuestions[$lastIndex]['unsupported_blocks'] = array_merge(
-                        $rawQuestions[$lastIndex]['unsupported_blocks'] ?? [],
-                        $blockUnsupported
-                    );
-                    $rawQuestions[$lastIndex]['unsupported_features'] = array_merge(
-                        $rawQuestions[$lastIndex]['unsupported_features'] ?? [],
-                        $blockUnsupportedFeatures
-                    );
-                    $rawQuestions[$lastIndex]['source_fragments'] = array_merge(
-                        $rawQuestions[$lastIndex]['source_fragments'] ?? [],
-                        $blockSourceFragments
-                    );
-                    $rawQuestions[$lastIndex]['source_warnings'] = array_merge(
-                        $rawQuestions[$lastIndex]['source_warnings'] ?? [],
-                        $blockWarnings
-                    );
                 }
             }
 
