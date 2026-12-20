@@ -144,6 +144,7 @@ class QuestionBank extends Component
         $this->defaultPoints = 10.0;
         $this->resetValidation();
         $this->showModal = true;
+        $this->initializeDefaultAssignmentSelection();
     }
 
     public function openEditModal($questionId)
@@ -237,6 +238,7 @@ class QuestionBank extends Component
 
         $this->resetValidation();
         $this->showModal = true;
+        $this->initializeCurriculumSelectionForAssignment();
     }
 
     public function addMatchingPair()
@@ -252,6 +254,79 @@ class QuestionBank extends Component
         }
     }
 
+    private function assignmentRowsForCurrentTeacher(): array
+    {
+        return app(TeacherPortalDataService::class)->assignmentOptions(auth()->user());
+    }
+
+    private function initializeDefaultAssignmentSelection(): void
+    {
+        $rows = $this->assignmentRowsForCurrentTeacher();
+        if ($rows === []) {
+            return;
+        }
+
+        $preferredRow = collect($rows)->first(
+            fn (array $row): bool => (string) $row['assignment']->subject_id === (string) $this->selectedSubjectId
+        ) ?? $rows[0];
+
+        $this->selectedAssignmentId = (string) $preferredRow['assignment']->id;
+        $this->selectedSubjectId = (string) $preferredRow['assignment']->subject_id;
+        $this->initializeCurriculumSelectionForAssignment(true);
+    }
+
+    private function selectedAssignmentForCurrentTeacher(): ?TeacherSubjectAssignment
+    {
+        if ($this->selectedAssignmentId === '') {
+            return null;
+        }
+
+        $row = collect($this->assignmentRowsForCurrentTeacher())->first(
+            fn (array $row): bool => (string) $row['assignment']->id === (string) $this->selectedAssignmentId
+        );
+
+        return $row['assignment'] ?? null;
+    }
+
+    private function initializeCurriculumSelectionForAssignment(bool $forceResolve = false): void
+    {
+        $assignment = $this->selectedAssignmentForCurrentTeacher();
+        if (!$assignment) {
+            return;
+        }
+
+        $this->selectedSubjectId = (string) $assignment->subject_id;
+        $user = auth()->user();
+
+        if (!$user || !$user->hasPermission('curriculum.manage')) {
+            return;
+        }
+
+        if (!$forceResolve && (
+            $this->curriculumSelectionManuallyChanged
+            || $this->selectedCpIds !== []
+            || $this->selectedOutcomeIds !== []
+        )) {
+            return;
+        }
+
+        $resolved = app(CurriculumAutoMappingResolver::class)->resolve($assignment, (string) $this->stem);
+        $this->selectedCpIds = $resolved['cp_ids'];
+        $this->selectedOutcomeIds = $resolved['outcome_ids'];
+    }
+
+    private function curriculumChoicesForSelectedAssignment(): array
+    {
+        $user = auth()->user();
+        $assignment = $this->selectedAssignmentForCurrentTeacher();
+
+        if (!$user || !$user->hasPermission('curriculum.manage') || !$assignment) {
+            return ['cp_options' => [], 'outcome_options' => []];
+        }
+
+        return app(CurriculumAutoMappingResolver::class)->optionsForAssignment($assignment);
+    }
+
     public function updatedSelectedAssignmentId($value): void
     {
         $this->selectedCpIds = [];
@@ -259,32 +334,46 @@ class QuestionBank extends Component
         $this->curriculumSelectionManuallyChanged = false;
         $this->selectedMaterialId = '';
         $this->selectedMaterialTopicId = '';
+        $this->selectedAssignmentId = (string) $value;
 
-        $user = auth()->user();
-        $profile = app(TeacherPortalAccess::class)->profile($user);
-        $assignment = TeacherSubjectAssignment::query()
-            ->where('teacher_profile_id', $profile->id)
-            ->whereKey($value)
-            ->where('status', 'ACTIVE')
-            ->first();
+        $assignment = $this->selectedAssignmentForCurrentTeacher();
+        abort_unless($assignment, 403, 'Penugasan tidak aktif atau bukan milik Guru yang sedang masuk.');
 
-        $this->selectedSubjectId = $assignment?->subject_id ?? '';
-
-        if ($assignment) {
-            $resolved = app(CurriculumAutoMappingResolver::class)->resolve($assignment);
-            $this->selectedCpIds = $resolved['cp_ids'];
-            $this->selectedOutcomeIds = $resolved['outcome_ids'];
-        }
+        $this->selectedSubjectId = (string) $assignment->subject_id;
+        $this->initializeCurriculumSelectionForAssignment(true);
     }
 
     public function updatedSelectedCpIds($value): void
     {
+        abort_unless(auth()->user()?->hasPermission('curriculum.manage'), 403, 'Pemetaan CP/TP memerlukan permission curriculum.manage.');
         $this->curriculumSelectionManuallyChanged = true;
+        $selectedIds = array_values(array_unique(array_map('strval', (array) $value)));
+        $choices = $this->curriculumChoicesForSelectedAssignment();
+        $allowedIds = collect($choices['cp_options'])->pluck('id')->map('strval')->all();
+        abort_unless(array_diff($selectedIds, $allowedIds) === [], 422, 'CP tidak sesuai dengan penugasan aktif.');
+
+        $this->selectedCpIds = $selectedIds;
+        $allowedOutcomeIds = collect($choices['outcome_options'])
+            ->filter(fn (array $outcome): bool => in_array((string) $outcome['parent_cp_id'], $selectedIds, true))
+            ->pluck('id')->map('strval')->all();
+        $this->selectedOutcomeIds = array_values(array_intersect(
+            array_map('strval', $this->selectedOutcomeIds),
+            $allowedOutcomeIds
+        ));
     }
 
     public function updatedSelectedOutcomeIds($value): void
     {
+        abort_unless(auth()->user()?->hasPermission('curriculum.manage'), 403, 'Pemetaan CP/TP memerlukan permission curriculum.manage.');
         $this->curriculumSelectionManuallyChanged = true;
+        $selectedIds = array_values(array_unique(array_map('strval', (array) $value)));
+        $choices = $this->curriculumChoicesForSelectedAssignment();
+        $allowedIds = collect($choices['outcome_options'])
+            ->filter(fn (array $outcome): bool => in_array((string) $outcome['parent_cp_id'], array_map('strval', $this->selectedCpIds), true))
+            ->pluck('id')->map('strval')->all();
+        abort_unless(array_diff($selectedIds, $allowedIds) === [], 422, 'TP/ATP harus terhubung dengan CP terpilih pada penugasan aktif.');
+
+        $this->selectedOutcomeIds = $selectedIds;
     }
 
     public function updatedQuestionType($value)
@@ -424,6 +513,13 @@ class QuestionBank extends Component
             Gate::authorize('create', Question::class);
         }
         $this->authorizeTeacherQuestionAccess($this->selectedSubjectId);
+        if ($this->selectedCpIds !== [] || $this->selectedOutcomeIds !== []) {
+            abort_unless(
+                $user->hasPermission('curriculum.manage'),
+                403,
+                'Pemetaan CP/TP memerlukan permission curriculum.manage.'
+            );
+        }
 
         if ($this->questionType === 'MULTIPLE_CHOICE') {
             $this->validate([
@@ -750,7 +846,8 @@ class QuestionBank extends Component
 
             // Respect explicit teacher choices. Only resolve defaults when the
             // teacher has not touched either curriculum selector in this edit.
-            if (!$this->curriculumSelectionManuallyChanged
+            if ($user->hasPermission('curriculum.manage')
+                && !$this->curriculumSelectionManuallyChanged
                 && $this->selectedCpIds === []
                 && $this->selectedOutcomeIds === []) {
                 $resolved = app(CurriculumAutoMappingResolver::class)->resolve($assignment, $this->stem);
@@ -1918,6 +2015,7 @@ class QuestionBank extends Component
             ) ?? $assignmentRows[0];
             $this->selectedAssignmentId = (string) $preferredRow['assignment']->id;
             $this->selectedSubjectId = (string) $preferredRow['assignment']->subject_id;
+            $this->initializeCurriculumSelectionForAssignment();
         }
 
         $selectedAssignmentRow = collect($assignmentRows)->first(
@@ -1934,14 +2032,17 @@ class QuestionBank extends Component
         $selectedAssignment = $selectedAssignmentRow['assignment'] ?? null;
         $curriculumContext = $selectedAssignmentRow['curriculum_context'] ?? [];
 
-        $cpOptions = collect($curriculumContext['cp_options'] ?? [])
-            ->filter(fn (array $cp) => ($cp['selectable'] ?? false) === true)
-            ->values();
-
-        $outcomes = collect($curriculumContext['teacher_outcomes'] ?? [])
-            ->filter(fn (array $outcome) => ($outcome['status'] ?? null) === 'PUBLISHED'
-                && ($outcome['is_current'] ?? false) === true
-                && in_array($outcome['outcome_type'] ?? null, ['TP', 'ATP'], true))
+        $canManageCurriculum = $user->hasPermission('curriculum.manage');
+        $curriculumChoices = $selectedAssignment && $canManageCurriculum
+            ? app(CurriculumAutoMappingResolver::class)->optionsForAssignment($selectedAssignment)
+            : ['cp_options' => [], 'outcome_options' => []];
+        $cpOptions = collect($curriculumChoices['cp_options'] ?? []);
+        $outcomes = collect($curriculumChoices['outcome_options'] ?? [])
+            ->filter(fn (array $outcome): bool => in_array(
+                (string) $outcome['parent_cp_id'],
+                array_map('strval', $this->selectedCpIds),
+                true
+            ))
             ->values();
 
         $materials = $selectedAssignment
@@ -2072,6 +2173,7 @@ class QuestionBank extends Component
             'curriculumContext' => $curriculumContext,
             'cpOptions' => $cpOptions,
             'outcomes' => $outcomes,
+            'canManageCurriculum' => $canManageCurriculum,
             'materials' => $materials,
             'topics' => $topics,
             'editingVersionMedia' => $editingVersionMedia,
