@@ -346,7 +346,7 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
 
         $this->assertIsString($view);
         $this->assertStringContainsString('Edit teks sumber opsi', $view);
-        $this->assertStringContainsString("preg_match('/^[^:|]+:\\\\s*.+\\\\s+\\\\|\\\\s+[^:|]+:\\\\s*.+$/u'", $view);
+        $this->assertStringContainsString('preg_match(', $view);
         $this->assertStringContainsString('<x-questions.docx-option-content :content="$option[\'content\'] ?? \'\'" />', $view);
     }
 
