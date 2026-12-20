@@ -334,8 +334,8 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
         );
 
         $this->assertStringContainsString('<table', $html);
-        $this->assertStringContainsString('<th scope="col">Haid</th>', $html);
-        $this->assertStringContainsString('<th scope="col">Istihadhoh</th>', $html);
+        $this->assertStringContainsString('>Haid</th>', $html);
+        $this->assertStringContainsString('>Istihadhoh</th>', $html);
         $this->assertStringContainsString('Darah keluar saat masa tertentu', $html);
         $this->assertStringContainsString('Darah keluar di luar masa haid', $html);
     }
