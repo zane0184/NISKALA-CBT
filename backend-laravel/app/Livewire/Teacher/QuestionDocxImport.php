@@ -292,7 +292,9 @@ class QuestionDocxImport extends Component
             return true;
         });
 
-        if ($stemIsEmpty) {
+        if ($stemIsEmpty && !collect($reasons)->contains(
+            fn ($reason): bool => str_contains((string) $reason, 'Teks soal belum ditemukan')
+        )) {
             $reasons[] = 'Teks soal belum ditemukan atau masih kosong.';
         }
 
@@ -311,7 +313,9 @@ class QuestionDocxImport extends Component
             $hasSelectedAnswer = collect($options)->contains(fn (array $option): bool =>
                 in_array($option['is_correct'] ?? false, [true, 1, '1'], true)
             );
-            if (!$hasSelectedAnswer) {
+            if (!$hasSelectedAnswer && !collect($reasons)->contains(
+                fn ($reason): bool => str_contains(strtolower((string) $reason), 'kunci jawaban')
+            )) {
                 $reasons[] = 'Kunci jawaban belum terpilih atau tidak dapat dipetakan ke opsi.';
             }
         }
