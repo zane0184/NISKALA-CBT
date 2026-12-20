@@ -535,10 +535,52 @@
                         </div>
                     </div>
 
-                    <div class="text-xs text-textSecondary">
-                        <h4 class="font-semibold text-navy-900">Pemetaan CP / TP (Opsional)</h4>
-                        <p class="mt-1">Pemetaan membantu mengelompokkan soal berdasarkan capaian dan tujuan pembelajaran. Soal tetap dapat disimpan tanpa memilih pemetaan.</p>
-                    </div>
+                    <section class="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/50 p-4">
+                        <div>
+                            <h4 class="text-sm font-semibold text-navy-900">Pemetaan CP / TP (Opsional)</h4>
+                            <p class="mt-1 text-xs text-slate-600">Pilihan mengikuti penugasan mengajar dan hanya menampilkan CP serta TP/ATP resmi yang dapat diterima saat disimpan. Soal tetap dapat disimpan tanpa pemetaan.</p>
+                        </div>
+                        @if(!$selectedAssignment)
+                            <p class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">Pilih penugasan mengajar untuk memuat pilihan CP dan TP/ATP.</p>
+                        @elseif(!$canManageCurriculum)
+                            <p class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">Akun Anda tidak memiliki permission curriculum.manage. Soal dapat disimpan tanpa mengubah pemetaan kurikulum.</p>
+                        @elseif($cpOptions->isEmpty())
+                            <p class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">Master CP/TP/ATP yang terverifikasi dan sesuai penugasan belum tersedia. Soal tetap dapat disimpan tanpa pemetaan.</p>
+                        @else
+                            <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                <label class="block text-xs font-semibold text-slate-700">
+                                    CP
+                                    <select wire:model.live="selectedCpIds" multiple size="4" class="mt-1 min-h-24 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+                                        @foreach($cpOptions as $cpOption)
+                                            <option value="{{ $cpOption['id'] }}">{{ $cpOption['label'] }}</option>
+                                        @endforeach
+                                    </select>
+                                    <span class="mt-1 block text-[11px] font-normal text-slate-500">Pilih satu atau beberapa capaian pembelajaran.</span>
+                                    @error('selectedCpIds') <span class="mt-1 block text-xs font-semibold text-red-600">{{ $message }}</span> @enderror
+                                </label>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700">
+                                        TP / ATP
+                                        <select wire:model.live="selectedOutcomeIds" multiple size="4" @disabled($selectedCpIds === [] || $outcomes->isEmpty()) class="mt-1 min-h-24 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs disabled:bg-slate-100">
+                                            @foreach($outcomes as $outcomeOption)
+                                                <option value="{{ $outcomeOption['id'] }}">{{ $outcomeOption['label'] }}</option>
+                                            @endforeach
+                                        </select>
+                                        <span class="mt-1 block text-[11px] font-normal text-slate-500">Pilihan dibatasi pada CP yang dipilih.</span>
+                                        @error('selectedOutcomeIds') <span class="mt-1 block text-xs font-semibold text-red-600">{{ $message }}</span> @enderror
+                                    </label>
+                                    @if($selectedCpIds !== [] && $outcomes->isEmpty())
+                                        <p class="mt-2 text-[11px] text-amber-800">Belum ada TP/ATP terpublikasi dan terverifikasi untuk CP terpilih.</p>
+                                    @endif
+                                </div>
+                            </div>
+                            @if($selectedCpIds === [] || $selectedOutcomeIds === [])
+                                <p class="text-[11px] text-amber-800">Pemetaan harus lengkap: pilih CP dan TP/ATP sekaligus, atau kosongkan keduanya.</p>
+                            @else
+                                <p class="text-[11px] text-emerald-800">Pilihan akan diperiksa kembali sesuai kurikulum penugasan saat disimpan.</p>
+                            @endif
+                        @endif
+                    </section>
 
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div>
