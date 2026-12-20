@@ -568,7 +568,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             ->call('setStudentPreviewFontScale', 'lg')
             ->assertSet('studentPreviewFontScale', 'lg')
             ->assertSet('summary.total', 3);
-        $includedRows = static fn (): array => (new \\ReflectionProperty(QuestionDocxImport::class, 'questions'))
+        $includedRows = static fn (): array => (new \ReflectionProperty(QuestionDocxImport::class, 'questions'))
             ->getValue($component->instance());
         $this->assertTrue((bool) ($includedRows()[0]['included'] ?? false));
         $this->assertTrue((bool) ($includedRows()[1]['included'] ?? false));
