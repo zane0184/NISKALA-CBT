@@ -520,12 +520,13 @@ class QuestionBank extends Component
         $this->authorizeTeacherQuestionAccess($this->selectedSubjectId);
 
         if (!$user->hasPermission('curriculum.manage')) {
-            $persistedCpIds = collect($existingQuestion?->currentVersion?->curriculumMappings ?? [])
-                ->where('teacher_subject_assignment_id', $this->selectedAssignmentId)
-                ->pluck('multi_learning_outcome_id')->map('strval')->all();
-            $persistedOutcomeIds = collect($existingQuestion?->currentVersion?->tenantOutcomeMappings ?? [])
-                ->where('teacher_subject_assignment_id', $this->selectedAssignmentId)
-                ->pluck('tenant_learning_outcome_id')->map('strval')->all();
+            $persistedCpMappings = collect($existingQuestion?->currentVersion?->curriculumMappings ?? []);
+            $persistedOutcomeMappings = collect($existingQuestion?->currentVersion?->tenantOutcomeMappings ?? []);
+            $persistedCpIds = $persistedCpMappings->pluck('multi_learning_outcome_id')->map('strval')->all();
+            $persistedOutcomeIds = $persistedOutcomeMappings->pluck('tenant_learning_outcome_id')->map('strval')->all();
+            $persistedAssignmentIds = $persistedCpMappings->pluck('teacher_subject_assignment_id')
+                ->merge($persistedOutcomeMappings->pluck('teacher_subject_assignment_id'))
+                ->map('strval')->unique()->values();
             $submittedCpIds = array_map('strval', $this->selectedCpIds);
             $submittedOutcomeIds = array_map('strval', $this->selectedOutcomeIds);
             sort($persistedCpIds);
@@ -536,10 +537,12 @@ class QuestionBank extends Component
             if ($persistedCpIds !== [] || $persistedOutcomeIds !== []) {
                 abort_unless(
                     $existingQuestion
+                        && $persistedAssignmentIds->count() === 1
+                        && (string) $persistedAssignmentIds->first() === (string) $this->selectedAssignmentId
                         && $submittedCpIds === $persistedCpIds
                         && $submittedOutcomeIds === $persistedOutcomeIds,
                     403,
-                    'Mengubah pemetaan CP/TP memerlukan permission curriculum.manage.'
+                    'Mengubah pemetaan CP/TP atau penugasan yang sudah dipetakan memerlukan permission curriculum.manage.'
                 );
 
                 $preserveExistingCurriculumMapping = true;
