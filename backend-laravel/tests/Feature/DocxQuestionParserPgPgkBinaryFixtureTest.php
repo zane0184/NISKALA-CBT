@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Services\Questions\DocxQuestionParser;
+use Illuminate\Support\Facades\Blade;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -322,6 +323,44 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
         $this->assertSame([], $question['options']);
         $this->assertSame('NEEDS_REVIEW', $question['status']);
         $this->assertNotEmpty($question['table_rows']);
+    }
+
+
+    public function test_three_column_comparison_option_renders_as_a_semantic_table(): void
+    {
+        $html = Blade::render(
+            '<x-questions.docx-option-content :content="$content" />',
+            ['content' => 'Haid: Darah keluar saat masa tertentu | Istihadhoh: Darah keluar di luar masa haid']
+        );
+
+        $this->assertStringContainsString('<table', $html);
+        $this->assertStringContainsString('>Haid</th>', $html);
+        $this->assertStringContainsString('>Istihadhoh</th>', $html);
+        $this->assertStringContainsString('Darah keluar saat masa tertentu', $html);
+        $this->assertStringContainsString('Darah keluar di luar masa haid', $html);
+    }
+
+    public function test_regular_option_content_keeps_plain_text_rendering(): void
+    {
+        $html = Blade::render(
+            '<x-questions.docx-option-content :content="$content" />',
+            ['content' => 'Pilihan jawaban biasa']
+        );
+
+        $this->assertStringContainsString('Pilihan jawaban biasa', $html);
+        $this->assertStringNotContainsString('<table', $html);
+    }
+
+
+    public function test_teacher_preview_keeps_stem_and_option_media_rendering(): void
+    {
+        $view = file_get_contents(resource_path('views/livewire/teacher/question-docx-import.blade.php'));
+
+        $this->assertIsString($view);
+        $this->assertStringContainsString("@foreach(\$activeStudentQuestion['preview_stem_media'] as \$media)", $view);
+        $this->assertStringContainsString("@foreach(\$option['preview_media'] ?? [] as \$optionMedia)", $view);
+        $this->assertStringContainsString("<img src=\"{{ \$media['url'] }}\"", $view);
+        $this->assertStringContainsString("<img src=\"{{ \$optionMedia['url'] }}\"", $view);
     }
 
     private function stylePr(string $styleId): string

@@ -200,7 +200,7 @@
                                                         @else
                                                             <input type="radio" wire:model.live="studentPreviewAnswers.{{ $previewActiveIndex }}.selected_option" value="{{ $option['option_key'] ?? $optionIndex }}" name="student-preview-answer-{{ $previewActiveIndex }}" class="h-5 w-5 shrink-0">
                                                         @endif
-                                                        <span class="min-w-0 flex-1" style="font-size:{{ $studentPreviewFontScale === 'sm' ? '14px' : ($studentPreviewFontScale === 'lg' ? '19px' : '16px') }}"><strong>{{ $option['option_key'] ?? '' }}.</strong> {{ $option['content'] ?? '' }}</span>
+                                                        <span class="min-w-0 flex-1" style="font-size:{{ $studentPreviewFontScale === 'sm' ? '14px' : ($studentPreviewFontScale === 'lg' ? '19px' : '16px') }}"><strong>{{ $option['option_key'] ?? '' }}.</strong> <x-questions.docx-option-content :content="$option['content'] ?? ''" /></span>
                                                     </label>
                                                     @foreach($option['preview_media'] ?? [] as $optionMedia)
                                                         @if(str_starts_with((string) ($optionMedia['mime_type'] ?? 'image/'), 'image/'))
@@ -274,7 +274,7 @@
                                                         @else
                                                             <input type="radio" wire:model.live="studentPreviewAnswers.{{ $previewActiveIndex }}.selected_option" value="{{ $option['option_key'] ?? $optionIndex }}" name="student-preview-answer-{{ $previewActiveIndex }}" class="h-5 w-5 shrink-0">
                                                         @endif
-                                                        <span class="min-w-0 flex-1" style="font-size:{{ $studentPreviewFontScale === 'sm' ? '14px' : ($studentPreviewFontScale === 'lg' ? '19px' : '16px') }}"><strong>{{ $option['option_key'] ?? '' }}.</strong> {{ $option['content'] ?? '' }}</span>
+                                                        <span class="min-w-0 flex-1" style="font-size:{{ $studentPreviewFontScale === 'sm' ? '14px' : ($studentPreviewFontScale === 'lg' ? '19px' : '16px') }}"><strong>{{ $option['option_key'] ?? '' }}.</strong> <x-questions.docx-option-content :content="$option['content'] ?? ''" /></span>
                                                     </label>
                                                     @foreach($option['preview_media'] ?? [] as $optionMedia)
                                                         @if(str_starts_with((string) ($optionMedia['mime_type'] ?? 'image/'), 'image/'))
@@ -552,6 +552,7 @@
                                     <span class="text-sm font-extrabold text-slate-600">{{ $option['option_key'] }}.</span>
                                     <div class="min-w-0 space-y-2">
                                         <input dir="auto" type="text" value="{{ $option['content'] ?? '' }}" wire:change="updateQuestionField({{ $index }}, 'options.{{ $optionIndex }}.content', $event.target.value)" placeholder="{{ !empty($option['preview_media']) ? 'Pilihan berupa gambar' : 'Isi pilihan jawaban' }}" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none">
+                                        <x-questions.docx-option-content :content="$option['content'] ?? ''" />
                                         @foreach(($option['preview_media'] ?? []) as $optionPreviewImage)
                                             <img src="{{ $optionPreviewImage['url'] }}" alt="Gambar pilihan {{ $option['option_key'] }}" class="max-h-64 max-w-full rounded-lg border border-slate-200 object-contain">
                                         @endforeach
