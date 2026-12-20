@@ -63,7 +63,7 @@
                 <label for="docx-file" class="mb-2 block text-sm font-semibold text-slate-700">Dokumen soal (.docx)</label>
                 <div class="rounded-2xl border-2 border-dashed border-indigo-200 bg-indigo-50/40 p-5 transition hover:border-indigo-400">
                     <input id="docx-file" type="file" wire:model="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="block w-full text-sm text-slate-700 file:mr-4 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-4 file:py-2.5 file:text-sm file:font-bold file:text-white hover:file:bg-indigo-700">
-                    <p class="mt-3 text-xs leading-5 text-slate-500">Dokumen boleh berisi soal dan pilihan tanpa kunci jawaban atau bobot nilai. Jika bagian kunci ada, sistem mengabaikannya. Kisi-kisi dan halaman administrasi tidak wajib.</p>
+                    <p class="mt-3 text-xs leading-5 text-slate-500">Dokumen boleh berisi soal dan pilihan tanpa kunci jawaban atau bobot nilai. Kunci bernomor maupun daftar kunci berurutan tanpa nomor dapat dibaca; daftar tanpa nomor hanya diterapkan jika jumlahnya sama dengan jumlah soal. Kunci tetap perlu diperiksa Guru. Kisi-kisi dan halaman administrasi tidak wajib.</p>
                 </div>
                 @error('file') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
                 <div wire:loading wire:target="file" class="mt-2 text-xs font-semibold text-indigo-700">Mengunggah dokumen…</div>

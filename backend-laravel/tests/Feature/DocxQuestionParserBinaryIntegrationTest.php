@@ -385,6 +385,104 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $this->assertSame([true, false], array_column($parsed['questions'][0]['options'], 'is_correct'));
     }
 
+    public function test_numbered_answer_key_accepts_dot_parenthesis_and_colon_separators(): void
+    {
+        $p = static fn (string $text): string => '<w:p><w:r><w:t xml:space="preserve">'
+            . htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8')
+            . '</w:t></w:r></w:p>';
+        $path = $this->createRawDocx([
+            $p('1. [PG] Soal pertama?'), $p('A. Opsi A'), $p('B. Opsi B'), $p('C. Opsi C'),
+            $p('2. [PG] Soal kedua?'), $p('A. Opsi A'), $p('B. Opsi B'), $p('C. Opsi C'),
+            $p('3. [PG] Soal ketiga?'), $p('A. Opsi A'), $p('B. Opsi B'), $p('C. Opsi C'),
+            $p('KUNCI JAWABAN:'), $p('1. B'), $p('2) a'), $p('3: c'),
+        ]);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+
+        $this->assertSame(3, $parsed['total']);
+        $this->assertSame(['B', 'A', 'C'], array_map(
+            static fn (array $question): string => (string) ($question['source_answer_key']['text'] ?? ''),
+            $parsed['questions']
+        ));
+        $this->assertSame([[false, true, false], [true, false, false], [false, false, true]], array_map(
+            static fn (array $question): array => array_column($question['options'], 'is_correct'),
+            $parsed['questions']
+        ));
+    }
+
+    public function test_unnumbered_questions_and_unlabelled_options_map_sequential_answer_lines_only_on_exact_count(): void
+    {
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', true);
+        $paragraph = static fn (string $text): string =>
+            '<w:p><w:r><w:t xml:space="preserve">' . htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</w:t></w:r></w:p>';
+        $imageQuestion = '<w:p><w:r><w:t xml:space="preserve">Manakah gambar yang menunjukkan perilaku terpuji?</w:t>'
+            . '<w:drawing><a:blip r:embed="rIdQuestionImage"/></w:drawing></w:r></w:p>';
+        $path = $this->createRawDocx([
+            $imageQuestion,
+            $paragraph('Menolong teman'), $paragraph('Mengejek teman'), $paragraph('Mengabaikan teman'),
+            $paragraph('Menjaga kebersihan'),
+            $paragraph('Apa manfaat menjaga kebersihan lingkungan?'),
+            $paragraph('Mencegah penyakit'), $paragraph('Mencemari sungai'),
+            $paragraph('Membuang sampah sembarangan'), $paragraph('Membiarkan lingkungan kotor'),
+            $paragraph('KUNCI JAWABAN:'), $paragraph('b'), $paragraph('a'),
+        ], [
+            'word/media/question.png' => $png,
+        ], [
+            'rIdQuestionImage' => 'media/question.png',
+        ]);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+
+        $this->assertSame(2, $parsed['total']);
+        $this->assertSame([1, 2], array_column($parsed['questions'], 'source_number'));
+        $this->assertSame(['B', 'A'], array_map(
+            static fn (array $question): string => (string) ($question['source_answer_key']['text'] ?? ''),
+            $parsed['questions']
+        ));
+        $this->assertSame([true, false, false, false], array_column($parsed['questions'][0]['options'], 'is_correct'));
+        $this->assertSame([true, false, false, false], array_column($parsed['questions'][1]['options'], 'is_correct'));
+        $this->assertSame(1, $parsed['questions'][0]['stem_media_count']);
+    }
+
+    public function test_sequential_answer_key_count_mismatch_is_a_warning_and_never_guesses(): void
+    {
+        $p = static fn (string $text): string => '<w:p><w:r><w:t xml:space="preserve">'
+            . htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8')
+            . '</w:t></w:r></w:p>';
+        $path = $this->createRawDocx([
+            $p('1. [PG] Soal pertama?'), $p('A. Satu'), $p('B. Dua'),
+            $p('2. [PG] Soal kedua?'), $p('A. Satu'), $p('B. Dua'),
+            $p('KUNCI JAWABAN:'), $p('B'),
+        ]);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+
+        $this->assertSame(2, $parsed['total']);
+        foreach ($parsed['questions'] as $question) {
+            $this->assertSame('NOT_FOUND', $question['source_answer_key']['status']);
+            $this->assertSame([], array_filter(array_column($question['options'], 'is_correct')));
+            $this->assertContains(
+                'Jumlah kunci jawaban berurutan (1) tidak sama dengan jumlah soal (2); kunci tidak diterapkan otomatis. Periksa kunci pada preview.',
+                $question['warnings']
+            );
+        }
+    }
+
+    public function test_docx_without_answer_key_remains_importable_and_unanswered(): void
+    {
+        $path = $this->createDocx([
+            '1. [PG] Berapa hasil dua ditambah dua?',
+            'A. Tiga',
+            'B. Empat',
+        ]);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+
+        $this->assertSame(1, $parsed['total']);
+        $this->assertSame('NOT_FOUND', $parsed['questions'][0]['source_answer_key']['status']);
+        $this->assertSame([false, false], array_column($parsed['questions'][0]['options'], 'is_correct'));
+    }
+
     public function test_real_docx_binary_recovers_valid_gif_media(): void
     {
         $path = $this->createDocx([

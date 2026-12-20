@@ -1151,6 +1151,7 @@ class DocxQuestionParser
         $answerSection = false;
         $answerKeys = [];
         $answerKeyWarnings = [];
+        $sequentialAnswerKeys = [];
         $active = null;
         $stimulus = null;
         $excluded = [];
@@ -1608,6 +1609,13 @@ class DocxQuestionParser
                         } elseif (!isset($answerKeyWarnings[$answerNumber])) {
                             $answerKeys[$answerNumber] = $answerValue;
                         }
+                    }
+                    // A plain one-answer-per-paragraph list is positional only
+                    // when its complete length matches the detected question set.
+                    // Keep source values until every question has been parsed.
+                    if ($answerPairs === [] && !is_array($answerNumbering)
+                        && preg_match('/^(?:[A-Ea-e]|[1-5]|BENAR|SALAH|TRUE|FALSE|B|S)(?:\\s*[-–—,;&+]\\s*(?:[A-Ea-e]|[1-5]|BENAR|SALAH|TRUE|FALSE|B|S))*[.)]?$/iu', trim($answerLine)) === 1) {
+                        $sequentialAnswerKeys[] = trim($answerLine);
                     }
                     continue;
                 }
@@ -2359,10 +2367,20 @@ class DocxQuestionParser
             throw ValidationException::withMessages(['docx' => 'Maksimal 500 soal dalam satu dokumen DOCX.']);
         }
 
+        $sequentialAnswerKeysMatch = $answerKeys === []
+            && $sequentialAnswerKeys !== []
+            && count($sequentialAnswerKeys) === count($rawQuestions);
+        $sequentialAnswerKeyWarning = $sequentialAnswerKeys !== [] && !$sequentialAnswerKeysMatch
+            ? 'Jumlah kunci jawaban berurutan (' . count($sequentialAnswerKeys)
+                . ') tidak sama dengan jumlah soal (' . count($rawQuestions)
+                . '); kunci tidak diterapkan otomatis. Periksa kunci pada preview.'
+            : null;
+
         $questions = [];
-        foreach ($rawQuestions as $raw) {
+        foreach ($rawQuestions as $rawIndex => $raw) {
             $number = $raw['number'];
-            $sourceKeyForInference = trim((string) ($answerKeys[(int) $number] ?? ''));
+            $sourceKeyForInference = trim((string) ($answerKeys[(int) $number]
+                ?? ($sequentialAnswerKeysMatch ? ($sequentialAnswerKeys[$rawIndex] ?? '') : '')));
             // Some Word table-to-paragraph fallbacks flatten a multi-column row
             // into "unlabelled A | B. ... | C. ...". Recover only the strong
             // trailing-pipe pattern when the remaining labels are a complete
@@ -2570,11 +2588,16 @@ class DocxQuestionParser
                     }
                 }
             }
-            $sourceAnswerKey = isset($answerKeys[(int) $number])
-                ? ['text' => (string) $answerKeys[(int) $number], 'status' => 'DETECTED_NEEDS_TEACHER_CONFIRMATION']
+            $sourceAnswerKey = $sourceKeyForInference !== ''
+                ? ['text' => $sourceKeyForInference, 'status' => 'DETECTED_NEEDS_TEACHER_CONFIRMATION']
                 : (isset($answerKeyWarnings[(int) $number])
                     ? ['text' => null, 'status' => 'AMBIGUOUS', 'warning' => $answerKeyWarnings[(int) $number]]
                     : ['text' => null, 'status' => 'NOT_FOUND']);
+            if ($sequentialAnswerKeyWarning !== null && $sourceAnswerKey['status'] === 'NOT_FOUND') {
+                // A count mismatch is a non-blocking review warning: never attach
+                // an arbitrary key or turn every otherwise valid row into an error.
+                $sourceAnswerKey['warning'] = $sequentialAnswerKeyWarning;
+            }
 
             if ($sourceAnswerKey['status'] === 'DETECTED_NEEDS_TEACHER_CONFIRMATION') {
                 $mapping = $this->mapSourceAnswerKey(
@@ -2599,7 +2622,10 @@ class DocxQuestionParser
 
             $warningsForQuestion = array_values(array_unique(array_merge(
                 $raw['source_warnings'] ?? [],
-                $raw['stimulus']['source_warnings'] ?? []
+                $raw['stimulus']['source_warnings'] ?? [],
+                ($sequentialAnswerKeyWarning !== null && $sourceAnswerKey['status'] === 'NOT_FOUND')
+                    ? [$sequentialAnswerKeyWarning]
+                    : []
             )));
             foreach (($raw['unsupported_blocks'] ?? []) as $unsupportedBlock) {
                 $errors[] = $unsupportedBlock;
