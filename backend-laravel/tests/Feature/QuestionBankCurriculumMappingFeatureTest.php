@@ -164,6 +164,148 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         }
     }
 
+    /**
+     * Creates a deliberately synthetic, test-only artifact. Its digest proves
+     * checksum-path behavior only; it is not a government curriculum artifact.
+     */
+    private function seedSyntheticVerifiedMasterOutcomes(Tenant $tenant, Subject $subjectA, Subject $subjectB, int $gradeLevel): array
+    {
+        $payload = json_encode([
+            'fixture' => 'NISKALA-CBT synthetic checksum fixture; NOT an official government artifact',
+            'subjects' => [$subjectA->code, $subjectB->code],
+            'grade' => $gradeLevel,
+            'phase' => 'B',
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $checksum = hash('sha256', $payload);
+
+        $source = CurriculumReferenceSource::create([
+            'tenant_id' => $tenant->id,
+            'issuer' => 'NISKALA-CBT TEST FIXTURE',
+            'document_number' => 'TEST-ONLY-CHECKSUM-FIXTURE',
+            'title' => 'Synthetic test fixture — NOT government curriculum provenance',
+            'document_version' => 'test-1',
+            'source_uri' => 'urn:niskala-cbt:test-fixture:synthetic-only',
+            'checksum_sha256' => $checksum,
+            'verification_status' => 'ARTIFACT_CHECKSUM_VERIFIED',
+            'verified_at' => now(),
+            'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
+        ]);
+
+        $curriculum = MultiCurriculum::create([
+            'tenant_id' => $tenant->id,
+            'code' => 'TEST-MI-CURRICULUM',
+            'name' => 'Synthetic test curriculum',
+            'status' => 'ACTIVE',
+        ]);
+        $version = MultiCurriculumVersion::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_id' => $curriculum->id,
+            'version_code' => 'TEST-1',
+            'title' => 'Synthetic test version',
+            'effective_year' => 2026,
+            'status' => 'ACTIVE',
+            'source_id' => $source->id,
+            'is_official' => true,
+            'is_editable' => false,
+        ]);
+        $phase = MultiCurriculumStructure::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'node_type' => 'PHASE',
+            'code' => 'B',
+            'title' => 'Fase B (test fixture)',
+            'status' => 'ACTIVE',
+            'source_id' => $source->id,
+            'is_official' => true,
+            'is_editable' => false,
+        ]);
+        MultiCurriculumStructure::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'parent_id' => $phase->id,
+            'node_type' => 'GRADE_LEVEL',
+            'code' => 'MI_'.$gradeLevel,
+            'title' => 'Kelas '.$gradeLevel.' (test fixture)',
+            'status' => 'ACTIVE',
+            'source_id' => $source->id,
+            'is_official' => true,
+            'is_editable' => false,
+        ]);
+
+        $subjectNodes = [];
+        $cpIds = [];
+        $tpIds = [];
+        foreach ([$subjectA, $subjectB] as $subject) {
+            $subjectNode = MultiCurriculumStructure::create([
+                'tenant_id' => $tenant->id,
+                'multi_curriculum_version_id' => $version->id,
+                'parent_id' => $phase->id,
+                'node_type' => 'SUBJECT',
+                'code' => $subject->code,
+                'title' => $subject->name.' (test fixture)',
+                'status' => 'ACTIVE',
+                'source_id' => $source->id,
+                'is_official' => true,
+                'is_editable' => false,
+            ]);
+            $subjectNodes[$subject->id] = $subjectNode;
+
+            $cp = MultiLearningOutcome::create([
+                'tenant_id' => $tenant->id,
+                'multi_curriculum_version_id' => $version->id,
+                'multi_curriculum_structure_id' => $subjectNode->id,
+                'code' => 'CP-TEST-'.$subject->code,
+                'outcome_type' => 'CP',
+                'description' => 'Synthetic CP for '.$subject->name,
+                'status' => 'ACTIVE',
+                'source_id' => $source->id,
+                'source_checksum' => $checksum,
+                'is_official' => true,
+                'is_editable' => false,
+            ]);
+            $cpIds[$subject->id] = $cp->id;
+
+            $tp = TenantLearningOutcome::create([
+                'tenant_id' => $tenant->id,
+                'tenant_curriculum_registration_id' => null,
+                'multi_curriculum_version_id' => $version->id,
+                'curriculum_owner_id' => $tenant->id,
+                'subject_id' => $subject->id,
+                'multi_curriculum_structure_id' => $subjectNode->id,
+                'teacher_subject_assignment_id' => null,
+                'academic_year_id' => null,
+                'semester_id' => null,
+                'parent_cp_id' => $cp->id,
+                'parent_tp_id' => null,
+                'outcome_type' => 'TP',
+                'code' => 'TP-TEST-'.$subject->code,
+                'title' => 'Synthetic TP '.$subject->name,
+                'description' => 'Synthetic TP scoped to subject, class and phase',
+                'sequence_number' => 1,
+                'is_current' => true,
+                'status' => 'PUBLISHED',
+                'author_user_id' => null,
+                'metadata' => [
+                    'fixture_only' => true,
+                    'not_government_artifact' => true,
+                    'grade_level' => 'MI_'.$gradeLevel,
+                    'phase_code' => 'B',
+                ],
+            ]);
+            $tpIds[$subject->id] = $tp->id;
+        }
+
+        $registration = TenantCurriculumRegistration::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $tenant->id,
+            'status' => 'ACTIVE',
+            'registered_at' => now(),
+        ]);
+
+        return compact('version', 'registration', 'subjectNodes', 'cpIds', 'tpIds');
+    }
+
     public function test_real_livewire_create_save_edit_and_cross_subject_assignment_uses_real_resolver_and_empty_state(): void
     {
         Tenant::create([
