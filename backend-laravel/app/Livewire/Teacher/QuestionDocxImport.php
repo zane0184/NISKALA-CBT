@@ -107,7 +107,6 @@ class QuestionDocxImport extends Component
         }
 
         $this->batchToken ??= Str::random(64);
-        Cache::put($this->batchCacheKey(), $this->questions, now()->addMinutes(60));
         $this->batchCacheWarning = null;
         $this->questionSummaries = [];
         $validCount = 0;
@@ -132,6 +131,7 @@ class QuestionDocxImport extends Component
             ];
         }
         unset($question);
+        Cache::put($this->batchCacheKey(), $this->questions, now()->addMinutes(60));
 
         $this->summary = array_merge($this->summary, [
             'total' => count($this->questions),
@@ -291,6 +291,49 @@ class QuestionDocxImport extends Component
 
             return true;
         });
+
+        if ($stemIsEmpty) {
+            $reasons[] = 'Teks soal belum ditemukan atau masih kosong.';
+        }
+
+        if (in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE'], true)) {
+            if (count($options) < 2 || count($options) > 4) {
+                $reasons[] = 'Pilihan ganda harus memiliki 2 sampai 4 opsi.';
+            }
+            if (collect($options)->contains(fn (array $option): bool =>
+                trim(strip_tags((string) ($option['content'] ?? ''))) === ''
+            )) {
+                $reasons[] = 'Konten salah satu pilihan jawaban masih kosong.';
+            }
+        }
+
+        if (in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE'], true)) {
+            $hasSelectedAnswer = collect($options)->contains(fn (array $option): bool =>
+                in_array($option['is_correct'] ?? false, [true, 1, '1'], true)
+            );
+            if (!$hasSelectedAnswer) {
+                $reasons[] = 'Kunci jawaban belum terpilih atau tidak dapat dipetakan ke opsi.';
+            }
+        }
+
+        if ($type === 'SHORT_ANSWER' && empty($question['accepted_answers'])) {
+            $reasons[] = 'Jawaban yang diterima belum diisi.';
+        }
+        if ($type === 'ESSAY' && trim((string) ($question['explanation'] ?? '')) === '') {
+            $reasons[] = 'Rubrik atau pedoman penilaian uraian belum diisi.';
+        }
+        if ($type === 'MATCHING' && count($question['matching_pairs'] ?? []) < 2) {
+            $reasons[] = 'Soal menjodohkan memerlukan minimal dua pasangan.';
+        }
+        if ($type === 'TRUE_FALSE_GROUP') {
+            $statements = array_values($question['statements'] ?? []);
+            if (count($statements) !== 3 || !collect($statements)->every(fn (array $statement): bool =>
+                trim((string) ($statement['text'] ?? '')) !== ''
+                && in_array($statement['is_true'] ?? null, [true, false, 1, 0, '1', '0'], true)
+            )) {
+                $reasons[] = 'Tiga pernyataan dan kunci Benar/Salah harus lengkap.';
+            }
+        }
 
         return array_values(array_unique(array_filter(
             array_map(static fn ($reason): string => trim((string) $reason), $reasons),
