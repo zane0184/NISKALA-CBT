@@ -239,6 +239,14 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
             'is_editable' => false,
         ]);
 
+        $registration = TenantCurriculumRegistration::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $tenant->id,
+            'status' => 'ACTIVE',
+            'registered_at' => now(),
+        ]);
+
         $subjectNodes = [];
         $cpIds = [];
         $tpIds = [];
@@ -301,14 +309,6 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
             ]);
             $tpIds[$subject->id] = $tp->id;
         }
-
-        $registration = TenantCurriculumRegistration::create([
-            'tenant_id' => $tenant->id,
-            'multi_curriculum_version_id' => $version->id,
-            'curriculum_owner_id' => $tenant->id,
-            'status' => 'ACTIVE',
-            'registered_at' => now(),
-        ]);
 
         return compact('version', 'registration', 'subjectNodes', 'cpIds', 'tpIds');
     }
