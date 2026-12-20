@@ -279,12 +279,18 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         // but no-mapping drafts remain editable and savable.
         $role->permissions()->detach($permissions->firstWhere('name', 'curriculum.manage')->id);
         $teacher->unsetRelation('roles');
-        try {
-            $component->set('selectedCpIds', ['forged-cp']);
-            $this->fail('Expected missing curriculum.manage to reject CP selection.');
-        } catch (HttpException $exception) {
-            $this->assertSame(403, $exception->getStatusCode());
-        }
+        $component->set('selectedCpIds', ['forged-cp'])
+            ->assertStatus(403);
+
+        // A forbidden Livewire update is an HTTP response, not a PHP exception.
+        // Start a fresh component snapshot before verifying that an unmapped
+        // draft remains editable after the curriculum permission is removed.
+        $component = Livewire::test(QuestionBank::class)
+            ->call('openEditModal', $question->id)
+            ->assertSet('showModal', true)
+            ->assertSet('selectedAssignmentId', $assignmentA->id)
+            ->assertSet('selectedCpIds', [])
+            ->assertSet('selectedOutcomeIds', []);
 
         $component->set('selectedAssignmentId', $assignmentB->id)
             ->assertSet('selectedSubjectId', $subjectB->id)
