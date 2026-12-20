@@ -459,7 +459,7 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         }
         $blocks[] = $paragraph('KUNCI JAWABAN:');
         foreach ($expectedKeys as $key) {
-            $blocks[] = $paragraph(strtolower($key));
+            $blocks[] = $paragraph(strtolower($key) . '.');
         }
 
         $parsed = app(DocxQuestionParser::class)->parse($this->createRawDocx($blocks));
