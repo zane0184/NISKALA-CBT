@@ -1190,33 +1190,53 @@ class DocxQuestionParser
         $rankedPrimaryLists = [];
         foreach ($primaryListCandidates as $key => $candidate) {
             $numbers = $candidate['numbers'];
-            if (count($numbers) < 3 || ($numbers[0] ?? 0) !== 1) {
+            if (count($numbers) < 3 || ($numbers[0] ?? 0) < 1) {
                 continue;
             }
+
+            // A concrete Word list may intentionally resume at a non-one
+            // question number (for example, a section beginning at question 4).
+            // Validate continuity relative to its own start instead of requiring
+            // every candidate list to restart at one.
+            $startNumber = (int) $numbers[0];
             $sequential = true;
             foreach ($numbers as $index => $number) {
-                if ($number !== $index + 1) {
+                if ($number !== $startNumber + $index) {
                     $sequential = false;
                     break;
                 }
             }
             if ($sequential) {
+                $candidate['start_number'] = $startNumber;
                 $rankedPrimaryLists[$key] = $candidate;
             }
         }
 
         if ($rankedPrimaryLists !== []) {
             uasort($rankedPrimaryLists, static function (array $left, array $right): int {
+                // A list with a non-one starting number is a strong signal for
+                // the primary question sequence when nearby option/statement
+                // lists restart at one. Otherwise prefer the longest sequence.
+                $startOrder = ((int) ($right['start_number'] ?? 1) > 1)
+                    <=> ((int) ($left['start_number'] ?? 1) > 1);
+                if ($startOrder !== 0) {
+                    return $startOrder;
+                }
                 $countOrder = count($right['numbers']) <=> count($left['numbers']);
                 return $countOrder !== 0 ? $countOrder : ($left['level'] <=> $right['level']);
             });
             $rankedKeys = array_keys($rankedPrimaryLists);
             $bestKey = $rankedKeys[0];
-            $bestCount = count($rankedPrimaryLists[$bestKey]['numbers']);
-            $secondCount = isset($rankedKeys[1]) ? count($rankedPrimaryLists[$rankedKeys[1]]['numbers']) : 0;
-            if ($bestCount > $secondCount) {
+            $best = $rankedPrimaryLists[$bestKey];
+            $second = isset($rankedKeys[1]) ? $rankedPrimaryLists[$rankedKeys[1]] : null;
+            $bestStartsAfterOne = (int) ($best['start_number'] ?? 1) > 1;
+            $secondStartsAfterOne = is_array($second) && (int) ($second['start_number'] ?? 1) > 1;
+            $clearlyPreferred = $second === null
+                || ($bestStartsAfterOne && !$secondStartsAfterOne)
+                || count($best['numbers']) > count($second['numbers']);
+            if ($clearlyPreferred) {
                 $primaryQuestionListKey = $bestKey;
-                $primaryQuestionListLevel = (int) $rankedPrimaryLists[$bestKey]['level'];
+                $primaryQuestionListLevel = (int) $best['level'];
             }
         }
 
@@ -1968,6 +1988,7 @@ class DocxQuestionParser
             // Do not consume that paragraph as a standalone/shared stimulus before
             // the automatic Word question-numbering branch can create the question.
             if (!$isQuestionStart
+                && $active === null
                 && preg_match('/^(?:BACA(?:LAH)?|CERMATI|SIMAK|PERHATIKAN)\b|^TEKS\s+BERIKUT\s+(?:UNTUK|DIGUNAKAN)\b/iu', $primaryText) === 1) {
                 if ($active !== null) {
                     $rawQuestions[] = $active;
