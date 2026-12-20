@@ -8,6 +8,7 @@ use App\Models\AcademicYear;
 use App\Models\Curriculum;
 use App\Models\CurriculumReferenceSource;
 use App\Models\GradeLevel;
+use App\Models\LearningOutcomeStructureMapping;
 use App\Models\MultiCurriculum;
 use App\Models\MultiCurriculumStructure;
 use App\Models\MultiCurriculumVersion;
@@ -247,6 +248,26 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
             'registered_at' => now(),
         ]);
 
+        $frameworkNodes = [];
+        foreach ([
+            'PANCA_CINTA' => 'PANCA_CINTA',
+            'PM_PRINCIPLE' => 'PM_PRINCIPLE',
+            'DIMENSI_PROFIL_LULUSAN' => 'DIMENSI_PROFIL_LULUSAN',
+        ] as $role => $nodeType) {
+            $frameworkNodes[$role] = MultiCurriculumStructure::create([
+                'tenant_id' => $tenant->id,
+                'multi_curriculum_version_id' => $version->id,
+                'parent_id' => $phase->id,
+                'node_type' => $nodeType,
+                'code' => 'TEST-'.$role,
+                'title' => 'Synthetic '.$role.' (test fixture)',
+                'status' => 'ACTIVE',
+                'source_id' => $source->id,
+                'is_official' => true,
+                'is_editable' => false,
+            ]);
+        }
+
         $subjectNodes = [];
         $cpIds = [];
         $tpIds = [];
@@ -310,7 +331,66 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
             $tpIds[$subject->id] = $tp->id;
         }
 
-        return compact('version', 'registration', 'subjectNodes', 'cpIds', 'tpIds');
+        return compact('version', 'registration', 'subjectNodes', 'frameworkNodes', 'cpIds', 'tpIds');
+    }
+
+    /**
+     * The mapping service requires assignment-bound rows with official KBC
+     * structure mappings. These projections reference the nullable master TP.
+     */
+    private function seedAssignmentOutcomeProjection(
+        Tenant $tenant,
+        TeacherSubjectAssignment $assignment,
+        Subject $subject,
+        User $teacher,
+        array $fixture
+    ): string {
+        $projection = TenantLearningOutcome::create([
+            'tenant_id' => $tenant->id,
+            'tenant_curriculum_registration_id' => $fixture['registration']->id,
+            'multi_curriculum_version_id' => $fixture['version']->id,
+            'curriculum_owner_id' => $fixture['registration']->curriculum_owner_id,
+            'subject_id' => $subject->id,
+            'multi_curriculum_structure_id' => $fixture['subjectNodes'][$subject->id]->id,
+            'teacher_subject_assignment_id' => $assignment->id,
+            'academic_year_id' => $assignment->academic_year_id,
+            'semester_id' => $assignment->semester_id,
+            'parent_cp_id' => $fixture['cpIds'][$subject->id],
+            'parent_tp_id' => null,
+            'outcome_type' => 'TP',
+            'code' => 'TP-PROJECTION-'.$subject->code.'-'.$assignment->id,
+            'title' => 'Assignment projection for '.$subject->name,
+            'description' => 'Assignment-bound projection of synthetic nullable master TP',
+            'sequence_number' => 1,
+            'is_current' => true,
+            'status' => 'PUBLISHED',
+            'author_user_id' => $teacher->id,
+            'metadata' => [
+                'fixture_only' => true,
+                'not_government_artifact' => true,
+                'master_outcome_id' => $fixture['tpIds'][$subject->id],
+                'grade_level' => 'MI_4',
+                'phase_code' => 'B',
+            ],
+        ]);
+
+        foreach ($fixture['frameworkNodes'] as $role => $node) {
+            LearningOutcomeStructureMapping::create([
+                'tenant_id' => $tenant->id,
+                'tenant_learning_outcome_id' => $projection->id,
+                'teacher_subject_assignment_id' => $assignment->id,
+                'tenant_curriculum_registration_id' => $fixture['registration']->id,
+                'multi_curriculum_version_id' => $fixture['version']->id,
+                'curriculum_owner_id' => $fixture['registration']->curriculum_owner_id,
+                'multi_curriculum_structure_id' => $node->id,
+                'mapping_role' => $role,
+                'weight' => 1,
+                'created_by' => $teacher->id,
+                'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
+            ]);
+        }
+
+        return (string) $projection->id;
     }
 
     public function test_real_livewire_create_save_edit_and_cross_subject_assignment_uses_real_resolver_and_empty_state(): void
@@ -407,6 +487,8 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         $assignmentA = $makeAssignment($subjectA, $rombelA);
         $assignmentB = $makeAssignment($subjectB, $rombelB);
         $assignmentC = $makeAssignment($subjectC, $rombelC);
+        $projectionA = $this->seedAssignmentOutcomeProjection($tenant, $assignmentA, $subjectA, $teacher, $fixture);
+        $projectionB = $this->seedAssignmentOutcomeProjection($tenant, $assignmentB, $subjectB, $teacher, $fixture);
 
         $this->actingAs($teacher);
         $component = Livewire::test(QuestionBank::class)
@@ -414,7 +496,7 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
             ->set('selectedAssignmentId', $assignmentA->id)
             ->assertSet('selectedSubjectId', $subjectA->id)
             ->assertViewHas('cpOptions', fn ($options) => $options->pluck('id')->contains($fixture['cpIds'][$subjectA->id]))
-            ->assertViewHas('outcomes', fn ($options) => $options->pluck('id')->contains($fixture['tpIds'][$subjectA->id]))
+            ->assertViewHas('outcomes', fn ($options) => $options->pluck('id')->contains($projectionA))
             ->set('selectedCpIds', [$fixture['cpIds'][$subjectA->id]])
             ->set('selectedOutcomeIds', [$fixture['tpIds'][$subjectA->id]])
             ->set('questionCode', 'INTEGRATION-CP-TP-CROSS-SUBJECT')
@@ -450,7 +532,7 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         $component->set('selectedAssignmentId', $assignmentB->id)
             ->assertSet('selectedSubjectId', $subjectB->id)
             ->assertSet('selectedCpIds', [$fixture['cpIds'][$subjectB->id]])
-            ->assertSet('selectedOutcomeIds', [$fixture['tpIds'][$subjectB->id]])
+            ->assertSet('selectedOutcomeIds', [$projectionB])
             ->set('stem', 'Soal setelah berpindah penugasan.')
             ->call('saveQuestion')
             ->assertHasNoErrors();
