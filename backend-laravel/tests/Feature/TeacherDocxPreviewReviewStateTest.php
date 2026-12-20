@@ -482,7 +482,8 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'valid' => 1,
             'invalid' => 0,
             'file_sha256' => $fileHash,
-            'questions' => [[
+            'questions' => [
+                [
                 'source_number' => 1,
                 'source_locator' => ['sequence' => 1, 'kind' => 'paragraph', 'block_index' => 1],
                 'question_type' => 'MULTIPLE_CHOICE',
@@ -493,7 +494,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                     ['option_key' => 'B', 'content' => 'Lima', 'is_correct' => false, 'source_fragments' => []],
                 ],
                 'statements' => [],
-                'default_points' => 100,
+                'default_points' => 50,
                 'explanation' => null,
                 'answer_key_confirmed' => true,
                 'source_answer_key' => ['text' => 'A', 'status' => 'APPLIED_AUTOMATICALLY'],
@@ -502,7 +503,29 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                 'blocked_features' => [],
                 'source_fragments' => [],
                 'errors' => [],
-            ]],
+            ],
+                [
+                'source_number' => 2,
+                'source_locator' => ['sequence' => 2, 'kind' => 'paragraph', 'block_index' => 2],
+                'question_type' => 'MULTIPLE_CHOICE',
+                'stem' => 'Berapakah hasil 3 + 4?',
+                'difficulty' => 'MEDIUM',
+                'options' => [
+                    ['option_key' => 'A', 'content' => 'Tujuh', 'is_correct' => true, 'source_fragments' => []],
+                    ['option_key' => 'B', 'content' => 'Delapan', 'is_correct' => false, 'source_fragments' => []],
+                ],
+                'statements' => [],
+                'default_points' => 50,
+                'explanation' => null,
+                'answer_key_confirmed' => true,
+                'source_answer_key' => ['text' => 'A', 'status' => 'APPLIED_AUTOMATICALLY'],
+                'source_review_required' => false,
+                'source_review_reasons' => [],
+                'blocked_features' => [],
+                'source_fragments' => [],
+                'errors' => [],
+            ],
+            ],
             'sections' => [],
             'requires_section_split' => false,
             'excluded_content' => [],
@@ -514,31 +537,46 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             ->call('preview')
             ->assertHasNoErrors()
             ->assertSet('hasPreview', true)
-            ->assertSet('summary.total', 1)
+            ->assertSet('summary.total', 2)
             // A second Livewire request invokes hydrate(), restoring protected
             // question payloads from the server-side batch cache.
             ->call('setStudentPreviewFontScale', 'lg')
             ->assertSet('studentPreviewFontScale', 'lg')
-            ->assertSet('summary.total', 1)
+            ->assertSet('summary.total', 2);
+        $batchToken = $component->instance()->batchToken;
+        $cacheKey = 'teacher-docx-import:' . (string) $fixture['user']->id . ':' . $batchToken;
+        $cachedQuestions = \\Illuminate\\Support\\Facades\\Cache::get($cacheKey);
+        $cachedQuestions[0]['mapping_cp_ids'] = [(string) \\Illuminate\\Support\\Str::uuid()];
+        $cachedQuestions[0]['mapping_manual'] = true;
+        \\Illuminate\\Support\\Facades\\Cache::put($cacheKey, $cachedQuestions, now()->addMinutes(60));
+
+        $component
             ->call('updateQuestionField', 0, 'publish_on_import', false)
             ->assertHasNoErrors()
             ->call('importQuestions')
             ->assertHasNoErrors()
             ->assertRedirect(route('teacher.questions.index'));
 
-        $question = Question::query()->sole();
-        $version = QuestionVersion::query()->where('question_id', $question->id)->sole();
-        $batch = DB::table('question_docx_import_batches')->sole();
-        $item = DB::table('question_docx_import_items')->where('batch_id', $batch->id)->sole();
+        $questions = Question::query()->orderBy('created_at')->get();
+        $this->assertCount(2, $questions);
+        $versions = QuestionVersion::query()->whereIn('question_id', $questions->pluck('id'))->get();
+        $this->assertCount(2, $versions);
+        $this->assertSame(['DRAFT', 'DRAFT'], $questions->pluck('status')->all());
+        $this->assertSame(['DRAFT', 'DRAFT'], $versions->pluck('status')->all());
+        $mappingStates = $versions->map(fn (QuestionVersion $version): string =>
+            (string) data_get($version->metadata, 'curriculum_mapping.status')
+        )->sort()->values()->all();
+        $this->assertSame(['NOT_MAPPED', 'PENDING_TEACHER'], $mappingStates);
 
-        $this->assertSame('DRAFT', $question->status);
-        $this->assertSame('DRAFT', $version->status);
-        $this->assertSame('NOT_MAPPED', data_get($version->metadata, 'curriculum_mapping.status'));
+        $batch = DB::table('question_docx_import_batches')->sole();
+        $items = DB::table('question_docx_import_items')->where('batch_id', $batch->id)->orderBy('source_sequence')->get();
         $this->assertSame($fileHash, $batch->file_sha256);
-        $this->assertSame(1, (int) $batch->imported_count);
-        $this->assertSame((string) $question->id, (string) $item->question_id);
-        $this->assertSame('DRAFT_BY_CHOICE', $item->state);
-        $this->assertSame(1, DB::table('question_docx_import_items')->count());
+        $this->assertSame(2, (int) $batch->imported_count);
+        $this->assertCount(2, $items);
+        $this->assertSame($questions->pluck('id')->map('strval')->sort()->values()->all(),
+            $items->pluck('question_id')->map('strval')->sort()->values()->all());
+        $this->assertSame(['DRAFT_BY_CHOICE', 'DRAFT_BY_CHOICE'], $items->pluck('state')->all());
+        $this->assertSame(2, DB::table('question_docx_import_items')->count());
     }
 
     public function test_livewire_import_rolls_back_question_version_batch_and_ledger_when_batch_insert_fails(): void
