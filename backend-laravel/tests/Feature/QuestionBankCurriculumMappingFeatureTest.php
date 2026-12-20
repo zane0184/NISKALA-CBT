@@ -22,6 +22,7 @@ use App\Services\Questions\CurriculumAutoMappingResolver;
 use App\Services\TeacherPortal\TeacherPortalDataService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
+use Livewire\Livewire;
 use Mockery;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
