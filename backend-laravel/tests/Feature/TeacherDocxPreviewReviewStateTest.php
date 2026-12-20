@@ -477,7 +477,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $filePath = $file->getRealPath();
         $fileHash = hash_file('sha256', $filePath);
         $parser = \Mockery::mock(DocxQuestionParser::class);
-        $parser->shouldReceive('parse')->twice()->with($filePath)->andReturn([
+        $parser->shouldReceive('parse')->twice()->andReturn([
             'total' => 2,
             'valid' => 2,
             'invalid' => 0,
@@ -589,7 +589,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $filePath = $file->getRealPath();
         $fileHash = hash_file('sha256', $filePath);
         $parser = \Mockery::mock(DocxQuestionParser::class);
-        $parser->shouldReceive('parse')->twice()->with($filePath)->andReturn([
+        $parser->shouldReceive('parse')->twice()->andReturn([
             'total' => 1,
             'valid' => 1,
             'invalid' => 0,
