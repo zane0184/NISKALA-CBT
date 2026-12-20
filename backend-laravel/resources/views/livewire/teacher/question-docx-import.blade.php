@@ -690,15 +690,15 @@
             </div>
 
             @php($sectionRows = collect($questions)->filter(fn ($row) => !$requiresSectionSplit || (($row['source_section'] ?? null) === $selectedSection)))
-            @php($selectedQuestionRows = $sectionRows)
-            @php($publishRows = $sectionRows->filter(fn ($row) => ($row['import_action'] ?? 'PUBLISH') === 'PUBLISH'))
-            @php($draftRows = $sectionRows->filter(fn ($row) => ($row['import_action'] ?? 'PUBLISH') === 'DRAFT'))
+            @php($selectedQuestionRows = $sectionRows->filter(fn ($row) => !empty($row['included'])))
+            @php($publishRows = $selectedQuestionRows->filter(fn ($row) => ($row['import_action'] ?? 'PUBLISH') === 'PUBLISH'))
+            @php($draftRows = $selectedQuestionRows->filter(fn ($row) => ($row['import_action'] ?? 'PUBLISH') === 'DRAFT'))
             @php($repairRows = $sectionRows->filter(fn ($row) => ($row['source_answer_key']['status'] ?? 'NOT_FOUND') !== 'APPLIED_AUTOMATICALLY' && ($row['question_type'] ?? '') !== 'ESSAY'))
                         <div class="rounded-3xl border border-indigo-100 bg-indigo-50/60 p-5">
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
                     <div>
                         <p class="font-bold text-slate-900">Langkah 4 · Periksa ringkasan tindakan</p>
-                        <p class="mt-1 text-xs leading-5 text-slate-600">Semua soal dalam bagian ini akan disimpan. Centang hanya untuk soal yang siap diterbitkan; yang tidak dicentang tetap DRAFT. Soal dengan kunci hilang/ambigu tetap tersimpan dan perlu diperbaiki.</p>
+                        <p class="mt-1 text-xs leading-5 text-slate-600">Hanya soal yang dicentang pada “Simpan soal ini” yang akan diimpor. Soal valid otomatis dicentang; soal Perlu Cek tidak dipilih sampai Guru memutuskan menyertakannya. Soal terpilih yang belum valid hanya dapat disimpan sebagai DRAFT.</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <div class="rounded-xl bg-white px-3 py-2 text-xs font-extrabold text-emerald-800">{{ $publishRows->count() }} Publikasikan</div>
