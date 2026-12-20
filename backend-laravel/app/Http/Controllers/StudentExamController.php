@@ -395,10 +395,12 @@ class StudentExamController extends Controller
 
     public function recoverSemiOnlineSession(Request $request, Exam $exam)
     {
+        $attemptId = $request->input('attempt_id');
+        abort_unless((is_string($attemptId) && (Str::isUuid($attemptId) || ctype_digit($attemptId))) || is_int($attemptId), 403, 'Identitas Attempt tidak valid.');
         $deviceId = trim((string) $request->header('X-Device-Binding-ID', ''));
         abort_unless(Str::isUuid($deviceId), 403, 'Identitas perangkat tidak valid.');
 
-        return DB::transaction(function () use ($request, $exam, $deviceId) {
+        return DB::transaction(function () use ($request, $exam, $deviceId, $attemptId) {
             $lockedExam = Exam::query()
                 ->where('tenant_id', $exam->tenant_id)
                 ->whereKey($exam->id)
@@ -408,12 +410,15 @@ class StudentExamController extends Controller
             $attempt = ExamAttempt::query()
                 ->where('tenant_id', $lockedExam->tenant_id)
                 ->where('exam_id', $lockedExam->id)
+                ->whereKey($attemptId)
                 ->where('status', 'IN_PROGRESS')
                 ->where('expires_at', '>', now())
                 ->where('device_fingerprint', $deviceId)
                 ->latest('started_at')
                 ->lockForUpdate()
-                ->firstOrFail();
+                ->first();
+
+            abort_unless($attempt, 403, 'Attempt tidak cocok dengan perangkat ini.');
 
             $participant = ExamParticipant::query()
                 ->where('tenant_id', $lockedExam->tenant_id)
@@ -434,7 +439,7 @@ class StudentExamController extends Controller
 
             // Restore an expired web login only after the persistent device UUID
             // has matched an active Attempt belonging to this exact student.
-            Auth::guard('web')->login($student);
+            abort_unless(Auth::loginUsingId($student->id), 403, 'Sesi siswa tidak dapat dipulihkan.');
             $request->session()->regenerate();
             $request->session()->put('cbt.student.device_binding_id', $deviceId);
 

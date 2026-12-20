@@ -257,6 +257,17 @@ class StudentExamMobileUxMarkupTest extends TestCase
         $this->assertStringContainsString('state.allowNavigation = true;', $exam);
         $this->assertStringContainsString('window.clearTimeout(timeoutId)', $exam);
         $this->assertStringContainsString('@media (min-width: 1024px)', $exam);
+        $this->assertStringContainsString('id="answer-sync-progress"', $exam);
+        $this->assertStringContainsString('id="answer-sync-progress-bar"', $exam);
+        $this->assertStringContainsString('Memulihkan sesi &amp; keamanan perangkat...', $exam);
+        $this->assertStringContainsString('Mengirim jawaban ke server:', $exam);
+        $this->assertStringContainsString('soal tersinkron', $exam);
+        $this->assertStringContainsString('Selesai!', $exam);
+        $this->assertStringContainsString('jawaban tersinkron ke server (100%)', $exam);
+        $this->assertStringContainsString('Tertahan di', $exam);
+        $this->assertStringContainsString('Tekan Sinkronkan Ulang', $exam);
+        $this->assertStringContainsString("setAttribute('aria-valuenow', String(percent))", $exam);
+        $this->assertStringContainsString('.answer-sync-progress { display:none !important; }', $exam);
     }
 
     public function test_student_exam_option_prefixes_are_removed_before_rendering_beside_option_badges(): void
