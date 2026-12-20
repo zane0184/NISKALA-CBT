@@ -2,13 +2,10 @@
 
 namespace App\Services\Questions;
 
-use App\Models\MultiCurriculumStructure;
 use App\Models\MultiLearningOutcome;
 use App\Models\TeacherSubjectAssignment;
 use App\Models\TenantCurriculumRegistration;
-use App\Models\TenantCurriculumSubjectMapping;
 use App\Models\TenantLearningOutcome;
-use App\Services\TeacherPortal\TeacherCurriculumContextService;
 
 class CurriculumAutoMappingResolver
 {
