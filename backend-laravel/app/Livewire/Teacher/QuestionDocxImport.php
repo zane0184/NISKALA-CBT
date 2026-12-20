@@ -107,7 +107,6 @@ class QuestionDocxImport extends Component
         }
 
         $this->batchToken ??= Str::random(64);
-        Cache::put($this->batchCacheKey(), $this->questions, now()->addMinutes(60));
         $this->batchCacheWarning = null;
         $this->questionSummaries = [];
         $validCount = 0;
@@ -116,6 +115,8 @@ class QuestionDocxImport extends Component
             $reasons = $this->reviewReasons($question);
             $question['review_reasons'] = $reasons;
             $question['review_status'] = $reasons === [] ? 'valid' : 'needs_review';
+            // Valid rows are selected by default; preserve explicit teacher toggles.
+            $question['included'] ??= $question['review_status'] === 'valid';
             $question['status'] = $question['review_status'] === 'valid' ? 'READY' : 'NEEDS_REVIEW';
             $validCount += $question['review_status'] === 'valid' ? 1 : 0;
             $reviewCount += $question['review_status'] === 'needs_review' ? 1 : 0;
@@ -130,6 +131,7 @@ class QuestionDocxImport extends Component
             ];
         }
         unset($question);
+        Cache::put($this->batchCacheKey(), $this->questions, now()->addMinutes(60));
 
         $this->summary = array_merge($this->summary, [
             'total' => count($this->questions),
@@ -290,6 +292,53 @@ class QuestionDocxImport extends Component
             return true;
         });
 
+        if ($stemIsEmpty && !collect($reasons)->contains(
+            fn ($reason): bool => str_contains((string) $reason, 'Teks soal belum ditemukan')
+        )) {
+            $reasons[] = 'Teks soal belum ditemukan atau masih kosong.';
+        }
+
+        if (in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE'], true)) {
+            if (count($options) < 2 || count($options) > 4) {
+                $reasons[] = 'Pilihan ganda harus memiliki 2 sampai 4 opsi.';
+            }
+            if (collect($options)->contains(fn (array $option): bool =>
+                trim(strip_tags((string) ($option['content'] ?? ''))) === ''
+            )) {
+                $reasons[] = 'Konten salah satu pilihan jawaban masih kosong.';
+            }
+        }
+
+        if (in_array($type, ['MULTIPLE_CHOICE', 'MULTIPLE_RESPONSE', 'TRUE_FALSE'], true)) {
+            $hasSelectedAnswer = collect($options)->contains(fn (array $option): bool =>
+                in_array($option['is_correct'] ?? false, [true, 1, '1'], true)
+            );
+            if (!$hasSelectedAnswer && !collect($reasons)->contains(
+                fn ($reason): bool => str_contains(strtolower((string) $reason), 'kunci jawaban')
+            )) {
+                $reasons[] = 'Kunci jawaban belum terpilih atau tidak dapat dipetakan ke opsi.';
+            }
+        }
+
+        if ($type === 'SHORT_ANSWER' && empty($question['accepted_answers'])) {
+            $reasons[] = 'Jawaban yang diterima belum diisi.';
+        }
+        if ($type === 'ESSAY' && trim((string) ($question['explanation'] ?? '')) === '') {
+            $reasons[] = 'Rubrik atau pedoman penilaian uraian belum diisi.';
+        }
+        if ($type === 'MATCHING' && count($question['matching_pairs'] ?? []) < 2) {
+            $reasons[] = 'Soal menjodohkan memerlukan minimal dua pasangan.';
+        }
+        if ($type === 'TRUE_FALSE_GROUP') {
+            $statements = array_values($question['statements'] ?? []);
+            if (count($statements) !== 3 || !collect($statements)->every(fn (array $statement): bool =>
+                trim((string) ($statement['text'] ?? '')) !== ''
+                && in_array($statement['is_true'] ?? null, [true, false, 1, 0, '1', '0'], true)
+            )) {
+                $reasons[] = 'Tiga pernyataan dan kunci Benar/Salah harus lengkap.';
+            }
+        }
+
         return array_values(array_unique(array_filter(
             array_map(static fn ($reason): string => trim((string) $reason), $reasons),
             static fn (string $reason): bool => $reason !== ''
@@ -303,7 +352,7 @@ class QuestionDocxImport extends Component
 
         $allowed = [
             'question_type', 'stem', 'difficulty', 'explanation', 'answer_key_confirmed',
-            'publish_on_import', 'accepted_answers', 'stimulus.content',
+            'publish_on_import', 'included', 'accepted_answers', 'stimulus.content',
         ];
         $isNestedOption = preg_match('/^options\.\d+\.(?:content|is_correct)$/', $field) === 1;
         $isNestedStatement = preg_match('/^statements\.\d+\.(?:text|is_true)$/', $field) === 1;
@@ -891,8 +940,9 @@ class QuestionDocxImport extends Component
         }
 
         $candidateRows = collect($this->questions)
-            ->filter(fn (array $question): bool => !$this->requiresSectionSplit
-                || ($question['source_section'] ?? null) === $this->selectedSection)
+            ->filter(fn (array $question): bool => !empty($question['included'])
+                && (!$this->requiresSectionSplit
+                    || ($question['source_section'] ?? null) === $this->selectedSection))
             ->values()
             ->all();
         $dispositionGroups = app(DocxQuestionPublicationRules::class)->partitionByDisposition($candidateRows);
@@ -945,8 +995,11 @@ class QuestionDocxImport extends Component
                 ]);
             }
 
-            // Every successfully parsed row is retained. The checkbox only controls
-            // whether a valid row is published immediately or saved as DRAFT.
+            // Excluded rows are not imported. A selected repair row may still be
+            // saved as DRAFT; it must never block other selected, valid rows.
+            if (empty($previewRow['included'])) {
+                continue;
+            }
 
             // Only teacher-editable fields are accepted from the browser. Source
             // locators, media references, OOXML fragments, blocked features and
@@ -989,7 +1042,6 @@ class QuestionDocxImport extends Component
             } elseif (($questionRow['question_type'] ?? null) === 'ESSAY') {
                 $questionRow['answer_key_confirmed'] = trim((string) ($questionRow['explanation'] ?? '')) !== '';
             }
-            $questionRow['included'] = true;
             $questionRow['source_review_required'] = !empty($sourceRow['errors']);
             $questionRow['source_review_reasons'] = array_values($sourceRow['errors'] ?? []);
             $questionsForImport[] = $questionRow;

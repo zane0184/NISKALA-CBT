@@ -464,6 +464,10 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertStringContainsString('scrollIntoView({ behavior: \'smooth\', block: \'center\' })', $view);
         $this->assertStringContainsString("'invalid' => \$reviewCount", $component);
         $this->assertStringContainsString("'valid' => \$validCount", $component);
+        $this->assertStringContainsString("wire:change=\"updateQuestionField({{ \$index }}, 'included', \$event.target.checked)\"", $view);
+        $this->assertStringContainsString("@checked(!empty(\$question['included']))", $view);
+        $this->assertStringContainsString("\$question['included'] ??= \$question['review_status'] === 'valid';", $component);
+        $this->assertStringContainsString("if (empty(\$previewRow['included']))", $component);
     }
 
 
@@ -478,9 +482,9 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $fileHash = hash_file('sha256', $filePath);
         $parser = \Mockery::mock(DocxQuestionParser::class);
         $parser->shouldReceive('parse')->twice()->andReturn([
-            'total' => 2,
+            'total' => 3,
             'valid' => 2,
-            'invalid' => 0,
+            'invalid' => 1,
             'file_sha256' => $fileHash,
             'questions' => [
                 [
@@ -490,14 +494,14 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                 'stem' => 'Berapakah hasil 2 + 2?',
                 'difficulty' => 'MEDIUM',
                 'options' => [
-                    ['option_key' => 'A', 'content' => 'Empat', 'is_correct' => true, 'source_fragments' => []],
+                    ['option_key' => 'A', 'content' => 'Empat', 'is_correct' => false, 'source_fragments' => []],
                     ['option_key' => 'B', 'content' => 'Lima', 'is_correct' => false, 'source_fragments' => []],
                 ],
                 'statements' => [],
                 'default_points' => 50,
                 'explanation' => null,
-                'answer_key_confirmed' => true,
-                'source_answer_key' => ['text' => 'A', 'status' => 'APPLIED_AUTOMATICALLY'],
+                'answer_key_confirmed' => false,
+                'source_answer_key' => ['text' => 'B', 'status' => 'DETECTED_NEEDS_TEACHER_CONFIRMATION'],
                 'source_review_required' => false,
                 'source_review_reasons' => [],
                 'blocked_features' => [],
@@ -511,20 +515,41 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                 'stem' => 'Berapakah hasil 3 + 4?',
                 'difficulty' => 'MEDIUM',
                 'options' => [
-                    ['option_key' => 'A', 'content' => 'Tujuh', 'is_correct' => true, 'source_fragments' => []],
+                    ['option_key' => 'A', 'content' => 'Tujuh', 'is_correct' => false, 'source_fragments' => []],
                     ['option_key' => 'B', 'content' => 'Delapan', 'is_correct' => false, 'source_fragments' => []],
                 ],
                 'statements' => [],
                 'default_points' => 50,
                 'explanation' => null,
-                'answer_key_confirmed' => true,
-                'source_answer_key' => ['text' => 'A', 'status' => 'APPLIED_AUTOMATICALLY'],
+                'answer_key_confirmed' => false,
+                'source_answer_key' => ['text' => 'A', 'status' => 'DETECTED_NEEDS_TEACHER_CONFIRMATION'],
                 'source_review_required' => false,
                 'source_review_reasons' => [],
                 'blocked_features' => [],
                 'source_fragments' => [],
                 'errors' => [],
             ],
+                [
+                    'source_number' => 3,
+                    'source_locator' => ['sequence' => 3, 'kind' => 'paragraph', 'block_index' => 3],
+                    'question_type' => 'MULTIPLE_CHOICE',
+                    'stem' => 'Soal ketiga belum memiliki kunci.',
+                    'difficulty' => 'MEDIUM',
+                    'options' => [
+                        ['option_key' => 'A', 'content' => 'Opsi satu', 'is_correct' => false, 'source_fragments' => []],
+                        ['option_key' => 'B', 'content' => 'Opsi dua', 'is_correct' => false, 'source_fragments' => []],
+                    ],
+                    'statements' => [],
+                    'default_points' => 50,
+                    'explanation' => null,
+                    'answer_key_confirmed' => false,
+                    'source_answer_key' => ['text' => null, 'status' => 'NOT_FOUND'],
+                    'source_review_required' => true,
+                    'source_review_reasons' => ['Kunci jawaban pilihan ganda belum ditemukan.'],
+                    'blocked_features' => [],
+                    'source_fragments' => [],
+                    'errors' => ['Kunci jawaban pilihan ganda belum ditemukan.'],
+                ],
             ],
             'sections' => [],
             'requires_section_split' => false,
@@ -537,12 +562,24 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             ->call('preview')
             ->assertHasNoErrors()
             ->assertSet('hasPreview', true)
-            ->assertSet('summary.total', 2)
+            ->assertSet('summary.total', 3)
             // A second Livewire request invokes hydrate(), restoring protected
             // question payloads from the server-side batch cache.
             ->call('setStudentPreviewFontScale', 'lg')
             ->assertSet('studentPreviewFontScale', 'lg')
-            ->assertSet('summary.total', 2);
+            ->assertSet('summary.total', 3);
+        $includedRows = static fn (): array => (new \ReflectionProperty(QuestionDocxImport::class, 'questions'))
+            ->getValue($component->instance());
+        $this->assertTrue((bool) ($includedRows()[0]['included'] ?? false));
+        $this->assertTrue((bool) ($includedRows()[1]['included'] ?? false));
+        $this->assertFalse((bool) ($includedRows()[2]['included'] ?? false));
+        $component->call('updateQuestionField', 0, 'included', false)->assertHasNoErrors();
+        $this->assertFalse((bool) ($includedRows()[0]['included'] ?? false));
+        $component->call('updateQuestionField', 0, 'included', true)->assertHasNoErrors();
+        $component->call('updateQuestionField', 2, 'included', true)->assertHasNoErrors();
+        $this->assertTrue((bool) ($includedRows()[2]['included'] ?? false));
+        $component->call('updateQuestionField', 2, 'included', false)->assertHasNoErrors();
+        $this->assertFalse((bool) ($includedRows()[2]['included'] ?? false));
         $batchToken = $component->instance()->batchToken;
         $cacheKey = 'teacher-docx-import:' . (string) $fixture['user']->id . ':' . $batchToken;
         $cachedQuestions = \Illuminate\Support\Facades\Cache::get($cacheKey);
@@ -561,6 +598,19 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertCount(2, $questions);
         $versions = QuestionVersion::query()->whereIn('question_id', $questions->pluck('id'))->get();
         $this->assertCount(2, $versions);
+        $versionBySourceNumber = $versions->keyBy(
+            fn (QuestionVersion $version): int => (int) data_get($version->metadata, 'source_question_number')
+        );
+        $firstVersion = $versionBySourceNumber->get(1);
+        $secondVersion = $versionBySourceNumber->get(2);
+        $this->assertNotNull($firstVersion);
+        $this->assertNotNull($secondVersion);
+        $this->assertSame(['B'], DB::table('question_options')->where('question_version_id', $firstVersion->id)
+            ->where('is_correct', true)->orderBy('option_key')->pluck('option_key')->all());
+        $this->assertSame(['A'], DB::table('question_options')->where('question_version_id', $secondVersion->id)
+            ->where('is_correct', true)->orderBy('option_key')->pluck('option_key')->all());
+        $this->assertSame('B', data_get($firstVersion->metadata, 'source_answer_key.text'));
+        $this->assertSame('A', data_get($secondVersion->metadata, 'source_answer_key.text'));
         $this->assertSame(['DRAFT', 'PUBLISHED'], $questions->pluck('status')->sort()->values()->all());
         $this->assertSame(['DRAFT', 'PUBLISHED'], $versions->pluck('status')->sort()->values()->all());
         $mappingStates = $versions->map(fn (QuestionVersion $version): string =>

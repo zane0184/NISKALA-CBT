@@ -63,7 +63,7 @@
                 <label for="docx-file" class="mb-2 block text-sm font-semibold text-slate-700">Dokumen soal (.docx)</label>
                 <div class="rounded-2xl border-2 border-dashed border-indigo-200 bg-indigo-50/40 p-5 transition hover:border-indigo-400">
                     <input id="docx-file" type="file" wire:model="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="block w-full text-sm text-slate-700 file:mr-4 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-4 file:py-2.5 file:text-sm file:font-bold file:text-white hover:file:bg-indigo-700">
-                    <p class="mt-3 text-xs leading-5 text-slate-500">Dokumen boleh berisi soal dan pilihan tanpa kunci jawaban atau bobot nilai. Jika bagian kunci ada, sistem mengabaikannya. Kisi-kisi dan halaman administrasi tidak wajib.</p>
+                    <p class="mt-3 text-xs leading-5 text-slate-500">Dokumen boleh berisi soal dan pilihan tanpa kunci jawaban atau bobot nilai. Kunci bernomor maupun daftar kunci berurutan tanpa nomor dapat dibaca; daftar tanpa nomor hanya diterapkan jika jumlahnya sama dengan jumlah soal. Kunci tetap perlu diperiksa Guru. Kisi-kisi dan halaman administrasi tidak wajib.</p>
                 </div>
                 @error('file') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
                 <div wire:loading wire:target="file" class="mt-2 text-xs font-semibold text-indigo-700">Mengunggah dokumen…</div>
@@ -394,11 +394,17 @@
                                 </select>
                             </div>
                         </div>
-                        <label class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
-                            <input type="checkbox" wire:change="updateQuestionField({{ $index }}, 'publish_on_import', $event.target.value)" aria-label="Terbitkan soal nomor sumber {{ $question['source_number'] }} bila valid" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
-                            <span>Terbitkan jika valid</span>
-                        </label>
-                        <p class="text-[11px] text-slate-500">Tidak dicentang = tetap disimpan sebagai DRAFT. Semua soal tetap disimpan; tidak ada pilihan lewati.</p>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <label class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
+                                <input type="checkbox" wire:change="updateQuestionField({{ $index }}, 'included', $event.target.checked)" @checked(!empty($question['included'])) aria-label="Sertakan soal nomor sumber {{ $question['source_number'] }} dalam penyimpanan" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                                <span>Simpan soal ini</span>
+                            </label>
+                            <label class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
+                                <input type="checkbox" wire:change="updateQuestionField({{ $index }}, 'publish_on_import', $event.target.checked)" @checked(!empty($question['publish_on_import'])) aria-label="Terbitkan soal nomor sumber {{ $question['source_number'] }} bila valid" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                                <span>Terbitkan jika valid</span>
+                            </label>
+                        </div>
+                        <p class="text-[11px] text-slate-500">Soal valid otomatis dipilih. Soal Perlu Cek tidak dipilih; Guru dapat mengubah pilihan. Soal yang disertakan tetapi belum valid hanya dapat disimpan sebagai DRAFT.</p>
                     </div>
 
                     <div class="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3">
@@ -684,15 +690,15 @@
             </div>
 
             @php($sectionRows = collect($questions)->filter(fn ($row) => !$requiresSectionSplit || (($row['source_section'] ?? null) === $selectedSection)))
-            @php($selectedQuestionRows = $sectionRows)
-            @php($publishRows = $sectionRows->filter(fn ($row) => ($row['import_action'] ?? 'PUBLISH') === 'PUBLISH'))
-            @php($draftRows = $sectionRows->filter(fn ($row) => ($row['import_action'] ?? 'PUBLISH') === 'DRAFT'))
+            @php($selectedQuestionRows = $sectionRows->filter(fn ($row) => !empty($row['included'])))
+            @php($publishRows = $selectedQuestionRows->filter(fn ($row) => ($row['import_action'] ?? 'PUBLISH') === 'PUBLISH'))
+            @php($draftRows = $selectedQuestionRows->filter(fn ($row) => ($row['import_action'] ?? 'PUBLISH') === 'DRAFT'))
             @php($repairRows = $sectionRows->filter(fn ($row) => ($row['source_answer_key']['status'] ?? 'NOT_FOUND') !== 'APPLIED_AUTOMATICALLY' && ($row['question_type'] ?? '') !== 'ESSAY'))
                         <div class="rounded-3xl border border-indigo-100 bg-indigo-50/60 p-5">
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
                     <div>
                         <p class="font-bold text-slate-900">Langkah 4 · Periksa ringkasan tindakan</p>
-                        <p class="mt-1 text-xs leading-5 text-slate-600">Semua soal dalam bagian ini akan disimpan. Centang hanya untuk soal yang siap diterbitkan; yang tidak dicentang tetap DRAFT. Soal dengan kunci hilang/ambigu tetap tersimpan dan perlu diperbaiki.</p>
+                        <p class="mt-1 text-xs leading-5 text-slate-600">Hanya soal yang dicentang pada “Simpan soal ini” yang akan diimpor. Soal valid otomatis dicentang; soal Perlu Cek tidak dipilih sampai Guru memutuskan menyertakannya. Soal terpilih yang belum valid hanya dapat disimpan sebagai DRAFT.</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <div class="rounded-xl bg-white px-3 py-2 text-xs font-extrabold text-emerald-800">{{ $publishRows->count() }} Publikasikan</div>
