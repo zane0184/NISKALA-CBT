@@ -183,7 +183,53 @@ class DocxQuestionParserWordNumberingTest extends TestCase
         }
     }
 
-    private function createNumberedRawDocx(array $body, string $numbering): string
+    public function test_twenty_numbered_questions_keep_unlabelled_options_seven_images_and_sequential_answer_key_separate(): void
+    {
+        $body = [];
+        for ($number = 1; $number <= 20; $number++) {
+            $image = $number <= 7
+                ? '<w:drawing><wp:inline><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="rId' . $number . '"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>'
+                : '';
+            $body[] = $this->numberedParagraphWithImage('Pertanyaan akidah akhlak nomor ' . $number . '?', 1, $image);
+            foreach (['Pilihan pertama ' . $number, 'Pilihan kedua ' . $number, 'Pilihan ketiga ' . $number] as $option) {
+                $body[] = $this->paragraph($option);
+            }
+        }
+        $body[] = $this->paragraph('KUNCI JAWABAN:');
+        $keys = ['b', 'a', 'b', 'c', 'b', 'b', 'a', 'b', 'b', 'a', 'c', 'a', 'a', 'b', 'a', 'a', 'a', 'c', 'b', 'b'];
+        foreach ($keys as $key) {
+            $body[] = $this->numberedParagraphAtLevel($key, 2, 0);
+        }
+
+        $numbering = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            . '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum>'
+            . '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>'
+            . '<w:num w:numId="2"><w:abstractNumId w:val="0"/></w:num>'
+            . '</w:numbering>';
+
+        $path = $this->createNumberedRawDocx($body, $numbering, 7);
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+
+        $this->assertSame(20, $parsed['total']);
+        $this->assertSame(range(1, 20), array_column($parsed['questions'], 'source_number'));
+        foreach ($parsed['questions'] as $index => $question) {
+            $this->assertSame('MULTIPLE_CHOICE', $question['question_type'], 'Question ' . ($index + 1));
+            $this->assertSame(['A', 'B', 'C'], array_column($question['options'], 'option_key'));
+            $this->assertSame(
+                $index < 7 ? 1 : 0,
+                count(array_filter($question['source_fragments'] ?? [], fn (array $fragment): bool => ($fragment['kind'] ?? null) === 'IMAGE_REFERENCE')),
+                'Image binding for question ' . ($index + 1)
+            );
+            $this->assertSame($keys[$index], strtolower((string) ($question['source_answer_key']['text'] ?? '')));
+            $this->assertSame(
+                ['A' => false, 'B' => false, 'C' => false],
+                array_column($question['options'], 'is_correct', 'option_key')
+            );
+        }
+    }
+
+    private function createNumberedRawDocx(array $body, string $numbering, int $imageCount = 0): string
     {
         $path = tempnam(sys_get_temp_dir(), 'docx-multilevel-');
         if ($path === false) {
@@ -205,6 +251,12 @@ class DocxQuestionParserWordNumberingTest extends TestCase
             . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
             . '</Relationships>';
+        $documentRelationships = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">';
+        for ($image = 1; $image <= $imageCount; $image++) {
+            $documentRelationships .= '<Relationship Id="rId' . $image . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image' . $image . '.png"/>';
+        }
+        $documentRelationships .= '</Relationships>';
 
         $zip = new ZipArchive();
         $this->assertTrue($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true);
@@ -212,9 +264,22 @@ class DocxQuestionParserWordNumberingTest extends TestCase
         $zip->addFromString('_rels/.rels', $relationships);
         $zip->addFromString('word/document.xml', $documentXml);
         $zip->addFromString('word/numbering.xml', $numbering);
+        if ($imageCount > 0) {
+            $zip->addFromString('word/_rels/document.xml.rels', $documentRelationships);
+            $pixel = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pWQAAAAASUVORK5CYII=', true);
+            for ($image = 1; $image <= $imageCount; $image++) {
+                $zip->addFromString('word/media/image' . $image . '.png', $pixel);
+            }
+        }
         $zip->close();
 
         return $path;
+    }
+
+    private function numberedParagraphWithImage(string $text, int $numId, string $imageXml): string
+    {
+        return '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="' . $numId . '"/></w:numPr></w:pPr>'
+            . '<w:r><w:t xml:space="preserve">' . $this->escapeXml($text) . '</w:t></w:r>' . $imageXml . '</w:p>';
     }
 
     private function numberedParagraphAtLevel(string $text, int $numId, int $level): string
