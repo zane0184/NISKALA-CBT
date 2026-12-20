@@ -2,7 +2,7 @@
 
 @php
     $content = trim((string) $content);
-    $segments = preg_split('/\\s+\\|\\s+/u', $content) ?: [];
+    $segments = preg_split('/\s+\|\s+/u', $content) ?: [];
     $columns = [];
     if (count($segments) === 2) {
         foreach ($segments as $segment) {
