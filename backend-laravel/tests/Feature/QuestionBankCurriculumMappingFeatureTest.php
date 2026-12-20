@@ -47,7 +47,7 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
     private function provideResolver(TeacherSubjectAssignment $assignment, array $resolved): void
     {
         $resolver = Mockery::mock(CurriculumAutoMappingResolver::class);
-        $resolver->shouldReceive('resolve')
+        $resolver->shouldReceive('resolveValidated')
             ->with($assignment, '')
             ->andReturn($resolved);
         $this->app->instance(CurriculumAutoMappingResolver::class, $resolver);
@@ -131,6 +131,7 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
     {
         $this->actingTeacher(false);
         $component = new QuestionBank();
+        $component->selectedAssignmentId = 'assignment-1';
 
         try {
             $component->updatedSelectedCpIds(['forged-cp']);
