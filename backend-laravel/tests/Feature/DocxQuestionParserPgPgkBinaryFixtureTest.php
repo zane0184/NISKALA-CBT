@@ -256,6 +256,74 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
         $this->assertSame('DETECTED_NEEDS_TEACHER_CONFIRMATION', $question['source_answer_key']['status']);
     }
 
+    public function test_pg_maps_three_column_comparison_table_with_bare_a_to_e_labels(): void
+    {
+        $table = '<w:tbl><w:tr>'
+            . '<w:tc>' . $this->paragraph('No') . '</w:tc>'
+            . '<w:tc>' . $this->paragraph('Haid') . '</w:tc>'
+            . '<w:tc>' . $this->paragraph('Istihadhoh') . '</w:tc>'
+            . '</w:tr>'
+            . implode('', array_map(function (array $row): string {
+                return '<w:tr>'
+                    . '<w:tc>' . $this->paragraph($row[0]) . '</w:tc>'
+                    . '<w:tc>' . $this->paragraph($row[1]) . '</w:tc>'
+                    . '<w:tc>' . $this->paragraph($row[2]) . '</w:tc>'
+                    . '</w:tr>';
+            }, [
+                ['a', 'Darah keluar pada masa tertentu', 'Darah keluar di luar kebiasaan haid'],
+                ['b', 'Memiliki batas waktu haid', 'Tidak memiliki batas waktu tertentu'],
+                ['c', 'Berwarna merah atau kehitaman', 'Dapat memiliki warna yang beragam'],
+                ['d', 'Disertai tanda selesai haid', 'Tidak didahului masa suci'],
+                ['e', 'Menghalangi salat', 'Tidak menghalangi salat'],
+            ]))
+            . '</w:tbl>';
+        $path = $this->createDocx([
+            $this->paragraph('1. (PG) Perbedaan haid dan istihadhoh adalah ...'),
+            $table,
+        ]);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+
+        $this->assertSame(1, $parsed['total']);
+        $question = $parsed['questions'][0];
+        $this->assertSame('MULTIPLE_CHOICE', $question['question_type']);
+        $this->assertSame(['A', 'B', 'C', 'D', 'E'], array_column($question['options'], 'option_key'));
+        $this->assertSame(
+            'Haid: Darah keluar pada masa tertentu | Istihadhoh: Darah keluar di luar kebiasaan haid',
+            $question['options'][0]['content']
+        );
+        $this->assertSame(
+            'Haid: Menghalangi salat | Istihadhoh: Tidak menghalangi salat',
+            $question['options'][4]['content']
+        );
+        $this->assertSame('READY', $question['status']);
+    }
+
+    public function test_three_column_table_without_explicit_option_header_remains_review_data(): void
+    {
+        $table = '<w:tbl><w:tr>'
+            . '<w:tc>' . $this->paragraph('Aspek') . '</w:tc>'
+            . '<w:tc>' . $this->paragraph('Data A') . '</w:tc>'
+            . '<w:tc>' . $this->paragraph('Data B') . '</w:tc>'
+            . '</w:tr><w:tr>'
+            . '<w:tc>' . $this->paragraph('1') . '</w:tc>'
+            . '<w:tc>' . $this->paragraph('Nilai pertama') . '</w:tc>'
+            . '<w:tc>' . $this->paragraph('Nilai kedua') . '</w:tc>'
+            . '</w:tr></w:tbl>';
+        $path = $this->createDocx([
+            $this->paragraph('1. (PG) Perhatikan tabel berikut.'),
+            $table,
+        ]);
+
+        $parsed = app(DocxQuestionParser::class)->parse($path);
+
+        $this->assertSame(1, $parsed['total']);
+        $question = $parsed['questions'][0];
+        $this->assertSame([], $question['options']);
+        $this->assertSame('NEEDS_REVIEW', $question['status']);
+        $this->assertNotEmpty($question['table_rows']);
+    }
+
     private function stylePr(string $styleId): string
     {
         return '<w:pPr><w:pStyle w:val="' . htmlspecialchars($styleId, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '"/></w:pPr>';
