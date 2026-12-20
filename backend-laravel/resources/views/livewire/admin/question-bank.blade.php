@@ -577,7 +577,7 @@
                             @if($selectedCpIds === [] || $selectedOutcomeIds === [])
                                 <p class="text-[11px] text-amber-800">Pemetaan harus lengkap: pilih CP dan TP/ATP sekaligus, atau kosongkan keduanya.</p>
                             @else
-                                <p class="text-[11px] text-emerald-800">Pilihan akan divalidasi kembali terhadap penugasan dan provenance kurikulum saat disimpan.</p>
+                                <p class="text-[11px] text-emerald-800">Pilihan akan diperiksa kembali sesuai kurikulum penugasan saat disimpan.</p>
                             @endif
                         @endif
                     </section>
