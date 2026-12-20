@@ -340,6 +340,16 @@ class DocxQuestionParserPgPgkBinaryFixtureTest extends TestCase
         $this->assertStringContainsString('Darah keluar di luar masa haid', $html);
     }
 
+    public function test_teacher_import_review_collapses_raw_comparison_text_when_table_is_rendered(): void
+    {
+        $view = file_get_contents(resource_path('views/livewire/teacher/question-docx-import.blade.php'));
+
+        $this->assertIsString($view);
+        $this->assertStringContainsString('Edit teks sumber opsi', $view);
+        $this->assertStringContainsString('preg_match(', $view);
+        $this->assertStringContainsString('<x-questions.docx-option-content :content="$option[\'content\'] ?? \'\'" />', $view);
+    }
+
     public function test_regular_option_content_keeps_plain_text_rendering(): void
     {
         $html = Blade::render(
