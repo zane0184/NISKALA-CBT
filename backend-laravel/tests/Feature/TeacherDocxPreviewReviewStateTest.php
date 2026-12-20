@@ -561,15 +561,19 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertCount(2, $questions);
         $versions = QuestionVersion::query()->whereIn('question_id', $questions->pluck('id'))->get();
         $this->assertCount(2, $versions);
-        $versionByQuestion = $versions->keyBy('question_id');
-        $firstVersionId = $versionByQuestion->get($questions[0]->id)->id;
-        $secondVersionId = $versionByQuestion->get($questions[1]->id)->id;
-        $this->assertSame(['B'], DB::table('question_options')->where('question_version_id', $firstVersionId)
+        $versionBySourceNumber = $versions->keyBy(
+            fn (QuestionVersion $version): int => (int) data_get($version->metadata, 'source_question_number')
+        );
+        $firstVersion = $versionBySourceNumber->get(1);
+        $secondVersion = $versionBySourceNumber->get(2);
+        $this->assertNotNull($firstVersion);
+        $this->assertNotNull($secondVersion);
+        $this->assertSame(['B'], DB::table('question_options')->where('question_version_id', $firstVersion->id)
             ->where('is_correct', true)->orderBy('option_key')->pluck('option_key')->all());
-        $this->assertSame(['A'], DB::table('question_options')->where('question_version_id', $secondVersionId)
+        $this->assertSame(['A'], DB::table('question_options')->where('question_version_id', $secondVersion->id)
             ->where('is_correct', true)->orderBy('option_key')->pluck('option_key')->all());
-        $this->assertSame('B', data_get($versionByQuestion->get($questions[0]->id)->metadata, 'source_answer_key.text'));
-        $this->assertSame('A', data_get($versionByQuestion->get($questions[1]->id)->metadata, 'source_answer_key.text'));
+        $this->assertSame('B', data_get($firstVersion->metadata, 'source_answer_key.text'));
+        $this->assertSame('A', data_get($secondVersion->metadata, 'source_answer_key.text'));
         $this->assertSame(['DRAFT', 'PUBLISHED'], $questions->pluck('status')->sort()->values()->all());
         $this->assertSame(['DRAFT', 'PUBLISHED'], $versions->pluck('status')->sort()->values()->all());
         $mappingStates = $versions->map(fn (QuestionVersion $version): string =>
