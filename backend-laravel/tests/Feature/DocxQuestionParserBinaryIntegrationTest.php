@@ -444,6 +444,41 @@ class DocxQuestionParserBinaryIntegrationTest extends TestCase
         $this->assertSame(1, $parsed['questions'][0]['stem_media_count']);
     }
 
+    public function test_twenty_unlabelled_questions_map_twenty_sequential_answer_lines_in_order(): void
+    {
+        $paragraph = static fn (string $text): string =>
+            '<w:p><w:r><w:t xml:space="preserve">' . htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</w:t></w:r></w:p>';
+        $blocks = [];
+        $expectedKeys = [];
+        for ($index = 1; $index <= 20; $index++) {
+            $blocks[] = $paragraph("Apa manfaat kebiasaan nomor {$index}?");
+            $blocks[] = $paragraph("Pilihan satu untuk soal {$index}");
+            $blocks[] = $paragraph("Pilihan dua untuk soal {$index}");
+            $blocks[] = $paragraph("Pilihan tiga untuk soal {$index}");
+            $expectedKeys[] = ['A', 'B', 'C'][($index - 1) % 3];
+        }
+        $blocks[] = $paragraph('KUNCI JAWABAN:');
+        foreach ($expectedKeys as $key) {
+            $blocks[] = $paragraph(strtolower($key));
+        }
+
+        $parsed = app(DocxQuestionParser::class)->parse($this->createRawDocx($blocks));
+
+        $this->assertSame(20, $parsed['total']);
+        $this->assertSame(range(1, 20), array_column($parsed['questions'], 'source_number'));
+        $this->assertSame($expectedKeys, array_map(
+            static fn (array $question): string => (string) ($question['source_answer_key']['text'] ?? ''),
+            $parsed['questions']
+        ));
+        foreach ($parsed['questions'] as $index => $question) {
+            $correctKeys = array_values(array_map(
+                static fn (array $option): string => $option['option_key'],
+                array_filter($question['options'], static fn (array $option): bool => $option['is_correct'])
+            ));
+            $this->assertSame([$expectedKeys[$index]], $correctKeys, 'Question ' . ($index + 1) . ' must receive its own sequential key.');
+        }
+    }
+
     public function test_sequential_answer_key_count_mismatch_is_a_warning_and_never_guesses(): void
     {
         $p = static fn (string $text): string => '<w:p><w:r><w:t xml:space="preserve">'
