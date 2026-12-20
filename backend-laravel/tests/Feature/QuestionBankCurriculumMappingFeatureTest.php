@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Contexts\TenantContext;
 use App\Livewire\Admin\QuestionBank;
 use App\Models\Question;
 use App\Models\TeacherSubjectAssignment;
 use App\Models\User;
 use App\Services\Questions\CurriculumAutoMappingResolver;
 use App\Services\TeacherPortal\TeacherPortalDataService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
 use Mockery;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -15,6 +17,15 @@ use Tests\TestCase;
 
 class QuestionBankCurriculumMappingFeatureTest extends TestCase
 {
+    use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        TenantContext::resetInstance();
+        auth()->forgetGuards();
+        parent::tearDown();
+    }
+
     private function actingTeacher(bool $canManageCurriculum): User
     {
         $user = Mockery::mock(User::class)->makePartial();
