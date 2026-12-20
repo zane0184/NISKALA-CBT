@@ -551,7 +551,14 @@
                                 <div class="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-[auto_1fr_auto] sm:items-center">
                                     <span class="text-sm font-extrabold text-slate-600">{{ $option['option_key'] }}.</span>
                                     <div class="min-w-0 space-y-2">
-                                        <input dir="auto" type="text" value="{{ $option['content'] ?? '' }}" wire:change="updateQuestionField({{ $index }}, 'options.{{ $optionIndex }}.content', $event.target.value)" placeholder="{{ !empty($option['preview_media']) ? 'Pilihan berupa gambar' : 'Isi pilihan jawaban' }}" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none">
+                                        @if(preg_match('/^[^:|]+:\\s*.+\\s+\\|\\s+[^:|]+:\\s*.+$/u', trim((string) ($option['content'] ?? ''))))
+                                            <details class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                                                <summary class="cursor-pointer text-xs font-semibold text-slate-600">Edit teks sumber opsi</summary>
+                                                <input dir="auto" type="text" value="{{ $option['content'] ?? '' }}" wire:change="updateQuestionField({{ $index }}, 'options.{{ $optionIndex }}.content', $event.target.value)" placeholder="Isi pilihan jawaban" class="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none">
+                                            </details>
+                                        @else
+                                            <input dir="auto" type="text" value="{{ $option['content'] ?? '' }}" wire:change="updateQuestionField({{ $index }}, 'options.{{ $optionIndex }}.content', $event.target.value)" placeholder="{{ !empty($option['preview_media']) ? 'Pilihan berupa gambar' : 'Isi pilihan jawaban' }}" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none">
+                                        @endif
                                         <x-questions.docx-option-content :content="$option['content'] ?? ''" />
                                         @foreach(($option['preview_media'] ?? []) as $optionPreviewImage)
                                             <img src="{{ $optionPreviewImage['url'] }}" alt="Gambar pilihan {{ $option['option_key'] }}" class="max-h-64 max-w-full rounded-lg border border-slate-200 object-contain">
