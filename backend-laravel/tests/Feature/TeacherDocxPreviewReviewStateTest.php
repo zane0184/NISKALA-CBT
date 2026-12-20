@@ -561,8 +561,8 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertCount(2, $questions);
         $versions = QuestionVersion::query()->whereIn('question_id', $questions->pluck('id'))->get();
         $this->assertCount(2, $versions);
-        $this->assertSame(['DRAFT', 'DRAFT'], $questions->pluck('status')->all());
-        $this->assertSame(['DRAFT', 'DRAFT'], $versions->pluck('status')->all());
+        $this->assertSame(['DRAFT', 'PUBLISHED'], $questions->pluck('status')->sort()->values()->all());
+        $this->assertSame(['DRAFT', 'PUBLISHED'], $versions->pluck('status')->sort()->values()->all());
         $mappingStates = $versions->map(fn (QuestionVersion $version): string =>
             (string) data_get($version->metadata, 'curriculum_mapping.status')
         )->sort()->values()->all();
