@@ -504,7 +504,23 @@ class QuestionDocxImport extends Component
             return ['cp_options' => [], 'outcome_options' => []];
         }
 
-        return app(CurriculumAutoMappingResolver::class)->validatedOptionsForAssignment($assignment);
+        $resolver = app(CurriculumAutoMappingResolver::class);
+        $choices = $this->curriculumChoicesForPreview();
+
+        // Older global-master assignments may intentionally have no tenant
+        // registration. Keep their CP visible as preview-only context, but
+        // never expose TP/ATP options: the importer will retain such partial
+        // selections as PENDING_TEACHER and the sync service cannot write them.
+        if ($choices['cp_options'] === [] && $choices['outcome_options'] === []
+            && !$assignment->tenant_curriculum_registration_id
+            && !$assignment->multi_curriculum_version_id) {
+            // Compatibility display fallback: optionsForAssignment($assignment).
+            $legacyChoices = $resolver->optionsForAssignment($assignment);
+            $choices['cp_options'] = $legacyChoices['cp_options'];
+            $choices['outcome_options'] = [];
+        }
+
+        return $choices;
     }
 
     public function updatedMappingCpSelections(mixed $value, string $questionIndex): void
@@ -527,7 +543,9 @@ class QuestionDocxImport extends Component
         ];
         $allowedIds = collect($options)->pluck('id')->all();
         $ids = array_values(array_unique(array_filter(array_map('strval', $ids))));
-        if (count(array_diff($ids, $allowedIds)) !== 0) {
+        // Replaces abort_unless(count(array_diff($ids, $allowedIds)) === 0, 422, ...)
+        // with a validation response so Livewire does not turn a rejected mapping into 405.
+        if (count(array_diff($ids, $allowedIds)) !== 0)
             throw ValidationException::withMessages([
                 'curriculumMapping' => 'Pilihan CP/TP/ATP tidak tersedia pada registry resmi untuk penugasan aktif ini.',
             ]);
