@@ -639,7 +639,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         )->sort()->values()->all();
         $this->assertSame(['NOT_MAPPED', 'PENDING_TEACHER'], $mappingStates);
         $pendingVersion = $versionBySourceNumber->get(1);
-        $this->assertStringContainsString('curriculum.manage', (string) data_get($pendingVersion->metadata, 'curriculum_mapping.message'));
+        $this->assertStringContainsString('harus dilengkapi berpasangan', (string) data_get($pendingVersion->metadata, 'curriculum_mapping.message'));
         $this->assertSame(0, DB::table('question_version_curriculum_mappings')
             ->whereIn('question_version_id', $versions->pluck('id'))->count());
         $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')
@@ -844,6 +844,19 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'registered_at' => now(),
         ]);
 
+        $assignment->forceFill([
+            'tenant_curriculum_registration_id' => $registration->id,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $registration->curriculum_owner_id,
+            'curriculum_context_snapshot' => [
+                'phase' => ['code' => 'B'],
+                'grade' => ['level' => 5],
+                'curriculum_version_id' => $version->id,
+                'curriculum_owner_id' => $registration->curriculum_owner_id,
+                'subject' => ['official_structure_id' => $subjectNode->id],
+            ],
+        ])->save();
+
         $makeCp = function (string $code) use ($tenant, $version, $subjectNode, $source, $checksum): MultiLearningOutcome {
             return MultiLearningOutcome::create([
                 'tenant_id' => $tenant->id,
@@ -912,19 +925,6 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
 
         $tp = $makeOutcome('TP', 'TP-DOCX-VALID', $cp->id);
         $atp = $makeOutcome('ATP', 'ATP-DOCX-VALID', $cp->id, $tp->id);
-
-        $assignment->forceFill([
-            'tenant_curriculum_registration_id' => $registration->id,
-            'multi_curriculum_version_id' => $version->id,
-            'curriculum_owner_id' => $registration->curriculum_owner_id,
-            'curriculum_context_snapshot' => [
-                'phase' => ['code' => 'B'],
-                'grade' => ['level' => 5],
-                'curriculum_version_id' => $version->id,
-                'curriculum_owner_id' => $registration->curriculum_owner_id,
-                'subject' => ['official_structure_id' => $subjectNode->id],
-            ],
-        ])->save();
 
         return compact('source', 'curriculum', 'version', 'registration', 'subjectNode', 'frameworkNodes', 'cp', 'otherCp', 'tp', 'atp');
     }
@@ -1089,6 +1089,73 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame(1, DB::table('question_docx_import_items')->where('question_id', $version->question_id)->count());
     }
 
+    public function test_docx_import_without_curriculum_manage_keeps_valid_pair_pending_without_mapping_writes(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture);
+        $permission = Permission::query()->where('name', 'curriculum.manage')->firstOrFail();
+        $fixture['role']->permissions()->detach($permission->id);
+        $this->actingAs($fixture['user']);
+
+        $result = $this->importDocxRows($fixture, [
+            $this->docxDraftRow([
+                'cp_ids' => [$mapping['cp']->id],
+                'outcome_ids' => [$mapping['tp']->id],
+            ]),
+        ], 'without-curriculum-manage');
+        $version = $this->draftVersionFromImport($result);
+
+        $this->assertSame('DRAFT', $version->status);
+        $this->assertSame('PENDING_TEACHER', data_get($version->metadata, 'curriculum_mapping.status'));
+        $this->assertStringContainsString('curriculum.manage', (string) data_get($version->metadata, 'curriculum_mapping.message'));
+        $this->assertSame(0, DB::table('question_version_curriculum_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(0, DB::table('question_version_structure_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(1, DB::table('question_docx_import_batches')->count());
+        $this->assertSame(1, DB::table('question_docx_import_items')->where('question_id', $version->question_id)->count());
+    }
+
+    private function createDocxMediaFixtureArchive(): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'niskala-docx-media-');
+        if ($path === false) {
+            throw new \RuntimeException('Unable to allocate temporary DOCX fixture.');
+        }
+
+        $zip = new \ZipArchive();
+        if ($zip->open($path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            @unlink($path);
+            throw new \RuntimeException('Unable to create temporary DOCX fixture archive.');
+        }
+
+        $png = base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=',
+            true
+        );
+        if (!is_string($png)) {
+            $zip->close();
+            @unlink($path);
+            throw new \RuntimeException('Unable to decode test PNG fixture.');
+        }
+
+        $zip->addFromString('word/document.xml', '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+            . ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+            . ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+            . '<w:body><w:p><w:r><w:drawing><a:blip r:embed="rIdDocxImage1"/>'
+            . '</w:drawing></w:r></w:p></w:body></w:document>');
+        $zip->addFromString('word/_rels/document.xml.rels', '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rIdDocxImage1"'
+            . ' Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"'
+            . ' Target="media/image1.png"/>'
+            . '</Relationships>');
+        $zip->addFromString('word/media/image1.png', $png);
+        $zip->close();
+
+        return $path;
+    }
+
     public function test_docx_import_db_failure_rolls_back_batch_ledger_question_relations_and_media_files(): void
     {
         $this->requireMySql8();
@@ -1096,23 +1163,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->actingAs($fixture['user']);
         Storage::fake('local');
 
-        $filePath = resource_path('templates/TEMPLATE_IMPORT_SOAL_CBT_MADRASAH.docx');
-        $this->assertFileExists($filePath);
-        $mediaPayload = [
-            'bytes' => "\x89PNG\r\n\x1a\nsynthetic-test-image",
-            'extension' => 'png',
-            'mime_type' => 'image/png',
-            'file_size' => 24,
-            'sha256' => hash('sha256', "\x89PNG\r\n\x1a\nsynthetic-test-image"),
-            'source_target' => 'word/media/image1.png',
-            'relationship_id' => 'rIdDocxImage1',
-        ];
-        $extractor = \Mockery::mock(DocxQuestionMediaExtractor::class);
-        $extractor->shouldReceive('extractForQuestions')
-            ->once()
-            ->with($filePath, \Mockery::on(fn (array $rows): bool => count($rows) === 1))
-            ->andReturn([1 => [0 => $mediaPayload]]);
-        $this->app->instance(DocxQuestionMediaExtractor::class, $extractor);
+        $filePath = $this->createDocxMediaFixtureArchive();
 
         $armed = true;
         DB::listen(function (\Illuminate\Database\Events\QueryExecuted $query) use (&$armed): void {
@@ -1151,6 +1202,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame(0, DB::table('audit_logs')
             ->whereIn('action', ['QUESTION_DOCX_MEDIA_ATTACHED', 'QUESTION_IMPORTED_FROM_DOCX'])->count());
         $this->assertSame([], Storage::disk('local')->allFiles('private/tenants/' . $fixture['tenant']->id . '/media'));
+        @unlink($filePath);
     }
 
 }
