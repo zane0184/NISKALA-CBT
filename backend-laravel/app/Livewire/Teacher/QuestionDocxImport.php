@@ -445,6 +445,54 @@ class QuestionDocxImport extends Component
         );
     }
 
+    /**
+     * Normalize resolver and teacher-provided mapping IDs before caching/import.
+     * Keep only non-empty scalar IDs and remove duplicates within this question.
+     *
+     * @param array<mixed> $ids
+     * @return list<string>
+     */
+    private function normalizeMappingIds(array $ids): array
+    {
+        $ids = array_map(
+            static fn (mixed $id): ?string => is_scalar($id) ? trim((string) $id) : null,
+            $ids
+        );
+
+        return array_values(array_unique(array_filter(
+            $ids,
+            static fn (?string $id): bool => $id !== null && $id !== ''
+        )));
+    }
+
+    /**
+     * Mapping IDs may be shared by different questions in one DOCX batch.
+     * Uniqueness is therefore checked on each concrete question array only.
+     * UUID validation remains on every array item.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    private function questionMappingValidationRules(): array
+    {
+        $distinctWithinQuestion = static function (string $attribute, mixed $value, \\Closure $fail): void {
+            $normalized = array_map(
+                static fn (mixed $id): string => strtolower(trim((string) $id)),
+                array_values($value)
+            );
+
+            if (count($normalized) !== count(array_unique($normalized))) {
+                $fail('ID pemetaan tidak boleh berulang dalam satu soal.');
+            }
+        };
+
+        return [
+            'questions.*.mapping_cp_ids' => ['sometimes', 'array', $distinctWithinQuestion],
+            'questions.*.mapping_cp_ids.*' => ['required', 'uuid'],
+            'questions.*.mapping_outcome_ids' => ['sometimes', 'array', $distinctWithinQuestion],
+            'questions.*.mapping_outcome_ids.*' => ['required', 'uuid'],
+        ];
+    }
+
     private function curriculumChoicesForPreview(): array
     {
         $assignment = $this->selectedAssignmentRow()['assignment'] ?? null;
@@ -504,8 +552,10 @@ class QuestionDocxImport extends Component
             }
             $resolved = $resolver->resolve($assignment,
                 trim((string) ($question['stem'] ?? '') . ' ' . (string) data_get($question, 'stimulus.content', '')));
-            $cpIds = array_values(array_intersect($resolved['cp_ids'], $allowedCpIds));
-            $outcomeIds = array_values(array_intersect($resolved['outcome_ids'], $allowedOutcomeIds));
+            $resolvedCpIds = $this->normalizeMappingIds($resolved['cp_ids'] ?? []);
+            $resolvedOutcomeIds = $this->normalizeMappingIds($resolved['outcome_ids'] ?? []);
+            $cpIds = $this->normalizeMappingIds(array_intersect($resolvedCpIds, $allowedCpIds));
+            $outcomeIds = $this->normalizeMappingIds(array_intersect($resolvedOutcomeIds, $allowedOutcomeIds));
             $this->questions[$index]['mapping_cp_ids'] = $cpIds;
             $this->questions[$index]['mapping_outcome_ids'] = $outcomeIds;
             $this->mappingCpSelections[$index] = $cpIds[0] ?? '';
@@ -1160,10 +1210,7 @@ class QuestionDocxImport extends Component
             'questions.*.table_rows' => ['sometimes', 'array', 'max:100'],
             'questions.*.table_rows.*' => ['array', 'max:20'],
             'questions.*.table_rows.*.*' => ['nullable', 'string', 'max:12000'],
-            'questions.*.mapping_cp_ids' => ['sometimes', 'array'],
-            'questions.*.mapping_cp_ids.*' => ['required', 'uuid', 'distinct'],
-            'questions.*.mapping_outcome_ids' => ['sometimes', 'array'],
-            'questions.*.mapping_outcome_ids.*' => ['required', 'uuid', 'distinct'],
+            ...$this->questionMappingValidationRules(),
         ])->validate();
 
         $blockedSequences = $freshQuestions

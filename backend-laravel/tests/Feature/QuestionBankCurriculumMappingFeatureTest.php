@@ -549,6 +549,36 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
             'tenant_learning_outcome_id' => $projectionB,
         ]);
 
+        // Editing a published question creates a new DRAFT version and copies
+        // its curriculum mappings without mutating the published version.
+        $publishedVersion = $editedVersion;
+        $publishedVersion->update(['status' => 'PUBLISHED']);
+        $question->update(['status' => 'PUBLISHED']);
+
+        $component->call('openEditModal', $question->id)
+            ->assertSet('editingQuestionVersionStatus', 'PUBLISHED')
+            ->set('stem', 'Soal revisi pada versi baru.')
+            ->call('saveQuestion')
+            ->assertHasNoErrors();
+
+        $question->refresh();
+        $newDraftVersion = $question->currentVersion()->firstOrFail();
+        $this->assertNotSame($publishedVersion->id, $newDraftVersion->id);
+        $this->assertSame('DRAFT', $newDraftVersion->status);
+        $this->assertSame('PUBLISHED', $publishedVersion->fresh()->status);
+        $this->assertDatabaseHas('question_version_curriculum_mappings', [
+            'question_version_id' => $newDraftVersion->id,
+            'multi_learning_outcome_id' => $fixture['cpIds'][$subjectB->id],
+        ]);
+        $this->assertDatabaseHas('question_version_tenant_outcome_mappings', [
+            'question_version_id' => $newDraftVersion->id,
+            'tenant_learning_outcome_id' => $projectionB,
+        ]);
+        $this->assertDatabaseHas('question_version_curriculum_mappings', [
+            'question_version_id' => $publishedVersion->id,
+            'multi_learning_outcome_id' => $fixture['cpIds'][$subjectB->id],
+        ]);
+
         // A subject with no verified master structure remains honestly empty.
         Livewire::test(QuestionBank::class)
             ->call('openCreateModal')
