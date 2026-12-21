@@ -744,6 +744,92 @@ class DocxImportLedgerIntegrityTest extends TestCase
         $this->assertSame(0, DB::table('question_docx_import_items')->count());
     }
 
+    
+    public function test_livewire_rejects_preview_and_fresh_parse_sequence_set_mismatch(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+        $first = $this->docxParserResult([ $this->validDocxParserQuestion(1) ]);
+        $second = $this->docxParserResult([
+            $this->validDocxParserQuestion(1),
+            $this->validDocxParserQuestion(2),
+        ]);
+        $test = $this->startDocxPreview($first, $second);
+
+        $test->call('updateQuestionField', 0, 'publish_on_import', false);
+        $test->call('importQuestions')->assertHasErrors(['docx']);
+        $this->assertSame(0, Question::query()->count());
+    }
+
+    public function test_livewire_maps_canonical_publication_exception_to_docx_validation_error(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+        $parse = $this->docxParserResult([$this->validDocxParserQuestion(1)]);
+        $test = $this->startDocxPreview($parse, $parse);
+        $test->call('updateQuestionField', 0, 'publish_on_import', false);
+
+        $importer = \\Mockery::mock(DocxQuestionDraftImporter::class);
+        $importer->shouldReceive('import')->once()->andThrow(new HttpException(422, 'Publikasi ditolak oleh aturan Bank Soal.'));
+        $this->app->instance(DocxQuestionDraftImporter::class, $importer);
+
+        $test->call('importQuestions')->assertHasErrors(['docx']);
+        $this->assertSame(0, Question::query()->count());
+    }
+
+    private function startDocxPreview(array $firstParse, array $secondParse)
+    {
+        $test = Livewire::test(QuestionDocxImport::class)
+            ->set('file', UploadedFile::fake()->createWithContent('regression.docx', 'docx-test-content'));
+        $component = $test->instance();
+        $fileHash = hash_file('sha256', $component->file->getRealPath());
+        $firstParse['file_sha256'] = $fileHash;
+        $secondParse['file_sha256'] = $fileHash;
+
+        $parser = \\Mockery::mock(DocxQuestionParser::class);
+        $parser->shouldReceive('parse')->twice()->andReturn($firstParse, $secondParse);
+        $this->app->instance(DocxQuestionParser::class, $parser);
+
+        $test->call('preview')->assertHasNoErrors();
+
+        return $test;
+    }
+
+    private function docxParserResult(array $questions): array
+    {
+        return [
+            'total' => count($questions),
+            'valid' => count($questions),
+            'invalid' => 0,
+            'questions' => $questions,
+            'excluded_content' => [],
+            'sections' => [],
+            'requires_section_split' => false,
+        ];
+    }
+
+    private function validDocxParserQuestion(int $sequence): array
+    {
+        return [
+            'source_number' => $sequence,
+            'source_locator' => ['sequence' => $sequence, 'kind' => 'paragraph', 'block_index' => $sequence],
+            'question_type' => 'MULTIPLE_CHOICE',
+            'stem' => 'Pertanyaan ' . $sequence,
+            'difficulty' => 'MEDIUM',
+            'options' => [
+                ['option_key' => 'A', 'content' => 'Pilihan benar', 'is_correct' => false],
+                ['option_key' => 'B', 'content' => 'Pilihan salah', 'is_correct' => false],
+            ],
+            'statements' => [],
+            'errors' => [],
+            'source_answer_key' => ['status' => 'DETECTED_NEEDS_TEACHER_CONFIRMATION', 'text' => 'A'],
+            'answer_key_confirmed' => false,
+            'default_points' => 100,
+            'source_fragments' => [],
+            'blocked_features' => [],
+        ];
+    }
+
     private function assertMigrationDownBlocked(string $filename, string $message): void
     {
         $migration = require database_path('migrations/' . $filename);
