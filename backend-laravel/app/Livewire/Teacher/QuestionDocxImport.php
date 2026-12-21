@@ -562,6 +562,10 @@ class QuestionDocxImport extends Component
     {
         $assignment = $this->selectedAssignmentRow()['assignment'] ?? null;
         if (!$assignment instanceof TeacherSubjectAssignment) {
+            $this->curriculumCpOptions = [];
+            $this->curriculumOutcomeOptions = [];
+            $this->mappingCpSelections = [];
+            $this->mappingOutcomeSelections = [];
             return;
         }
         $resolver = app(CurriculumAutoMappingResolver::class);
@@ -1012,7 +1016,6 @@ class QuestionDocxImport extends Component
         } else {
             abort_unless($this->selectedAssignmentRow(), 403, 'Penugasan tidak ditemukan atau bukan milik Guru yang sedang masuk.');
             $this->previewAssignmentId = $this->selectedAssignmentId;
-            $this->reapplyCurriculumDefaults();
         }
         $this->summary = [
             'total' => $result['total'],
@@ -1020,16 +1023,21 @@ class QuestionDocxImport extends Component
             'invalid' => $result['invalid'],
             'excluded' => count($this->excludedContent),
         ];
+        $this->createImagePreview($this->file->getRealPath(), $this->questions);
+        $this->previewHash = $result['file_sha256'];
+        $this->hasPreview = true;
+        // Establish the final preview cache identity before deriving per-question
+        // curriculum selections. This keeps the parsed rows, dropdown state and
+        // cached preview in one consistent Livewire render cycle.
+        $this->batchToken = Str::random(64);
         if (!$this->requiresSectionSplit && $this->selectedAssignmentId !== '') {
             $this->reapplyCurriculumDefaults();
         } else {
             $this->curriculumCpOptions = [];
             $this->curriculumOutcomeOptions = [];
+            $this->mappingCpSelections = [];
+            $this->mappingOutcomeSelections = [];
         }
-        $this->createImagePreview($this->file->getRealPath(), $this->questions);
-        $this->previewHash = $result['file_sha256'];
-        $this->hasPreview = true;
-        $this->batchToken = Str::random(64);
         $this->persistQuestionCache();
         $this->rebalanceSelectedWeights();
     }
