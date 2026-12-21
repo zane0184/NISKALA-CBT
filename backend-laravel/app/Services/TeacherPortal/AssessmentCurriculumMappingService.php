@@ -50,23 +50,59 @@ class AssessmentCurriculumMappingService
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $subjectStructureId = data_get(
-                $lockedAssignment->curriculum_context_snapshot,
-                'subject.official_structure_id'
-            ) ?: data_get($lockedAssignment->curriculum_context_snapshot, 'subject_node.id');
+            $curriculumContext = app(TeacherCurriculumContextService::class)->forAssignment($lockedAssignment);
+            $snapshot = $lockedAssignment->curriculum_context_snapshot ?? [];
+            $registrationId = $lockedAssignment->tenant_curriculum_registration_id
+                ?: data_get($snapshot, 'registration_id')
+                ?: data_get($snapshot, 'registration.id')
+                ?: data_get($curriculumContext, 'registration_id');
+            $versionId = $lockedAssignment->multi_curriculum_version_id
+                ?: data_get($snapshot, 'curriculum_version_id')
+                ?: data_get($snapshot, 'version.id')
+                ?: data_get($curriculumContext, 'curriculum_version_id');
+            $ownerId = $lockedAssignment->curriculum_owner_id
+                ?: data_get($snapshot, 'curriculum_owner_id')
+                ?: data_get($curriculumContext, 'curriculum_owner_id');
+            $registrationQuery = TenantCurriculumRegistration::query()
+                ->where('tenant_id', (string) $lockedAssignment->tenant_id)
+                ->where('status', 'ACTIVE');
+            if ($registrationId) {
+                $registrationQuery->whereKey($registrationId);
+            } elseif ($versionId) {
+                $registrationQuery->where('multi_curriculum_version_id', $versionId)
+                    ->when($ownerId, fn ($query) => $query->where('curriculum_owner_id', $ownerId));
+            }
+            $registrations = $registrationQuery->orderByDesc('registered_at')->get();
+            $registration = $registrations->count() === 1
+                ? $registrations->first()
+                : ($registrationId ? $registrations->first() : null);
+            if ($registration
+                && (($versionId && (string) $registration->multi_curriculum_version_id !== (string) $versionId)
+                    || ($ownerId && (string) $registration->curriculum_owner_id !== (string) $ownerId))) {
+                $registration = null;
+            }
+
+            $subjectStructureId = data_get($snapshot, 'subject.official_structure_id')
+                ?: data_get($snapshot, 'subject_node.id')
+                ?: data_get($curriculumContext, 'subject_node.id');
 
             $cps = collect();
             if ($cpIds !== []) {
+                if (!$registration || !$subjectStructureId) {
+                    throw ValidationException::withMessages([
+                        'selectedCpIds' => 'Registrasi aktif dan node mapel resmi tidak dapat dipastikan dari penugasan ini.',
+                    ]);
+                }
+
                 $cpQuery = MultiLearningOutcome::query()
+                    ->where('tenant_id', (string) $registration->curriculum_owner_id)
+                    ->where('multi_curriculum_version_id', (string) $registration->multi_curriculum_version_id)
+                    ->where('multi_curriculum_structure_id', (string) $subjectStructureId)
                     ->whereIn('id', $cpIds)
                     ->where('outcome_type', 'CP')
                     ->where('status', 'ACTIVE')
                     ->where('is_official', true)
                     ->with('structure');
-
-                if ($subjectStructureId) {
-                    $cpQuery->where('multi_curriculum_structure_id', $subjectStructureId);
-                }
 
                 $cps = $cpQuery->get();
                 if ($cps->count() !== count($cpIds)) {
@@ -94,6 +130,7 @@ class AssessmentCurriculumMappingService
             $outcomes = collect();
             if ($outcomeIds !== []) {
                 $outcomes = TenantLearningOutcome::query()->withoutGlobalScopes()
+                    ->where('tenant_id', (string) $lockedAssignment->tenant_id)
                     ->where(function ($query) use ($lockedAssignment): void {
                         $query->where('teacher_subject_assignment_id', $lockedAssignment->id)
                             ->orWhere(function ($masterQuery) use ($lockedAssignment): void {
@@ -101,6 +138,9 @@ class AssessmentCurriculumMappingService
                                     ->where('subject_id', $lockedAssignment->subject_id);
                             });
                     })
+                    ->when($registration, fn ($query) => $query
+                        ->where('multi_curriculum_version_id', (string) $registration->multi_curriculum_version_id)
+                        ->where('curriculum_owner_id', (string) $registration->curriculum_owner_id))
                     ->whereIn('id', $outcomeIds)
                     ->whereIn('outcome_type', ['TP', 'ATP'])
                     ->where('status', 'PUBLISHED')
@@ -149,12 +189,15 @@ class AssessmentCurriculumMappingService
                 'tenant_id' => $lockedAssignment->tenant_id ?? $lockedAssessment->tenant_id ?? $user->tenant_id,
                 'assessment_id' => $lockedAssessment->id,
                 'teacher_subject_assignment_id' => $lockedAssignment->id,
-                'tenant_curriculum_registration_id' => $lockedAssignment->tenant_curriculum_registration_id
+                'tenant_curriculum_registration_id' => $registration?->id
+                    ?? $lockedAssignment->tenant_curriculum_registration_id
                     ?? $firstOutcome?->tenant_curriculum_registration_id,
-                'multi_curriculum_version_id' => $lockedAssignment->multi_curriculum_version_id
+                'multi_curriculum_version_id' => $registration?->multi_curriculum_version_id
+                    ?? $lockedAssignment->multi_curriculum_version_id
                     ?? $firstOutcome?->multi_curriculum_version_id
                     ?? $firstCp?->multi_curriculum_version_id,
-                'curriculum_owner_id' => $lockedAssignment->curriculum_owner_id
+                'curriculum_owner_id' => $registration?->curriculum_owner_id
+                    ?? $lockedAssignment->curriculum_owner_id
                     ?? $firstOutcome?->curriculum_owner_id
                     ?? $firstCp?->tenant_id,
                 'material_id' => $material?->id,
