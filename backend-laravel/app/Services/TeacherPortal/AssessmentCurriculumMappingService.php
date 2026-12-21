@@ -9,6 +9,7 @@ use App\Models\MaterialTopic;
 use App\Models\MultiLearningOutcome;
 use App\Models\TeacherSubjectAssignment;
 use App\Models\TenantLearningOutcome;
+use App\Models\TenantCurriculumRegistration;
 use App\Services\AuditService;
 use App\Support\Security\TeacherPortalAccess;
 use Illuminate\Support\Facades\DB;
