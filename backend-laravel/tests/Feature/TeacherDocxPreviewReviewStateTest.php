@@ -749,7 +749,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
      * Creates a synthetic, test-only official curriculum registry and assignment
      * projections. No production curriculum source or migration is modified.
      */
-    private function seedDocxCurriculumMapping(array $fixture): array
+    private function seedDocxCurriculumMapping(array $fixture, bool $createAssignmentOutcomes = true): array
     {
         $tenant = $fixture['tenant'];
         $user = $fixture['user'];
@@ -923,8 +923,12 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             return $outcome;
         };
 
-        $tp = $makeOutcome('TP', 'TP-DOCX-VALID', $cp->id);
-        $atp = $makeOutcome('ATP', 'ATP-DOCX-VALID', $cp->id, $tp->id);
+        $tp = null;
+        $atp = null;
+        if ($createAssignmentOutcomes) {
+            $tp = $makeOutcome('TP', 'TP-DOCX-VALID', $cp->id);
+            $atp = $makeOutcome('ATP', 'ATP-DOCX-VALID', $cp->id, $tp->id);
+        }
 
         return compact('source', 'curriculum', 'version', 'registration', 'subjectNode', 'frameworkNodes', 'cp', 'otherCp', 'tp', 'atp');
     }
@@ -1034,7 +1038,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
     public function test_docx_import_with_foreign_tenant_registration_is_pending_and_keeps_batch_ledger(): void
     {
         $fixture = $this->createGuruAssignment();
-        $mapping = $this->seedDocxCurriculumMapping($fixture);
+        $mapping = $this->seedDocxCurriculumMapping($fixture, false);
         $otherTenant = Tenant::factory()->create();
         $foreignCurriculum = MultiCurriculum::create([
             'tenant_id' => $otherTenant->id,
@@ -1067,7 +1071,10 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $result = $this->importDocxRows($fixture, [
             $this->docxDraftRow([
                 'cp_ids' => [$mapping['cp']->id],
-                'outcome_ids' => [$mapping['tp']->id],
+                // Registration validation runs before any outcome lookup; a UUID
+                // sentinel avoids creating assignment-bound children whose FK
+                // correctly prevents changing the assignment's registration.
+                'outcome_ids' => [(string) \Illuminate\Support\Str::uuid()],
             ]),
         ], 'foreign-registration');
         $version = $this->draftVersionFromImport($result);
