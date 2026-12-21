@@ -523,7 +523,7 @@ class DocxImportLedgerIntegrityTest extends TestCase
         $property = new \ReflectionProperty(QuestionDocxImport::class, 'questions');
         $property->setAccessible(true);
         $property->setValue($component, [
-            ['source_locator' => ['sequence' => 1], 'source_section' => 'Matematika', 'included' => true, 'default_points' => 30, 'default_points_manual' => true],
+            ['source_locator' => ['sequence' => 1], 'source_section' => 'Matematika', 'included' => true, 'default_points' => 0, 'default_points_manual' => false],
             ['source_locator' => ['sequence' => 2], 'source_section' => 'Matematika', 'included' => true, 'default_points' => 20, 'default_points_manual' => false],
             ['source_locator' => ['sequence' => 3], 'source_section' => 'Matematika', 'included' => false, 'default_points' => 25, 'default_points_manual' => false],
             ['source_locator' => ['sequence' => 4], 'source_section' => 'IPAS', 'included' => true, 'default_points' => 40, 'default_points_manual' => false],
@@ -532,7 +532,7 @@ class DocxImportLedgerIntegrityTest extends TestCase
         $component->requiresSectionSplit = true;
         $component->selectedSection = 'Matematika';
 
-        $component->rebalanceSelectedWeights();
+        $component->updateQuestionField(0, 'default_points', 30);
 
         $questions = $property->getValue($component);
         $this->assertSame(30.0, (float) $questions[0]['default_points']);
