@@ -1026,6 +1026,68 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame('AUTO_MAPPED', $questions[0]['mapping_status']);
     }
 
+    public function test_livewire_docx_parse_preview_populates_validated_cp_and_tp_atp_dropdown_state(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture);
+        $mapping['cp']->update(['description' => 'Ibadah fikih bersuci wudhu dan shalat']);
+        $mapping['tp']->update(['title' => 'Memahami tata cara wudhu dalam ibadah']);
+        $mapping['atp']->update(['title' => 'Mempraktikkan tahapan wudhu dengan benar']);
+        $this->actingAs($fixture['user']);
+
+        $file = UploadedFile::fake()->createWithContent(
+            'preview-auto-mapping.docx',
+            (string) file_get_contents(resource_path('templates/TEMPLATE_IMPORT_SOAL_CBT_MADRASAH.docx'))
+        );
+        $fileHash = hash_file('sha256', $file->getRealPath());
+        $parser = \\Mockery::mock(DocxQuestionParser::class);
+        $parser->shouldReceive('parse')->once()->andReturn([
+            'total' => 1,
+            'valid' => 1,
+            'invalid' => 0,
+            'file_sha256' => $fileHash,
+            'excluded_content' => [],
+            'sections' => [],
+            'requires_section_split' => false,
+            'questions' => [[
+                'source_number' => 1,
+                'source_locator' => ['sequence' => 1, 'kind' => 'paragraph', 'block_index' => 1],
+                'question_type' => 'MULTIPLE_CHOICE',
+                'stem' => 'Jelaskan tata cara bersuci dan wudhu sebelum melaksanakan ibadah shalat.',
+                'difficulty' => 'MEDIUM',
+                'options' => [
+                    ['option_key' => 'A', 'content' => 'Membersihkan anggota wudhu', 'is_correct' => true, 'source_fragments' => []],
+                    ['option_key' => 'B', 'content' => 'Meninggalkan bersuci', 'is_correct' => false, 'source_fragments' => []],
+                ],
+                'statements' => [],
+                'default_points' => 100,
+                'explanation' => null,
+                'answer_key_confirmed' => true,
+                'source_answer_key' => ['text' => 'A', 'status' => 'APPLIED_AUTOMATICALLY'],
+                'source_review_required' => false,
+                'source_review_reasons' => [],
+                'blocked_features' => [],
+                'source_fragments' => [],
+                'errors' => [],
+            ]],
+        ]);
+        $this->app->instance(DocxQuestionParser::class, $parser);
+
+        Livewire::test(QuestionDocxImport::class)
+            ->set('selectedAssignmentId', (string) $fixture['assignment']->id)
+            ->set('file', $file)
+            ->call('preview')
+            ->assertSet('hasPreview', true)
+            ->assertSet('mappingCpSelections.0', (string) $mapping['cp']->id)
+            ->assertSet('mappingOutcomeSelections.0', fn ($value) => in_array(
+                $value,
+                [(string) $mapping['tp']->id, (string) $mapping['atp']->id],
+                true
+            ));
+
+        $this->assertSame(1, count($mapping['cp']->fresh() ? [$mapping['cp']->id] : []));
+    }
+
     public function test_docx_preview_keeps_manual_choices_when_validated_cp_match_is_ambiguous(): void
     {
         $fixture = $this->createGuruAssignment();
