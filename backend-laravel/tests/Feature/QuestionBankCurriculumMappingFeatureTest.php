@@ -579,6 +579,37 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
             'multi_learning_outcome_id' => $fixture['cpIds'][$subjectB->id],
         ]);
 
+        // A DOCX question without CP/TP remains explicitly NOT_MAPPED.
+        $unmappedQuestion = Question::create([
+            'tenant_id' => $tenant->id,
+            'owner_type' => 'SUBJECT',
+            'owner_user_id' => null,
+            'question_code' => 'INTEGRATION-DOCX-NOT-MAPPED',
+            'status' => 'DRAFT',
+            'subject_id' => $subjectC->id,
+            'created_by' => $teacher->id,
+            'updated_by' => $teacher->id,
+        ]);
+        $unmappedVersion = $unmappedQuestion->versions()->create([
+            'major_version' => 1,
+            'minor_version' => 0,
+            'question_type' => 'MULTIPLE_CHOICE',
+            'stem' => 'Soal tanpa pemetaan kurikulum.',
+            'default_points' => 10,
+            'status' => 'DRAFT',
+            'is_current' => true,
+            'created_by' => $teacher->id,
+        ]);
+        $unmappedResult = app(\App\Services\TeacherPortal\QuestionVersionCurriculumMappingService::class)
+            ->sync($unmappedVersion, (string) $assignmentC->id, [], []);
+        $this->assertSame('NOT_MAPPED', $unmappedResult['status']);
+        $this->assertDatabaseMissing('question_version_curriculum_mappings', [
+            'question_version_id' => $unmappedVersion->id,
+        ]);
+        $this->assertDatabaseMissing('question_version_tenant_outcome_mappings', [
+            'question_version_id' => $unmappedVersion->id,
+        ]);
+
         // A subject with no verified master structure remains honestly empty.
         Livewire::test(QuestionBank::class)
             ->call('openCreateModal')

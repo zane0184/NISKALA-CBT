@@ -475,6 +475,10 @@ class QuestionDocxImport extends Component
     private function questionMappingValidationRules(): array
     {
         $distinctWithinQuestion = static function (string $attribute, mixed $value, \Closure $fail): void {
+            if (!is_array($value)) {
+                return;
+            }
+
             $normalized = array_map(
                 static fn (mixed $id): string => strtolower(trim((string) $id)),
                 array_values($value)
