@@ -711,4 +711,18 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame(0, DB::table('audit_logs')->where('action', 'QUESTION_IMPORTED_FROM_DOCX')->count());
     }
 
+    public function test_curriculum_mapping_authorization_and_preview_share_the_strict_validated_registry(): void
+    {
+        $componentSource = file_get_contents(app_path('Livewire/Teacher/QuestionDocxImport.php'));
+        $serviceSource = file_get_contents(app_path('Services/TeacherPortal/QuestionVersionCurriculumMappingService.php'));
+        $importerSource = file_get_contents(app_path('Services/Questions/DocxQuestionDraftImporter.php'));
+
+        $this->assertStringContainsString('validatedOptionsForAssignment($assignment)', $componentSource);
+        $this->assertStringContainsString('resolveValidated($assignment', $componentSource);
+        $this->assertStringContainsString("hasPermission('curriculum.manage')", $serviceSource);
+        $this->assertStringContainsString('throw new AuthorizationException(', $serviceSource);
+        $this->assertStringContainsString('catch (AuthorizationException $exception)', $importerSource);
+        $this->assertStringContainsString("'status' => \$mappingStatus", $importerSource);
+    }
+
 }
