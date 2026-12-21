@@ -532,9 +532,9 @@ class DocxImportLedgerIntegrityTest extends TestCase
         $component->requiresSectionSplit = true;
         $component->selectedSection = 'Matematika';
 
-        $test->call('rebalanceSelectedWeights');
+        $component->rebalanceSelectedWeights();
 
-        $questions = $property->getValue($test->instance());
+        $questions = $property->getValue($component);
         $this->assertSame(30.0, (float) $questions[0]['default_points']);
         $this->assertSame(70.0, (float) $questions[1]['default_points']);
         $this->assertSame(25.0, (float) $questions[2]['default_points'], 'Unchecked rows must not be rebalanced.');
