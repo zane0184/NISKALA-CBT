@@ -88,6 +88,19 @@ class QuestionDocxImport extends Component
 
         $this->batchCacheWarning = null;
         $this->questions = $rows;
+
+        // Cache restores the canonical question rows; rebuild the dropdown
+        // projection from those rows and the currently selected assignment.
+        // reapplyCurriculumDefaults() preserves valid manual selections and
+        // persists the synchronized question/dropdown state once.
+        if ($this->hasPreview && $this->selectedAssignmentId !== ''
+            && $this->previewAssignmentId === $this->selectedAssignmentId) {
+            $this->reapplyCurriculumDefaults();
+            return;
+        }
+
+        $this->mappingCpSelections = [];
+        $this->mappingOutcomeSelections = [];
         $this->persistQuestionCache();
     }
 
@@ -553,6 +566,23 @@ class QuestionDocxImport extends Component
 
         $field = $mappingType === 'cp' ? 'mapping_cp_ids' : 'mapping_outcome_ids';
         $this->questions[$questionIndex][$field] = $ids;
+
+        if ($mappingType === 'cp') {
+            $selectedCpId = $ids[0] ?? '';
+            $selectedOutcomeId = (string) ($this->mappingOutcomeSelections[$questionIndex] ?? '');
+            $outcome = collect($this->curriculumOutcomeOptions)->first(
+                fn (array $row): bool => (string) $row['id'] === $selectedOutcomeId
+                    && (string) ($row['parent_cp_id'] ?? '') === $selectedCpId
+            );
+            if (!$outcome) {
+                $this->questions[$questionIndex]['mapping_outcome_ids'] = [];
+                $this->mappingOutcomeSelections[$questionIndex] = '';
+            }
+            $this->mappingCpSelections[$questionIndex] = $selectedCpId;
+        } else {
+            $this->mappingOutcomeSelections[$questionIndex] = $ids[0] ?? '';
+        }
+
         $this->questions[$questionIndex]['mapping_manual'] = true;
         $this->questions[$questionIndex]['mapping_status'] = 'MANUAL_SELECTION';
         $this->persistQuestionCache();
@@ -577,6 +607,33 @@ class QuestionDocxImport extends Component
 
         foreach ($this->questions as $index => $question) {
             if (!empty($question['mapping_manual'])) {
+                // Manual selections are authoritative while they remain in
+                // the current assignment's validated option set.
+                $requestedCpIds = $this->normalizeMappingIds($question['mapping_cp_ids'] ?? []);
+                $requestedOutcomeIds = $this->normalizeMappingIds($question['mapping_outcome_ids'] ?? []);
+                $validCpIds = $this->normalizeMappingIds(array_intersect($requestedCpIds, $allowedCpIds));
+                $validOutcomeIds = $this->normalizeMappingIds(array_filter(
+                    $requestedOutcomeIds,
+                    fn (string $id): bool => collect($this->curriculumOutcomeOptions)->contains(
+                        fn (array $row): bool => (string) $row['id'] === $id
+                            && in_array((string) ($row['parent_cp_id'] ?? ''), $validCpIds, true)
+                    )
+                ));
+
+                // Keep the teacher's original request in the server-side import
+                // payload so an invalid/partial manual pair is recorded as
+                // PENDING_TEACHER by the importer, never silently downgraded to
+                // NOT_MAPPED. Dropdowns expose only currently validated choices.
+                // When a CP is present, discard TP/ATP values whose parent does
+                // not match a validated selected CP. With no CP, retain an
+                // outcome-only request as an unresolved partial pair.
+                $this->questions[$index]['mapping_cp_ids'] = $requestedCpIds;
+                $this->questions[$index]['mapping_outcome_ids'] = $requestedCpIds === []
+                    ? $requestedOutcomeIds
+                    : $validOutcomeIds;
+                $this->mappingCpSelections[$index] = $validCpIds[0] ?? '';
+                $this->mappingOutcomeSelections[$index] = $validOutcomeIds[0] ?? '';
+                $this->questions[$index]['mapping_status'] = 'MANUAL_SELECTION';
                 continue;
             }
             $resolved = $resolver->resolveValidated($assignment,
