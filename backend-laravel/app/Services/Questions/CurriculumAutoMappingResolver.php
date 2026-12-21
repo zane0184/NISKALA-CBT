@@ -412,6 +412,13 @@ class CurriculumAutoMappingResolver
             return null;
         }
 
+        // A single validated assignment-local option is deterministic: there
+        // is no competing CP/TP candidate to disambiguate. Keep the score and
+        // margin gate unchanged whenever multiple candidates are available.
+        if (count($candidates) === 1) {
+            return $candidates[0];
+        }
+
         $ranked = collect($candidates)
             ->map(fn (array $candidate): array => [
                 'candidate' => $candidate,
