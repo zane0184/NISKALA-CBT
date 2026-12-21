@@ -6,11 +6,19 @@ use App\Contexts\TenantContext;
 use App\Livewire\Teacher\QuestionDocxImport;
 use App\Models\AcademicYear;
 use App\Models\Curriculum;
+use App\Models\CurriculumReferenceSource;
+use App\Models\LearningOutcomeStructureMapping;
+use App\Models\MultiCurriculum;
+use App\Models\MultiCurriculumStructure;
+use App\Models\MultiCurriculumVersion;
+use App\Models\MultiLearningOutcome;
 use App\Models\GradeLevel;
 use App\Models\Permission;
 use App\Models\Phase;
 use App\Models\Question;
 use App\Models\QuestionVersion;
+use App\Models\TenantCurriculumRegistration;
+use App\Models\TenantLearningOutcome;
 use App\Models\Role;
 use App\Models\Rombel;
 use App\Models\Semester;
@@ -20,6 +28,9 @@ use App\Models\TeacherSubjectAssignment;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Questions\DocxQuestionParser;
+use App\Services\Questions\DocxQuestionDraftImporter;
+use App\Services\Questions\DocxQuestionMediaExtractor;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -731,6 +742,415 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertStringContainsString('throw new AuthorizationException(', $serviceSource);
         $this->assertStringContainsString('catch (AuthorizationException $exception)', $importerSource);
         $this->assertStringContainsString("'status' => \$mappingStatus", $importerSource);
+    }
+
+
+    /**
+     * Creates a synthetic, test-only official curriculum registry and assignment
+     * projections. No production curriculum source or migration is modified.
+     */
+    private function seedDocxCurriculumMapping(array $fixture): array
+    {
+        $tenant = $fixture['tenant'];
+        $user = $fixture['user'];
+        $assignment = $fixture['assignment'];
+
+        $permission = Permission::firstOrCreate(
+            ['name' => 'curriculum.manage'],
+            ['label' => 'Kelola Pemetaan Kurikulum']
+        );
+        $fixture['role']->permissions()->syncWithoutDetaching([$permission->id]);
+
+        $payload = json_encode([
+            'fixture' => 'Synthetic DOCX mapping test only; not an official government artifact.',
+            'tenant' => $tenant->id,
+            'subject' => $fixture['subject']->id,
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        $checksum = hash('sha256', $payload);
+        $source = CurriculumReferenceSource::create([
+            'tenant_id' => $tenant->id,
+            'issuer' => 'NISKALA-CBT TEST FIXTURE',
+            'document_number' => 'DOCX-MAPPING-TEST-ONLY',
+            'title' => 'Synthetic curriculum fixture; not government provenance',
+            'document_version' => 'test-1',
+            'source_uri' => 'urn:niskala-cbt:test:docx-mapping',
+            'checksum_sha256' => $checksum,
+            'verification_status' => 'ARTIFACT_CHECKSUM_VERIFIED',
+            'verified_at' => now(),
+            'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
+        ]);
+
+        $curriculum = MultiCurriculum::create([
+            'tenant_id' => $tenant->id,
+            'code' => 'DOCX-TEST-' . strtoupper(substr((string) $tenant->id, 0, 8)),
+            'name' => 'Synthetic DOCX mapping curriculum',
+            'status' => 'ACTIVE',
+        ]);
+        $version = MultiCurriculumVersion::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_id' => $curriculum->id,
+            'version_code' => 'DOCX-TEST-1',
+            'title' => 'Synthetic DOCX mapping version',
+            'effective_year' => 2026,
+            'status' => 'ACTIVE',
+            'source_id' => $source->id,
+            'is_official' => true,
+            'is_editable' => false,
+        ]);
+        $phase = MultiCurriculumStructure::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'node_type' => 'PHASE',
+            'code' => 'B',
+            'title' => 'Fase B (fixture)',
+            'status' => 'ACTIVE',
+            'source_id' => $source->id,
+            'is_official' => true,
+            'is_editable' => false,
+        ]);
+        $subjectNode = MultiCurriculumStructure::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'parent_id' => $phase->id,
+            'node_type' => 'SUBJECT',
+            'code' => 'DOCX-' . strtoupper(substr((string) $fixture['subject']->id, 0, 8)),
+            'title' => 'Matematika (fixture)',
+            'status' => 'ACTIVE',
+            'source_id' => $source->id,
+            'is_official' => true,
+            'is_editable' => false,
+        ]);
+        $frameworkNodes = [];
+        foreach (['PANCA_CINTA', 'PM_PRINCIPLE', 'DIMENSI_PROFIL_LULUSAN'] as $role) {
+            $frameworkNodes[$role] = MultiCurriculumStructure::create([
+                'tenant_id' => $tenant->id,
+                'multi_curriculum_version_id' => $version->id,
+                'parent_id' => $phase->id,
+                'node_type' => $role,
+                'code' => 'DOCX-' . $role,
+                'title' => 'Synthetic ' . $role,
+                'status' => 'ACTIVE',
+                'source_id' => $source->id,
+                'is_official' => true,
+                'is_editable' => false,
+            ]);
+        }
+
+        $registration = TenantCurriculumRegistration::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $tenant->id,
+            'status' => 'ACTIVE',
+            'registered_at' => now(),
+        ]);
+
+        $makeCp = function (string $code) use ($tenant, $version, $subjectNode, $source, $checksum): MultiLearningOutcome {
+            return MultiLearningOutcome::create([
+                'tenant_id' => $tenant->id,
+                'multi_curriculum_version_id' => $version->id,
+                'multi_curriculum_structure_id' => $subjectNode->id,
+                'code' => $code,
+                'outcome_type' => 'CP',
+                'description' => 'Synthetic CP ' . $code,
+                'status' => 'ACTIVE',
+                'source_id' => $source->id,
+                'source_checksum' => $checksum,
+                'is_official' => true,
+                'is_editable' => false,
+            ]);
+        };
+        $cp = $makeCp('CP-DOCX-VALID');
+        $otherCp = $makeCp('CP-DOCX-OTHER');
+
+        $makeOutcome = function (
+            string $type,
+            string $code,
+            string $parentCpId,
+            ?string $parentTpId = null
+        ) use ($tenant, $user, $assignment, $registration, $version, $subjectNode, $frameworkNodes): TenantLearningOutcome {
+            $outcome = TenantLearningOutcome::create([
+                'tenant_id' => $tenant->id,
+                'tenant_curriculum_registration_id' => $registration->id,
+                'multi_curriculum_version_id' => $version->id,
+                'curriculum_owner_id' => $registration->curriculum_owner_id,
+                'subject_id' => $assignment->subject_id,
+                'multi_curriculum_structure_id' => $subjectNode->id,
+                'teacher_subject_assignment_id' => $assignment->id,
+                'academic_year_id' => $assignment->academic_year_id,
+                'semester_id' => $assignment->semester_id,
+                'parent_cp_id' => $parentCpId,
+                'parent_tp_id' => $parentTpId,
+                'outcome_type' => $type,
+                'code' => $code,
+                'title' => 'Synthetic ' . $type . ' ' . $code,
+                'description' => 'Assignment-bound synthetic outcome',
+                'sequence_number' => 1,
+                'is_current' => true,
+                'status' => 'PUBLISHED',
+                'author_user_id' => $user->id,
+                'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
+            ]);
+
+            foreach ($frameworkNodes as $role => $node) {
+                LearningOutcomeStructureMapping::create([
+                    'tenant_id' => $tenant->id,
+                    'tenant_learning_outcome_id' => $outcome->id,
+                    'teacher_subject_assignment_id' => $assignment->id,
+                    'tenant_curriculum_registration_id' => $registration->id,
+                    'multi_curriculum_version_id' => $version->id,
+                    'curriculum_owner_id' => $registration->curriculum_owner_id,
+                    'multi_curriculum_structure_id' => $node->id,
+                    'mapping_role' => $role,
+                    'weight' => 1,
+                    'created_by' => $user->id,
+                    'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
+                ]);
+            }
+
+            return $outcome;
+        };
+
+        $tp = $makeOutcome('TP', 'TP-DOCX-VALID', $cp->id);
+        $atp = $makeOutcome('ATP', 'ATP-DOCX-VALID', $cp->id, $tp->id);
+
+        $assignment->forceFill([
+            'tenant_curriculum_registration_id' => $registration->id,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $registration->curriculum_owner_id,
+            'curriculum_context_snapshot' => [
+                'phase' => ['code' => 'B'],
+                'grade' => ['level' => 5],
+                'curriculum_version_id' => $version->id,
+                'curriculum_owner_id' => $registration->curriculum_owner_id,
+                'subject' => ['official_structure_id' => $subjectNode->id],
+            ],
+        ])->save();
+
+        return compact('source', 'curriculum', 'version', 'registration', 'subjectNode', 'frameworkNodes', 'cp', 'otherCp', 'tp', 'atp');
+    }
+
+    private function docxDraftRow(array $mapping = [], bool $withImage = false): array
+    {
+        $row = [
+            'included' => true,
+            'source_number' => 1,
+            'source_locator' => ['sequence' => 1, 'kind' => 'paragraph', 'block_index' => 1],
+            'question_type' => 'MULTIPLE_CHOICE',
+            'stem' => 'Berapakah hasil dua ditambah dua?',
+            'difficulty' => 'MEDIUM',
+            'options' => [
+                ['option_key' => 'A', 'content' => 'Empat', 'is_correct' => true, 'source_fragments' => []],
+                ['option_key' => 'B', 'content' => 'Lima', 'is_correct' => false, 'source_fragments' => []],
+            ],
+            'statements' => [],
+            'default_points' => 100,
+            'explanation' => null,
+            'answer_key_confirmed' => true,
+            'source_answer_key' => ['text' => 'A', 'status' => 'APPLIED_AUTOMATICALLY'],
+            'source_review_required' => false,
+            'source_review_reasons' => [],
+            'blocked_features' => [],
+            'source_fragments' => [],
+            'errors' => [],
+            'mapping_manual' => true,
+            'mapping_cp_ids' => $mapping['cp_ids'] ?? [],
+            'mapping_outcome_ids' => $mapping['outcome_ids'] ?? [],
+        ];
+
+        if ($withImage) {
+            $row['source_fragments'] = [[
+                'kind' => 'IMAGE_REFERENCE',
+                'relationship_id' => 'rIdDocxImage1',
+                'target' => 'word/media/image1.png',
+                'relationship_resolved' => true,
+                'media_valid' => true,
+            ]];
+        }
+
+        return $row;
+    }
+
+    private function importDocxRows(array $fixture, array $rows, string $suffix): array
+    {
+        return app(DocxQuestionDraftImporter::class)->import(
+            $rows,
+            hash('sha256', 'docx-mapping-test-' . $suffix . '-' . (string) \Illuminate\Support\Str::uuid()),
+            (string) $fixture['assignment']->id,
+            [],
+            [],
+            null,
+            null,
+            null,
+            [],
+            false
+        );
+    }
+
+    private function draftVersionFromImport(array $result): QuestionVersion
+    {
+        return QuestionVersion::query()
+            ->whereIn('question_id', $result['question_ids'])
+            ->sole();
+    }
+
+    public function test_docx_import_persists_valid_cp_tp_and_atp_mapping_relations(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture);
+        $this->actingAs($fixture['user']);
+
+        $result = $this->importDocxRows($fixture, [
+            $this->docxDraftRow([
+                'cp_ids' => [$mapping['cp']->id],
+                'outcome_ids' => [$mapping['tp']->id, $mapping['atp']->id],
+            ]),
+        ], 'valid-cp-tp-atp');
+        $version = $this->draftVersionFromImport($result);
+
+        $this->assertSame('DRAFT', $version->status);
+        $this->assertSame('MAPPED', data_get($version->metadata, 'curriculum_mapping.status'));
+        $this->assertDatabaseHas('question_version_curriculum_mappings', [
+            'question_version_id' => $version->id,
+            'multi_learning_outcome_id' => $mapping['cp']->id,
+            'mapping_role' => 'CP',
+            'tenant_curriculum_registration_id' => $mapping['registration']->id,
+        ]);
+        $this->assertDatabaseHas('question_version_tenant_outcome_mappings', [
+            'question_version_id' => $version->id,
+            'tenant_learning_outcome_id' => $mapping['tp']->id,
+            'mapping_role' => 'TP',
+        ]);
+        $this->assertDatabaseHas('question_version_tenant_outcome_mappings', [
+            'question_version_id' => $version->id,
+            'tenant_learning_outcome_id' => $mapping['atp']->id,
+            'mapping_role' => 'ATP',
+        ]);
+        $this->assertSame(3, DB::table('question_version_structure_mappings')
+            ->where('question_version_id', $version->id)->count());
+        $this->assertSame(1, DB::table('question_docx_import_batches')->where('id', data_get($version->metadata, 'docx_import.batch_id'))->count());
+        $this->assertSame(1, DB::table('question_docx_import_items')->where('question_id', $version->question_id)->count());
+    }
+
+    public function test_docx_import_with_foreign_tenant_registration_is_pending_and_keeps_batch_ledger(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture);
+        $otherTenant = Tenant::factory()->create();
+        $foreignRegistration = TenantCurriculumRegistration::create([
+            'tenant_id' => $otherTenant->id,
+            'multi_curriculum_version_id' => $mapping['version']->id,
+            'curriculum_owner_id' => $otherTenant->id,
+            'status' => 'ACTIVE',
+            'registered_at' => now(),
+        ]);
+        $fixture['assignment']->forceFill([
+            'tenant_curriculum_registration_id' => $foreignRegistration->id,
+        ])->save();
+        $this->actingAs($fixture['user']);
+
+        $result = $this->importDocxRows($fixture, [
+            $this->docxDraftRow([
+                'cp_ids' => [$mapping['cp']->id],
+                'outcome_ids' => [$mapping['tp']->id],
+            ]),
+        ], 'foreign-registration');
+        $version = $this->draftVersionFromImport($result);
+
+        $this->assertSame('DRAFT', $version->status);
+        $this->assertSame('PENDING_TEACHER', data_get($version->metadata, 'curriculum_mapping.status'));
+        $this->assertStringContainsString('Registrasi kurikulum', (string) data_get($version->metadata, 'curriculum_mapping.message'));
+        $this->assertSame(0, DB::table('question_version_curriculum_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(0, DB::table('question_version_structure_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(1, DB::table('question_docx_import_batches')->count());
+        $this->assertSame(1, DB::table('question_docx_import_items')->where('question_id', $version->question_id)->count());
+    }
+
+    public function test_docx_import_rejects_outcome_with_unselected_parent_cp_without_losing_batch(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture);
+        $this->actingAs($fixture['user']);
+
+        $result = $this->importDocxRows($fixture, [
+            $this->docxDraftRow([
+                'cp_ids' => [$mapping['otherCp']->id],
+                'outcome_ids' => [$mapping['tp']->id],
+            ]),
+        ], 'wrong-parent-cp');
+        $version = $this->draftVersionFromImport($result);
+
+        $this->assertSame('DRAFT', $version->status);
+        $this->assertSame('PENDING_TEACHER', data_get($version->metadata, 'curriculum_mapping.status'));
+        $this->assertStringContainsString('terhubung', (string) data_get($version->metadata, 'curriculum_mapping.message'));
+        $this->assertSame(0, DB::table('question_version_curriculum_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(1, DB::table('question_docx_import_batches')->count());
+        $this->assertSame(1, DB::table('question_docx_import_items')->where('question_id', $version->question_id)->count());
+    }
+
+    public function test_docx_import_db_failure_rolls_back_batch_ledger_question_relations_and_media_files(): void
+    {
+        $this->requireMySql8();
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+        Storage::fake('local');
+
+        $filePath = resource_path('templates/TEMPLATE_IMPORT_SOAL_CBT_MADRASAH.docx');
+        $this->assertFileExists($filePath);
+        $mediaPayload = [
+            'bytes' => "\x89PNG\r\n\x1a\nsynthetic-test-image",
+            'extension' => 'png',
+            'mime_type' => 'image/png',
+            'file_size' => 24,
+            'sha256' => hash('sha256', "\x89PNG\r\n\x1a\nsynthetic-test-image"),
+            'source_target' => 'word/media/image1.png',
+            'relationship_id' => 'rIdDocxImage1',
+        ];
+        $extractor = \Mockery::mock(DocxQuestionMediaExtractor::class);
+        $extractor->shouldReceive('extractForQuestions')
+            ->once()
+            ->with($filePath, \Mockery::on(fn (array $rows): bool => count($rows) === 1))
+            ->andReturn([1 => [0 => $mediaPayload]]);
+        $this->app->instance(DocxQuestionMediaExtractor::class, $extractor);
+
+        $armed = true;
+        DB::listen(function (\Illuminate\Database\Events\QueryExecuted $query) use (&$armed): void {
+            $sql = strtolower(ltrim($query->sql));
+            if ($armed && str_starts_with($sql, 'insert') && str_contains($sql, 'question_docx_import_batches')) {
+                $armed = false;
+                throw new \RuntimeException('Injected DOCX batch ledger insert failure after media attachment.');
+            }
+        });
+
+        try {
+            app(DocxQuestionDraftImporter::class)->import(
+                [$this->docxDraftRow([], true)],
+                hash('sha256', 'docx-media-db-rollback-' . (string) \Illuminate\Support\Str::uuid()),
+                (string) $fixture['assignment']->id,
+                [],
+                [],
+                null,
+                null,
+                $filePath,
+                [],
+                false
+            );
+            $this->fail('Injected DB failure must escape and roll back the complete DOCX transaction.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('Injected DOCX batch ledger insert failure', $exception->getMessage());
+        }
+
+        $this->assertSame(0, Question::query()->count());
+        $this->assertSame(0, QuestionVersion::query()->count());
+        $this->assertSame(0, DB::table('question_options')->count());
+        $this->assertSame(0, DB::table('media_assets')->count());
+        $this->assertSame(0, DB::table('question_version_media')->count());
+        $this->assertSame(0, DB::table('question_docx_import_batches')->count());
+        $this->assertSame(0, DB::table('question_docx_import_items')->count());
+        $this->assertSame(0, DB::table('audit_logs')
+            ->whereIn('action', ['QUESTION_DOCX_MEDIA_ATTACHED', 'QUESTION_IMPORTED_FROM_DOCX'])->count());
+        $this->assertSame([], Storage::disk('local')->allFiles('private/tenants/' . $fixture['tenant']->id . '/media'));
     }
 
 }
