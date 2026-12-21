@@ -1,11 +1,11 @@
 <?php
 
-namespace Tests\\Unit;
+namespace Tests\Unit;
 
-use App\\Livewire\\Teacher\\QuestionDocxImport;
-use Illuminate\\Support\\Facades\\Validator;
+use App\Livewire\Teacher\QuestionDocxImport;
+use Illuminate\Support\Facades\Validator;
 use ReflectionMethod;
-use Tests\\TestCase;
+use Tests\TestCase;
 
 class QuestionDocxImportMappingValidationTest extends TestCase
 {
