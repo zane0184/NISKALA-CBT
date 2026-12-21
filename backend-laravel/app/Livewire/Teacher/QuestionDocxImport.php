@@ -365,6 +365,8 @@ class QuestionDocxImport extends Component
             }
             $this->questions[$questionIndex]['default_points'] = round((float) $value, 2);
             $this->questions[$questionIndex]['default_points_manual'] = true;
+        } elseif ($field === 'included') {
+            $this->questions[$questionIndex]['included'] = in_array($value, [true, 1, '1', 'true', 'on'], true);
         } elseif ($field === 'publish_on_import') {
             $value = in_array($value, [true, 1, '1', 'true', 'on'], true);
             $this->questions[$questionIndex]['publish_on_import'] = $value;
