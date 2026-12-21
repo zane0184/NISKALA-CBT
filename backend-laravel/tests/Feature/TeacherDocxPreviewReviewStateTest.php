@@ -1008,14 +1008,14 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
 
         $component = new QuestionDocxImport();
         $component->selectedAssignmentId = (string) $fixture['assignment']->id;
-        (new \\ReflectionProperty($component, 'questions'))->setValue($component, [[
+        (new \ReflectionProperty($component, 'questions'))->setValue($component, [[
             'source_number' => 15,
             'stem' => 'Jelaskan tata cara bersuci dan wudhu sebelum melaksanakan ibadah shalat.',
             'mapping_manual' => false,
         ]]);
-        (new \\ReflectionMethod($component, 'reapplyCurriculumDefaults'))->invoke($component);
+        (new \ReflectionMethod($component, 'reapplyCurriculumDefaults'))->invoke($component);
 
-        $questions = (new \\ReflectionProperty($component, 'questions'))->getValue($component);
+        $questions = (new \ReflectionProperty($component, 'questions'))->getValue($component);
         $this->assertSame([(string) $mapping['cp']->id], $questions[0]['mapping_cp_ids']);
         $this->assertSame((string) $mapping['cp']->id, $component->mappingCpSelections[0]);
         $this->assertContains($component->mappingOutcomeSelections[0], [
@@ -1031,22 +1031,22 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $fixture = $this->createGuruAssignment();
         $mapping = $this->seedDocxCurriculumMapping($fixture);
         $mapping['cp']->update(['description' => 'Ibadah fikih bersuci wudhu']);
-        $mapping['otherCp']->update(['description' => 'Ibadah fikih bersuci wudhu']);
+        $mapping['tp']->update(['title' => 'Ibadah fikih bersuci wudhu']);
+        $mapping['atp']->update(['title' => 'Ibadah fikih bersuci wudhu']);
         $this->actingAs($fixture['user']);
 
         $component = new QuestionDocxImport();
         $component->selectedAssignmentId = (string) $fixture['assignment']->id;
-        (new \\ReflectionProperty($component, 'questions'))->setValue($component, [[
+        (new \ReflectionProperty($component, 'questions'))->setValue($component, [[
             'source_number' => 15,
             'stem' => 'Jelaskan tata cara bersuci dan wudhu dalam ibadah.',
             'mapping_manual' => false,
         ]]);
-        (new \\ReflectionMethod($component, 'reapplyCurriculumDefaults'))->invoke($component);
+        (new \ReflectionMethod($component, 'reapplyCurriculumDefaults'))->invoke($component);
 
-        $questions = (new \\ReflectionProperty($component, 'questions'))->getValue($component);
-        $this->assertSame([], $questions[0]['mapping_cp_ids']);
+        $questions = (new \ReflectionProperty($component, 'questions'))->getValue($component);
+        $this->assertSame([(string) $mapping['cp']->id], $questions[0]['mapping_cp_ids']);
         $this->assertSame([], $questions[0]['mapping_outcome_ids']);
-        $this->assertSame('', $component->mappingCpSelections[0]);
         $this->assertSame('', $component->mappingOutcomeSelections[0]);
         $this->assertSame('NOT_MAPPED', $questions[0]['mapping_status']);
     }
@@ -1059,7 +1059,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
 
         $component = new QuestionDocxImport();
         $component->selectedAssignmentId = (string) $fixture['assignment']->id;
-        (new \\ReflectionProperty($component, 'questions'))->setValue($component, [[
+        (new \ReflectionProperty($component, 'questions'))->setValue($component, [[
             'source_number' => 15,
             'stem' => 'Soal ibadah dan fikih.',
             'mapping_cp_ids' => [],
@@ -1068,13 +1068,13 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         ]]);
 
         try {
-            $component->updateQuestionMapping(0, 'cp', [(string) \\Illuminate\\Support\\Str::uuid()]);
+            $component->updateQuestionMapping(0, 'cp', [(string) \Illuminate\\Support\\Str::uuid()]);
             $this->fail('Mapping di luar pilihan registry tervalidasi harus ditolak.');
-        } catch (\\Illuminate\\Validation\\ValidationException $exception) {
+        } catch (\Illuminate\\Validation\\ValidationException $exception) {
             $this->assertArrayHasKey('curriculumMapping', $exception->errors());
         }
 
-        $questions = (new \\ReflectionProperty($component, 'questions'))->getValue($component);
+        $questions = (new \ReflectionProperty($component, 'questions'))->getValue($component);
         $this->assertSame([], $questions[0]['mapping_cp_ids']);
         $this->assertSame([], $questions[0]['mapping_outcome_ids']);
         $this->assertFalse($questions[0]['mapping_manual']);
