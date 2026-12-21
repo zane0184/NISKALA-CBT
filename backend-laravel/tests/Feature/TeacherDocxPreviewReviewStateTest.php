@@ -749,7 +749,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
      * Creates a synthetic, test-only official curriculum registry and assignment
      * projections. No production curriculum source or migration is modified.
      */
-    private function seedDocxCurriculumMapping(array $fixture, bool $createAssignmentOutcomes = true): array
+    private function seedDocxCurriculumMapping(array $fixture, bool $createAssignmentOutcomes = true, string $phaseCode = 'B'): array
     {
         $tenant = $fixture['tenant'];
         $user = $fixture['user'];
@@ -801,8 +801,8 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'tenant_id' => $tenant->id,
             'multi_curriculum_version_id' => $version->id,
             'node_type' => 'PHASE',
-            'code' => 'B',
-            'title' => 'Fase B (fixture)',
+            'code' => strtoupper($phaseCode),
+            'title' => 'Fase ' . strtoupper($phaseCode) . ' (fixture)',
             'status' => 'ACTIVE',
             'source_id' => $source->id,
             'is_official' => true,
@@ -849,8 +849,8 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'multi_curriculum_version_id' => $version->id,
             'curriculum_owner_id' => $registration->curriculum_owner_id,
             'curriculum_context_snapshot' => [
-                'phase' => ['code' => 'B'],
-                'grade' => ['level' => 5],
+                'phase' => ['code' => strtoupper($phaseCode)],
+                'grade' => ['level' => match (strtoupper($phaseCode)) { 'A' => 2, 'B' => 4, 'C' => 6, default => 5 }],
                 'curriculum_version_id' => $version->id,
                 'curriculum_owner_id' => $registration->curriculum_owner_id,
                 'subject' => ['official_structure_id' => $subjectNode->id],
@@ -1211,6 +1211,75 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             (string) $mapping['tp']->id,
             (string) $mapping['atp']->id,
         ]);
+    }
+
+    public function test_docx_auto_mapping_and_bulk_import_support_deferred_assignment_for_all_phases(): void
+    {
+        foreach (['A', 'B', 'C'] as $phaseCode) {
+            $fixture = $this->createGuruAssignment();
+            $mapping = $this->seedDocxCurriculumMapping($fixture, true, $phaseCode);
+            $mapping['cp']->update(['description' => 'Ibadah fikih bersuci wudhu dan shalat']);
+            $mapping['tp']->update([
+                'title' => 'Memahami tata cara wudhu dalam ibadah',
+                'tenant_curriculum_registration_id' => null,
+            ]);
+            $mapping['atp']->update([
+                'title' => 'Mempraktikkan tahapan wudhu dengan benar',
+                'tenant_curriculum_registration_id' => null,
+            ]);
+
+            // Simulate a DEFERRED assignment: operational foreign keys are
+            // still nullable, while its immutable context snapshot identifies
+            // the official phase, grade, subject node and curriculum version.
+            $fixture['assignment']->forceFill([
+                'tenant_curriculum_registration_id' => null,
+                'multi_curriculum_version_id' => null,
+                'curriculum_owner_id' => null,
+                'curriculum_context_snapshot' => [
+                    'status' => 'DEFERRED',
+                    'phase' => ['code' => $phaseCode],
+                    'grade' => ['level' => match ($phaseCode) { 'A' => 2, 'B' => 4, 'C' => 6 }],
+                    'curriculum_version_id' => $mapping['version']->id,
+                    'curriculum_owner_id' => $fixture['tenant']->id,
+                    'subject' => ['official_structure_id' => $mapping['subjectNode']->id],
+                ],
+            ])->save();
+            $this->actingAs($fixture['user']);
+
+            $resolver = app(\App\Services\Questions\CurriculumAutoMappingResolver::class);
+            $options = $resolver->validatedOptionsForAssignment($fixture['assignment']);
+            $this->assertContains((string) $mapping['cp']->id, collect($options['cp_options'])->pluck('id')->all(), 'CP must resolve for FASE_' . $phaseCode);
+            $this->assertContains((string) $mapping['tp']->id, collect($options['outcome_options'])->pluck('id')->all(), 'TP must resolve for FASE_' . $phaseCode);
+            $this->assertContains((string) $mapping['atp']->id, collect($options['outcome_options'])->pluck('id')->all(), 'ATP must resolve for FASE_' . $phaseCode);
+
+            $resolved = $resolver->resolveValidated(
+                $fixture['assignment'],
+                'Jelaskan tata cara bersuci dan wudhu sebelum melaksanakan ibadah shalat.'
+            );
+            $this->assertSame([(string) $mapping['cp']->id], $resolved['cp_ids']);
+            $this->assertNotEmpty($resolved['outcome_ids']);
+
+            $result = $this->importDocxRows($fixture, [
+                $this->docxDraftRow([
+                    'cp_ids' => [(string) $mapping['cp']->id],
+                    'outcome_ids' => [(string) $mapping['tp']->id],
+                ]),
+            ], 'deferred-phase-' . $phaseCode);
+            $version = $this->draftVersionFromImport($result);
+
+            $this->assertSame(0, $result['pending_mapping_count']);
+            $this->assertSame('MAPPED', data_get($version->metadata, 'curriculum_mapping.status'));
+            $this->assertDatabaseHas('question_version_curriculum_mappings', [
+                'question_version_id' => $version->id,
+                'multi_learning_outcome_id' => $mapping['cp']->id,
+                'tenant_curriculum_registration_id' => $mapping['registration']->id,
+            ]);
+            $this->assertDatabaseHas('question_version_tenant_outcome_mappings', [
+                'question_version_id' => $version->id,
+                'tenant_learning_outcome_id' => $mapping['tp']->id,
+                'tenant_curriculum_registration_id' => $mapping['registration']->id,
+            ]);
+        }
     }
 
     public function test_docx_preview_keeps_manual_choices_when_validated_cp_match_is_ambiguous(): void
