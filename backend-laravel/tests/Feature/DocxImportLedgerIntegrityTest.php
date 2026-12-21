@@ -685,7 +685,7 @@ class DocxImportLedgerIntegrityTest extends TestCase
             'source_target' => 'word/media/image1.png',
             'relationship_id' => 'rId1',
         ];
-        $extractor = \Mockery::mock(DocxQuestionMediaExtractor::class);
+        $extractor = \Mockery::mock(new DocxQuestionMediaExtractor());
         $extractor->shouldReceive('extractForQuestions')->once()->andReturn([1 => [0 => $newPayload]]);
         $this->app->instance(DocxQuestionMediaExtractor::class, $extractor);
 
@@ -824,7 +824,7 @@ class DocxImportLedgerIntegrityTest extends TestCase
             'stem' => 'Pertanyaan ' . $sequence,
             'difficulty' => 'MEDIUM',
             'options' => [
-                ['option_key' => 'A', 'content' => 'Pilihan benar', 'is_correct' => false],
+                ['option_key' => 'A', 'content' => 'Pilihan benar', 'is_correct' => true],
                 ['option_key' => 'B', 'content' => 'Pilihan salah', 'is_correct' => false],
             ],
             'statements' => [],
