@@ -317,6 +317,16 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         }
     }
 
+    public function test_docx_option_preview_renders_plain_text_once_and_draft_banner_uses_html_emphasis(): void
+    {
+        $view = file_get_contents(resource_path('views/livewire/teacher/question-docx-import.blade.php'));
+
+        $this->assertStringContainsString("@if(preg_match('/^[^:|]+:", $view);
+        $this->assertStringContainsString('<x-questions.docx-option-content', $view);
+        $this->assertStringContainsString('<strong>Syarat penyimpanan DRAFT:</strong>', $view);
+        $this->assertStringNotContainsString('**Syarat penyimpanan DRAFT:**', $view);
+    }
+
     private function requireMySql8(): void
     {
         $this->assertSame('mysql', DB::getDriverName(), 'DOCX grouped-key persistence requires MySQL 8.');
