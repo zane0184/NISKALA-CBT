@@ -1036,9 +1036,25 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $fixture = $this->createGuruAssignment();
         $mapping = $this->seedDocxCurriculumMapping($fixture);
         $otherTenant = Tenant::factory()->create();
+        $foreignCurriculum = MultiCurriculum::create([
+            'tenant_id' => $otherTenant->id,
+            'code' => 'DOCX-FOREIGN-' . strtoupper(substr((string) $otherTenant->id, 0, 8)),
+            'name' => 'Foreign tenant synthetic curriculum',
+            'status' => 'ACTIVE',
+        ]);
+        $foreignVersion = MultiCurriculumVersion::create([
+            'tenant_id' => $otherTenant->id,
+            'multi_curriculum_id' => $foreignCurriculum->id,
+            'version_code' => 'DOCX-FOREIGN-1',
+            'title' => 'Foreign tenant synthetic version',
+            'effective_year' => 2026,
+            'status' => 'ACTIVE',
+            'is_official' => true,
+            'is_editable' => false,
+        ]);
         $foreignRegistration = TenantCurriculumRegistration::create([
             'tenant_id' => $otherTenant->id,
-            'multi_curriculum_version_id' => $mapping['version']->id,
+            'multi_curriculum_version_id' => $foreignVersion->id,
             'curriculum_owner_id' => $otherTenant->id,
             'status' => 'ACTIVE',
             'registered_at' => now(),
