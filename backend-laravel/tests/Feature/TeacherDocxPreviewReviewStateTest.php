@@ -1026,6 +1026,107 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame('AUTO_MAPPED', $questions[0]['mapping_status']);
     }
 
+    public function test_docx_preview_hydrate_restores_auto_mapping_dropdowns_and_valid_manual_choices(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture);
+        $mapping['cp']->update(['description' => 'Ibadah fikih bersuci wudhu dan shalat']);
+        $mapping['tp']->update(['title' => 'Memahami tata cara wudhu dalam ibadah']);
+        $mapping['atp']->update(['title' => 'Mempraktikkan tahapan wudhu dengan benar']);
+        $this->actingAs($fixture['user']);
+
+        $component = new QuestionDocxImport();
+        $component->selectedAssignmentId = (string) $fixture['assignment']->id;
+        $component->previewAssignmentId = (string) $fixture['assignment']->id;
+        $component->hasPreview = true;
+        $component->batchToken = (string) \\Illuminate\\Support\\Str::random(64);
+        (new \\ReflectionProperty($component, 'questions'))->setValue($component, [[
+            'source_number' => 15,
+            'stem' => 'Jelaskan tata cara bersuci dan wudhu sebelum melaksanakan ibadah shalat.',
+            'mapping_manual' => false,
+        ]]);
+        (new \\ReflectionMethod($component, 'reapplyCurriculumDefaults'))->invoke($component);
+
+        $this->assertSame((string) $mapping['cp']->id, $component->mappingCpSelections[0]);
+        $this->assertContains($component->mappingOutcomeSelections[0], [
+            (string) $mapping['tp']->id,
+            (string) $mapping['atp']->id,
+        ]);
+
+        // Simulate a subsequent Livewire request with dropdown properties
+        // absent/stale while the canonical question cache is intact.
+        $component->mappingCpSelections = [];
+        $component->mappingOutcomeSelections = [];
+        $component->hydrate();
+
+        $this->assertSame((string) $mapping['cp']->id, $component->mappingCpSelections[0]);
+        $this->assertContains($component->mappingOutcomeSelections[0], [
+            (string) $mapping['tp']->id,
+            (string) $mapping['atp']->id,
+        ]);
+        $this->assertSame([(string) $mapping['cp']->id], $component->questions[0]['mapping_cp_ids']);
+
+        // A valid teacher selection remains authoritative across cache restore.
+        $component->questions[0]['mapping_manual'] = true;
+        $component->questions[0]['mapping_cp_ids'] = [(string) $mapping['cp']->id];
+        $component->questions[0]['mapping_outcome_ids'] = [(string) $mapping['tp']->id];
+        \\Illuminate\\Support\\Facades\\Cache::put(
+            'teacher-docx-import:' . (string) $fixture['user']->id . ':' . $component->batchToken,
+            $component->questions,
+            now()->addMinutes(60)
+        );
+        $component->mappingCpSelections = [];
+        $component->mappingOutcomeSelections = [];
+        $component->hydrate();
+
+        $this->assertSame((string) $mapping['cp']->id, $component->mappingCpSelections[0]);
+        $this->assertSame((string) $mapping['tp']->id, $component->mappingOutcomeSelections[0]);
+        $this->assertSame([(string) $mapping['tp']->id], $component->questions[0]['mapping_outcome_ids']);
+    }
+
+    public function test_validated_registry_exposes_assignment_bound_tp_atp_options_for_active_assignment(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture);
+        $options = app(\\App\\Services\\Questions\\CurriculumAutoMappingResolver::class)
+            ->validatedOptionsForAssignment($fixture['assignment']);
+
+        $this->assertNotEmpty($options['cp_options']);
+        $this->assertNotEmpty($options['outcome_options']);
+        $this->assertContains((string) $mapping['tp']->id, collect($options['outcome_options'])->pluck('id')->map('strval')->all());
+        $this->assertContains((string) $mapping['atp']->id, collect($options['outcome_options'])->pluck('id')->map('strval')->all());
+        foreach ($options['outcome_options'] as $outcome) {
+            $this->assertSame((string) $mapping['cp']->id, (string) $outcome['parent_cp_id']);
+        }
+    }
+
+    public function test_empty_or_unmapped_assignment_registry_fails_closed_without_dropdown_fallback(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $this->seedDocxCurriculumMapping($fixture, false);
+        $this->actingAs($fixture['user']);
+
+        $resolver = app(\\App\\Services\\Questions\\CurriculumAutoMappingResolver::class);
+        $options = $resolver->validatedOptionsForAssignment($fixture['assignment']);
+        $this->assertSame([], $options['cp_options']);
+        $this->assertSame([], $options['outcome_options']);
+
+        $component = new QuestionDocxImport();
+        $component->selectedAssignmentId = (string) $fixture['assignment']->id;
+        (new \\ReflectionProperty($component, 'questions'))->setValue($component, [[
+            'source_number' => 1,
+            'stem' => 'Jelaskan tata cara bersuci dan wudhu sebelum melaksanakan ibadah shalat.',
+            'mapping_manual' => false,
+        ]]);
+        (new \\ReflectionMethod($component, 'reapplyCurriculumDefaults'))->invoke($component);
+
+        $this->assertSame([], $component->curriculumCpOptions);
+        $this->assertSame([], $component->curriculumOutcomeOptions);
+        $this->assertSame('', $component->mappingCpSelections[0]);
+        $this->assertSame('', $component->mappingOutcomeSelections[0]);
+        $this->assertSame('NOT_MAPPED', $component->questions[0]['mapping_status']);
+    }
+
     public function test_livewire_docx_parse_preview_populates_validated_cp_and_tp_atp_dropdown_state(): void
     {
         $fixture = $this->createGuruAssignment();
