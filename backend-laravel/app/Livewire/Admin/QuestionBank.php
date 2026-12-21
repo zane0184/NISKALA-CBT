@@ -645,6 +645,7 @@ class QuestionBank extends Component
             $preservedOptions = collect();
             $sourceVersionForMedia = null;
             $createdDraftFromPublished = false;
+            $copiedPublishedCurriculumMappings = false;
 
             if ($this->editingQuestionId) {
                 // Update Existing Question
@@ -862,16 +863,19 @@ class QuestionBank extends Component
                     $mappingCopy = $mapping->replicate();
                     $mappingCopy->question_version_id = $version->id;
                     $mappingCopy->save();
+                    $copiedPublishedCurriculumMappings = true;
                 }
                 foreach ($sourceVersionForMedia->tenantOutcomeMappings()->where('teacher_subject_assignment_id', $this->selectedAssignmentId)->get() as $mapping) {
                     $mappingCopy = $mapping->replicate();
                     $mappingCopy->question_version_id = $version->id;
                     $mappingCopy->save();
+                    $copiedPublishedCurriculumMappings = true;
                 }
                 foreach ($sourceVersionForMedia->structureMappings()->where('teacher_subject_assignment_id', $this->selectedAssignmentId)->get() as $mapping) {
                     $mappingCopy = $mapping->replicate();
                     $mappingCopy->question_version_id = $version->id;
                     $mappingCopy->save();
+                    $copiedPublishedCurriculumMappings = true;
                 }
 
                 foreach ($sourceVersionForMedia->media()->get() as $mediaAsset) {
@@ -898,7 +902,7 @@ class QuestionBank extends Component
             // A draft cloned from a PUBLISHED version already has an exact copy
             // of the selected assignment's immutable mappings. Do not re-resolve
             // or sync those copied rows during this content-only revision.
-            if (!$preserveExistingCurriculumMapping && !$createdDraftFromPublished) {
+            if (!$preserveExistingCurriculumMapping && !$copiedPublishedCurriculumMappings) {
                 $mappingResult = app(QuestionVersionCurriculumMappingService::class)->sync(
                     $version,
                     (string) $assignment->id,
