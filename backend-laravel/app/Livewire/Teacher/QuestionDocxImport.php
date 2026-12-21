@@ -1074,6 +1074,8 @@ class QuestionDocxImport extends Component
             // locators, media references, OOXML fragments, blocked features and
             // parser review reasons always come from the fresh server parse.
             $questionRow = $sourceRow;
+            // Selection was verified against server-side preview state; explicitly pass it to the fail-closed importer.
+            $questionRow['included'] = true;
             $questionRow['mapping_cp_ids'] = array_values($previewRow['mapping_cp_ids'] ?? []);
             $questionRow['mapping_outcome_ids'] = array_values($previewRow['mapping_outcome_ids'] ?? []);
             $questionRow['mapping_manual'] = (bool) ($previewRow['mapping_manual'] ?? false);
