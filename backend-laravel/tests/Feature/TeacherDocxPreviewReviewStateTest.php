@@ -1064,15 +1064,18 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             (string) $mapping['tp']->id,
             (string) $mapping['atp']->id,
         ]);
-        $this->assertSame([(string) $mapping['cp']->id], $component->questions[0]['mapping_cp_ids']);
+        $questionProperty = new \\ReflectionProperty($component, 'questions');
+        $restoredQuestions = $questionProperty->getValue($component);
+        $this->assertSame([(string) $mapping['cp']->id], $restoredQuestions[0]['mapping_cp_ids']);
 
         // A valid teacher selection remains authoritative across cache restore.
-        $component->questions[0]['mapping_manual'] = true;
-        $component->questions[0]['mapping_cp_ids'] = [(string) $mapping['cp']->id];
-        $component->questions[0]['mapping_outcome_ids'] = [(string) $mapping['tp']->id];
+        $restoredQuestions[0]['mapping_manual'] = true;
+        $restoredQuestions[0]['mapping_cp_ids'] = [(string) $mapping['cp']->id];
+        $restoredQuestions[0]['mapping_outcome_ids'] = [(string) $mapping['tp']->id];
+        $questionProperty->setValue($component, $restoredQuestions);
         \\Illuminate\\Support\\Facades\\Cache::put(
             'teacher-docx-import:' . (string) $fixture['user']->id . ':' . $component->batchToken,
-            $component->questions,
+            $restoredQuestions,
             now()->addMinutes(60)
         );
         $component->mappingCpSelections = [];
@@ -1081,7 +1084,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
 
         $this->assertSame((string) $mapping['cp']->id, $component->mappingCpSelections[0]);
         $this->assertSame((string) $mapping['tp']->id, $component->mappingOutcomeSelections[0]);
-        $this->assertSame([(string) $mapping['tp']->id], $component->questions[0]['mapping_outcome_ids']);
+        $this->assertSame([(string) $mapping['tp']->id], $questionProperty->getValue($component)[0]['mapping_outcome_ids']);
     }
 
     public function test_validated_registry_exposes_assignment_bound_tp_atp_options_for_active_assignment(): void
