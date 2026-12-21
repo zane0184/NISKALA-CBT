@@ -504,7 +504,7 @@ class QuestionDocxImport extends Component
             return ['cp_options' => [], 'outcome_options' => []];
         }
 
-        return app(CurriculumAutoMappingResolver::class)->optionsForAssignment($assignment);
+        return app(CurriculumAutoMappingResolver::class)->validatedOptionsForAssignment($assignment);
     }
 
     public function updatedMappingCpSelections(mixed $value, string $questionIndex): void
@@ -527,8 +527,11 @@ class QuestionDocxImport extends Component
         ];
         $allowedIds = collect($options)->pluck('id')->all();
         $ids = array_values(array_unique(array_filter(array_map('strval', $ids))));
-        abort_unless(count(array_diff($ids, $allowedIds)) === 0, 422,
-            'Pilihan kurikulum tidak sesuai dengan penugasan aktif.');
+        if (count(array_diff($ids, $allowedIds)) !== 0) {
+            throw ValidationException::withMessages([
+                'curriculumMapping' => 'Pilihan CP/TP/ATP tidak tersedia pada registry resmi untuk penugasan aktif ini.',
+            ]);
+        }
 
         $field = $mappingType === 'cp' ? 'mapping_cp_ids' : 'mapping_outcome_ids';
         $this->questions[$questionIndex][$field] = $ids;
@@ -544,7 +547,7 @@ class QuestionDocxImport extends Component
             return;
         }
         $resolver = app(CurriculumAutoMappingResolver::class);
-        $choices = $resolver->optionsForAssignment($assignment);
+        $choices = $resolver->validatedOptionsForAssignment($assignment);
         $this->curriculumCpOptions = $choices['cp_options'];
         $this->curriculumOutcomeOptions = $choices['outcome_options'];
         $allowedCpIds = collect($this->curriculumCpOptions)->pluck('id')->all();
@@ -554,7 +557,7 @@ class QuestionDocxImport extends Component
             if (!empty($question['mapping_manual'])) {
                 continue;
             }
-            $resolved = $resolver->resolve($assignment,
+            $resolved = $resolver->resolveValidated($assignment,
                 trim((string) ($question['stem'] ?? '') . ' ' . (string) data_get($question, 'stimulus.content', '')));
             $resolvedCpIds = $this->normalizeMappingIds($resolved['cp_ids'] ?? []);
             $resolvedOutcomeIds = $this->normalizeMappingIds($resolved['outcome_ids'] ?? []);
