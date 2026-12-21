@@ -1127,7 +1127,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame([], $component->curriculumOutcomeOptions);
         $this->assertSame('', $component->mappingCpSelections[0]);
         $this->assertSame('', $component->mappingOutcomeSelections[0]);
-        $emptyQuestion = (new \\ReflectionProperty($component, 'questions'))->getValue($component);
+        $emptyQuestion = (new \ReflectionProperty($component, 'questions'))->getValue($component);
         $this->assertSame('NOT_MAPPED', $emptyQuestion[0]['mapping_status']);
     }
 
