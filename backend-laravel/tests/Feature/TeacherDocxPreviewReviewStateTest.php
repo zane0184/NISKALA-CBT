@@ -974,7 +974,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         return $row;
     }
 
-    private function importDocxRows(array $fixture, array $rows, string $suffix): array
+    private function importDocxRows(array $fixture, array $rows, string $suffix, array $publishSequences = []): array
     {
         return app(DocxQuestionDraftImporter::class)->import(
             $rows,
@@ -985,7 +985,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             null,
             null,
             null,
-            [],
+            $publishSequences,
             false
         );
     }
@@ -1337,6 +1337,44 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame(0, DB::table('question_docx_import_batches')->count());
         $this->assertSame(0, Question::query()->count());
         $this->assertNotEmpty($mapping['cp']->id);
+    }
+
+    public function test_docx_bulk_save_keeps_publish_and_draft_questions_in_one_batch(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+
+        $publishRow = $this->docxDraftRow();
+        $draftRow = $this->docxDraftRow();
+        $draftRow['source_number'] = 2;
+        $draftRow['source_locator']['sequence'] = 2;
+        $draftRow['default_points'] = 50;
+
+        // Both rows are structurally valid. The teacher explicitly publishes
+        // the first and keeps the second as DRAFT; neither row may be lost
+        // because the batch contains mixed dispositions.
+        $result = $this->importDocxRows(
+            $fixture,
+            [$publishRow, $draftRow],
+            'bulk-save-publish-and-draft',
+            [1]
+        );
+
+        $this->assertSame(2, $result['imported']);
+        $this->assertSame(2, $result['question_count']);
+        $this->assertSame(1, $result['published']);
+        $this->assertSame(1, $result['draft']);
+        $this->assertSame(0, $result['needs_repair']);
+        $this->assertCount(2, $result['question_ids']);
+        $this->assertSame(2, DB::table('question_docx_import_items')->count());
+        $this->assertSame(1, QuestionVersion::query()
+            ->whereIn('question_id', $result['question_ids'])
+            ->where('status', 'PUBLISHED')
+            ->count());
+        $this->assertSame(1, QuestionVersion::query()
+            ->whereIn('question_id', $result['question_ids'])
+            ->where('status', 'DRAFT')
+            ->count());
     }
 
     public function test_docx_import_persists_valid_cp_tp_and_atp_mapping_relations(): void
