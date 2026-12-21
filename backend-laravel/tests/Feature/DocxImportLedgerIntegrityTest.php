@@ -787,7 +787,11 @@ class DocxImportLedgerIntegrityTest extends TestCase
     private function startDocxPreview(array $firstParse, array $secondParse)
     {
         $test = Livewire::test(QuestionDocxImport::class)
-            ->set('file', UploadedFile::fake()->createWithContent('regression.docx', 'docx-test-content'));
+            ->set('file', UploadedFile::fake()->create(
+                'regression.docx',
+                1,
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+            ));
         $component = $test->instance();
         $fileHash = hash_file('sha256', $component->file->getRealPath());
         $firstParse['file_sha256'] = $fileHash;
