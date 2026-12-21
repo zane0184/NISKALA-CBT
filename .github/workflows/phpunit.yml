@@ -177,6 +177,7 @@ jobs:
         run: ./vendor/bin/phpunit tests/Feature/QuestionBankCurriculumMappingFeatureTest.php
 
       - name: Run focused DOCX mapping validation regression
+        if: always()
         run: ./vendor/bin/phpunit tests/Unit/QuestionDocxImportMappingValidationTest.php
 
       - name: Run PHPUnit suite
