@@ -369,27 +369,69 @@ class CurriculumAutoMappingResolver
 
     public function resolveValidated(TeacherSubjectAssignment $assignment, string $questionText = ''): array
     {
-        $options = $this->validatedOptionsForAssignment($assignment);
-        $cpOptions = collect($options['cp_options']);
-        $outcomeOptions = collect($options['outcome_options']);
-        if ($cpOptions->isEmpty()) {
-            return ['cp_ids' => [], 'outcome_ids' => []];
+        $empty = ['cp_ids' => [], 'outcome_ids' => [], 'default_cp_id' => null, 'default_outcome_id' => null];
+        $text = trim($questionText);
+        if ($text === '') {
+            return $empty;
         }
-        $text = mb_strtolower(trim($questionText));
-        $cp = $cpOptions->sortByDesc(fn (array $row): int => $this->keywordScore($text, $row['label']))->first();
+
+        // Only score options returned by the strict assignment/registration/
+        // owner/version/official-subject validator. Never broaden this set.
+        $options = $this->validatedOptionsForAssignment($assignment);
+        $cp = $this->confidentMatch($text, $options['cp_options']);
+        if (!$cp) {
+            return $empty;
+        }
+
+        $linkedOutcomes = array_values(array_filter(
+            $options['outcome_options'],
+            static fn (array $row): bool => (string) ($row['parent_cp_id'] ?? '') === (string) $cp['id']
+        ));
+        $outcome = $this->confidentMatch($text, $linkedOutcomes);
         $cpId = (string) $cp['id'];
-        $outcomes = TenantLearningOutcome::withoutGlobalScopes()
-            ->where('tenant_id', (string) $assignment->tenant_id)
-            ->whereIn('id', $outcomeOptions->pluck('id')->all())
-            ->where('status', 'PUBLISHED')->where('is_current', true)
-            ->orderBy('sequence_number')->orderBy('id')->get();
-        $linked = $outcomes->where('parent_cp_id', $cpId);
-        $outcome = $linked->sortByDesc(fn (TenantLearningOutcome $row): int =>
-            $this->keywordScore($text, (string) $row->code.' '.(string) $row->title.' '.(string) $row->description)
-        )->first();
-        $outcomeId = $outcome ? (string) $outcome->id : null;
-        return ['cp_ids' => [$cpId], 'outcome_ids' => $outcomeId ? [$outcomeId] : [],
-            'default_cp_id' => $cpId, 'default_outcome_id' => $outcomeId];
+        $outcomeId = $outcome ? (string) $outcome['id'] : null;
+
+        return [
+            'cp_ids' => [$cpId],
+            'outcome_ids' => $outcomeId ? [$outcomeId] : [],
+            'default_cp_id' => $cpId,
+            'default_outcome_id' => $outcomeId,
+        ];
+    }
+
+    /**
+     * Return a validated candidate only when the text provides a meaningful,
+     * unambiguous signal. Ties and weak matches intentionally stay manual.
+     *
+     * @param array<int, array<string, mixed>> $candidates
+     * @return array<string, mixed>|null
+     */
+    private function confidentMatch(string $questionText, array $candidates): ?array
+    {
+        if ($candidates === []) {
+            return null;
+        }
+
+        $ranked = collect($candidates)
+            ->map(fn (array $candidate): array => [
+                'candidate' => $candidate,
+                'score' => $this->keywordScore(
+                    $questionText,
+                    (string) ($candidate['label'] ?? '')
+                ),
+            ])
+            ->sortByDesc('score')
+            ->values();
+
+        $best = $ranked->first();
+        $runnerUpScore = (int) ($ranked->get(1)['score'] ?? 0);
+
+        // A meaningful topic overlap and a clear lead are both required.
+        if (!$best || $best['score'] < 6 || ($best['score'] - $runnerUpScore) < 3) {
+            return null;
+        }
+
+        return $best['candidate'];
     }
 
     /** @return array{cp_ids: array<int, string>, outcome_ids: array<int, string>, default_cp_id: ?string, default_outcome_id: ?string} */
