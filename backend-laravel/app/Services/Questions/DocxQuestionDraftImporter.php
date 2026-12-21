@@ -99,9 +99,10 @@ class DocxQuestionDraftImporter
                 ]);
             }
 
+            // Missing include state is never interpreted as consent to import.
             $ready = array_values(array_filter(
                 $questions,
-                fn (array $question): bool => (bool) ($question['included'] ?? true)
+                fn (array $question): bool => in_array($question['included'] ?? null, [true, 1, '1'], true)
             ));
 
             if ($ready === []) {
@@ -354,10 +355,11 @@ class DocxQuestionDraftImporter
                     }
                     $fileName = (string) Str::uuid() . '.' . $payload['extension'];
                     $storagePath = "private/tenants/{$tenantId}/media/{$fileName}";
+                    // Register before writing so partial files are cleaned on rollback.
+                    $storedPaths[] = $storagePath;
                     if (!Storage::disk('local')->put($storagePath, $payload['bytes'])) {
                         throw ValidationException::withMessages(['docx' => 'Gagal menyimpan gambar soal ke penyimpanan privat madrasah.']);
                     }
-                    $storedPaths[] = $storagePath;
 
                     $media = MediaAsset::query()->create([
                         'tenant_id' => $tenantId,
@@ -437,10 +439,11 @@ class DocxQuestionDraftImporter
                         foreach (($mediaByQuestion[$sourceSequence]['options'][$option['option_key']] ?? []) as $optionMediaSequence => $payload) {
                             $fileName = (string) Str::uuid() . '.' . $payload['extension'];
                             $storagePath = "private/tenants/{$tenantId}/media/{$fileName}";
+                            // Register before writing so partial files are cleaned on rollback.
+                            $storedPaths[] = $storagePath;
                             if (!Storage::disk('local')->put($storagePath, $payload['bytes'])) {
                                 throw ValidationException::withMessages(['docx' => 'Gagal menyimpan gambar pilihan jawaban ke penyimpanan privat madrasah.']);
                             }
-                            $storedPaths[] = $storagePath;
                             $media = MediaAsset::query()->create([
                                 'tenant_id' => $tenantId,
                                 'owner_type' => 'QUESTION',
