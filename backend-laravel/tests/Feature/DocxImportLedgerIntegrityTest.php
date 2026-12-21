@@ -710,6 +710,9 @@ class DocxImportLedgerIntegrityTest extends TestCase
             'source_review_required' => false,
             'source_review_reasons' => [],
             'blocked_features' => [],
+            'mapping_manual' => true,
+            'mapping_cp_ids' => [],
+            'mapping_outcome_ids' => [],
             'import_action' => 'DRAFT',
             'included' => true,
         ];
