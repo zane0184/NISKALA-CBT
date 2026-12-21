@@ -169,10 +169,29 @@ class QuestionBank extends Component
                 ? implode("\n", array_values(array_filter($acceptedAnswers, 'is_string')))
                 : '';
             $this->defaultPoints = $version->default_points ?? 10.0;
-            $firstAssignmentMapping = $version->curriculumMappings->first() ?? $version->tenantOutcomeMappings->first();
             $mappingMetadata = $version->metadata['curriculum_mapping'] ?? [];
-            $this->selectedAssignmentId = $firstAssignmentMapping?->teacher_subject_assignment_id
-                ?? ($mappingMetadata['teacher_subject_assignment_id'] ?? '');
+            $mappedAssignmentIds = collect([
+                ...$version->curriculumMappings->pluck('teacher_subject_assignment_id')->all(),
+                ...$version->tenantOutcomeMappings->pluck('teacher_subject_assignment_id')->all(),
+                ...$version->structureMappings->pluck('teacher_subject_assignment_id')->all(),
+            ])->filter()->unique()->values();
+            $assignmentRows = collect($this->assignmentRowsForCurrentTeacher());
+            $subjectAssignmentRow = $assignmentRows->first(
+                fn (array $row): bool => (string) $row['assignment']->subject_id === (string) $question->subject_id
+                    && $mappedAssignmentIds->contains((string) $row['assignment']->id)
+            ) ?? $assignmentRows->first(
+                fn (array $row): bool => (string) $row['assignment']->subject_id === (string) $question->subject_id
+            );
+            $metadataAssignmentId = (string) ($mappingMetadata['teacher_subject_assignment_id'] ?? '');
+            $metadataAssignmentRow = $assignmentRows->first(
+                fn (array $row): bool => (string) $row['assignment']->id === $metadataAssignmentId
+                    && (string) $row['assignment']->subject_id === (string) $question->subject_id
+            );
+            $this->selectedAssignmentId = (string) (
+                $subjectAssignmentRow['assignment']->id
+                ?? $metadataAssignmentRow['assignment']->id
+                ?? ''
+            );
             $this->selectedCpIds = $version->curriculumMappings
                 ->where('teacher_subject_assignment_id', $this->selectedAssignmentId)
                 ->pluck('multi_learning_outcome_id')->all();
@@ -645,6 +664,7 @@ class QuestionBank extends Component
             $preservedOptions = collect();
             $sourceVersionForMedia = null;
             $createdDraftFromPublished = false;
+            $copiedPublishedCurriculumMappings = false;
 
             if ($this->editingQuestionId) {
                 // Update Existing Question
@@ -858,20 +878,23 @@ class QuestionBank extends Component
             // A new draft cloned from a published version receives its own
             // media pivots. The published version and its existing pivots remain untouched.
             if ($createdDraftFromPublished && $sourceVersionForMedia) {
-                foreach ($sourceVersionForMedia->curriculumMappings()->where('teacher_subject_assignment_id', $this->selectedAssignmentId)->get() as $mapping) {
+                foreach ($sourceVersionForMedia->curriculumMappings()->get() as $mapping) {
                     $mappingCopy = $mapping->replicate();
                     $mappingCopy->question_version_id = $version->id;
                     $mappingCopy->save();
+                    $copiedPublishedCurriculumMappings = true;
                 }
-                foreach ($sourceVersionForMedia->tenantOutcomeMappings()->where('teacher_subject_assignment_id', $this->selectedAssignmentId)->get() as $mapping) {
+                foreach ($sourceVersionForMedia->tenantOutcomeMappings()->get() as $mapping) {
                     $mappingCopy = $mapping->replicate();
                     $mappingCopy->question_version_id = $version->id;
                     $mappingCopy->save();
+                    $copiedPublishedCurriculumMappings = true;
                 }
-                foreach ($sourceVersionForMedia->structureMappings()->where('teacher_subject_assignment_id', $this->selectedAssignmentId)->get() as $mapping) {
+                foreach ($sourceVersionForMedia->structureMappings()->get() as $mapping) {
                     $mappingCopy = $mapping->replicate();
                     $mappingCopy->question_version_id = $version->id;
                     $mappingCopy->save();
+                    $copiedPublishedCurriculumMappings = true;
                 }
 
                 foreach ($sourceVersionForMedia->media()->get() as $mediaAsset) {
@@ -895,7 +918,10 @@ class QuestionBank extends Component
                 $this->selectedOutcomeIds = $resolved['outcome_ids'];
             }
 
-            if (!$preserveExistingCurriculumMapping) {
+            // A draft cloned from a PUBLISHED version already has exact copies
+            // of its immutable mappings across assignments. Do not re-resolve
+            // or sync those copied rows during this content-only revision.
+            if (!$preserveExistingCurriculumMapping && !$copiedPublishedCurriculumMappings) {
                 $mappingResult = app(QuestionVersionCurriculumMappingService::class)->sync(
                     $version,
                     (string) $assignment->id,

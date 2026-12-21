@@ -549,6 +549,122 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
             'tenant_learning_outcome_id' => $projectionB,
         ]);
 
+        // Editing a published question creates a new DRAFT version and copies
+        // its curriculum mappings without mutating the published version.
+        $publishedVersion = $editedVersion;
+        $publishedCurriculumMappingsBefore = $publishedVersion->curriculumMappings()
+            ->get()->map(fn ($mapping) => $mapping->getAttributes())->all();
+        $publishedOutcomeMappingsBefore = $publishedVersion->tenantOutcomeMappings()
+            ->get()->map(fn ($mapping) => $mapping->getAttributes())->all();
+        $publishedStructureMappingsBefore = $publishedVersion->structureMappings()
+            ->get()->map(fn ($mapping) => $mapping->getAttributes())->all();
+        $publishedVersion->update(['status' => 'PUBLISHED']);
+        $question->update(['status' => 'PUBLISHED']);
+
+        $component->call('openEditModal', $question->id)
+            ->assertSet('editingQuestionVersionStatus', 'PUBLISHED')
+            ->assertSet('selectedAssignmentId', $assignmentB->id)
+            ->set('stem', 'Soal revisi pada versi baru.')
+            ->call('saveQuestion')
+            ->assertHasNoErrors();
+
+        $question->refresh();
+        $newDraftVersion = $question->currentVersion()->firstOrFail();
+        $this->assertNotSame($publishedVersion->id, $newDraftVersion->id);
+        $this->assertSame('DRAFT', $newDraftVersion->status);
+        $this->assertSame('PUBLISHED', $publishedVersion->fresh()->status);
+        $this->assertDatabaseHas('question_version_curriculum_mappings', [
+            'question_version_id' => $newDraftVersion->id,
+            'multi_learning_outcome_id' => $fixture['cpIds'][$subjectA->id],
+        ]);
+        $this->assertDatabaseHas('question_version_curriculum_mappings', [
+            'question_version_id' => $newDraftVersion->id,
+            'multi_learning_outcome_id' => $fixture['cpIds'][$subjectB->id],
+        ]);
+        $this->assertDatabaseHas('question_version_tenant_outcome_mappings', [
+            'question_version_id' => $newDraftVersion->id,
+            'tenant_learning_outcome_id' => $projectionA,
+        ]);
+        $this->assertDatabaseHas('question_version_tenant_outcome_mappings', [
+            'question_version_id' => $newDraftVersion->id,
+            'tenant_learning_outcome_id' => $projectionB,
+        ]);
+        $this->assertDatabaseHas('question_version_curriculum_mappings', [
+            'question_version_id' => $publishedVersion->id,
+            'multi_learning_outcome_id' => $fixture['cpIds'][$subjectB->id],
+        ]);
+
+        $draftCurriculumMappingsBeforePublish = $newDraftVersion->curriculumMappings()
+            ->get()->map(fn ($mapping) => $mapping->getAttributes())->all();
+        $draftOutcomeMappingsBeforePublish = $newDraftVersion->tenantOutcomeMappings()
+            ->get()->map(fn ($mapping) => $mapping->getAttributes())->all();
+        $draftStructureMappingsBeforePublish = $newDraftVersion->structureMappings()
+            ->get()->map(fn ($mapping) => $mapping->getAttributes())->all();
+
+        $component->call('publishQuestion', $question->id, false)->assertHasNoErrors();
+
+        $question->refresh();
+        $newPublishedVersion = $question->currentVersion()->firstOrFail();
+        $this->assertSame($newDraftVersion->id, $newPublishedVersion->id);
+        $this->assertSame('PUBLISHED', $newPublishedVersion->status);
+        $this->assertSame('PUBLISHED', $publishedVersion->fresh()->status);
+        $this->assertFalse((bool) $publishedVersion->fresh()->is_current);
+        $this->assertSame(
+            $publishedCurriculumMappingsBefore,
+            $publishedVersion->fresh()->curriculumMappings()->get()->map(fn ($mapping) => $mapping->getAttributes())->all()
+        );
+        $this->assertSame(
+            $publishedOutcomeMappingsBefore,
+            $publishedVersion->fresh()->tenantOutcomeMappings()->get()->map(fn ($mapping) => $mapping->getAttributes())->all()
+        );
+        $this->assertSame(
+            $publishedStructureMappingsBefore,
+            $publishedVersion->fresh()->structureMappings()->get()->map(fn ($mapping) => $mapping->getAttributes())->all()
+        );
+        $this->assertSame(
+            $draftCurriculumMappingsBeforePublish,
+            $newPublishedVersion->curriculumMappings()->get()->map(fn ($mapping) => $mapping->getAttributes())->all()
+        );
+        $this->assertSame(
+            $draftOutcomeMappingsBeforePublish,
+            $newPublishedVersion->tenantOutcomeMappings()->get()->map(fn ($mapping) => $mapping->getAttributes())->all()
+        );
+        $this->assertSame(
+            $draftStructureMappingsBeforePublish,
+            $newPublishedVersion->structureMappings()->get()->map(fn ($mapping) => $mapping->getAttributes())->all()
+        );
+
+        // A DOCX question without CP/TP remains explicitly NOT_MAPPED.
+        $unmappedQuestion = Question::create([
+            'tenant_id' => $tenant->id,
+            'owner_type' => 'SUBJECT',
+            'owner_user_id' => null,
+            'question_code' => 'INTEGRATION-DOCX-NOT-MAPPED',
+            'status' => 'DRAFT',
+            'subject_id' => $subjectC->id,
+            'created_by' => $teacher->id,
+            'updated_by' => $teacher->id,
+        ]);
+        $unmappedVersion = $unmappedQuestion->versions()->create([
+            'major_version' => 1,
+            'minor_version' => 0,
+            'question_type' => 'MULTIPLE_CHOICE',
+            'stem' => 'Soal tanpa pemetaan kurikulum.',
+            'default_points' => 10,
+            'status' => 'DRAFT',
+            'is_current' => true,
+            'created_by' => $teacher->id,
+        ]);
+        $unmappedResult = app(\App\Services\TeacherPortal\QuestionVersionCurriculumMappingService::class)
+            ->sync($unmappedVersion, (string) $assignmentC->id, [], []);
+        $this->assertSame('NOT_MAPPED', $unmappedResult['status']);
+        $this->assertDatabaseMissing('question_version_curriculum_mappings', [
+            'question_version_id' => $unmappedVersion->id,
+        ]);
+        $this->assertDatabaseMissing('question_version_tenant_outcome_mappings', [
+            'question_version_id' => $unmappedVersion->id,
+        ]);
+
         // A subject with no verified master structure remains honestly empty.
         Livewire::test(QuestionBank::class)
             ->call('openCreateModal')
