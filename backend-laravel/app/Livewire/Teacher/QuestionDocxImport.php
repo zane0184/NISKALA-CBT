@@ -956,9 +956,7 @@ class QuestionDocxImport extends Component
         $this->hasPreview = true;
         $this->batchToken = Str::random(64);
         $this->persistQuestionCache();
-        if ($this->requiresSectionSplit && $this->selectedSection !== null) {
-            $this->rebalanceSelectedWeights();
-        }
+        $this->rebalanceSelectedWeights();
     }
 
     public function importQuestions()
