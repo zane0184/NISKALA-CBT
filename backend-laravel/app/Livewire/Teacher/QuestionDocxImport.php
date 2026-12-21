@@ -609,20 +609,30 @@ class QuestionDocxImport extends Component
             if (!empty($question['mapping_manual'])) {
                 // Manual selections are authoritative while they remain in
                 // the current assignment's validated option set.
-                $cpIds = $this->normalizeMappingIds($question['mapping_cp_ids'] ?? []);
-                $outcomeIds = $this->normalizeMappingIds($question['mapping_outcome_ids'] ?? []);
-                $cpIds = $this->normalizeMappingIds(array_intersect($cpIds, $allowedCpIds));
-                $outcomeIds = $this->normalizeMappingIds(array_filter(
-                    $outcomeIds,
+                $requestedCpIds = $this->normalizeMappingIds($question['mapping_cp_ids'] ?? []);
+                $requestedOutcomeIds = $this->normalizeMappingIds($question['mapping_outcome_ids'] ?? []);
+                $validCpIds = $this->normalizeMappingIds(array_intersect($requestedCpIds, $allowedCpIds));
+                $validOutcomeIds = $this->normalizeMappingIds(array_filter(
+                    $requestedOutcomeIds,
                     fn (string $id): bool => collect($this->curriculumOutcomeOptions)->contains(
                         fn (array $row): bool => (string) $row['id'] === $id
-                            && in_array((string) ($row['parent_cp_id'] ?? ''), $cpIds, true)
+                            && in_array((string) ($row['parent_cp_id'] ?? ''), $validCpIds, true)
                     )
                 ));
-                $this->questions[$index]['mapping_cp_ids'] = $cpIds;
-                $this->questions[$index]['mapping_outcome_ids'] = $outcomeIds;
-                $this->mappingCpSelections[$index] = $cpIds[0] ?? '';
-                $this->mappingOutcomeSelections[$index] = $outcomeIds[0] ?? '';
+
+                // Keep the teacher's original request in the server-side import
+                // payload so an invalid/partial manual pair is recorded as
+                // PENDING_TEACHER by the importer, never silently downgraded to
+                // NOT_MAPPED. Dropdowns expose only currently validated choices.
+                // When a CP is present, discard TP/ATP values whose parent does
+                // not match a validated selected CP. With no CP, retain an
+                // outcome-only request as an unresolved partial pair.
+                $this->questions[$index]['mapping_cp_ids'] = $requestedCpIds;
+                $this->questions[$index]['mapping_outcome_ids'] = $requestedCpIds === []
+                    ? $requestedOutcomeIds
+                    : $validOutcomeIds;
+                $this->mappingCpSelections[$index] = $validCpIds[0] ?? '';
+                $this->mappingOutcomeSelections[$index] = $validOutcomeIds[0] ?? '';
                 $this->questions[$index]['mapping_status'] = 'MANUAL_SELECTION';
                 continue;
             }
