@@ -169,10 +169,29 @@ class QuestionBank extends Component
                 ? implode("\n", array_values(array_filter($acceptedAnswers, 'is_string')))
                 : '';
             $this->defaultPoints = $version->default_points ?? 10.0;
-            $firstAssignmentMapping = $version->curriculumMappings->first() ?? $version->tenantOutcomeMappings->first();
             $mappingMetadata = $version->metadata['curriculum_mapping'] ?? [];
-            $this->selectedAssignmentId = $firstAssignmentMapping?->teacher_subject_assignment_id
-                ?? ($mappingMetadata['teacher_subject_assignment_id'] ?? '');
+            $mappedAssignmentIds = collect([
+                ...$version->curriculumMappings->pluck('teacher_subject_assignment_id')->all(),
+                ...$version->tenantOutcomeMappings->pluck('teacher_subject_assignment_id')->all(),
+                ...$version->structureMappings->pluck('teacher_subject_assignment_id')->all(),
+            ])->filter()->unique()->values();
+            $assignmentRows = collect($this->assignmentRowsForCurrentTeacher());
+            $subjectAssignmentRow = $assignmentRows->first(
+                fn (array $row): bool => (string) $row['assignment']->subject_id === (string) $question->subject_id
+                    && $mappedAssignmentIds->contains((string) $row['assignment']->id)
+            ) ?? $assignmentRows->first(
+                fn (array $row): bool => (string) $row['assignment']->subject_id === (string) $question->subject_id
+            );
+            $metadataAssignmentId = (string) ($mappingMetadata['teacher_subject_assignment_id'] ?? '');
+            $metadataAssignmentRow = $assignmentRows->first(
+                fn (array $row): bool => (string) $row['assignment']->id === $metadataAssignmentId
+                    && (string) $row['assignment']->subject_id === (string) $question->subject_id
+            );
+            $this->selectedAssignmentId = (string) (
+                $subjectAssignmentRow['assignment']->id
+                ?? $metadataAssignmentRow['assignment']->id
+                ?? ''
+            );
             $this->selectedCpIds = $version->curriculumMappings
                 ->where('teacher_subject_assignment_id', $this->selectedAssignmentId)
                 ->pluck('multi_learning_outcome_id')->all();
