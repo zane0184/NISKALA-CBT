@@ -352,14 +352,22 @@ class QuestionDocxImport extends Component
 
         $allowed = [
             'question_type', 'stem', 'difficulty', 'explanation', 'answer_key_confirmed',
-            'publish_on_import', 'included', 'accepted_answers', 'stimulus.content',
+            'publish_on_import', 'included', 'accepted_answers', 'stimulus.content', 'default_points',
         ];
         $isNestedOption = preg_match('/^options\.\d+\.(?:content|is_correct)$/', $field) === 1;
         $isNestedStatement = preg_match('/^statements\.\d+\.(?:text|is_true)$/', $field) === 1;
         $isNestedMatching = preg_match('/^matching_pairs\.\d+\.(?:left|right)$/', $field) === 1;
         abort_unless(in_array($field, $allowed, true) || $isNestedOption || $isNestedStatement || $isNestedMatching, 422);
 
-        if ($field === 'publish_on_import') {
+        if ($field === 'default_points') {
+            if (!is_numeric($value) || !is_finite((float) $value) || (float) $value < 0 || (float) $value > 1000) {
+                throw ValidationException::withMessages(['docx' => 'Bobot soal harus berupa angka antara 0 dan 1000.']);
+            }
+            $this->questions[$questionIndex]['default_points'] = round((float) $value, 2);
+            $this->questions[$questionIndex]['default_points_manual'] = true;
+        } elseif ($field === 'included') {
+            $this->questions[$questionIndex]['included'] = in_array($value, [true, 1, '1', 'true', 'on'], true);
+        } elseif ($field === 'publish_on_import') {
             $value = in_array($value, [true, 1, '1', 'true', 'on'], true);
             $this->questions[$questionIndex]['publish_on_import'] = $value;
             $this->questions[$questionIndex]['import_action'] = $value ? 'PUBLISH' : 'DRAFT';
@@ -402,7 +410,11 @@ class QuestionDocxImport extends Component
             }
         }
 
-        $this->persistQuestionCache();
+        if ($field === 'included' || $field === 'default_points') {
+            $this->rebalanceSelectedWeights();
+        } else {
+            $this->persistQuestionCache();
+        }
     }
 
     private function authorizeAccess(): void
@@ -749,19 +761,46 @@ class QuestionDocxImport extends Component
         abort_unless($this->hasPreview, 409, 'Buat preview dokumen terlebih dahulu.');
 
         $selectedIndexes = [];
+        $manualIndexes = [];
         foreach ($this->questions as $index => $question) {
             $belongsToSelectedSection = !$this->requiresSectionSplit
                 || ($question['source_section'] ?? null) === $this->selectedSection;
-            if (!$belongsToSelectedSection) {
+            if (!$belongsToSelectedSection || empty($question['included'])) {
                 continue;
             }
 
-            $selectedIndexes[] = $index;
+            if (!empty($question['default_points_manual'])) {
+                $manualIndexes[] = $index;
+            } else {
+                $selectedIndexes[] = $index;
+            }
         }
 
-        $weights = app(DocxQuestionPublicationRules::class)->distributeDefaultPoints(count($selectedIndexes));
-        foreach ($selectedIndexes as $position => $questionIndex) {
-            $this->questions[$questionIndex]['default_points'] = $weights[$position];
+        $manualCents = 0;
+        foreach ($manualIndexes as $questionIndex) {
+            $manualCents += (int) round((float) ($this->questions[$questionIndex]['default_points'] ?? 0) * 100);
+        }
+        if ($manualCents > 10000) {
+            throw ValidationException::withMessages(['docx' => 'Total bobot manual soal terpilih tidak boleh melebihi 100 poin.']);
+        }
+
+        if ($selectedIndexes === []) {
+            if ($manualIndexes !== [] && $manualCents !== 10000) {
+                throw ValidationException::withMessages(['docx' => 'Atur bobot manual soal terpilih hingga tepat 100 poin, atau sisakan soal otomatis untuk dibagi.']);
+            }
+        } elseif ($manualIndexes === []) {
+            $weights = app(DocxQuestionPublicationRules::class)->distributeDefaultPoints(count($selectedIndexes));
+            foreach ($selectedIndexes as $position => $questionIndex) {
+                $this->questions[$questionIndex]['default_points'] = $weights[$position];
+            }
+        } else {
+            $remainingCents = 10000 - $manualCents;
+            $baseCents = intdiv($remainingCents, count($selectedIndexes));
+            $remainderCents = $remainingCents % count($selectedIndexes);
+            foreach ($selectedIndexes as $position => $questionIndex) {
+                $this->questions[$questionIndex]['default_points'] =
+                    ($baseCents + ($position < $remainderCents ? 1 : 0)) / 100;
+            }
         }
         $this->persistQuestionCache();
     }
@@ -819,6 +858,7 @@ class QuestionDocxImport extends Component
             $question['publish_on_import'] = true;
             $question['difficulty'] = $question['difficulty'] ?? 'MEDIUM';
             $question['default_points'] = 0.0;
+            $question['default_points_manual'] = false;
             $question['explanation'] = '';
             // A clear, explicit source key is authoritative and is applied automatically.
             // Missing or ambiguous keys remain unset and are routed to repair.
@@ -916,9 +956,7 @@ class QuestionDocxImport extends Component
         $this->hasPreview = true;
         $this->batchToken = Str::random(64);
         $this->persistQuestionCache();
-        if ($this->requiresSectionSplit && $this->selectedSection !== null) {
-            $this->rebalanceSelectedWeights();
-        }
+        $this->rebalanceSelectedWeights();
     }
 
     public function importQuestions()
@@ -973,8 +1011,39 @@ class QuestionDocxImport extends Component
         // The parser output is the authority for source identity and unsupported
         // features. Livewire state is used only for explicit teacher edits and
         // include/exclude choices; its READY/NEEDS_REVIEW status is never trusted.
+        if ($requiresSectionSelection !== $this->requiresSectionSplit) {
+            throw ValidationException::withMessages([
+                'docx' => 'Struktur bagian pada preview tidak cocok dengan hasil pembacaan ulang dokumen. Buat preview baru.',
+            ]);
+        }
+
         $freshQuestions = collect($freshParse['questions'] ?? []);
-        $previewBySequence = collect($this->questions)->keyBy(
+        $previewRowsForSection = collect($this->questions)->filter(
+            fn (array $question): bool => !$requiresSectionSelection
+                || ($question['source_section'] ?? null) === $this->selectedSection
+        );
+        $freshRowsForSection = $freshQuestions->filter(
+            fn (array $question): bool => !$requiresSectionSelection
+                || ($question['source_section'] ?? null) === $this->selectedSection
+        );
+        $previewSequences = $previewRowsForSection
+            ->map(fn (array $question): int => (int) ($question['source_locator']['sequence'] ?? 0))
+            ->values()->all();
+        $freshSequences = $freshRowsForSection
+            ->map(fn (array $question): int => (int) ($question['source_locator']['sequence'] ?? 0))
+            ->values()->all();
+        sort($previewSequences);
+        sort($freshSequences);
+        if (count($previewSequences) !== count($freshSequences)
+            || count(array_unique($previewSequences)) !== count($previewSequences)
+            || count(array_unique($freshSequences)) !== count($freshSequences)
+            || $previewSequences !== $freshSequences) {
+            throw ValidationException::withMessages([
+                'docx' => 'Jumlah atau himpunan urutan soal pada preview berubah dibanding pembacaan ulang dokumen. Buat preview baru.',
+            ]);
+        }
+
+        $previewBySequence = $previewRowsForSection->keyBy(
             fn (array $question): int => (int) ($question['source_locator']['sequence'] ?? 0)
         );
 
@@ -1005,6 +1074,8 @@ class QuestionDocxImport extends Component
             // locators, media references, OOXML fragments, blocked features and
             // parser review reasons always come from the fresh server parse.
             $questionRow = $sourceRow;
+            // Selection was verified against server-side preview state; explicitly pass it to the fail-closed importer.
+            $questionRow['included'] = true;
             $questionRow['mapping_cp_ids'] = array_values($previewRow['mapping_cp_ids'] ?? []);
             $questionRow['mapping_outcome_ids'] = array_values($previewRow['mapping_outcome_ids'] ?? []);
             $questionRow['mapping_manual'] = (bool) ($previewRow['mapping_manual'] ?? false);

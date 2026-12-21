@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Contexts\TenantContext;
 use App\Livewire\Admin\QuestionBank;
+use App\Livewire\Teacher\QuestionDocxImport;
 use App\Models\AcademicYear;
 use App\Models\AuditLog;
 use App\Models\Curriculum;
@@ -21,10 +22,15 @@ use App\Models\TeacherProfile;
 use App\Models\TeacherSubjectAssignment;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\AuditService;
 use App\Services\Questions\DocxQuestionDraftImporter;
+use App\Services\Questions\DocxQuestionMediaExtractor;
+use App\Services\Questions\DocxQuestionParser;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -503,6 +509,335 @@ class DocxImportLedgerIntegrityTest extends TestCase
             $sharedStimuli->last()['group_id'] ?? null,
             'Questions in one reading group must persist the same shared-stimulus identity.'
         );
+    }
+
+    
+    public function test_rebalance_uses_only_included_questions_and_preserves_manual_weights(): void
+    {
+        $this->requireMySql8();
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+
+        $test = Livewire::test(QuestionDocxImport::class);
+        $component = $test->instance();
+        $property = new \ReflectionProperty(QuestionDocxImport::class, 'questions');
+        $property->setAccessible(true);
+        $property->setValue($component, [
+            ['source_locator' => ['sequence' => 1], 'source_section' => 'Matematika', 'included' => true, 'default_points' => 0, 'default_points_manual' => false],
+            ['source_locator' => ['sequence' => 2], 'source_section' => 'Matematika', 'included' => true, 'default_points' => 20, 'default_points_manual' => false],
+            ['source_locator' => ['sequence' => 3], 'source_section' => 'Matematika', 'included' => false, 'default_points' => 25, 'default_points_manual' => false],
+            ['source_locator' => ['sequence' => 4], 'source_section' => 'IPAS', 'included' => true, 'default_points' => 40, 'default_points_manual' => false],
+        ]);
+        $component->hasPreview = true;
+        $component->requiresSectionSplit = true;
+        $component->selectedSection = 'Matematika';
+
+        $component->updateQuestionField(0, 'default_points', 30);
+
+        $questions = $property->getValue($component);
+        $this->assertSame(30.0, (float) $questions[0]['default_points']);
+        $this->assertSame(70.0, (float) $questions[1]['default_points']);
+        $this->assertSame(25.0, (float) $questions[2]['default_points'], 'Unchecked rows must not be rebalanced.');
+        $this->assertSame(40.0, (float) $questions[3]['default_points'], 'Other sections must remain untouched.');
+        $this->assertSame(100.0, (float) $questions[0]['default_points'] + (float) $questions[1]['default_points']);
+    }
+
+    public function test_importer_rejects_missing_included_flag_instead_of_defaulting_to_selected(): void
+    {
+        $this->requireMySql8();
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+        $row = [
+            'source_number' => 1,
+            'source_locator' => ['sequence' => 1],
+            'question_type' => 'MULTIPLE_CHOICE',
+            'stem' => 'Soal tanpa status pilihan.',
+            'difficulty' => 'MEDIUM',
+            'options' => [
+                ['option_key' => 'A', 'content' => 'Benar', 'is_correct' => true],
+                ['option_key' => 'B', 'content' => 'Salah', 'is_correct' => false],
+            ],
+            'default_points' => 100,
+            'answer_key_confirmed' => true,
+            'import_action' => 'DRAFT',
+        ];
+
+        try {
+            app(DocxQuestionDraftImporter::class)->import(
+                [$row],
+                str_repeat('e', 64),
+                (string) $fixture['assignment']->id,
+                [],
+                [],
+                null,
+                null,
+                null,
+                []
+            );
+            $this->fail('A row without an explicit included=true flag must not be imported.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('Pilih minimal satu soal', (string) collect($exception->errors())->flatten()->first());
+        }
+
+        $this->assertSame(0, Question::query()->count());
+        $this->assertSame(0, DB::table('question_docx_import_batches')->count());
+    }
+
+    public function test_import_persists_option_order_and_explicit_answer_keys_for_pg_pgk_and_true_false(): void
+    {
+        $this->requireMySql8();
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+
+        $base = [
+            'difficulty' => 'MEDIUM',
+            'statements' => [],
+            'default_points' => 10,
+            'explanation' => null,
+            'answer_key_confirmed' => true,
+            'source_review_required' => false,
+            'source_review_reasons' => [],
+            'blocked_features' => [],
+            'import_action' => 'DRAFT',
+            'included' => true,
+        ];
+        $rows = [
+            array_merge($base, [
+                'source_number' => 1,
+                'source_locator' => ['sequence' => 1],
+                'question_type' => 'MULTIPLE_CHOICE',
+                'stem' => 'PG',
+                'options' => [
+                    ['option_key' => 'A', 'content' => 'Satu', 'is_correct' => false],
+                    ['option_key' => 'B', 'content' => 'Dua', 'is_correct' => true],
+                    ['option_key' => 'C', 'content' => 'Tiga', 'is_correct' => false],
+                ],
+            ]),
+            array_merge($base, [
+                'source_number' => 2,
+                'source_locator' => ['sequence' => 2],
+                'question_type' => 'MULTIPLE_RESPONSE',
+                'stem' => 'PGK',
+                'options' => [
+                    ['option_key' => 'A', 'content' => 'Satu', 'is_correct' => true],
+                    ['option_key' => 'B', 'content' => 'Dua', 'is_correct' => false],
+                    ['option_key' => 'C', 'content' => 'Tiga', 'is_correct' => true],
+                ],
+            ]),
+            array_merge($base, [
+                'source_number' => 3,
+                'source_locator' => ['sequence' => 3],
+                'question_type' => 'TRUE_FALSE',
+                'stem' => 'Benar atau salah',
+                'options' => [
+                    ['option_key' => 'A', 'content' => 'BENAR', 'is_correct' => false],
+                    ['option_key' => 'B', 'content' => 'SALAH', 'is_correct' => true],
+                ],
+            ]),
+        ];
+
+        $result = app(DocxQuestionDraftImporter::class)->import(
+            $rows,
+            str_repeat('f', 64),
+            (string) $fixture['assignment']->id,
+            [],
+            [],
+            null,
+            null,
+            null,
+            []
+        );
+
+        $this->assertSame(3, $result['question_count']);
+        $versions = QuestionVersion::query()->orderBy('question_type')->get()->keyBy('question_type');
+        $this->assertSame(['A', 'B', 'C'], QuestionOption::query()
+            ->where('question_version_id', $versions['MULTIPLE_CHOICE']->id)->orderBy('sequence')->pluck('option_key')->all());
+        $this->assertSame(['B'], QuestionOption::query()
+            ->where('question_version_id', $versions['MULTIPLE_CHOICE']->id)->where('is_correct', true)->orderBy('sequence')->pluck('option_key')->all());
+        $this->assertSame(['A', 'B', 'C'], QuestionOption::query()
+            ->where('question_version_id', $versions['MULTIPLE_RESPONSE']->id)->orderBy('sequence')->pluck('option_key')->all());
+        $this->assertSame(['A', 'C'], QuestionOption::query()
+            ->where('question_version_id', $versions['MULTIPLE_RESPONSE']->id)->where('is_correct', true)->orderBy('sequence')->pluck('option_key')->all());
+        $this->assertSame(['A', 'B'], QuestionOption::query()
+            ->where('question_version_id', $versions['TRUE_FALSE']->id)->orderBy('sequence')->pluck('option_key')->all());
+        $this->assertSame(['B'], QuestionOption::query()
+            ->where('question_version_id', $versions['TRUE_FALSE']->id)->where('is_correct', true)->orderBy('sequence')->pluck('option_key')->all());
+    }
+
+    public function test_import_rollback_removes_new_media_but_preserves_preexisting_media_file(): void
+    {
+        $this->requireMySql8();
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+        Storage::fake('local');
+        $legacyPath = 'private/tenants/' . $fixture['tenant']->id . '/media/legacy-existing.png';
+        Storage::disk('local')->put($legacyPath, 'legacy-media');
+
+        $docxPath = tempnam(sys_get_temp_dir(), 'docx-media-rollback-');
+        $this->assertNotFalse($docxPath);
+        file_put_contents($docxPath, 'test-docx-container');
+        $newPayload = [
+            'bytes' => 'new-media-bytes',
+            'extension' => 'png',
+            'mime_type' => 'image/png',
+            'file_size' => 15,
+            'sha256' => hash('sha256', 'new-media-bytes'),
+            'source_target' => 'word/media/image1.png',
+            'relationship_id' => 'rId1',
+        ];
+        $extractor = \Mockery::mock(new DocxQuestionMediaExtractor());
+        $extractor->shouldReceive('extractForQuestions')->once()->andReturn([1 => [0 => $newPayload]]);
+        $this->app->instance(DocxQuestionMediaExtractor::class, $extractor);
+
+        $audit = \Mockery::mock(AuditService::class);
+        $audit->shouldReceive('log')->once()->andThrow(new RuntimeException('force rollback after media write'));
+        $this->app->instance(AuditService::class, $audit);
+
+        $row = [
+            'source_number' => 1,
+            'source_locator' => ['sequence' => 1],
+            'question_type' => 'MULTIPLE_CHOICE',
+            'stem' => 'Perhatikan gambar.',
+            'difficulty' => 'MEDIUM',
+            'options' => [
+                ['option_key' => 'A', 'content' => 'Benar', 'is_correct' => true],
+                ['option_key' => 'B', 'content' => 'Salah', 'is_correct' => false],
+            ],
+            'statements' => [],
+            'source_fragments' => [['kind' => 'IMAGE_REFERENCE', 'xml' => '<a:blip r:embed="rId1"/>']],
+            'default_points' => 100,
+            'answer_key_confirmed' => true,
+            'source_review_required' => false,
+            'source_review_reasons' => [],
+            'blocked_features' => [],
+            'mapping_manual' => true,
+            'mapping_cp_ids' => [],
+            'mapping_outcome_ids' => [],
+            'import_action' => 'DRAFT',
+            'included' => true,
+        ];
+
+        try {
+            app(DocxQuestionDraftImporter::class)->import(
+                [$row],
+                str_repeat('1', 64),
+                (string) $fixture['assignment']->id,
+                [],
+                [],
+                null,
+                null,
+                $docxPath,
+                []
+            );
+            $this->fail('The forced audit exception must roll back the import.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('force rollback after media write', $exception->getMessage());
+        } finally {
+            @unlink($docxPath);
+        }
+
+        $this->assertTrue(Storage::disk('local')->exists($legacyPath));
+        $this->assertSame('legacy-media', Storage::disk('local')->get($legacyPath));
+        $mediaFiles = Storage::disk('local')->allFiles('private/tenants/' . $fixture['tenant']->id . '/media');
+        sort($mediaFiles);
+        $this->assertSame([$legacyPath], $mediaFiles, 'Rollback must remove only files created by this import.');
+        $this->assertSame(0, Question::query()->count());
+        $this->assertSame(0, QuestionVersion::query()->count());
+        $this->assertSame(0, QuestionOption::query()->count());
+        $this->assertSame(0, DB::table('media_assets')->count());
+        $this->assertSame(0, DB::table('question_docx_import_batches')->count());
+        $this->assertSame(0, DB::table('question_docx_import_items')->count());
+    }
+
+    
+    public function test_livewire_rejects_preview_and_fresh_parse_sequence_set_mismatch(): void
+    {
+        $this->requireMySql8();
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+        $first = $this->docxParserResult([ $this->validDocxParserQuestion(1) ]);
+        $second = $this->docxParserResult([
+            $this->validDocxParserQuestion(1),
+            $this->validDocxParserQuestion(2),
+        ]);
+        $test = $this->startDocxPreview($first, $second);
+
+        $test->call('updateQuestionField', 0, 'publish_on_import', false);
+        $test->call('importQuestions')->assertHasErrors(['docx']);
+        $this->assertSame(0, Question::query()->count());
+    }
+
+    public function test_livewire_maps_canonical_publication_exception_to_docx_validation_error(): void
+    {
+        $this->requireMySql8();
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+        $parse = $this->docxParserResult([$this->validDocxParserQuestion(1)]);
+        $test = $this->startDocxPreview($parse, $parse);
+        $test->call('updateQuestionField', 0, 'publish_on_import', false);
+
+        $importer = \Mockery::mock(DocxQuestionDraftImporter::class);
+        $importer->shouldReceive('import')->once()->andThrow(new HttpException(422, 'Publikasi ditolak oleh aturan Bank Soal.'));
+        $this->app->instance(DocxQuestionDraftImporter::class, $importer);
+
+        $test->call('importQuestions')->assertHasErrors(['docx']);
+        $this->assertSame(0, Question::query()->count());
+    }
+
+    private function startDocxPreview(array $firstParse, array $secondParse)
+    {
+        $test = Livewire::test(QuestionDocxImport::class)
+            ->set('file', UploadedFile::fake()->createWithContent(
+                'regression.docx',
+                file_get_contents(base_path('resources/templates/TEMPLATE_IMPORT_SOAL_CBT_MADRASAH.docx'))
+            ));
+        $component = $test->instance();
+        $fileHash = hash_file('sha256', $component->file->getRealPath());
+        $firstParse['file_sha256'] = $fileHash;
+        $secondParse['file_sha256'] = $fileHash;
+
+        $parser = \Mockery::mock(DocxQuestionParser::class);
+        $parser->shouldReceive('parse')->twice()->andReturn($firstParse, $secondParse);
+        $this->app->instance(DocxQuestionParser::class, $parser);
+
+        $test->call('preview')->assertHasNoErrors();
+
+        return $test;
+    }
+
+    private function docxParserResult(array $questions): array
+    {
+        return [
+            'total' => count($questions),
+            'valid' => count($questions),
+            'invalid' => 0,
+            'questions' => $questions,
+            'excluded_content' => [],
+            'sections' => [],
+            'requires_section_split' => false,
+        ];
+    }
+
+    private function validDocxParserQuestion(int $sequence): array
+    {
+        return [
+            'source_number' => $sequence,
+            'source_locator' => ['sequence' => $sequence, 'kind' => 'paragraph', 'block_index' => $sequence],
+            'question_type' => 'MULTIPLE_CHOICE',
+            'stem' => 'Pertanyaan ' . $sequence,
+            'difficulty' => 'MEDIUM',
+            'options' => [
+                ['option_key' => 'A', 'content' => 'Pilihan benar', 'is_correct' => true],
+                ['option_key' => 'B', 'content' => 'Pilihan salah', 'is_correct' => false],
+            ],
+            'statements' => [],
+            'errors' => [],
+            'source_answer_key' => ['status' => 'DETECTED_NEEDS_TEACHER_CONFIRMATION', 'text' => 'A'],
+            'answer_key_confirmed' => false,
+            'default_points' => 100,
+            'source_fragments' => [],
+            'blocked_features' => [],
+        ];
     }
 
     private function assertMigrationDownBlocked(string $filename, string $message): void
