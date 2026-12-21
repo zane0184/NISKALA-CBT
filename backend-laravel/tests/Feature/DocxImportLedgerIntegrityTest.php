@@ -514,6 +514,7 @@ class DocxImportLedgerIntegrityTest extends TestCase
     
     public function test_rebalance_uses_only_included_questions_and_preserves_manual_weights(): void
     {
+        $this->requireMySql8();
         $fixture = $this->createGuruAssignment();
         $this->actingAs($fixture['user']);
 
@@ -543,6 +544,7 @@ class DocxImportLedgerIntegrityTest extends TestCase
 
     public function test_importer_rejects_missing_included_flag_instead_of_defaulting_to_selected(): void
     {
+        $this->requireMySql8();
         $fixture = $this->createGuruAssignment();
         $this->actingAs($fixture['user']);
         $row = [
@@ -583,6 +585,7 @@ class DocxImportLedgerIntegrityTest extends TestCase
 
     public function test_import_persists_option_order_and_explicit_answer_keys_for_pg_pgk_and_true_false(): void
     {
+        $this->requireMySql8();
         $fixture = $this->createGuruAssignment();
         $this->actingAs($fixture['user']);
 
@@ -663,6 +666,7 @@ class DocxImportLedgerIntegrityTest extends TestCase
 
     public function test_import_rollback_removes_new_media_but_preserves_preexisting_media_file(): void
     {
+        $this->requireMySql8();
         $fixture = $this->createGuruAssignment();
         $this->actingAs($fixture['user']);
         Storage::fake('local');
@@ -731,15 +735,13 @@ class DocxImportLedgerIntegrityTest extends TestCase
 
         $this->assertTrue(Storage::disk('local')->exists($legacyPath));
         $this->assertSame('legacy-media', Storage::disk('local')->get($legacyPath));
-        $this->assertSame([], Storage::disk('local')->allFiles('private/tenants/' . $fixture['tenant']->id . '/media') === [$legacyPath]
-            ? []
-            : array_values(array_diff(
-                Storage::disk('local')->allFiles('private/tenants/' . $fixture['tenant']->id . '/media'),
-                [$legacyPath]
-            )));
+        $mediaFiles = Storage::disk('local')->allFiles('private/tenants/' . $fixture['tenant']->id . '/media');
+        sort($mediaFiles);
+        $this->assertSame([$legacyPath], $mediaFiles, 'Rollback must remove only files created by this import.');
         $this->assertSame(0, Question::query()->count());
         $this->assertSame(0, QuestionVersion::query()->count());
         $this->assertSame(0, QuestionOption::query()->count());
+        $this->assertSame(0, DB::table('media_assets')->count());
         $this->assertSame(0, DB::table('question_docx_import_batches')->count());
         $this->assertSame(0, DB::table('question_docx_import_items')->count());
     }
@@ -747,6 +749,7 @@ class DocxImportLedgerIntegrityTest extends TestCase
     
     public function test_livewire_rejects_preview_and_fresh_parse_sequence_set_mismatch(): void
     {
+        $this->requireMySql8();
         $fixture = $this->createGuruAssignment();
         $this->actingAs($fixture['user']);
         $first = $this->docxParserResult([ $this->validDocxParserQuestion(1) ]);
@@ -763,6 +766,7 @@ class DocxImportLedgerIntegrityTest extends TestCase
 
     public function test_livewire_maps_canonical_publication_exception_to_docx_validation_error(): void
     {
+        $this->requireMySql8();
         $fixture = $this->createGuruAssignment();
         $this->actingAs($fixture['user']);
         $parse = $this->docxParserResult([$this->validDocxParserQuestion(1)]);
