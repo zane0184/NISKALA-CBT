@@ -12,6 +12,7 @@ use App\Services\AuditService;
 use App\Services\TeacherPortal\QuestionVersionCurriculumMappingService;
 use App\Support\Security\TeacherAccess;
 use App\Support\Security\TeacherPortalAccess;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -582,6 +583,13 @@ class DocxQuestionDraftImporter
                         $mappingErrors = collect($exception->errors())->flatten()->filter()->values();
                         $mappingMessage = (string) ($mappingErrors->first()
                             ?? 'Pemetaan belum memenuhi validasi kurikulum resmi. Lengkapi kembali melalui editor Bank Soal.');
+                    } catch (AuthorizationException $exception) {
+                        // A Guru may import questions without curriculum.manage.
+                        // Never write mapping rows without that permission; retain
+                        // the question and record an explicit pending state instead.
+                        $mappingStatus = 'PENDING_TEACHER';
+                        $mappingMessage = $exception->getMessage()
+                            ?: 'Pemetaan menunggu pengguna dengan izin curriculum.manage.';
                     }
                 } else {
                     $mappingStatus = 'PENDING_TEACHER';

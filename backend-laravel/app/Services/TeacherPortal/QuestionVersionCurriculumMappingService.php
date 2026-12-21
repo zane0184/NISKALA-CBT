@@ -14,6 +14,7 @@ use App\Models\TenantCurriculumRegistration;
 use App\Models\TenantLearningOutcome;
 use App\Services\AuditService;
 use App\Support\Security\TeacherPortalAccess;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -28,18 +29,20 @@ class QuestionVersionCurriculumMappingService
         ?string $topicId = null
     ): array {
         $user = auth()->user();
-        $profile = app(TeacherPortalAccess::class)->profile($user);
+        if (!$user || !$user->tenant_id || !$user->hasPermission('question.manage')) {
+            throw new AuthorizationException('Akun tidak memiliki izin untuk mengelola pemetaan soal.');
+        }
 
         $tenantId = (string) $user->tenant_id;
         $cpIds = array_values(array_unique($cpIds));
         $outcomeIds = array_values(array_unique($outcomeIds));
         $isMapped = $cpIds !== [] && $outcomeIds !== [];
 
-        abort_unless(
-            $user->hasPermission('question.manage')
-                && (!$isMapped || $user->hasPermission('curriculum.manage')),
-            403
-        );
+        if ($isMapped && !$user->hasPermission('curriculum.manage')) {
+            throw new AuthorizationException('Pemetaan CP/TP/ATP memerlukan izin curriculum.manage. Soal tetap dapat disimpan sebagai DRAFT dengan status pemetaan tertunda.');
+        }
+
+        $profile = app(TeacherPortalAccess::class)->profile($user);
 
         if (($cpIds === []) !== ($outcomeIds === [])) {
             throw ValidationException::withMessages([
@@ -132,7 +135,13 @@ class QuestionVersionCurriculumMappingService
                 ->where('multi_curriculum_version_id', $assignment->multi_curriculum_version_id)
                 ->where('curriculum_owner_id', $assignment->curriculum_owner_id)
                 ->where('status', 'ACTIVE')
-                ->firstOrFail();
+                ->first();
+
+            if (!$registration) {
+                throw ValidationException::withMessages([
+                    'curriculumMapping' => 'Registrasi kurikulum penugasan tidak aktif atau tidak cocok dengan versi dan pemilik kurikulum.',
+                ]);
+            }
 
             $subjectStructureId = $assignment->curriculum_context_snapshot['subject']['official_structure_id'] ?? null;
             if (!$subjectStructureId) {
@@ -225,7 +234,13 @@ class QuestionVersionCurriculumMappingService
                     ->where('tenant_curriculum_registration_id', $registration->id)
                     ->where('status', 'PUBLISHED')
                     ->whereKey($materialId)
-                    ->firstOrFail();
+                    ->first();
+
+                if (!$material) {
+                    throw ValidationException::withMessages([
+                        'selectedMaterialId' => 'Materi tidak terdaftar pada penugasan dan registrasi kurikulum aktif.',
+                    ]);
+                }
             }
 
             if ($topicId) {
@@ -242,7 +257,13 @@ class QuestionVersionCurriculumMappingService
                     ->where('tenant_curriculum_registration_id', $registration->id)
                     ->where('status', 'PUBLISHED')
                     ->whereKey($topicId)
-                    ->firstOrFail();
+                    ->first();
+
+                if (!$topic) {
+                    throw ValidationException::withMessages([
+                        'selectedMaterialTopicId' => 'Topik tidak terdaftar pada materi dan registrasi kurikulum aktif.',
+                    ]);
+                }
             }
 
             QuestionVersionCurriculumMapping::query()

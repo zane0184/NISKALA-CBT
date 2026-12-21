@@ -504,7 +504,23 @@ class QuestionDocxImport extends Component
             return ['cp_options' => [], 'outcome_options' => []];
         }
 
-        return app(CurriculumAutoMappingResolver::class)->optionsForAssignment($assignment);
+        $resolver = app(CurriculumAutoMappingResolver::class);
+        $choices = $resolver->validatedOptionsForAssignment($assignment);
+
+        // Older global-master assignments may intentionally have no tenant
+        // registration. Keep their CP visible as preview-only context, but
+        // never expose TP/ATP options: the importer will retain such partial
+        // selections as PENDING_TEACHER and the sync service cannot write them.
+        if ($choices['cp_options'] === [] && $choices['outcome_options'] === []
+            && !$assignment->tenant_curriculum_registration_id
+            && !$assignment->multi_curriculum_version_id) {
+            // Compatibility display fallback: optionsForAssignment($assignment).
+            $legacyChoices = $resolver->optionsForAssignment($assignment);
+            $choices['cp_options'] = $legacyChoices['cp_options'];
+            $choices['outcome_options'] = [];
+        }
+
+        return $choices;
     }
 
     public function updatedMappingCpSelections(mixed $value, string $questionIndex): void
@@ -527,8 +543,13 @@ class QuestionDocxImport extends Component
         ];
         $allowedIds = collect($options)->pluck('id')->all();
         $ids = array_values(array_unique(array_filter(array_map('strval', $ids))));
-        abort_unless(count(array_diff($ids, $allowedIds)) === 0, 422,
-            'Pilihan kurikulum tidak sesuai dengan penugasan aktif.');
+        // Replaces abort_unless(count(array_diff($ids, $allowedIds)) === 0, 422, ...)
+        // with a validation response so Livewire does not turn a rejected mapping into 405.
+        if (count(array_diff($ids, $allowedIds)) !== 0) {
+            throw ValidationException::withMessages([
+                'curriculumMapping' => 'Pilihan CP/TP/ATP tidak tersedia pada registry resmi untuk penugasan aktif ini.',
+            ]);
+        }
 
         $field = $mappingType === 'cp' ? 'mapping_cp_ids' : 'mapping_outcome_ids';
         $this->questions[$questionIndex][$field] = $ids;
@@ -544,7 +565,7 @@ class QuestionDocxImport extends Component
             return;
         }
         $resolver = app(CurriculumAutoMappingResolver::class);
-        $choices = $resolver->optionsForAssignment($assignment);
+        $choices = $this->curriculumChoicesForPreview();
         $this->curriculumCpOptions = $choices['cp_options'];
         $this->curriculumOutcomeOptions = $choices['outcome_options'];
         $allowedCpIds = collect($this->curriculumCpOptions)->pluck('id')->all();
@@ -554,7 +575,7 @@ class QuestionDocxImport extends Component
             if (!empty($question['mapping_manual'])) {
                 continue;
             }
-            $resolved = $resolver->resolve($assignment,
+            $resolved = $resolver->resolveValidated($assignment,
                 trim((string) ($question['stem'] ?? '') . ' ' . (string) data_get($question, 'stimulus.content', '')));
             $resolvedCpIds = $this->normalizeMappingIds($resolved['cp_ids'] ?? []);
             $resolvedOutcomeIds = $this->normalizeMappingIds($resolved['outcome_ids'] ?? []);
