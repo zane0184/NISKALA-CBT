@@ -1039,13 +1039,13 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $component->selectedAssignmentId = (string) $fixture['assignment']->id;
         $component->previewAssignmentId = (string) $fixture['assignment']->id;
         $component->hasPreview = true;
-        $component->batchToken = (string) \\Illuminate\\Support\\Str::random(64);
-        (new \\ReflectionProperty($component, 'questions'))->setValue($component, [[
+        $component->batchToken = (string) \Illuminate\Support\Str::random(64);
+        (new \ReflectionProperty($component, 'questions'))->setValue($component, [[
             'source_number' => 15,
             'stem' => 'Jelaskan tata cara bersuci dan wudhu sebelum melaksanakan ibadah shalat.',
             'mapping_manual' => false,
         ]]);
-        (new \\ReflectionMethod($component, 'reapplyCurriculumDefaults'))->invoke($component);
+        (new \ReflectionMethod($component, 'reapplyCurriculumDefaults'))->invoke($component);
 
         $this->assertSame((string) $mapping['cp']->id, $component->mappingCpSelections[0]);
         $this->assertContains($component->mappingOutcomeSelections[0], [
@@ -1064,7 +1064,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             (string) $mapping['tp']->id,
             (string) $mapping['atp']->id,
         ]);
-        $questionProperty = new \\ReflectionProperty($component, 'questions');
+        $questionProperty = new \ReflectionProperty($component, 'questions');
         $restoredQuestions = $questionProperty->getValue($component);
         $this->assertSame([(string) $mapping['cp']->id], $restoredQuestions[0]['mapping_cp_ids']);
 
@@ -1073,7 +1073,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $restoredQuestions[0]['mapping_cp_ids'] = [(string) $mapping['cp']->id];
         $restoredQuestions[0]['mapping_outcome_ids'] = [(string) $mapping['tp']->id];
         $questionProperty->setValue($component, $restoredQuestions);
-        \\Illuminate\\Support\\Facades\\Cache::put(
+        \Illuminate\Support\Facades\Cache::put(
             'teacher-docx-import:' . (string) $fixture['user']->id . ':' . $component->batchToken,
             $restoredQuestions,
             now()->addMinutes(60)
@@ -1091,7 +1091,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
     {
         $fixture = $this->createGuruAssignment();
         $mapping = $this->seedDocxCurriculumMapping($fixture);
-        $options = app(\\App\\Services\\Questions\\CurriculumAutoMappingResolver::class)
+        $options = app(\App\Services\Questions\CurriculumAutoMappingResolver::class)
             ->validatedOptionsForAssignment($fixture['assignment']);
 
         $this->assertNotEmpty($options['cp_options']);
@@ -1109,25 +1109,26 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->seedDocxCurriculumMapping($fixture, false);
         $this->actingAs($fixture['user']);
 
-        $resolver = app(\\App\\Services\\Questions\\CurriculumAutoMappingResolver::class);
+        $resolver = app(\App\Services\Questions\CurriculumAutoMappingResolver::class);
         $options = $resolver->validatedOptionsForAssignment($fixture['assignment']);
         $this->assertSame([], $options['cp_options']);
         $this->assertSame([], $options['outcome_options']);
 
         $component = new QuestionDocxImport();
         $component->selectedAssignmentId = (string) $fixture['assignment']->id;
-        (new \\ReflectionProperty($component, 'questions'))->setValue($component, [[
+        (new \ReflectionProperty($component, 'questions'))->setValue($component, [[
             'source_number' => 1,
             'stem' => 'Jelaskan tata cara bersuci dan wudhu sebelum melaksanakan ibadah shalat.',
             'mapping_manual' => false,
         ]]);
-        (new \\ReflectionMethod($component, 'reapplyCurriculumDefaults'))->invoke($component);
+        (new \ReflectionMethod($component, 'reapplyCurriculumDefaults'))->invoke($component);
 
         $this->assertSame([], $component->curriculumCpOptions);
         $this->assertSame([], $component->curriculumOutcomeOptions);
         $this->assertSame('', $component->mappingCpSelections[0]);
         $this->assertSame('', $component->mappingOutcomeSelections[0]);
-        $this->assertSame('NOT_MAPPED', $component->questions[0]['mapping_status']);
+        $emptyQuestion = (new \\ReflectionProperty($component, 'questions'))->getValue($component);
+        $this->assertSame('NOT_MAPPED', $emptyQuestion[0]['mapping_status']);
     }
 
     public function test_livewire_docx_parse_preview_populates_validated_cp_and_tp_atp_dropdown_state(): void
