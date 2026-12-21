@@ -35,7 +35,7 @@ class ExamController extends Controller
 
         if ($user->hasExactRole('SISWA')) {
             $query->whereHas('participants', function ($q) use ($user) {
-                    ->where('user_id', $user->id);
+                $q->where('user_id', $user->id);
             });
         }
 
@@ -113,10 +113,10 @@ class ExamController extends Controller
                 $data->load('snapshots');
             }
 
-            $latestAttempt = \\App\\Models\\ExamAttempt::query()
+            $latestAttempt = \App\Models\ExamAttempt::query()
                 ->where('exam_id', $exam->id)
-                ->whereHas('participant', function ($q) use ($exam) {
-                        ->where('user_id', auth()->id());
+                ->whereHas('participant', function ($q) {
+                    $q->where('user_id', auth()->id());
                 })
                 ->latest()
                 ->first();
