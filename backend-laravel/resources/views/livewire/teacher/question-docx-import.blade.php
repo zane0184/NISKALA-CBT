@@ -565,7 +565,9 @@
                                         @else
                                             <input dir="auto" type="text" value="{{ $option['content'] ?? '' }}" wire:change="updateQuestionField({{ $index }}, 'options.{{ $optionIndex }}.content', $event.target.value)" placeholder="{{ !empty($option['preview_media']) ? 'Pilihan berupa gambar' : 'Isi pilihan jawaban' }}" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none">
                                         @endif
-                                        <x-questions.docx-option-content :content="$option['content'] ?? ''" />
+                                        @if(preg_match('/^[^:|]+:\s*.+\s+\|\s+[^:|]+:\s*.+$/u', trim((string) ($option['content'] ?? ''))))
+                                            <x-questions.docx-option-content :content="$option['content'] ?? ''" />
+                                        @endif
                                         @foreach(($option['preview_media'] ?? []) as $optionPreviewImage)
                                             <img src="{{ $optionPreviewImage['url'] }}" alt="Gambar pilihan {{ $option['option_key'] }}" class="max-h-64 max-w-full rounded-lg border border-slate-200 object-contain">
                                         @endforeach
@@ -686,7 +688,7 @@
             @endif
 
             <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
-                **Syarat penyimpanan DRAFT:** sistem memvalidasi ulang jenis soal, teks, opsi/pernyataan, dan data sumber dari hasil parser server. Status “Perlu ditinjau” dari pembacaan awal tidak otomatis menggagalkan penyimpanan DRAFT: jika struktur soal lolos validasi, soal dapat disimpan dengan alasan peninjauan tercatat dan publikasi tetap dikunci sampai Guru menyelesaikan peninjauan. Pemetaan CP dan TP/ATP dapat dilengkapi melalui editor Bank Soal setelah penyimpanan, tetapi wajib valid sebelum publikasi. Jika pemetaan sudah dipilih saat import, sistem akan memvalidasinya; bila belum valid, soal tetap disimpan sebagai DRAFT dengan status pemetaan tertunda. Gambar dengan relasi rusak atau format yang tidak didukung tetap ditolak.
+                <strong>Syarat penyimpanan DRAFT:</strong> sistem memvalidasi ulang jenis soal, teks, opsi/pernyataan, dan data sumber dari hasil parser server. Status “Perlu ditinjau” dari pembacaan awal tidak otomatis menggagalkan penyimpanan DRAFT: jika struktur soal lolos validasi, soal dapat disimpan dengan alasan peninjauan tercatat dan publikasi tetap dikunci sampai Guru menyelesaikan peninjauan. Pemetaan CP dan TP/ATP dapat dilengkapi melalui editor Bank Soal setelah penyimpanan, tetapi wajib valid sebelum publikasi. Jika pemetaan sudah dipilih saat import, sistem akan memvalidasinya; bila belum valid, soal tetap disimpan sebagai DRAFT dengan status pemetaan tertunda. Gambar dengan relasi rusak atau format yang tidak didukung tetap ditolak.
             </div>
 
             @php($sectionRows = collect($questions)->filter(fn ($row) => !$requiresSectionSplit || (($row['source_section'] ?? null) === $selectedSection)))
