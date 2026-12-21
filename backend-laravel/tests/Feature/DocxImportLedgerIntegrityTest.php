@@ -520,7 +520,7 @@ class DocxImportLedgerIntegrityTest extends TestCase
 
         $test = Livewire::test(QuestionDocxImport::class);
         $component = $test->instance();
-        $property = new \\ReflectionProperty(QuestionDocxImport::class, 'questions');
+        $property = new \ReflectionProperty(QuestionDocxImport::class, 'questions');
         $property->setAccessible(true);
         $property->setValue($component, [
             ['source_locator' => ['sequence' => 1], 'source_section' => 'Matematika', 'included' => true, 'default_points' => 30, 'default_points_manual' => true],
@@ -685,11 +685,11 @@ class DocxImportLedgerIntegrityTest extends TestCase
             'source_target' => 'word/media/image1.png',
             'relationship_id' => 'rId1',
         ];
-        $extractor = \\Mockery::mock(DocxQuestionMediaExtractor::class);
+        $extractor = \Mockery::mock(DocxQuestionMediaExtractor::class);
         $extractor->shouldReceive('extractForQuestions')->once()->andReturn([1 => [0 => $newPayload]]);
         $this->app->instance(DocxQuestionMediaExtractor::class, $extractor);
 
-        $audit = \\Mockery::mock(AuditService::class);
+        $audit = \Mockery::mock(AuditService::class);
         $audit->shouldReceive('log')->once()->andThrow(new RuntimeException('force rollback after media write'));
         $this->app->instance(AuditService::class, $audit);
 
@@ -773,7 +773,7 @@ class DocxImportLedgerIntegrityTest extends TestCase
         $test = $this->startDocxPreview($parse, $parse);
         $test->call('updateQuestionField', 0, 'publish_on_import', false);
 
-        $importer = \\Mockery::mock(DocxQuestionDraftImporter::class);
+        $importer = \Mockery::mock(DocxQuestionDraftImporter::class);
         $importer->shouldReceive('import')->once()->andThrow(new HttpException(422, 'Publikasi ditolak oleh aturan Bank Soal.'));
         $this->app->instance(DocxQuestionDraftImporter::class, $importer);
 
@@ -790,7 +790,7 @@ class DocxImportLedgerIntegrityTest extends TestCase
         $firstParse['file_sha256'] = $fileHash;
         $secondParse['file_sha256'] = $fileHash;
 
-        $parser = \\Mockery::mock(DocxQuestionParser::class);
+        $parser = \Mockery::mock(DocxQuestionParser::class);
         $parser->shouldReceive('parse')->twice()->andReturn($firstParse, $secondParse);
         $this->app->instance(DocxQuestionParser::class, $parser);
 
