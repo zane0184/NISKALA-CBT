@@ -895,7 +895,10 @@ class QuestionBank extends Component
                 $this->selectedOutcomeIds = $resolved['outcome_ids'];
             }
 
-            if (!$preserveExistingCurriculumMapping) {
+            // A draft cloned from a PUBLISHED version already has an exact copy
+            // of the selected assignment's immutable mappings. Do not re-resolve
+            // or sync those copied rows during this content-only revision.
+            if (!$preserveExistingCurriculumMapping && !$createdDraftFromPublished) {
                 $mappingResult = app(QuestionVersionCurriculumMappingService::class)->sync(
                     $version,
                     (string) $assignment->id,
