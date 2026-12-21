@@ -1035,22 +1035,25 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame(1, DB::table('question_docx_import_items')->where('question_id', $version->question_id)->count());
     }
 
-    public function test_docx_import_with_foreign_tenant_registration_is_pending_and_keeps_batch_ledger(): void
+    public function test_docx_import_with_registration_version_mismatch_is_pending_and_keeps_batch_ledger(): void
     {
         $fixture = $this->createGuruAssignment();
         $mapping = $this->seedDocxCurriculumMapping($fixture, false);
-        $otherTenant = Tenant::factory()->create();
+        // MySQL's assignment/registration composite FK correctly forbids a
+        // cross-tenant registration. Exercise the same unsafe mismatch with a
+        // different version owned by the same tenant, which the FK permits.
+        $otherTenant = $fixture['tenant'];
         $foreignCurriculum = MultiCurriculum::create([
             'tenant_id' => $otherTenant->id,
-            'code' => 'DOCX-FOREIGN-' . strtoupper(substr((string) $otherTenant->id, 0, 8)),
-            'name' => 'Foreign tenant synthetic curriculum',
+            'code' => 'DOCX-OTHER-' . strtoupper(substr((string) $otherTenant->id, 0, 8)),
+            'name' => 'Other version synthetic curriculum',
             'status' => 'ACTIVE',
         ]);
         $foreignVersion = MultiCurriculumVersion::create([
             'tenant_id' => $otherTenant->id,
             'multi_curriculum_id' => $foreignCurriculum->id,
             'version_code' => 'DOCX-FOREIGN-1',
-            'title' => 'Foreign tenant synthetic version',
+            'title' => 'Other version synthetic curriculum',
             'effective_year' => 2026,
             'status' => 'ACTIVE',
             'is_official' => true,
@@ -1076,7 +1079,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                 // correctly prevents changing the assignment's registration.
                 'outcome_ids' => [(string) \Illuminate\Support\Str::uuid()],
             ]),
-        ], 'foreign-registration');
+        ], 'registration-version-mismatch');
         $version = $this->draftVersionFromImport($result);
 
         $this->assertSame('DRAFT', $version->status);
