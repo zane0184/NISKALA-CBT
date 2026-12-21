@@ -1252,6 +1252,17 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             $this->assertContains((string) $mapping['tp']->id, collect($options['outcome_options'])->pluck('id')->all(), 'TP must resolve for FASE_' . $phaseCode);
             $this->assertContains((string) $mapping['atp']->id, collect($options['outcome_options'])->pluck('id')->all(), 'ATP must resolve for FASE_' . $phaseCode);
 
+            $component = new QuestionDocxImport();
+            $component->selectedAssignmentId = (string) $fixture['assignment']->id;
+            (new \ReflectionProperty($component, 'questions'))->setValue($component, [[
+                'source_number' => 1,
+                'stem' => 'Jelaskan tata cara bersuci dan wudhu sebelum melaksanakan ibadah shalat.',
+                'mapping_manual' => false,
+            ]]);
+            (new \ReflectionMethod($component, 'reapplyCurriculumDefaults'))->invoke($component);
+            $this->assertSame((string) $mapping['cp']->id, $component->mappingCpSelections[0], 'Preview CP must auto-fill for FASE_' . $phaseCode);
+            $this->assertNotEmpty($component->mappingOutcomeSelections[0], 'Preview TP/ATP must auto-fill for FASE_' . $phaseCode);
+
             $resolved = $resolver->resolveValidated(
                 $fixture['assignment'],
                 'Jelaskan tata cara bersuci dan wudhu sebelum melaksanakan ibadah shalat.'
