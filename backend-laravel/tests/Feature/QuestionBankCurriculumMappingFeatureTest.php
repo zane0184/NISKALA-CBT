@@ -575,7 +575,15 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         $this->assertSame('PUBLISHED', $publishedVersion->fresh()->status);
         $this->assertDatabaseHas('question_version_curriculum_mappings', [
             'question_version_id' => $newDraftVersion->id,
+            'multi_learning_outcome_id' => $fixture['cpIds'][$subjectA->id],
+        ]);
+        $this->assertDatabaseHas('question_version_curriculum_mappings', [
+            'question_version_id' => $newDraftVersion->id,
             'multi_learning_outcome_id' => $fixture['cpIds'][$subjectB->id],
+        ]);
+        $this->assertDatabaseHas('question_version_tenant_outcome_mappings', [
+            'question_version_id' => $newDraftVersion->id,
+            'tenant_learning_outcome_id' => $projectionA,
         ]);
         $this->assertDatabaseHas('question_version_tenant_outcome_mappings', [
             'question_version_id' => $newDraftVersion->id,
