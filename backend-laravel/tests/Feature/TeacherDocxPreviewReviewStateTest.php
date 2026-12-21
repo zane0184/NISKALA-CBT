@@ -1085,6 +1085,28 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame((string) $mapping['cp']->id, $component->mappingCpSelections[0]);
         $this->assertSame((string) $mapping['tp']->id, $component->mappingOutcomeSelections[0]);
         $this->assertSame([(string) $mapping['tp']->id], $questionProperty->getValue($component)[0]['mapping_outcome_ids']);
+
+        // An invalid manual CP must not be displayed as a valid dropdown choice,
+        // but its unresolved intent must survive hydration so the importer records
+        // a partial mapping as PENDING_TEACHER rather than NOT_MAPPED.
+        $invalidCpId = (string) \Illuminate\Support\Str::uuid();
+        $restoredQuestions[0]['mapping_cp_ids'] = [$invalidCpId];
+        $restoredQuestions[0]['mapping_outcome_ids'] = [];
+        $restoredQuestions[0]['mapping_manual'] = true;
+        $questionProperty->setValue($component, $restoredQuestions);
+        \Illuminate\Support\Facades\Cache::put(
+            'teacher-docx-import:' . (string) $fixture['user']->id . ':' . $component->batchToken,
+            $restoredQuestions,
+            now()->addMinutes(60)
+        );
+        $component->mappingCpSelections = [];
+        $component->mappingOutcomeSelections = [];
+        $component->hydrate();
+
+        $this->assertSame('', $component->mappingCpSelections[0]);
+        $this->assertSame('', $component->mappingOutcomeSelections[0]);
+        $this->assertSame([$invalidCpId], $questionProperty->getValue($component)[0]['mapping_cp_ids']);
+        $this->assertSame([], $questionProperty->getValue($component)[0]['mapping_outcome_ids']);
     }
 
     public function test_validated_registry_exposes_assignment_bound_tp_atp_options_for_active_assignment(): void
