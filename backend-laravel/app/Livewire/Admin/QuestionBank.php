@@ -878,19 +878,19 @@ class QuestionBank extends Component
             // A new draft cloned from a published version receives its own
             // media pivots. The published version and its existing pivots remain untouched.
             if ($createdDraftFromPublished && $sourceVersionForMedia) {
-                foreach ($sourceVersionForMedia->curriculumMappings()->where('teacher_subject_assignment_id', $this->selectedAssignmentId)->get() as $mapping) {
+                foreach ($sourceVersionForMedia->curriculumMappings()->get() as $mapping) {
                     $mappingCopy = $mapping->replicate();
                     $mappingCopy->question_version_id = $version->id;
                     $mappingCopy->save();
                     $copiedPublishedCurriculumMappings = true;
                 }
-                foreach ($sourceVersionForMedia->tenantOutcomeMappings()->where('teacher_subject_assignment_id', $this->selectedAssignmentId)->get() as $mapping) {
+                foreach ($sourceVersionForMedia->tenantOutcomeMappings()->get() as $mapping) {
                     $mappingCopy = $mapping->replicate();
                     $mappingCopy->question_version_id = $version->id;
                     $mappingCopy->save();
                     $copiedPublishedCurriculumMappings = true;
                 }
-                foreach ($sourceVersionForMedia->structureMappings()->where('teacher_subject_assignment_id', $this->selectedAssignmentId)->get() as $mapping) {
+                foreach ($sourceVersionForMedia->structureMappings()->get() as $mapping) {
                     $mappingCopy = $mapping->replicate();
                     $mappingCopy->question_version_id = $version->id;
                     $mappingCopy->save();
@@ -918,8 +918,8 @@ class QuestionBank extends Component
                 $this->selectedOutcomeIds = $resolved['outcome_ids'];
             }
 
-            // A draft cloned from a PUBLISHED version already has an exact copy
-            // of the selected assignment's immutable mappings. Do not re-resolve
+            // A draft cloned from a PUBLISHED version already has exact copies
+            // of its immutable mappings across assignments. Do not re-resolve
             // or sync those copied rows during this content-only revision.
             if (!$preserveExistingCurriculumMapping && !$copiedPublishedCurriculumMappings) {
                 $mappingResult = app(QuestionVersionCurriculumMappingService::class)->sync(
