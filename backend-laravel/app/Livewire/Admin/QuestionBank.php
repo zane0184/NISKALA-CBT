@@ -2106,10 +2106,12 @@ class QuestionBank extends Component
             : ['cp_options' => [], 'outcome_options' => []];
         $cpOptions = collect($curriculumChoices['cp_options'] ?? []);
         $outcomes = collect($curriculumChoices['outcome_options'] ?? [])
-            ->filter(fn (array $outcome): bool => in_array(
-                (string) $outcome['parent_cp_id'],
-                array_map('strval', $this->selectedCpIds),
-                true
+            ->when($this->selectedCpIds !== [], fn ($options) => $options->filter(
+                fn (array $outcome): bool => in_array(
+                    (string) $outcome['parent_cp_id'],
+                    array_map('strval', $this->selectedCpIds),
+                    true
+                )
             ))
             ->values();
 

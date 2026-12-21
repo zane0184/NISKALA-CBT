@@ -997,6 +997,92 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             ->sole();
     }
 
+    public function test_docx_preview_auto_fills_confident_validated_cp_and_tp_atp_choices(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture);
+        $mapping['cp']->update(['description' => 'Ibadah fikih bersuci wudhu dan shalat']);
+        $mapping['tp']->update(['title' => 'Memahami tata cara wudhu dalam ibadah']);
+        $mapping['atp']->update(['title' => 'Mempraktikkan tahapan wudhu dengan benar']);
+        $this->actingAs($fixture['user']);
+
+        $component = new QuestionDocxImport();
+        $component->selectedAssignmentId = (string) $fixture['assignment']->id;
+        (new \ReflectionProperty($component, 'questions'))->setValue($component, [[
+            'source_number' => 15,
+            'stem' => 'Jelaskan tata cara bersuci dan wudhu sebelum melaksanakan ibadah shalat.',
+            'mapping_manual' => false,
+        ]]);
+        (new \ReflectionMethod($component, 'reapplyCurriculumDefaults'))->invoke($component);
+
+        $questions = (new \ReflectionProperty($component, 'questions'))->getValue($component);
+        $this->assertSame([(string) $mapping['cp']->id], $questions[0]['mapping_cp_ids']);
+        $this->assertSame((string) $mapping['cp']->id, $component->mappingCpSelections[0]);
+        $this->assertContains($component->mappingOutcomeSelections[0], [
+            (string) $mapping['tp']->id,
+            (string) $mapping['atp']->id,
+        ]);
+        $this->assertSame([$component->mappingOutcomeSelections[0]], $questions[0]['mapping_outcome_ids']);
+        $this->assertSame('AUTO_MAPPED', $questions[0]['mapping_status']);
+    }
+
+    public function test_docx_preview_keeps_manual_choices_when_validated_cp_match_is_ambiguous(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture);
+        $mapping['cp']->update(['description' => 'Ibadah fikih bersuci wudhu']);
+        $mapping['tp']->update(['title' => 'Ibadah fikih bersuci wudhu']);
+        $mapping['atp']->update(['title' => 'Ibadah fikih bersuci wudhu']);
+        $this->actingAs($fixture['user']);
+
+        $component = new QuestionDocxImport();
+        $component->selectedAssignmentId = (string) $fixture['assignment']->id;
+        (new \ReflectionProperty($component, 'questions'))->setValue($component, [[
+            'source_number' => 15,
+            'stem' => 'Jelaskan tata cara bersuci dan wudhu dalam ibadah.',
+            'mapping_manual' => false,
+        ]]);
+        (new \ReflectionMethod($component, 'reapplyCurriculumDefaults'))->invoke($component);
+
+        $questions = (new \ReflectionProperty($component, 'questions'))->getValue($component);
+        $this->assertSame([(string) $mapping['cp']->id], $questions[0]['mapping_cp_ids']);
+        $this->assertSame([], $questions[0]['mapping_outcome_ids']);
+        $this->assertSame('', $component->mappingOutcomeSelections[0]);
+        $this->assertSame('NOT_MAPPED', $questions[0]['mapping_status']);
+    }
+
+    public function test_docx_preview_rejects_invalid_mapping_without_mutating_preview_batch(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture);
+        $this->actingAs($fixture['user']);
+
+        $component = new QuestionDocxImport();
+        $component->selectedAssignmentId = (string) $fixture['assignment']->id;
+        (new \ReflectionProperty($component, 'questions'))->setValue($component, [[
+            'source_number' => 15,
+            'stem' => 'Soal ibadah dan fikih.',
+            'mapping_cp_ids' => [],
+            'mapping_outcome_ids' => [],
+            'mapping_manual' => false,
+        ]]);
+
+        try {
+            $component->updateQuestionMapping(0, 'cp', [(string) \Illuminate\Support\Str::uuid()]);
+            $this->fail('Mapping di luar pilihan registry tervalidasi harus ditolak.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->assertArrayHasKey('curriculumMapping', $exception->errors());
+        }
+
+        $questions = (new \ReflectionProperty($component, 'questions'))->getValue($component);
+        $this->assertSame([], $questions[0]['mapping_cp_ids']);
+        $this->assertSame([], $questions[0]['mapping_outcome_ids']);
+        $this->assertFalse($questions[0]['mapping_manual']);
+        $this->assertSame(0, DB::table('question_docx_import_batches')->count());
+        $this->assertSame(0, Question::query()->count());
+        $this->assertNotEmpty($mapping['cp']->id);
+    }
+
     public function test_docx_import_persists_valid_cp_tp_and_atp_mapping_relations(): void
     {
         $fixture = $this->createGuruAssignment();
