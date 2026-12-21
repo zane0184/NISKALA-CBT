@@ -1068,9 +1068,9 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         ]]);
 
         try {
-            $component->updateQuestionMapping(0, 'cp', [(string) \Illuminate\\Support\\Str::uuid()]);
+            $component->updateQuestionMapping(0, 'cp', [(string) \Illuminate\Support\Str::uuid()]);
             $this->fail('Mapping di luar pilihan registry tervalidasi harus ditolak.');
-        } catch (\Illuminate\\Validation\\ValidationException $exception) {
+        } catch (\Illuminate\Validation\ValidationException $exception) {
             $this->assertArrayHasKey('curriculumMapping', $exception->errors());
         }
 
