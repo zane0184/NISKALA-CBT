@@ -627,6 +627,14 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             (string) data_get($version->metadata, 'curriculum_mapping.status')
         )->sort()->values()->all();
         $this->assertSame(['NOT_MAPPED', 'PENDING_TEACHER'], $mappingStates);
+        $pendingVersion = $versionBySourceNumber->get(1);
+        $this->assertStringContainsString('curriculum.manage', (string) data_get($pendingVersion->metadata, 'curriculum_mapping.message'));
+        $this->assertSame(0, DB::table('question_version_curriculum_mappings')
+            ->whereIn('question_version_id', $versions->pluck('id'))->count());
+        $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')
+            ->whereIn('question_version_id', $versions->pluck('id'))->count());
+        $this->assertSame(0, DB::table('question_version_structure_mappings')
+            ->whereIn('question_version_id', $versions->pluck('id'))->count());
 
         $batch = DB::table('question_docx_import_batches')->sole();
         $items = DB::table('question_docx_import_items')->where('batch_id', $batch->id)->orderBy('source_sequence')->get();
