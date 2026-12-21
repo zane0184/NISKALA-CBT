@@ -1040,7 +1040,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             (string) file_get_contents(resource_path('templates/TEMPLATE_IMPORT_SOAL_CBT_MADRASAH.docx'))
         );
         $fileHash = hash_file('sha256', $file->getRealPath());
-        $parser = \\Mockery::mock(DocxQuestionParser::class);
+        $parser = \Mockery::mock(DocxQuestionParser::class);
         $parser->shouldReceive('parse')->once()->andReturn([
             'total' => 1,
             'valid' => 1,
