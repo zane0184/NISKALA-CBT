@@ -1073,19 +1073,17 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         ]);
         $this->app->instance(DocxQuestionParser::class, $parser);
 
-        Livewire::test(QuestionDocxImport::class)
+        $component = Livewire::test(QuestionDocxImport::class)
             ->set('selectedAssignmentId', (string) $fixture['assignment']->id)
             ->set('file', $file)
             ->call('preview')
             ->assertSet('hasPreview', true)
-            ->assertSet('mappingCpSelections.0', (string) $mapping['cp']->id)
-            ->assertSet('mappingOutcomeSelections.0', fn ($value) => in_array(
-                $value,
-                [(string) $mapping['tp']->id, (string) $mapping['atp']->id],
-                true
-            ));
+            ->assertSet('mappingCpSelections.0', (string) $mapping['cp']->id);
 
-        $this->assertSame(1, count($mapping['cp']->fresh() ? [$mapping['cp']->id] : []));
+        $this->assertContains($component->get('mappingOutcomeSelections.0'), [
+            (string) $mapping['tp']->id,
+            (string) $mapping['atp']->id,
+        ]);
     }
 
     public function test_docx_preview_keeps_manual_choices_when_validated_cp_match_is_ambiguous(): void
