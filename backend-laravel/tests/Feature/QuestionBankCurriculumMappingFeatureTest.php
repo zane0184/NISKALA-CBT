@@ -552,11 +552,18 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         // Editing a published question creates a new DRAFT version and copies
         // its curriculum mappings without mutating the published version.
         $publishedVersion = $editedVersion;
+        $publishedCurriculumMappingsBefore = $publishedVersion->curriculumMappings()
+            ->get()->map(fn ($mapping) => $mapping->getAttributes())->all();
+        $publishedOutcomeMappingsBefore = $publishedVersion->tenantOutcomeMappings()
+            ->get()->map(fn ($mapping) => $mapping->getAttributes())->all();
+        $publishedStructureMappingsBefore = $publishedVersion->structureMappings()
+            ->get()->map(fn ($mapping) => $mapping->getAttributes())->all();
         $publishedVersion->update(['status' => 'PUBLISHED']);
         $question->update(['status' => 'PUBLISHED']);
 
         $component->call('openEditModal', $question->id)
             ->assertSet('editingQuestionVersionStatus', 'PUBLISHED')
+            ->assertSet('selectedAssignmentId', $assignmentB->id)
             ->set('stem', 'Soal revisi pada versi baru.')
             ->call('saveQuestion')
             ->assertHasNoErrors();
@@ -578,6 +585,46 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
             'question_version_id' => $publishedVersion->id,
             'multi_learning_outcome_id' => $fixture['cpIds'][$subjectB->id],
         ]);
+
+        $draftCurriculumMappingsBeforePublish = $newDraftVersion->curriculumMappings()
+            ->get()->map(fn ($mapping) => $mapping->getAttributes())->all();
+        $draftOutcomeMappingsBeforePublish = $newDraftVersion->tenantOutcomeMappings()
+            ->get()->map(fn ($mapping) => $mapping->getAttributes())->all();
+        $draftStructureMappingsBeforePublish = $newDraftVersion->structureMappings()
+            ->get()->map(fn ($mapping) => $mapping->getAttributes())->all();
+
+        $component->call('publishQuestion', $question->id, false)->assertHasNoErrors();
+
+        $question->refresh();
+        $newPublishedVersion = $question->currentVersion()->firstOrFail();
+        $this->assertSame($newDraftVersion->id, $newPublishedVersion->id);
+        $this->assertSame('PUBLISHED', $newPublishedVersion->status);
+        $this->assertSame('PUBLISHED', $publishedVersion->fresh()->status);
+        $this->assertFalse((bool) $publishedVersion->fresh()->is_current);
+        $this->assertSame(
+            $publishedCurriculumMappingsBefore,
+            $publishedVersion->fresh()->curriculumMappings()->get()->map(fn ($mapping) => $mapping->getAttributes())->all()
+        );
+        $this->assertSame(
+            $publishedOutcomeMappingsBefore,
+            $publishedVersion->fresh()->tenantOutcomeMappings()->get()->map(fn ($mapping) => $mapping->getAttributes())->all()
+        );
+        $this->assertSame(
+            $publishedStructureMappingsBefore,
+            $publishedVersion->fresh()->structureMappings()->get()->map(fn ($mapping) => $mapping->getAttributes())->all()
+        );
+        $this->assertSame(
+            $draftCurriculumMappingsBeforePublish,
+            $newPublishedVersion->curriculumMappings()->get()->map(fn ($mapping) => $mapping->getAttributes())->all()
+        );
+        $this->assertSame(
+            $draftOutcomeMappingsBeforePublish,
+            $newPublishedVersion->tenantOutcomeMappings()->get()->map(fn ($mapping) => $mapping->getAttributes())->all()
+        );
+        $this->assertSame(
+            $draftStructureMappingsBeforePublish,
+            $newPublishedVersion->structureMappings()->get()->map(fn ($mapping) => $mapping->getAttributes())->all()
+        );
 
         // A DOCX question without CP/TP remains explicitly NOT_MAPPED.
         $unmappedQuestion = Question::create([
