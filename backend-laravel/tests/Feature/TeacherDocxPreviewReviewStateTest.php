@@ -353,12 +353,23 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->app->instance(TenantContext::class, $context);
 
         $user = User::factory()->create(['is_active' => true]);
-        $role = Role::create(['name' => 'GURU', 'label' => 'Guru']);
-        $permission = Permission::create(['name' => 'question.manage', 'label' => 'Kelola Bank Soal']);
-        $viewPermission = Permission::create(['name' => 'question.view', 'label' => 'Lihat Bank Soal']);
-        $role->permissions()->attach($permission->id);
-        $role->permissions()->attach($viewPermission->id);
-        $user->roles()->attach($role->id);
+        // The application seeds shared RBAC roles/permissions before feature
+        // tests on the MySQL CI database. Reuse those canonical records rather
+        // than inserting duplicate unique names in this fixture.
+        $role = Role::firstOrCreate(
+            ['name' => 'GURU'],
+            ['label' => 'Guru']
+        );
+        $permission = Permission::firstOrCreate(
+            ['name' => 'question.manage'],
+            ['label' => 'Kelola Bank Soal']
+        );
+        $viewPermission = Permission::firstOrCreate(
+            ['name' => 'question.view'],
+            ['label' => 'Lihat Bank Soal']
+        );
+        $role->permissions()->syncWithoutDetaching([$permission->id, $viewPermission->id]);
+        $user->roles()->syncWithoutDetaching([$role->id]);
 
         $profile = TeacherProfile::create([
             'user_id' => $user->id,
