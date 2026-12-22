@@ -910,7 +910,9 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                     'tenant_id' => $tenant->id,
                     'tenant_learning_outcome_id' => $outcome->id,
                     'teacher_subject_assignment_id' => $assignment->id,
-                    'tenant_curriculum_registration_id' => $deferredAssignment ? null : $registration->id,
+                    // Structure mappings require a concrete active registration;
+                    // only the assignment/outcome fixture models deferred nullable context.
+                    'tenant_curriculum_registration_id' => $registration->id,
                     'multi_curriculum_version_id' => $version->id,
                     'curriculum_owner_id' => $registration->curriculum_owner_id,
                     'multi_curriculum_structure_id' => $node->id,
@@ -1296,7 +1298,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame([(string) $mapping['cp']->id], $questions[0]['mapping_cp_ids']);
         $this->assertSame([], $questions[0]['mapping_outcome_ids']);
         $this->assertSame('', $component->mappingOutcomeSelections[0]);
-        $this->assertSame('NOT_MAPPED', $questions[0]['mapping_status']);
+        $this->assertSame('PENDING_TEACHER', $questions[0]['mapping_status']);
     }
 
     public function test_docx_preview_rejects_invalid_mapping_without_mutating_preview_batch(): void
