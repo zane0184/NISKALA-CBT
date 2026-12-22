@@ -46,7 +46,11 @@ class CurriculumAutoMappingResolver
             ->orderByDesc('registered_at')
             ->first();
         $context = app(TeacherCurriculumContextService::class)->forAssignment($assignment);
-        $versionId = $assignment->multi_curriculum_version_id ?: $registration?->multi_curriculum_version_id ?: data_get($context, 'curriculum_version_id');
+        if (!data_get($context, 'registration_id')) {
+            return ['cp_options' => [], 'outcome_options' => []];
+        }
+
+        $versionId = (string) data_get($context, 'curriculum_version_id');
         $subjectNodeId = data_get($context, 'subject_node.id');
 
         if ($versionId) {
@@ -150,19 +154,18 @@ class CurriculumAutoMappingResolver
         // rather than treating missing snapshot fields as proof that no master
         // curriculum exists. Registration and ownership are still required.
         $context = app(TeacherCurriculumContextService::class)->forAssignment($assignment);
+        if (!data_get($context, 'registration_id')
+            || !data_get($context, 'curriculum_version_id')
+            || !data_get($context, 'curriculum_owner_id')) {
+            return ['cp_options' => [], 'outcome_options' => []];
+        }
+
+        // The validated service context is authoritative; stale assignment
+        // snapshots cannot override the package guard's registration decision.
+        $registrationId = (string) data_get($context, 'registration_id');
+        $versionId = (string) data_get($context, 'curriculum_version_id');
+        $ownerId = (string) data_get($context, 'curriculum_owner_id');
         $snapshot = $assignment->curriculum_context_snapshot ?? [];
-        $registrationId = $assignment->tenant_curriculum_registration_id
-            ?: data_get($snapshot, 'registration_id')
-            ?: data_get($snapshot, 'registration.id')
-            ?: data_get($context, 'registration_id');
-        $versionId = $assignment->multi_curriculum_version_id
-            ?: data_get($snapshot, 'curriculum_version_id')
-            ?: data_get($snapshot, 'version.id')
-            ?: data_get($context, 'curriculum_version_id');
-        $ownerId = $assignment->curriculum_owner_id
-            ?: data_get($snapshot, 'curriculum_owner_id')
-            ?: data_get($snapshot, 'version.curriculum_owner_id')
-            ?: data_get($context, 'curriculum_owner_id');
         $subjectStructureId = data_get($snapshot, 'subject.official_structure_id')
             ?: data_get($snapshot, 'subject_node.id')
             ?: data_get($context, 'subject_node.id');
