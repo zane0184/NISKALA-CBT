@@ -243,7 +243,7 @@ class TeacherSubjectAssignmentManagement extends Component
                     ->where('is_editable', false)
                     ->first() : null;
 
-                $subjectCandidates = $registration ? TenantCurriculumSubjectMapping::query()
+                $subjectCandidates = ($registration && $phaseNode) ? TenantCurriculumSubjectMapping::query()
                     ->where('tenant_id', $tenantId)
                     ->where('subject_id', (string) $subject->id)
                     ->where('multi_curriculum_version_id', (string) $versionId)
