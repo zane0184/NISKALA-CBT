@@ -1322,6 +1322,10 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                     'mapping_unscoped_model_count' => LearningOutcomeStructureMapping::withoutGlobalScopes()
                         ->whereIn('tenant_learning_outcome_id', [(string) $mapping['tp']->id, (string) $mapping['atp']->id])
                         ->count(),
+                    'mapping_scoped_model_count' => LearningOutcomeStructureMapping::query()
+                        ->whereIn('tenant_learning_outcome_id', [(string) $mapping['tp']->id, (string) $mapping['atp']->id])
+                        ->count(),
+                    'tenant_context_id' => app(TenantContext::class)->getTenantId(),
                     'assignment_outcomes' => (clone $expectedOutcomeQuery)->with(['parentCp', 'structureMappings.structure.source'])->get()->map(fn ($row) => [
                         'id' => (string) $row->id,
                         'type' => $row->outcome_type,
