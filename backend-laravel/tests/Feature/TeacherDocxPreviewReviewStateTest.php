@@ -1267,8 +1267,8 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             $parentPhaseRecord = $subjectRecord?->parent_id
                 ? MultiCurriculumStructure::query()->find($subjectRecord->parent_id)
                 : null;
-            $resolverContext = app(\App\Services\\TeacherPortal\\TeacherCurriculumContextService::class)->forAssignment($fixture['assignment']);
-            $expectedCpQuery = \App\Models\\MultiLearningOutcome::query()
+            $resolverContext = app(\App\Services\TeacherPortal\TeacherCurriculumContextService::class)->forAssignment($fixture['assignment']);
+            $expectedCpQuery = \App\Models\MultiLearningOutcome::query()
                 ->where('tenant_id', (string) $mapping['registration']->curriculum_owner_id)
                 ->where('multi_curriculum_version_id', (string) $mapping['registration']->multi_curriculum_version_id)
                 ->where('multi_curriculum_structure_id', (string) $mapping['subjectNode']->id)
@@ -1279,7 +1279,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             $diagnostic = [
                 'phase_iteration' => $phaseCode,
                 'preflight' => [
-                    'subject_structure_matches_resolver_query' => \App\Models\\MultiCurriculumStructure::query()
+                    'subject_structure_matches_resolver_query' => \App\Models\MultiCurriculumStructure::query()
                         ->whereKey($mapping['subjectNode']->id)
                         ->where('tenant_id', (string) $mapping['registration']->curriculum_owner_id)
                         ->where('multi_curriculum_version_id', (string) $mapping['registration']->multi_curriculum_version_id)
@@ -1288,7 +1288,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                         ->where('is_official', true)
                         ->where('is_editable', false)
                         ->exists(),
-                    'phase_matches_resolver_query' => \App\Models\\MultiCurriculumStructure::query()
+                    'phase_matches_resolver_query' => \App\Models\MultiCurriculumStructure::query()
                         ->whereKey($mapping['subjectNode']->parent_id)
                         ->where('tenant_id', (string) $mapping['registration']->curriculum_owner_id)
                         ->where('multi_curriculum_version_id', (string) $mapping['registration']->multi_curriculum_version_id)
