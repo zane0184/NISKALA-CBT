@@ -681,7 +681,7 @@ class DocxImportLedgerIntegrityTest extends TestCase
             'extension' => 'png',
             'mime_type' => 'image/png',
             'file_size' => 32,
-            'sha256' => hash('sha256', 'new-media-before-mapping-failure'),
+            'sha256' => str_repeat('a', 64),
             'source_target' => 'word/media/image1.png',
             'relationship_id' => 'rId1',
         ];
