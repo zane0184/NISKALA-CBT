@@ -1256,18 +1256,17 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             // DEFERRED assignments remain fail-closed until registration.
             $mapping = $this->seedDocxCurriculumMapping($fixture, true, $phaseCode, false);
 
-            // Reassert the fixture's local tenant immediately before the
-            // resolver and tenant-scoped relationship reads. Other setup
-            // operations may have replaced the container context; never
-            // bypass the global scope to make this registered path pass.
-            $tenantContext = new TenantContext();
-            $tenantContext->setTenantId((string) $fixture['tenant']->id);
-            $this->app->instance(TenantContext::class, $tenantContext);
-
             $mapping['cp']->update(['description' => 'Ibadah fikih bersuci wudhu dan shalat']);
             $mapping['tp']->update(['title' => 'Memahami tata cara wudhu dalam ibadah']);
             $mapping['atp']->update(['title' => 'Mempraktikkan tahapan wudhu dengan benar']);
             $this->actingAs($fixture['user']);
+
+            // Authentication setup may bind the user's tenant after fixture
+            // creation. Reassert the assignment tenant at the last boundary
+            // before any tenant-scoped resolver or relationship read.
+            $tenantContext = new TenantContext();
+            $tenantContext->setTenantId((string) $fixture['tenant']->id);
+            $this->app->instance(TenantContext::class, $tenantContext);
 
             $resolver = app(\App\Services\Questions\CurriculumAutoMappingResolver::class);
             $options = $resolver->validatedOptionsForAssignment($fixture['assignment']);
