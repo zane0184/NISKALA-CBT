@@ -1073,16 +1073,16 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $component->hasPreview = true;
         $component->requiresSectionSplit = true;
         $component->selectedSection = 'Bagian A';
-        $component->batchToken = (string) \\Illuminate\\Support\\Str::random(64);
+        $component->batchToken = (string) \Illuminate\Support\Str::random(64);
         $cacheKey = 'teacher-docx-import:' . (string) $fixture['user']->id . ':' . $component->batchToken;
-        \\Illuminate\\Support\\Facades\\Cache::forget($cacheKey);
+        \Illuminate\Support\Facades\Cache::forget($cacheKey);
 
-        $component->mappingCpSelections = [0 => (string) \\Illuminate\\Support\\Str::uuid()];
-        $component->mappingOutcomeSelections = [0 => (string) \\Illuminate\\Support\\Str::uuid()];
-        $component->curriculumCpOptions = [['id' => (string) \\Illuminate\\Support\\Str::uuid(), 'label' => 'CP stale']];
+        $component->mappingCpSelections = [0 => (string) \Illuminate\Support\Str::uuid()];
+        $component->mappingOutcomeSelections = [0 => (string) \Illuminate\Support\Str::uuid()];
+        $component->curriculumCpOptions = [['id' => (string) \Illuminate\Support\Str::uuid(), 'label' => 'CP stale']];
         $component->curriculumOutcomeOptions = [[
-            'id' => (string) \\Illuminate\\Support\\Str::uuid(),
-            'parent_cp_id' => (string) \\Illuminate\\Support\\Str::uuid(),
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'parent_cp_id' => (string) \Illuminate\Support\Str::uuid(),
             'label' => 'TP stale',
         ]];
         $component->questionSummaries = [['index' => 0, 'status' => 'Valid Awal']];
