@@ -1262,7 +1262,71 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
 
             $resolver = app(\App\Services\Questions\CurriculumAutoMappingResolver::class);
             $options = $resolver->validatedOptionsForAssignment($fixture['assignment']);
-            $this->assertContains((string) $mapping['cp']->id, collect($options['cp_options'])->pluck('id')->all(), 'CP must resolve for FASE_' . $phaseCode);
+            $cpRecord = MultiLearningOutcome::query()->with('source')->find($mapping['cp']->id);
+            $subjectRecord = MultiCurriculumStructure::query()->find($mapping['subjectNode']->id);
+            $parentPhaseRecord = $subjectRecord?->parent_id
+                ? MultiCurriculumStructure::query()->find($subjectRecord->parent_id)
+                : null;
+            $diagnostic = [
+                'phase_iteration' => $phaseCode,
+                'assignment' => [
+                    'id' => (string) $fixture['assignment']->id,
+                    'tenant_id' => (string) $fixture['assignment']->tenant_id,
+                    'registration_id' => (string) $fixture['assignment']->tenant_curriculum_registration_id,
+                    'version_id' => (string) $fixture['assignment']->multi_curriculum_version_id,
+                    'owner_id' => (string) $fixture['assignment']->curriculum_owner_id,
+                    'snapshot' => $fixture['assignment']->curriculum_context_snapshot,
+                ],
+                'registration' => [
+                    'id' => (string) $mapping['registration']->id,
+                    'tenant_id' => (string) $mapping['registration']->tenant_id,
+                    'version_id' => (string) $mapping['registration']->multi_curriculum_version_id,
+                    'owner_id' => (string) $mapping['registration']->curriculum_owner_id,
+                    'status' => $mapping['registration']->status,
+                ],
+                'subject_structure' => $subjectRecord ? [
+                    'id' => (string) $subjectRecord->id,
+                    'tenant_id' => (string) $subjectRecord->tenant_id,
+                    'version_id' => (string) $subjectRecord->multi_curriculum_version_id,
+                    'parent_phase_id' => (string) $subjectRecord->parent_id,
+                    'node_type' => $subjectRecord->node_type,
+                    'status' => $subjectRecord->status,
+                    'is_official' => (bool) $subjectRecord->is_official,
+                    'is_editable' => (bool) $subjectRecord->is_editable,
+                ] : null,
+                'parent_phase' => $parentPhaseRecord ? [
+                    'id' => (string) $parentPhaseRecord->id,
+                    'tenant_id' => (string) $parentPhaseRecord->tenant_id,
+                    'version_id' => (string) $parentPhaseRecord->multi_curriculum_version_id,
+                    'code' => $parentPhaseRecord->code,
+                    'node_type' => $parentPhaseRecord->node_type,
+                    'status' => $parentPhaseRecord->status,
+                    'is_official' => (bool) $parentPhaseRecord->is_official,
+                ] : null,
+                'expected_cp' => $cpRecord ? [
+                    'id' => (string) $cpRecord->id,
+                    'tenant_id' => (string) $cpRecord->tenant_id,
+                    'version_id' => (string) $cpRecord->multi_curriculum_version_id,
+                    'subject_structure_id' => (string) $cpRecord->multi_curriculum_structure_id,
+                    'status' => $cpRecord->status,
+                    'outcome_type' => $cpRecord->outcome_type,
+                    'is_official' => (bool) $cpRecord->is_official,
+                    'is_editable' => (bool) $cpRecord->is_editable,
+                    'source_id' => (string) $cpRecord->source_id,
+                    'source_checksum' => (string) $cpRecord->source_checksum,
+                    'source' => $cpRecord->source ? [
+                        'tenant_id' => (string) $cpRecord->source->tenant_id,
+                        'verification_status' => $cpRecord->source->verification_status,
+                        'checksum_sha256' => (string) $cpRecord->source->checksum_sha256,
+                    ] : null,
+                ] : null,
+                'resolved_cp_ids' => collect($options['cp_options'])->pluck('id')->all(),
+            ];
+            $this->assertContains(
+                (string) $mapping['cp']->id,
+                collect($options['cp_options'])->pluck('id')->all(),
+                'CP must resolve for FASE_' . $phaseCode . '; diagnostic=' . json_encode($diagnostic, JSON_UNESCAPED_SLASHES)
+            );
             $this->assertContains((string) $mapping['tp']->id, collect($options['outcome_options'])->pluck('id')->all(), 'TP must resolve for FASE_' . $phaseCode);
             $this->assertContains((string) $mapping['atp']->id, collect($options['outcome_options'])->pluck('id')->all(), 'ATP must resolve for FASE_' . $phaseCode);
 
