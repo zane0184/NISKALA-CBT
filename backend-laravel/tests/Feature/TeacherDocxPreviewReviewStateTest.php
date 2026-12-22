@@ -932,25 +932,27 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                 'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
             ]);
 
-            // Keep official framework provenance on every assignment-bound
-            // projection. For a DEFERRED assignment, the nullable registration
-            // component must remain NULL to satisfy the composite assignment
-            // scope FK; the resolver validates the official structure nodes
-            // and registration/version/owner context independently.
-            foreach ($frameworkNodes as $role => $node) {
-                LearningOutcomeStructureMapping::create([
-                    'tenant_id' => $tenant->id,
-                    'tenant_learning_outcome_id' => $outcome->id,
-                    'teacher_subject_assignment_id' => $assignment->id,
-                    'tenant_curriculum_registration_id' => $deferredAssignment ? null : $registration->id,
-                    'multi_curriculum_version_id' => $version->id,
-                    'curriculum_owner_id' => $registration->curriculum_owner_id,
-                    'multi_curriculum_structure_id' => $node->id,
-                    'mapping_role' => $role,
-                    'weight' => 1,
-                    'created_by' => $user->id,
-                    'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
-                ]);
+            // The canonical structure-mapping table requires a non-null
+            // registration tuple matching teacher_subject_assignments. A
+            // DEFERRED assignment has NULL registration/version/owner columns,
+            // so it cannot legally own these mapping rows under the existing FK.
+            // Keep this fixture honest: do not bypass or weaken that constraint.
+            if (!$deferredAssignment) {
+                foreach ($frameworkNodes as $role => $node) {
+                    LearningOutcomeStructureMapping::create([
+                        'tenant_id' => $tenant->id,
+                        'tenant_learning_outcome_id' => $outcome->id,
+                        'teacher_subject_assignment_id' => $assignment->id,
+                        'tenant_curriculum_registration_id' => $registration->id,
+                        'multi_curriculum_version_id' => $version->id,
+                        'curriculum_owner_id' => $registration->curriculum_owner_id,
+                        'multi_curriculum_structure_id' => $node->id,
+                        'mapping_role' => $role,
+                        'weight' => 1,
+                        'created_by' => $user->id,
+                        'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
+                    ]);
+                }
             }
 
             return $outcome;
@@ -1156,6 +1158,37 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         foreach ($options['outcome_options'] as $outcome) {
             $this->assertSame((string) $mapping['cp']->id, (string) $outcome['parent_cp_id']);
         }
+    }
+
+    public function test_deferred_assignment_recovers_unique_context_but_fails_closed_without_fk_valid_structure_mappings(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture, true, 'B', true);
+        $contextService = app(\App\Services\TeacherPortal\TeacherCurriculumContextService::class);
+        $resolver = app(\App\Services\Questions\CurriculumAutoMappingResolver::class);
+
+        $context = $contextService->forAssignment($fixture['assignment']);
+        $this->assertSame((string) $mapping['registration']->id, (string) $context['registration_id']);
+
+        // DEFERRED assignment rows have NULL registration/version/owner columns.
+        // tlosm_assignment_scope_fk requires a non-null matching tuple, so
+        // assignment-bound structure provenance cannot exist for this record.
+        // The resolver must not expose TP/ATP without those provenance rows.
+        $options = $resolver->validatedOptionsForAssignment($fixture['assignment']);
+        $this->assertSame([], $options['cp_options']);
+        $this->assertSame([], $options['outcome_options']);
+
+        // The registration table's uniq_tenant_curr_ver_reg constraint makes
+        // two registrations for the same tenant/version unrepresentable. Verify
+        // the unique row remains stable instead of trying to seed an impossible
+        // ambiguous state that MySQL correctly rejects.
+        $registrationCount = TenantCurriculumRegistration::query()
+            ->where('tenant_id', $fixture['tenant']->id)
+            ->where('multi_curriculum_version_id', $mapping['version']->id)
+            ->count();
+        $this->assertSame(1, $registrationCount);
+        $stableContext = $contextService->forAssignment($fixture['assignment']);
+        $this->assertSame((string) $mapping['registration']->id, (string) $stableContext['registration_id']);
     }
 
     public function test_empty_or_unmapped_assignment_registry_fails_closed_without_dropdown_fallback(): void
