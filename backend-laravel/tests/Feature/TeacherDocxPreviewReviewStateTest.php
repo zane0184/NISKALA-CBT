@@ -1061,6 +1061,52 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame('AUTO_MAPPED', $questions[0]['mapping_status']);
     }
 
+    public function test_docx_preview_expired_batch_clears_all_derived_review_and_mapping_state(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+
+        $component = new QuestionDocxImport();
+        $component->selectedAssignmentId = (string) $fixture['assignment']->id;
+        $component->previewAssignmentId = (string) $fixture['assignment']->id;
+        $component->previewHash = hash('sha256', 'expired-docx-preview');
+        $component->hasPreview = true;
+        $component->requiresSectionSplit = true;
+        $component->selectedSection = 'Bagian A';
+        $component->batchToken = (string) \Illuminate\Support\Str::random(64);
+        $cacheKey = 'teacher-docx-import:' . (string) $fixture['user']->id . ':' . $component->batchToken;
+        \Illuminate\Support\Facades\Cache::forget($cacheKey);
+
+        $component->mappingCpSelections = [0 => (string) \Illuminate\Support\Str::uuid()];
+        $component->mappingOutcomeSelections = [0 => (string) \Illuminate\Support\Str::uuid()];
+        $component->curriculumCpOptions = [['id' => (string) \Illuminate\Support\Str::uuid(), 'label' => 'CP stale']];
+        $component->curriculumOutcomeOptions = [[
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'parent_cp_id' => (string) \Illuminate\Support\Str::uuid(),
+            'label' => 'TP stale',
+        ]];
+        $component->questionSummaries = [['index' => 0, 'status' => 'Valid Awal']];
+        $component->summary = ['total' => 1, 'valid' => 1, 'invalid' => 0];
+        $component->sections = [['title' => 'Bagian A']];
+
+        $component->hydrate();
+
+        $this->assertNull($component->batchToken);
+        $this->assertFalse($component->hasPreview);
+        $this->assertNull($component->previewHash);
+        $this->assertNull($component->previewAssignmentId);
+        $this->assertFalse($component->requiresSectionSplit);
+        $this->assertNull($component->selectedSection);
+        $this->assertSame([], $component->mappingCpSelections);
+        $this->assertSame([], $component->mappingOutcomeSelections);
+        $this->assertSame([], $component->curriculumCpOptions);
+        $this->assertSame([], $component->curriculumOutcomeOptions);
+        $this->assertSame([], $component->questionSummaries);
+        $this->assertSame([], $component->summary);
+        $this->assertSame([], $component->sections);
+        $this->assertStringContainsString('Masa penyimpanan preview', (string) $component->batchCacheWarning);
+    }
+
     public function test_docx_preview_hydrate_restores_auto_mapping_dropdowns_and_valid_manual_choices(): void
     {
         $fixture = $this->createGuruAssignment();
@@ -1087,6 +1133,10 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             (string) $mapping['tp']->id,
             (string) $mapping['atp']->id,
         ]);
+        $selectedOutcomeOption = collect($component->curriculumOutcomeOptions)->first(
+            fn (array $option): bool => (string) $option['id'] === $component->mappingOutcomeSelections[0]
+        );
+        $this->assertSame((string) $mapping['cp']->id, (string) ($selectedOutcomeOption['parent_cp_id'] ?? ''));
 
         // Simulate a subsequent Livewire request with dropdown properties
         // absent/stale while the canonical question cache is intact.

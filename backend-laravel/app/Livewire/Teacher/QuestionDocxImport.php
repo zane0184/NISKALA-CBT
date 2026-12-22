@@ -69,20 +69,14 @@ class QuestionDocxImport extends Component
     public function hydrate(): void
     {
         if (!$this->batchToken) {
-            $this->questions = [];
+            $this->invalidatePreview();
             return;
         }
 
         $rows = Cache::get($this->batchCacheKey());
         if (!is_array($rows)) {
             $this->batchCacheWarning = 'Masa penyimpanan preview soal telah berakhir. Silakan unggah ulang file Word (.docx) untuk membuat preview baru.';
-            $this->clearImagePreview();
-            $this->questions = [];
-            $this->questionSummaries = [];
-            $this->hasPreview = false;
-            $this->previewHash = null;
-            $this->previewAssignmentId = null;
-            $this->batchToken = null;
+            $this->invalidatePreview();
             return;
         }
 
@@ -875,10 +869,18 @@ class QuestionDocxImport extends Component
         $this->batchToken = null;
         $this->questionSummaries = [];
         $this->questions = [];
+        $this->mappingCpSelections = [];
+        $this->mappingOutcomeSelections = [];
+        $this->curriculumCpOptions = [];
+        $this->curriculumOutcomeOptions = [];
+        $this->selectedCpIds = [];
+        $this->selectedOutcomeIds = [];
         $this->excludedContent = [];
         $this->summary = [];
         $this->sections = [];
         $this->requiresSectionSplit = false;
+        $this->selectedSection = null;
+        $this->previewActiveIndex = 0;
         $this->previewHash = null;
         $this->previewAssignmentId = null;
         $this->hasPreview = false;
