@@ -1312,6 +1312,16 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                         ->exists(),
                     'cp_count_matching_resolver_query' => (clone $expectedCpQuery)->count(),
                     'assignment_outcome_count_matching_resolver_query' => (clone $expectedOutcomeQuery)->count(),
+                    'mapping_raw_count' => DB::table('tenant_learning_outcome_structure_mappings')
+                        ->whereIn('tenant_learning_outcome_id', [(string) $mapping['tp']->id, (string) $mapping['atp']->id])
+                        ->count(),
+                    'mapping_raw_rows' => DB::table('tenant_learning_outcome_structure_mappings')
+                        ->whereIn('tenant_learning_outcome_id', [(string) $mapping['tp']->id, (string) $mapping['atp']->id])
+                        ->get(['tenant_id', 'tenant_learning_outcome_id', 'teacher_subject_assignment_id', 'tenant_curriculum_registration_id', 'multi_curriculum_version_id', 'curriculum_owner_id', 'multi_curriculum_structure_id', 'mapping_role'])
+                        ->map(fn ($row) => (array) $row)->all(),
+                    'mapping_unscoped_model_count' => LearningOutcomeStructureMapping::withoutGlobalScopes()
+                        ->whereIn('tenant_learning_outcome_id', [(string) $mapping['tp']->id, (string) $mapping['atp']->id])
+                        ->count(),
                     'assignment_outcomes' => (clone $expectedOutcomeQuery)->with(['parentCp', 'structureMappings.structure.source'])->get()->map(fn ($row) => [
                         'id' => (string) $row->id,
                         'type' => $row->outcome_type,
