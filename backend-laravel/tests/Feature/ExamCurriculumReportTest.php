@@ -274,7 +274,7 @@ class ExamCurriculumReportTest extends TestCase
         $this->assertSame([], $report['sections']['ATP']);
     }
 
-    public function test_legacy_unmapped_questions_use_read_only_curriculum_auto_mapping_when_master_exists(): void
+    public function test_legacy_unmapped_questions_do_not_use_unverified_curriculum_auto_mapping(): void
     {
         $exam = Exam::factory()->create();
         $tenantId = $exam->tenant_id;
@@ -285,26 +285,6 @@ class ExamCurriculumReportTest extends TestCase
             'academic_year_id' => $academicYear->id,
             'term' => '1',
             'is_active' => true,
-        ]);
-        $curriculum = MultiCurriculum::query()->create([
-            'tenant_id' => $tenantId,
-            'code' => 'MERDEKA-AUTO',
-            'name' => 'Kurikulum Merdeka Auto Mapping',
-            'status' => 'ACTIVE',
-        ]);
-        $curriculumVersion = MultiCurriculumVersion::query()->create([
-            'tenant_id' => $tenantId,
-            'multi_curriculum_id' => $curriculum->id,
-            'version_code' => '2026-AUTO',
-            'title' => 'Kurikulum Merdeka Auto Mapping',
-            'status' => 'ACTIVE',
-        ]);
-        $registration = TenantCurriculumRegistration::query()->create([
-            'tenant_id' => $tenantId,
-            'multi_curriculum_version_id' => $curriculumVersion->id,
-            'curriculum_owner_id' => $tenantId,
-            'status' => 'ACTIVE',
-            'registered_at' => now(),
         ]);
         $teacherUser = \App\Models\User::factory()->create();
         $teacherNik = str_pad((string) random_int(0, 9999999999999999), 16, '0', STR_PAD_LEFT);
@@ -342,52 +322,9 @@ class ExamCurriculumReportTest extends TestCase
             'academic_year_id' => $academicYear->id,
             'semester_id' => $semester->id,
             'status' => 'ACTIVE',
-            'multi_curriculum_version_id' => $curriculumVersion->id,
-            'curriculum_owner_id' => $tenantId,
-            'tenant_curriculum_registration_id' => $registration->id,
-        ]);
-        $phaseNode = MultiCurriculumStructure::query()->create([
-            'tenant_id' => $tenantId,
-            'multi_curriculum_version_id' => $curriculumVersion->id,
-            'node_type' => 'PHASE',
-            'code' => 'FASE B',
-            'title' => 'Fase B',
-            'status' => 'ACTIVE',
-        ]);
-        $subjectNode = MultiCurriculumStructure::query()->create([
-            'tenant_id' => $tenantId,
-            'multi_curriculum_version_id' => $curriculumVersion->id,
-            'parent_id' => $phaseNode->id,
-            'node_type' => 'SUBJECT',
-            'code' => $subject->code,
-            'title' => $subject->name,
-            'status' => 'ACTIVE',
-        ]);
-        $cp = MultiLearningOutcome::query()->create([
-            'tenant_id' => $tenantId,
-            'multi_curriculum_structure_id' => $subjectNode->id,
-            'multi_curriculum_version_id' => $curriculumVersion->id,
-            'code' => 'CP.AUTO.1',
-            'outcome_type' => 'CP',
-            'description' => 'Mengenali proses fotosintesis pada tumbuhan',
-            'status' => 'ACTIVE',
-        ]);
-        $tp = TenantLearningOutcome::query()->create([
-            'tenant_id' => $tenantId,
-            'multi_curriculum_version_id' => $curriculumVersion->id,
-            'tenant_curriculum_registration_id' => $registration->id,
-            'curriculum_owner_id' => $tenantId,
-            'subject_id' => $subject->id,
-            'multi_curriculum_structure_id' => $subjectNode->id,
-            'teacher_subject_assignment_id' => $assignment->id,
-            'academic_year_id' => $academicYear->id,
-            'parent_cp_id' => $cp->id,
-            'outcome_type' => 'TP',
-            'code' => 'TP.AUTO.1',
-            'title' => 'Menjelaskan proses fotosintesis',
-            'description' => 'Menjelaskan proses fotosintesis pada tumbuhan',
-            'status' => 'PUBLISHED',
-            'is_current' => true,
+            'multi_curriculum_version_id' => null,
+            'curriculum_owner_id' => null,
+            'tenant_curriculum_registration_id' => null,
         ]);
         $assessment = Assessment::factory()->create([
             'tenant_id' => $tenantId,
@@ -395,9 +332,9 @@ class ExamCurriculumReportTest extends TestCase
             'subject_id' => $subject->id,
             'semester_id' => $semester->id,
             'teacher_subject_assignment_id' => $assignment->id,
-            'curriculum_version_id' => $curriculumVersion->id,
-            'curriculum_owner_id' => $tenantId,
-            'tenant_curriculum_registration_id' => $registration->id,
+            'curriculum_version_id' => null,
+            'curriculum_owner_id' => null,
+            'tenant_curriculum_registration_id' => null,
         ]);
         $exam->update(['assessment_id' => $assessment->id]);
 
@@ -464,12 +401,14 @@ class ExamCurriculumReportTest extends TestCase
         $report = app(ExamCurriculumAchievementService::class)->forExam($exam);
 
         $this->assertSame(1, $report['graded_student_count']);
-        $this->assertSame(1, $report['sections']['CP'][0]['question_count']);
-        $this->assertSame('CP.AUTO.1', $report['sections']['CP'][0]['code']);
-        $this->assertSame('TP.AUTO.1', $report['sections']['TP'][0]['code']);
-        $this->assertSame(0, $report['unmapped']['question_count']);
+        $this->assertSame([], $report['sections']['CP']);
+        $this->assertSame([], $report['sections']['TP']);
         $this->assertSame([], $report['sections']['ATP']);
+        $this->assertSame(1, $report['unmapped']['question_count']);
+        $this->assertSame(5.0, $report['unmapped']['total_max_score']);
+        $this->assertSame(4.0, $report['unmapped']['total_awarded_score']);
     }
+
 
     public function test_not_mapped_questions_are_reported_without_failing_the_aggregation(): void
     {
