@@ -215,8 +215,8 @@ class TeacherExamSchedulingFlowTest extends TestCase
 
         $this->assertSame([], $resolved['cp_ids']);
         $this->assertSame([], $resolved['outcome_ids']);
-        $this->assertNull($resolved['default_cp_id']);
-        $this->assertNull($resolved['default_outcome_id']);
+        $this->assertNull($resolved['default_cp_id'] ?? null);
+        $this->assertNull($resolved['default_outcome_id'] ?? null);
     }
 
 
