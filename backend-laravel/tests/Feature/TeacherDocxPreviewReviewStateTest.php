@@ -1178,21 +1178,17 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame([], $options['cp_options']);
         $this->assertSame([], $options['outcome_options']);
 
-        // A second active registration for the same captured version/owner
-        // makes the context ambiguous. Neither service may select by recency.
-        TenantCurriculumRegistration::create([
-            'tenant_id' => $fixture['tenant']->id,
-            'multi_curriculum_version_id' => $mapping['version']->id,
-            'curriculum_owner_id' => $mapping['registration']->curriculum_owner_id,
-            'status' => 'ACTIVE',
-            'registered_at' => now()->addSecond(),
-        ]);
-
-        $ambiguousContext = $contextService->forAssignment($fixture['assignment']);
-        $this->assertNull($ambiguousContext['registration_id']);
-        $ambiguousOptions = $resolver->validatedOptionsForAssignment($fixture['assignment']);
-        $this->assertSame([], $ambiguousOptions['cp_options']);
-        $this->assertSame([], $ambiguousOptions['outcome_options']);
+        // The registration table's uniq_tenant_curr_ver_reg constraint makes
+        // two registrations for the same tenant/version unrepresentable. Verify
+        // the unique row remains stable instead of trying to seed an impossible
+        // ambiguous state that MySQL correctly rejects.
+        $registrationCount = TenantCurriculumRegistration::query()
+            ->where('tenant_id', $fixture['tenant']->id)
+            ->where('multi_curriculum_version_id', $mapping['version']->id)
+            ->count();
+        $this->assertSame(1, $registrationCount);
+        $stableContext = $contextService->forAssignment($fixture['assignment']);
+        $this->assertSame((string) $mapping['registration']->id, (string) $stableContext['registration_id']);
     }
 
     public function test_empty_or_unmapped_assignment_registry_fails_closed_without_dropdown_fallback(): void
