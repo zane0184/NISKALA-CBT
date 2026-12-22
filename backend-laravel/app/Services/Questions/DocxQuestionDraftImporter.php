@@ -12,6 +12,7 @@ use App\Services\AuditService;
 use App\Services\TeacherPortal\QuestionVersionCurriculumMappingService;
 use App\Support\Security\TeacherAccess;
 use App\Support\Security\TeacherPortalAccess;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -567,20 +568,31 @@ class DocxQuestionDraftImporter
                 } elseif ($questionCpIds !== [] && $questionOutcomeIds !== []) {
                     $mappingStatus = 'PENDING_TEACHER';
                     $mappingMessage = 'Pemetaan CP dan TP/ATP belum tervalidasi. Lengkapi melalui editor Bank Soal sebelum menerbitkan soal.';
-                    // Mapping was explicitly requested for this question. Any validation
-                    // or authorization failure must abort the whole import transaction;
-                    // retaining a question with a silently downgraded mapping would make
-                    // the bulk save only partially successful.
-                    $mappingService->sync(
-                        $version,
-                        (string) $assignment->id,
-                        $questionCpIds,
-                        $questionOutcomeIds,
-                        $materialId,
-                        $topicId
-                    );
-                    $mappingStatus = 'MAPPED';
-                    $mappingMessage = null;
+                    try {
+                        $mappingService->sync(
+                            $version,
+                            (string) $assignment->id,
+                            $questionCpIds,
+                            $questionOutcomeIds,
+                            $materialId,
+                            $topicId
+                        );
+                        $mappingStatus = 'MAPPED';
+                        $mappingMessage = null;
+                    } catch (ValidationException $exception) {
+                        // A semantically invalid or unverifiable mapping is an
+                        // expected repair state. Keep the question as DRAFT and
+                        // retain an explicit PENDING_TEACHER reason in this batch.
+                        $mappingErrors = collect($exception->errors())->flatten()->filter()->values();
+                        $mappingMessage = (string) ($mappingErrors->first()
+                            ?? 'Pemetaan belum memenuhi validasi kurikulum resmi. Lengkapi kembali melalui editor Bank Soal.');
+                    } catch (AuthorizationException $exception) {
+                        // Import remains available without curriculum.manage, but
+                        // mapping writes remain fail-closed and pending for review.
+                        $mappingStatus = 'PENDING_TEACHER';
+                        $mappingMessage = $exception->getMessage()
+                            ?: 'Pemetaan menunggu pengguna dengan izin curriculum.manage.';
+                    }
                 } else {
                     $mappingStatus = 'PENDING_TEACHER';
                     $mappingMessage = 'Pemetaan CP dan TP/ATP harus dilengkapi berpasangan. Lengkapi keduanya melalui editor Bank Soal sebelum menerbitkan soal.';
