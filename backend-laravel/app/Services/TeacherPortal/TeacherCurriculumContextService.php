@@ -66,12 +66,10 @@ class TeacherCurriculumContextService
 
     public function forTenant(string $tenantId): array
     {
-        $registrations = TenantCurriculumRegistration::query()
-            ->where('tenant_id', $tenantId)
-            ->where('status', 'ACTIVE')
-            ->with(['version.source', 'owner'])
-            ->orderByDesc('registered_at')
-            ->get();
+        $registrations = app(IntegratedCurriculumPackageGuard::class)
+            ->activeIntegratedRegistrations($tenantId)
+            ->sortByDesc('registered_at')
+            ->values();
 
         $versionIds = $registrations->pluck('multi_curriculum_version_id')->unique()->values();
         $structures = collect();
