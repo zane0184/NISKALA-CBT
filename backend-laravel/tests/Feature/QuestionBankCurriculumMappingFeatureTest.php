@@ -159,6 +159,39 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         $this->assertFalse($component->curriculumSelectionManuallyChanged);
     }
 
+    public function test_changing_cp_selection_filters_tp_to_selected_parent_cp(): void
+    {
+        $this->actingTeacher(true);
+        $assignment = $this->assignment('assignment-1', 'subject-1');
+        $this->provideAssignments([['assignment' => $assignment]]);
+
+        $resolver = Mockery::mock(CurriculumAutoMappingResolver::class);
+        $resolver->shouldReceive('validatedOptionsForAssignment')
+            ->once()
+            ->with($assignment)
+            ->andReturn([
+                'cp_options' => [
+                    ['id' => 'cp-1', 'label' => 'CP Matematika'],
+                    ['id' => 'cp-2', 'label' => 'CP IPAS'],
+                ],
+                'outcome_options' => [
+                    ['id' => 'tp-1', 'label' => 'TP Matematika', 'parent_cp_id' => 'cp-1'],
+                    ['id' => 'tp-2', 'label' => 'TP IPAS', 'parent_cp_id' => 'cp-2'],
+                ],
+            ]);
+        $this->app->instance(CurriculumAutoMappingResolver::class, $resolver);
+
+        $component = new QuestionBank();
+        $component->selectedAssignmentId = 'assignment-1';
+        $component->selectedCpIds = ['cp-1', 'cp-2'];
+        $component->selectedOutcomeIds = ['tp-1', 'tp-2'];
+
+        $component->updatedSelectedCpIds(['cp-1']);
+
+        $this->assertSame(['cp-1'], $component->selectedCpIds);
+        $this->assertSame(['tp-1'], $component->selectedOutcomeIds);
+    }
+
     public function test_removing_selected_cp_clears_selected_tp_options(): void
     {
         $this->actingTeacher(true);
