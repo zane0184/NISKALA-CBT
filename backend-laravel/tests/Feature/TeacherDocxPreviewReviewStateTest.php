@@ -1276,6 +1276,20 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                 ->where('status', 'ACTIVE')
                 ->where('is_official', true)
                 ->where('is_editable', false);
+            $expectedOutcomeQuery = TenantLearningOutcome::withoutGlobalScopes()
+                ->where('tenant_id', (string) $fixture['assignment']->tenant_id)
+                ->where('subject_id', (string) $fixture['assignment']->subject_id)
+                ->where('teacher_subject_assignment_id', (string) $fixture['assignment']->id)
+                ->where(fn ($query) => $query
+                    ->where('tenant_curriculum_registration_id', (string) $mapping['registration']->id)
+                    ->orWhereNull('tenant_curriculum_registration_id'))
+                ->where('multi_curriculum_version_id', (string) $mapping['registration']->multi_curriculum_version_id)
+                ->where('curriculum_owner_id', (string) $mapping['registration']->curriculum_owner_id)
+                ->whereIn('parent_cp_id', [(string) $mapping['cp']->id, (string) $mapping['otherCp']->id])
+                ->whereIn('outcome_type', ['TP', 'ATP'])
+                ->where('status', 'PUBLISHED')
+                ->where('is_current', true)
+                ->where('multi_curriculum_structure_id', (string) $mapping['subjectNode']->id);
             $diagnostic = [
                 'phase_iteration' => $phaseCode,
                 'preflight' => [
@@ -1297,6 +1311,25 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                         ->where('is_official', true)
                         ->exists(),
                     'cp_count_matching_resolver_query' => (clone $expectedCpQuery)->count(),
+                    'assignment_outcome_count_matching_resolver_query' => (clone $expectedOutcomeQuery)->count(),
+                    'assignment_outcomes' => (clone $expectedOutcomeQuery)->with(['parentCp', 'structureMappings.structure.source'])->get()->map(fn ($row) => [
+                        'id' => (string) $row->id,
+                        'type' => $row->outcome_type,
+                        'registration_id' => (string) $row->tenant_curriculum_registration_id,
+                        'parent_cp_id' => (string) $row->parent_cp_id,
+                        'parent_cp_exists' => $row->parentCp !== null,
+                        'structure_mapping_count' => $row->structureMappings->count(),
+                        'mapping_roles' => $row->structureMappings->pluck('mapping_role')->unique()->values()->all(),
+                        'mappings' => $row->structureMappings->map(fn ($mappingRow) => [
+                            'role' => $mappingRow->mapping_role,
+                            'node_exists' => $mappingRow->structure !== null,
+                            'node_tenant_matches' => $mappingRow->structure && (string) $mappingRow->structure->tenant_id === (string) $mappingRow->tenant_id,
+                            'node_version_matches' => $mappingRow->structure && (string) $mappingRow->structure->multi_curriculum_version_id === (string) $mappingRow->multi_curriculum_version_id,
+                            'node_official' => (bool) $mappingRow->structure?->is_official,
+                            'node_editable' => (bool) $mappingRow->structure?->is_editable,
+                            'source_status' => $mappingRow->structure?->source?->verification_status,
+                        ])->all(),
+                    ])->all(),
                     'cp_matching_rows' => (clone $expectedCpQuery)->with('source')->get()->map(fn ($row) => [
                         'id' => (string) $row->id,
                         'deleted_at' => $row->deleted_at?->toISOString(),
