@@ -691,7 +691,7 @@ class DocxImportLedgerIntegrityTest extends TestCase
 
         $mapping = \Mockery::mock(\App\Services\TeacherPortal\QuestionVersionCurriculumMappingService::class);
         $mapping->shouldReceive('sync')->once()->andThrow(
-            ValidationException::withMessages(['curriculum' => 'Forced mapping failure.'])
+            new RuntimeException('Forced mapping persistence failure.')
         );
         $this->app->instance(\App\Services\TeacherPortal\QuestionVersionCurriculumMappingService::class, $mapping);
 
@@ -732,8 +732,8 @@ class DocxImportLedgerIntegrityTest extends TestCase
                 []
             );
             $this->fail('A requested mapping failure must roll back the entire DOCX batch.');
-        } catch (ValidationException $exception) {
-            $this->assertSame('Forced mapping failure.', (string) collect($exception->errors())->flatten()->first());
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Forced mapping persistence failure.', $exception->getMessage());
         } finally {
             @unlink($docxPath);
         }
