@@ -548,30 +548,49 @@
                             <p class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">Master CP/TP/ATP yang terverifikasi dan sesuai penugasan belum tersedia. Soal tetap dapat disimpan tanpa pemetaan.</p>
                         @else
                             <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-                                <label class="block text-xs font-semibold text-slate-700">
-                                    CP
-                                    <select wire:model.live="selectedCpIds" multiple size="4" class="mt-1 min-h-24 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
-                                        @foreach($cpOptions as $cpOption)
-                                            <option value="{{ $cpOption['id'] }}">{{ $cpOption['label'] }}</option>
-                                        @endforeach
-                                    </select>
-                                    <span class="mt-1 block text-[11px] font-normal text-slate-500">Pilih satu atau beberapa capaian pembelajaran.</span>
-                                    @error('selectedCpIds') <span class="mt-1 block text-xs font-semibold text-red-600">{{ $message }}</span> @enderror
-                                </label>
-                                <div>
-                                    <label class="block text-xs font-semibold text-slate-700">
-                                        TP / ATP
-                                        <select wire:model.live="selectedOutcomeIds" multiple size="4" @disabled($selectedCpIds === [] || $outcomes->isEmpty()) class="mt-1 min-h-24 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs disabled:bg-slate-100">
-                                            @foreach($outcomes as $outcomeOption)
-                                                <option value="{{ $outcomeOption['id'] }}">{{ $outcomeOption['label'] }}</option>
+                                <div class="relative">
+                                    <label class="block text-xs font-semibold text-slate-700" for="question-cp-dropdown">CP</label>
+                                    <details data-testid="cp-dropdown" class="group relative mt-1">
+                                        <summary id="question-cp-dropdown" class="flex cursor-pointer list-none items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-700 shadow-sm hover:border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                            <span>{{ count($selectedCpIds) > 0 ? count($selectedCpIds).' CP dipilih' : 'Pilih Capaian Pembelajaran' }}</span>
+                                            <span aria-hidden="true" class="ml-2 text-slate-400">▾</span>
+                                        </summary>
+                                        <div class="absolute left-0 right-0 z-30 mt-1 max-h-56 space-y-1 overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 shadow-xl">
+                                            @foreach($cpOptions as $cpOption)
+                                                <label class="flex cursor-pointer items-start gap-2 rounded-md px-2 py-2 text-xs text-slate-700 hover:bg-indigo-50">
+                                                    <input data-testid="cp-option-{{ $cpOption['id'] }}" type="checkbox" wire:model.live="selectedCpIds" value="{{ $cpOption['id'] }}" @checked(in_array((string) $cpOption['id'], array_map('strval', $selectedCpIds), true)) class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                                                    <span>{{ $cpOption['label'] }}</span>
+                                                </label>
                                             @endforeach
-                                        </select>
-                                        <span class="mt-1 block text-[11px] font-normal text-slate-500">Pilihan dibatasi pada CP yang dipilih.</span>
-                                        @error('selectedOutcomeIds') <span class="mt-1 block text-xs font-semibold text-red-600">{{ $message }}</span> @enderror
-                                    </label>
-                                    @if($selectedCpIds !== [] && $outcomes->isEmpty())
-                                        <p class="mt-2 text-[11px] text-amber-800">Belum ada TP/ATP terpublikasi dan terverifikasi untuk CP terpilih.</p>
+                                        </div>
+                                    </details>
+                                    <p class="mt-1 text-[11px] font-normal text-slate-500">Pilih satu atau beberapa CP.</p>
+                                    @error('selectedCpIds') <span class="mt-1 block text-xs font-semibold text-red-600">{{ $message }}</span> @enderror
+                                </div>
+                                <div class="relative">
+                                    <label class="block text-xs font-semibold text-slate-700" for="question-tp-dropdown">TP / ATP</label>
+                                    @if($selectedCpIds === [])
+                                        <p class="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-500">Pilih CP terlebih dahulu untuk melihat TP/ATP.</p>
+                                    @elseif($outcomes->isEmpty())
+                                        <p class="mt-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800">Belum ada TP/ATP terpublikasi dan terverifikasi untuk CP terpilih.</p>
+                                    @else
+                                        <details data-testid="tp-dropdown" class="group relative mt-1">
+                                            <summary id="question-tp-dropdown" class="flex cursor-pointer list-none items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-700 shadow-sm hover:border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                                <span>{{ count($selectedOutcomeIds) > 0 ? count($selectedOutcomeIds).' TP/ATP dipilih' : 'Pilih Tujuan Pembelajaran' }}</span>
+                                                <span aria-hidden="true" class="ml-2 text-slate-400">▾</span>
+                                            </summary>
+                                            <div class="absolute left-0 right-0 z-30 mt-1 max-h-56 space-y-1 overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 shadow-xl">
+                                                @foreach($outcomes as $outcomeOption)
+                                                    <label class="flex cursor-pointer items-start gap-2 rounded-md px-2 py-2 text-xs text-slate-700 hover:bg-indigo-50">
+                                                        <input data-testid="tp-option-{{ $outcomeOption['id'] }}" type="checkbox" wire:model.live="selectedOutcomeIds" value="{{ $outcomeOption['id'] }}" @checked(in_array((string) $outcomeOption['id'], array_map('strval', $selectedOutcomeIds), true)) class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                                                        <span>{{ $outcomeOption['label'] }}</span>
+                                                    </label>
+                                                @endforeach
+                                            </div>
+                                        </details>
                                     @endif
+                                    <p class="mt-1 text-[11px] font-normal text-slate-500">Pilihan TP/ATP dibatasi pada CP yang dipilih.</p>
+                                    @error('selectedOutcomeIds') <span class="mt-1 block text-xs font-semibold text-red-600">{{ $message }}</span> @enderror
                                 </div>
                             </div>
                             @if($selectedCpIds === [] || $selectedOutcomeIds === [])

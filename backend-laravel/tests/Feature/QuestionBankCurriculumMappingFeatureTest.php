@@ -155,7 +155,73 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         $this->assertSame('subject-2', $component->selectedSubjectId);
         $this->assertSame(['cp-2'], $component->selectedCpIds);
         $this->assertSame(['tp-2'], $component->selectedOutcomeIds);
+        $this->assertNotContains('tp-1', $component->selectedOutcomeIds);
         $this->assertFalse($component->curriculumSelectionManuallyChanged);
+    }
+
+    public function test_changing_cp_selection_filters_tp_to_selected_parent_cp(): void
+    {
+        $this->actingTeacher(true);
+        $assignment = $this->assignment('assignment-1', 'subject-1');
+        $this->provideAssignments([['assignment' => $assignment]]);
+
+        $resolver = Mockery::mock(CurriculumAutoMappingResolver::class);
+        $resolver->shouldReceive('validatedOptionsForAssignment')
+            ->once()
+            ->with($assignment)
+            ->andReturn([
+                'cp_options' => [
+                    ['id' => 'cp-1', 'label' => 'CP Matematika'],
+                    ['id' => 'cp-2', 'label' => 'CP IPAS'],
+                ],
+                'outcome_options' => [
+                    ['id' => 'tp-1', 'label' => 'TP Matematika', 'parent_cp_id' => 'cp-1'],
+                    ['id' => 'tp-2', 'label' => 'TP IPAS', 'parent_cp_id' => 'cp-2'],
+                ],
+            ]);
+        $this->app->instance(CurriculumAutoMappingResolver::class, $resolver);
+
+        $component = new QuestionBank();
+        $component->selectedAssignmentId = 'assignment-1';
+        $component->selectedCpIds = ['cp-1', 'cp-2'];
+        $component->selectedOutcomeIds = ['tp-1', 'tp-2'];
+
+        $component->updatedSelectedCpIds(['cp-1']);
+
+        $this->assertSame(['cp-1'], $component->selectedCpIds);
+        $this->assertSame(['tp-1'], $component->selectedOutcomeIds);
+    }
+
+    public function test_removing_selected_cp_clears_selected_tp_options(): void
+    {
+        $this->actingTeacher(true);
+        $assignment = $this->assignment('assignment-1', 'subject-1');
+        $this->provideAssignments([['assignment' => $assignment]]);
+
+        $resolver = Mockery::mock(CurriculumAutoMappingResolver::class);
+        $resolver->shouldReceive('validatedOptionsForAssignment')
+            ->once()
+            ->with($assignment)
+            ->andReturn([
+                'cp_options' => [['id' => 'cp-1', 'label' => 'CP Matematika']],
+                'outcome_options' => [[
+                    'id' => 'tp-1',
+                    'label' => 'TP Matematika',
+                    'parent_cp_id' => 'cp-1',
+                ]],
+            ]);
+        $this->app->instance(CurriculumAutoMappingResolver::class, $resolver);
+
+        $component = new QuestionBank();
+        $component->selectedAssignmentId = 'assignment-1';
+        $component->selectedCpIds = ['cp-1'];
+        $component->selectedOutcomeIds = ['tp-1'];
+
+        $component->updatedSelectedCpIds([]);
+
+        $this->assertSame([], $component->selectedCpIds);
+        $this->assertSame([], $component->selectedOutcomeIds);
+        $this->assertTrue($component->curriculumSelectionManuallyChanged);
     }
 
     public function test_teacher_without_curriculum_permission_cannot_submit_cp_selection(): void
@@ -497,7 +563,11 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
             ->assertSet('selectedSubjectId', $subjectA->id)
             ->assertViewHas('cpOptions', fn ($options) => $options->pluck('id')->contains($fixture['cpIds'][$subjectA->id]))
             ->assertViewHas('outcomes', fn ($options) => $options->pluck('id')->contains($projectionA))
+            ->assertSeeHtml('data-testid="cp-dropdown"')
+            ->assertSeeHtml('data-testid="cp-option-'.$fixture['cpIds'][$subjectA->id].'"')
             ->set('selectedCpIds', [$fixture['cpIds'][$subjectA->id]])
+            ->assertSeeHtml('data-testid="tp-dropdown"')
+            ->assertSeeHtml('data-testid="tp-option-'.$projectionA.'"')
             ->set('selectedOutcomeIds', [$projectionA])
             ->set('questionCode', 'INTEGRATION-CP-TP-CROSS-SUBJECT')
             ->set('questionType', 'MULTIPLE_CHOICE')
@@ -527,7 +597,10 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
             ->assertSet('editingQuestionId', $question->id)
             ->assertSet('selectedAssignmentId', $assignmentA->id)
             ->assertSet('selectedCpIds', [$fixture['cpIds'][$subjectA->id]])
-            ->assertSet('selectedOutcomeIds', [$projectionA]);
+            ->assertSet('selectedOutcomeIds', [$projectionA])
+            ->assertSeeHtml('data-testid="cp-option-'.$fixture['cpIds'][$subjectA->id].'"')
+            ->assertSeeHtml('data-testid="tp-option-'.$projectionA.'"')
+            ->assertSeeHtml('checked');
 
         $component->set('selectedAssignmentId', $assignmentB->id)
             ->assertSet('selectedSubjectId', $subjectB->id)
@@ -671,7 +744,8 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
             ->set('selectedAssignmentId', $assignmentC->id)
             ->assertSet('selectedSubjectId', $subjectC->id)
             ->assertViewHas('cpOptions', fn ($options) => $options->isEmpty())
-            ->assertViewHas('outcomes', fn ($options) => $options->isEmpty());
+            ->assertViewHas('outcomes', fn ($options) => $options->isEmpty())
+            ->assertSee('Master CP/TP/ATP yang terverifikasi');
 
         // Permission is checked on submitted values even when a valid fixture exists.
         $role->permissions()->detach($permissions->firstWhere('name', 'curriculum.manage')->id);
