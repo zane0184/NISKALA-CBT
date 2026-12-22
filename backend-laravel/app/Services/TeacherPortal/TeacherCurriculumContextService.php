@@ -199,6 +199,34 @@ class TeacherCurriculumContextService
             ?: data_get($snapshot, 'curriculum_version_id')
             ?: data_get($snapshot, 'version.id');
         $ownerId = $assignment->curriculum_owner_id ?: data_get($snapshot, 'curriculum_owner_id');
+        $registrationId = $assignment->tenant_curriculum_registration_id
+            ?: data_get($snapshot, 'registration_id')
+            ?: data_get($snapshot, 'registration.id');
+
+        // A DEFERRED assignment can retain version/owner context while its
+        // registration FK is intentionally NULL. Recover the registration
+        // only when the assignment's own installation has exactly one active
+        // match; never pick the newest row when the context is ambiguous.
+        $registrationQuery = TenantCurriculumRegistration::query()
+            ->where('tenant_id', (string) $assignment->tenant_id)
+            ->where('status', 'ACTIVE');
+        if ($registrationId) {
+            $registrationQuery->whereKey($registrationId);
+        } elseif ($versionId) {
+            $registrationQuery->where('multi_curriculum_version_id', (string) $versionId)
+                ->when($ownerId, fn ($query) => $query->where('curriculum_owner_id', (string) $ownerId));
+        }
+        $registrations = $registrationQuery->get();
+        $registration = $registrations->count() === 1 ? $registrations->first() : null;
+        if ($registration
+            && (!$versionId || (string) $registration->multi_curriculum_version_id === (string) $versionId)
+            && (!$ownerId || (string) $registration->curriculum_owner_id === (string) $ownerId)) {
+            $registrationId = (string) $registration->id;
+            $versionId = (string) $registration->multi_curriculum_version_id;
+            $ownerId = (string) $registration->curriculum_owner_id;
+        } else {
+            $registrationId = null;
+        }
 
         // Each madrasah is a standalone installation. Resolve operational
         // curriculum records from this database without requiring a tenant
@@ -368,7 +396,7 @@ class TeacherCurriculumContextService
                 'grade' => $gradeNode?->title,
                 'official_subject' => $subjectNode?->title,
             ],
-            'registration_id' => $assignment->tenant_curriculum_registration_id,
+            'registration_id' => $registrationId,
             'curriculum_version_id' => $versionId,
             'curriculum_owner_id' => $ownerId,
             'phase' => $phaseNode ? $this->nodePayload($phaseNode) : null,
