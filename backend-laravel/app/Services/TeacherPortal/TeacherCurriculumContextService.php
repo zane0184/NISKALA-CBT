@@ -216,7 +216,7 @@ class TeacherCurriculumContextService
             $registrationQuery->where('multi_curriculum_version_id', (string) $versionId)
                 ->when($ownerId, fn ($query) => $query->where('curriculum_owner_id', (string) $ownerId));
         }
-        $registrations = $registrationQuery->get();
+        $registrations = ($registrationId || $versionId) ? $registrationQuery->get() : collect();
         $registration = $registrations->count() === 1 ? $registrations->first() : null;
         if ($registration
             && (!$versionId || (string) $registration->multi_curriculum_version_id === (string) $versionId)
