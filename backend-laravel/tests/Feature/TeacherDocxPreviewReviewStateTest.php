@@ -371,11 +371,15 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $role->permissions()->syncWithoutDetaching([$permission->id, $viewPermission->id]);
         $user->roles()->syncWithoutDetaching([$role->id]);
 
+        // NIK is globally unique across tenants in the MySQL schema.
+        // Generate a valid 16-digit fixture identifier so repeated helper
+        // invocations in this test suite cannot collide.
+        $fixtureNik = (string) random_int(1000000000000000, 9999999999999999);
         $profile = TeacherProfile::create([
             'user_id' => $user->id,
             'employment_status' => 'HONORER',
-            'nik' => '3174010101900001',
-            'employee_identifier' => '3174010101900001',
+            'nik' => $fixtureNik,
+            'employee_identifier' => $fixtureNik,
             'full_name' => 'Guru Uji Import DOCX',
         ]);
 
