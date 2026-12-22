@@ -983,6 +983,26 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'assessment_id' => $assessmentId,
         ]);
         $this->assertSame('DRAFT', $exam->fresh()->status);
+
+        // Matching version and owner are insufficient without the exact
+        // registration provenance on each selected TP/ATP row.
+        $tp->update(['tenant_curriculum_registration_id' => null]);
+        $component->set('selectedOutcomeIds', $expectedOutcomeIds)
+            ->call('saveExam')
+            ->assertHasErrors(['selectedOutcomeIds']);
+        $this->assertDatabaseMissing('assessment_curriculum_mappings', [
+            'assessment_id' => $assessmentId,
+        ]);
+
+        // A stale selection must also fail once its registration is inactive.
+        $tp->update(['tenant_curriculum_registration_id' => $registration->id]);
+        $registration->update(['status' => 'INACTIVE']);
+        $component->set('selectedOutcomeIds', $expectedOutcomeIds)
+            ->call('saveExam')
+            ->assertHasErrors(['selectedOutcomeIds']);
+        $this->assertDatabaseMissing('assessment_curriculum_mappings', [
+            'assessment_id' => $assessmentId,
+        ]);
     }
 
     public function test_gender_formatter_localizes_legacy_codes_and_both_profile_views_use_it(): void
