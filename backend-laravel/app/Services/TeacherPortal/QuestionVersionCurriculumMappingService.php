@@ -13,6 +13,7 @@ use App\Models\TeacherSubjectAssignment;
 use App\Models\TenantCurriculumRegistration;
 use App\Models\TenantLearningOutcome;
 use App\Services\AuditService;
+use App\Services\TeacherPortal\TeacherCurriculumContextService;
 use App\Support\Security\TeacherPortalAccess;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -129,21 +130,47 @@ class QuestionVersionCurriculumMappingService
             // A question without CP/TP/ATP mapping must not depend on a curriculum
             // registration being configured. Assignment authorization above is
             // still mandatory; curriculum registration is only needed when mapping.
-            $registration = TenantCurriculumRegistration::query()
-                ->where('tenant_id', $tenantId)
-                ->whereKey($assignment->tenant_curriculum_registration_id)
-                ->where('multi_curriculum_version_id', $assignment->multi_curriculum_version_id)
-                ->where('curriculum_owner_id', $assignment->curriculum_owner_id)
-                ->where('status', 'ACTIVE')
-                ->first();
+            $curriculumContext = app(TeacherCurriculumContextService::class)->forAssignment($assignment);
+            $snapshot = $assignment->curriculum_context_snapshot ?? [];
+            $registrationId = $assignment->tenant_curriculum_registration_id
+                ?: data_get($snapshot, 'registration_id')
+                ?: data_get($snapshot, 'registration.id')
+                ?: data_get($curriculumContext, 'registration_id');
+            $versionId = $assignment->multi_curriculum_version_id
+                ?: data_get($snapshot, 'curriculum_version_id')
+                ?: data_get($snapshot, 'version.id')
+                ?: data_get($curriculumContext, 'curriculum_version_id');
+            $ownerId = $assignment->curriculum_owner_id
+                ?: data_get($snapshot, 'curriculum_owner_id')
+                ?: data_get($curriculumContext, 'curriculum_owner_id');
 
-            if (!$registration) {
+            $registrationQuery = TenantCurriculumRegistration::query()
+                ->where('tenant_id', $tenantId)
+                ->where('status', 'ACTIVE');
+            if ($registrationId) {
+                $registrationQuery->whereKey($registrationId);
+            } elseif ($versionId) {
+                $registrationQuery->where('multi_curriculum_version_id', $versionId)
+                    ->when($ownerId, fn ($query) => $query->where('curriculum_owner_id', $ownerId));
+            }
+            $registrations = $registrationQuery->orderByDesc('registered_at')->get();
+            $registration = $registrations->count() === 1
+                ? $registrations->first()
+                : ($registrationId ? $registrations->first() : null);
+
+            if (!$registration
+                || ($versionId && (string) $registration->multi_curriculum_version_id !== (string) $versionId)
+                || ($ownerId && (string) $registration->curriculum_owner_id !== (string) $ownerId)) {
                 throw ValidationException::withMessages([
-                    'curriculumMapping' => 'Registrasi kurikulum penugasan tidak aktif atau tidak cocok dengan versi dan pemilik kurikulum.',
+                    'curriculumMapping' => 'Registrasi kurikulum aktif tidak dapat dipastikan dari penugasan dan snapshot.',
                 ]);
             }
 
-            $subjectStructureId = $assignment->curriculum_context_snapshot['subject']['official_structure_id'] ?? null;
+            $versionId = (string) $registration->multi_curriculum_version_id;
+            $ownerId = (string) $registration->curriculum_owner_id;
+            $subjectStructureId = data_get($snapshot, 'subject.official_structure_id')
+                ?: data_get($snapshot, 'subject_node.id')
+                ?: data_get($curriculumContext, 'subject_node.id');
             if (!$subjectStructureId) {
                 throw ValidationException::withMessages([
                     'selectedAssignmentId' => 'Snapshot penugasan tidak memiliki node mapel resmi.',
@@ -183,7 +210,9 @@ class QuestionVersionCurriculumMappingService
             $outcomes = TenantLearningOutcome::query()
                 ->where('tenant_id', $tenantId)
                 ->where('teacher_subject_assignment_id', $assignment->id)
-                ->where('tenant_curriculum_registration_id', $registration->id)
+                ->where(fn ($query) => $query
+                    ->where('tenant_curriculum_registration_id', $registration->id)
+                    ->orWhereNull('tenant_curriculum_registration_id'))
                 ->where('multi_curriculum_version_id', $registration->multi_curriculum_version_id)
                 ->where('curriculum_owner_id', $registration->curriculum_owner_id)
                 ->whereIn('id', $outcomeIds)
@@ -215,7 +244,10 @@ class QuestionVersionCurriculumMappingService
 
                 foreach ($outcome->structureMappings as $frameworkMapping) {
                     $node = $frameworkMapping->structure;
-                    if (!$node || !$node->is_official || $node->is_editable
+                    if (!$node
+                        || (string) $node->tenant_id !== (string) $registration->curriculum_owner_id
+                        || (string) $node->multi_curriculum_version_id !== (string) $registration->multi_curriculum_version_id
+                        || !$node->is_official || $node->is_editable
                         || !$node->source
                         || !in_array($node->source->verification_status, ['METADATA_VERIFIED', 'ARTIFACT_CHECKSUM_VERIFIED'], true)) {
                         throw ValidationException::withMessages([

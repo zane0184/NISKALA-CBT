@@ -353,18 +353,33 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->app->instance(TenantContext::class, $context);
 
         $user = User::factory()->create(['is_active' => true]);
-        $role = Role::create(['name' => 'GURU', 'label' => 'Guru']);
-        $permission = Permission::create(['name' => 'question.manage', 'label' => 'Kelola Bank Soal']);
-        $viewPermission = Permission::create(['name' => 'question.view', 'label' => 'Lihat Bank Soal']);
-        $role->permissions()->attach($permission->id);
-        $role->permissions()->attach($viewPermission->id);
-        $user->roles()->attach($role->id);
+        // The application seeds shared RBAC roles/permissions before feature
+        // tests on the MySQL CI database. Reuse those canonical records rather
+        // than inserting duplicate unique names in this fixture.
+        $role = Role::firstOrCreate(
+            ['name' => 'GURU'],
+            ['label' => 'Guru']
+        );
+        $permission = Permission::firstOrCreate(
+            ['name' => 'question.manage'],
+            ['label' => 'Kelola Bank Soal']
+        );
+        $viewPermission = Permission::firstOrCreate(
+            ['name' => 'question.view'],
+            ['label' => 'Lihat Bank Soal']
+        );
+        $role->permissions()->syncWithoutDetaching([$permission->id, $viewPermission->id]);
+        $user->roles()->syncWithoutDetaching([$role->id]);
 
+        // NIK is globally unique across tenants in the MySQL schema.
+        // Generate a valid 16-digit fixture identifier so repeated helper
+        // invocations in this test suite cannot collide.
+        $fixtureNik = (string) random_int(1000000000000000, 9999999999999999);
         $profile = TeacherProfile::create([
             'user_id' => $user->id,
             'employment_status' => 'HONORER',
-            'nik' => '3174010101900001',
-            'employee_identifier' => '3174010101900001',
+            'nik' => $fixtureNik,
+            'employee_identifier' => $fixtureNik,
             'full_name' => 'Guru Uji Import DOCX',
         ]);
 
@@ -749,7 +764,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
      * Creates a synthetic, test-only official curriculum registry and assignment
      * projections. No production curriculum source or migration is modified.
      */
-    private function seedDocxCurriculumMapping(array $fixture, bool $createAssignmentOutcomes = true): array
+    private function seedDocxCurriculumMapping(array $fixture, bool $createAssignmentOutcomes = true, string $phaseCode = 'B', bool $deferredAssignment = false): array
     {
         $tenant = $fixture['tenant'];
         $user = $fixture['user'];
@@ -801,8 +816,8 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'tenant_id' => $tenant->id,
             'multi_curriculum_version_id' => $version->id,
             'node_type' => 'PHASE',
-            'code' => 'B',
-            'title' => 'Fase B (fixture)',
+            'code' => strtoupper($phaseCode),
+            'title' => 'Fase ' . strtoupper($phaseCode) . ' (fixture)',
             'status' => 'ACTIVE',
             'source_id' => $source->id,
             'is_official' => true,
@@ -844,13 +859,26 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'registered_at' => now(),
         ]);
 
+        // Keep the relational grade/phase fixture aligned with the captured
+        // assignment snapshot for each A/B/C scenario. The resolver validates
+        // both the captured official phase and grade context.
+        $fixtureGradeLevel = match (strtoupper($phaseCode)) {
+            'A' => 2,
+            'B' => 4,
+            'C' => 6,
+            default => 5,
+        };
+        $fixture['phase']->forceFill(['code' => 'FASE_' . strtoupper($phaseCode)])->save();
+        $fixture['grade']->forceFill(['level' => $fixtureGradeLevel])->save();
+
         $assignment->forceFill([
-            'tenant_curriculum_registration_id' => $registration->id,
-            'multi_curriculum_version_id' => $version->id,
-            'curriculum_owner_id' => $registration->curriculum_owner_id,
+            'tenant_curriculum_registration_id' => $deferredAssignment ? null : $registration->id,
+            'multi_curriculum_version_id' => $deferredAssignment ? null : $version->id,
+            'curriculum_owner_id' => $deferredAssignment ? null : $registration->curriculum_owner_id,
             'curriculum_context_snapshot' => [
-                'phase' => ['code' => 'B'],
-                'grade' => ['level' => 5],
+                'status' => $deferredAssignment ? 'DEFERRED' : 'ACTIVE',
+                'phase' => ['code' => strtoupper($phaseCode)],
+                'grade' => ['level' => match (strtoupper($phaseCode)) { 'A' => 2, 'B' => 4, 'C' => 6, default => 5 }],
                 'curriculum_version_id' => $version->id,
                 'curriculum_owner_id' => $registration->curriculum_owner_id,
                 'subject' => ['official_structure_id' => $subjectNode->id],
@@ -880,10 +908,10 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             string $code,
             string $parentCpId,
             ?string $parentTpId = null
-        ) use ($tenant, $user, $assignment, $registration, $version, $subjectNode, $frameworkNodes): TenantLearningOutcome {
+) use ($tenant, $user, $assignment, $registration, $version, $subjectNode, $frameworkNodes, $deferredAssignment): TenantLearningOutcome {
             $outcome = TenantLearningOutcome::create([
                 'tenant_id' => $tenant->id,
-                'tenant_curriculum_registration_id' => $registration->id,
+                'tenant_curriculum_registration_id' => $deferredAssignment ? null : $registration->id,
                 'multi_curriculum_version_id' => $version->id,
                 'curriculum_owner_id' => $registration->curriculum_owner_id,
                 'subject_id' => $assignment->subject_id,
@@ -904,12 +932,17 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                 'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
             ]);
 
+            // Keep official framework provenance on every assignment-bound
+            // projection. For a DEFERRED assignment, the nullable registration
+            // component must remain NULL to satisfy the composite assignment
+            // scope FK; the resolver validates the official structure nodes
+            // and registration/version/owner context independently.
             foreach ($frameworkNodes as $role => $node) {
                 LearningOutcomeStructureMapping::create([
                     'tenant_id' => $tenant->id,
                     'tenant_learning_outcome_id' => $outcome->id,
                     'teacher_subject_assignment_id' => $assignment->id,
-                    'tenant_curriculum_registration_id' => $registration->id,
+                    'tenant_curriculum_registration_id' => $deferredAssignment ? null : $registration->id,
                     'multi_curriculum_version_id' => $version->id,
                     'curriculum_owner_id' => $registration->curriculum_owner_id,
                     'multi_curriculum_structure_id' => $node->id,
@@ -974,7 +1007,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         return $row;
     }
 
-    private function importDocxRows(array $fixture, array $rows, string $suffix): array
+    private function importDocxRows(array $fixture, array $rows, string $suffix, array $publishSequences = []): array
     {
         return app(DocxQuestionDraftImporter::class)->import(
             $rows,
@@ -985,7 +1018,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             null,
             null,
             null,
-            [],
+            $publishSequences,
             false
         );
     }
@@ -1213,6 +1246,227 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         ]);
     }
 
+    public function test_docx_auto_mapping_and_bulk_import_support_registered_assignment_for_all_phases(): void
+    {
+        foreach (['A', 'B', 'C'] as $phaseCode) {
+            $fixture = $this->createGuruAssignment();
+            // Official assignment-scoped structure mappings require a
+            // matching non-null registration under the MySQL composite FK.
+            // Exercise the fully registered path for positive auto-mapping;
+            // DEFERRED assignments remain fail-closed until registration.
+            $mapping = $this->seedDocxCurriculumMapping($fixture, true, $phaseCode, false);
+
+            $mapping['cp']->update(['description' => 'Ibadah fikih bersuci wudhu dan shalat']);
+            $mapping['tp']->update(['title' => 'Memahami tata cara wudhu dalam ibadah']);
+            $mapping['atp']->update(['title' => 'Mempraktikkan tahapan wudhu dengan benar']);
+            $this->actingAs($fixture['user']);
+
+            // Authentication setup may bind the user's tenant after fixture
+            // creation. Reassert the assignment tenant at the last boundary
+            // before any tenant-scoped resolver or relationship read.
+            $tenantContext = new TenantContext();
+            $tenantContext->setTenantId((string) $fixture['tenant']->id);
+            $this->app->instance(TenantContext::class, $tenantContext);
+
+            $resolver = app(\App\Services\Questions\CurriculumAutoMappingResolver::class);
+            $options = $resolver->validatedOptionsForAssignment($fixture['assignment']);
+            $cpRecord = MultiLearningOutcome::query()->with('source')->find($mapping['cp']->id);
+            $subjectRecord = MultiCurriculumStructure::query()->find($mapping['subjectNode']->id);
+            $parentPhaseRecord = $subjectRecord?->parent_id
+                ? MultiCurriculumStructure::query()->find($subjectRecord->parent_id)
+                : null;
+            $resolverContext = app(\App\Services\TeacherPortal\TeacherCurriculumContextService::class)->forAssignment($fixture['assignment']);
+            $expectedCpQuery = \App\Models\MultiLearningOutcome::query()
+                ->where('tenant_id', (string) $mapping['registration']->curriculum_owner_id)
+                ->where('multi_curriculum_version_id', (string) $mapping['registration']->multi_curriculum_version_id)
+                ->where('multi_curriculum_structure_id', (string) $mapping['subjectNode']->id)
+                ->where('outcome_type', 'CP')
+                ->where('status', 'ACTIVE')
+                ->where('is_official', true)
+                ->where('is_editable', false);
+            $expectedOutcomeQuery = TenantLearningOutcome::withoutGlobalScopes()
+                ->where('tenant_id', (string) $fixture['assignment']->tenant_id)
+                ->where('subject_id', (string) $fixture['assignment']->subject_id)
+                ->where('teacher_subject_assignment_id', (string) $fixture['assignment']->id)
+                ->where(fn ($query) => $query
+                    ->where('tenant_curriculum_registration_id', (string) $mapping['registration']->id)
+                    ->orWhereNull('tenant_curriculum_registration_id'))
+                ->where('multi_curriculum_version_id', (string) $mapping['registration']->multi_curriculum_version_id)
+                ->where('curriculum_owner_id', (string) $mapping['registration']->curriculum_owner_id)
+                ->whereIn('parent_cp_id', [(string) $mapping['cp']->id, (string) $mapping['otherCp']->id])
+                ->whereIn('outcome_type', ['TP', 'ATP'])
+                ->where('status', 'PUBLISHED')
+                ->where('is_current', true)
+                ->where('multi_curriculum_structure_id', (string) $mapping['subjectNode']->id);
+            $diagnostic = [
+                'phase_iteration' => $phaseCode,
+                'preflight' => [
+                    'subject_structure_matches_resolver_query' => \App\Models\MultiCurriculumStructure::query()
+                        ->whereKey($mapping['subjectNode']->id)
+                        ->where('tenant_id', (string) $mapping['registration']->curriculum_owner_id)
+                        ->where('multi_curriculum_version_id', (string) $mapping['registration']->multi_curriculum_version_id)
+                        ->whereIn('node_type', ['SUBJECT', 'MATA_PELAJARAN'])
+                        ->where('status', 'ACTIVE')
+                        ->where('is_official', true)
+                        ->where('is_editable', false)
+                        ->exists(),
+                    'phase_matches_resolver_query' => \App\Models\MultiCurriculumStructure::query()
+                        ->whereKey($mapping['subjectNode']->parent_id)
+                        ->where('tenant_id', (string) $mapping['registration']->curriculum_owner_id)
+                        ->where('multi_curriculum_version_id', (string) $mapping['registration']->multi_curriculum_version_id)
+                        ->where('node_type', 'PHASE')
+                        ->where('status', 'ACTIVE')
+                        ->where('is_official', true)
+                        ->exists(),
+                    'cp_count_matching_resolver_query' => (clone $expectedCpQuery)->count(),
+                    'assignment_outcome_count_matching_resolver_query' => (clone $expectedOutcomeQuery)->count(),
+                    'mapping_raw_count' => DB::table('tenant_learning_outcome_structure_mappings')
+                        ->whereIn('tenant_learning_outcome_id', [(string) $mapping['tp']->id, (string) $mapping['atp']->id])
+                        ->count(),
+                    'mapping_raw_rows' => DB::table('tenant_learning_outcome_structure_mappings')
+                        ->whereIn('tenant_learning_outcome_id', [(string) $mapping['tp']->id, (string) $mapping['atp']->id])
+                        ->get(['tenant_id', 'tenant_learning_outcome_id', 'teacher_subject_assignment_id', 'tenant_curriculum_registration_id', 'multi_curriculum_version_id', 'curriculum_owner_id', 'multi_curriculum_structure_id', 'mapping_role'])
+                        ->map(fn ($row) => (array) $row)->all(),
+                    'mapping_unscoped_model_count' => LearningOutcomeStructureMapping::withoutGlobalScopes()
+                        ->whereIn('tenant_learning_outcome_id', [(string) $mapping['tp']->id, (string) $mapping['atp']->id])
+                        ->count(),
+                    'mapping_scoped_model_count' => LearningOutcomeStructureMapping::query()
+                        ->whereIn('tenant_learning_outcome_id', [(string) $mapping['tp']->id, (string) $mapping['atp']->id])
+                        ->count(),
+                    'tenant_context_id' => app(TenantContext::class)->getTenantId(),
+                    'assignment_outcomes' => (clone $expectedOutcomeQuery)->with(['parentCp', 'structureMappings.structure.source'])->get()->map(fn ($row) => [
+                        'id' => (string) $row->id,
+                        'type' => $row->outcome_type,
+                        'registration_id' => (string) $row->tenant_curriculum_registration_id,
+                        'parent_cp_id' => (string) $row->parent_cp_id,
+                        'parent_cp_exists' => $row->parentCp !== null,
+                        'structure_mapping_count' => $row->structureMappings->count(),
+                        'mapping_roles' => $row->structureMappings->pluck('mapping_role')->unique()->values()->all(),
+                        'mappings' => $row->structureMappings->map(fn ($mappingRow) => [
+                            'role' => $mappingRow->mapping_role,
+                            'node_exists' => $mappingRow->structure !== null,
+                            'node_tenant_matches' => $mappingRow->structure && (string) $mappingRow->structure->tenant_id === (string) $mappingRow->tenant_id,
+                            'node_version_matches' => $mappingRow->structure && (string) $mappingRow->structure->multi_curriculum_version_id === (string) $mappingRow->multi_curriculum_version_id,
+                            'node_official' => (bool) $mappingRow->structure?->is_official,
+                            'node_editable' => (bool) $mappingRow->structure?->is_editable,
+                            'source_status' => $mappingRow->structure?->source?->verification_status,
+                        ])->all(),
+                    ])->all(),
+                    'cp_matching_rows' => (clone $expectedCpQuery)->with('source')->get()->map(fn ($row) => [
+                        'id' => (string) $row->id,
+                        'deleted_at' => $row->deleted_at?->toISOString(),
+                        'source_loaded' => $row->source !== null,
+                        'source_tenant_matches' => $row->source && (string) $row->source->tenant_id === (string) $row->tenant_id,
+                        'source_verified' => $row->source?->verification_status === 'ARTIFACT_CHECKSUM_VERIFIED',
+                        'source_checksum_matches' => $row->source && hash_equals((string) $row->source->checksum_sha256, (string) $row->source_checksum),
+                    ])->all(),
+                    'context_subject_node_id' => (string) data_get($resolverContext, 'subject_node.id'),
+                    'context_phase_code' => (string) data_get($resolverContext, 'phase.code'),
+                    'context_version_id' => (string) data_get($resolverContext, 'curriculum_version_id'),
+                    'context_owner_id' => (string) data_get($resolverContext, 'curriculum_owner_id'),
+                ],
+                'assignment' => [
+                    'id' => (string) $fixture['assignment']->id,
+                    'tenant_id' => (string) $fixture['assignment']->tenant_id,
+                    'registration_id' => (string) $fixture['assignment']->tenant_curriculum_registration_id,
+                    'version_id' => (string) $fixture['assignment']->multi_curriculum_version_id,
+                    'owner_id' => (string) $fixture['assignment']->curriculum_owner_id,
+                    'snapshot' => $fixture['assignment']->curriculum_context_snapshot,
+                ],
+                'registration' => [
+                    'id' => (string) $mapping['registration']->id,
+                    'tenant_id' => (string) $mapping['registration']->tenant_id,
+                    'version_id' => (string) $mapping['registration']->multi_curriculum_version_id,
+                    'owner_id' => (string) $mapping['registration']->curriculum_owner_id,
+                    'status' => $mapping['registration']->status,
+                ],
+                'subject_structure' => $subjectRecord ? [
+                    'id' => (string) $subjectRecord->id,
+                    'tenant_id' => (string) $subjectRecord->tenant_id,
+                    'version_id' => (string) $subjectRecord->multi_curriculum_version_id,
+                    'parent_phase_id' => (string) $subjectRecord->parent_id,
+                    'node_type' => $subjectRecord->node_type,
+                    'status' => $subjectRecord->status,
+                    'is_official' => (bool) $subjectRecord->is_official,
+                    'is_editable' => (bool) $subjectRecord->is_editable,
+                ] : null,
+                'parent_phase' => $parentPhaseRecord ? [
+                    'id' => (string) $parentPhaseRecord->id,
+                    'tenant_id' => (string) $parentPhaseRecord->tenant_id,
+                    'version_id' => (string) $parentPhaseRecord->multi_curriculum_version_id,
+                    'code' => $parentPhaseRecord->code,
+                    'node_type' => $parentPhaseRecord->node_type,
+                    'status' => $parentPhaseRecord->status,
+                    'is_official' => (bool) $parentPhaseRecord->is_official,
+                ] : null,
+                'expected_cp' => $cpRecord ? [
+                    'id' => (string) $cpRecord->id,
+                    'tenant_id' => (string) $cpRecord->tenant_id,
+                    'version_id' => (string) $cpRecord->multi_curriculum_version_id,
+                    'subject_structure_id' => (string) $cpRecord->multi_curriculum_structure_id,
+                    'status' => $cpRecord->status,
+                    'outcome_type' => $cpRecord->outcome_type,
+                    'is_official' => (bool) $cpRecord->is_official,
+                    'is_editable' => (bool) $cpRecord->is_editable,
+                    'source_id' => (string) $cpRecord->source_id,
+                    'source_checksum' => (string) $cpRecord->source_checksum,
+                    'source' => $cpRecord->source ? [
+                        'tenant_id' => (string) $cpRecord->source->tenant_id,
+                        'verification_status' => $cpRecord->source->verification_status,
+                        'checksum_sha256' => (string) $cpRecord->source->checksum_sha256,
+                    ] : null,
+                ] : null,
+                'resolved_cp_ids' => collect($options['cp_options'])->pluck('id')->all(),
+            ];
+            $this->assertContains(
+                (string) $mapping['cp']->id,
+                collect($options['cp_options'])->pluck('id')->all(),
+                'CP must resolve for FASE_' . $phaseCode . '; diagnostic=' . json_encode($diagnostic, JSON_UNESCAPED_SLASHES)
+            );
+            $this->assertContains((string) $mapping['tp']->id, collect($options['outcome_options'])->pluck('id')->all(), 'TP must resolve for FASE_' . $phaseCode);
+            $this->assertContains((string) $mapping['atp']->id, collect($options['outcome_options'])->pluck('id')->all(), 'ATP must resolve for FASE_' . $phaseCode);
+
+            $component = new QuestionDocxImport();
+            $component->selectedAssignmentId = (string) $fixture['assignment']->id;
+            (new \ReflectionProperty($component, 'questions'))->setValue($component, [[
+                'source_number' => 1,
+                'stem' => 'Jelaskan tata cara bersuci dan wudhu sebelum melaksanakan ibadah shalat.',
+                'mapping_manual' => false,
+            ]]);
+            (new \ReflectionMethod($component, 'reapplyCurriculumDefaults'))->invoke($component);
+            $this->assertSame((string) $mapping['cp']->id, $component->mappingCpSelections[0], 'Preview CP must auto-fill for FASE_' . $phaseCode);
+            $this->assertNotEmpty($component->mappingOutcomeSelections[0], 'Preview TP/ATP must auto-fill for FASE_' . $phaseCode);
+
+            $resolved = $resolver->resolveValidated(
+                $fixture['assignment'],
+                'Jelaskan tata cara bersuci dan wudhu sebelum melaksanakan ibadah shalat.'
+            );
+            $this->assertSame([(string) $mapping['cp']->id], $resolved['cp_ids']);
+            $this->assertNotEmpty($resolved['outcome_ids']);
+
+            $result = $this->importDocxRows($fixture, [
+                $this->docxDraftRow([
+                    'cp_ids' => [(string) $mapping['cp']->id],
+                    'outcome_ids' => [(string) $mapping['tp']->id],
+                ]),
+            ], 'registered-phase-' . $phaseCode);
+            $version = $this->draftVersionFromImport($result);
+
+            $this->assertSame(0, $result['pending_mapping_count']);
+            $this->assertSame('MAPPED', data_get($version->metadata, 'curriculum_mapping.status'));
+            $this->assertDatabaseHas('question_version_curriculum_mappings', [
+                'question_version_id' => $version->id,
+                'multi_learning_outcome_id' => $mapping['cp']->id,
+                'tenant_curriculum_registration_id' => $mapping['registration']->id,
+            ]);
+            $this->assertDatabaseHas('question_version_tenant_outcome_mappings', [
+                'question_version_id' => $version->id,
+                'tenant_learning_outcome_id' => $mapping['tp']->id,
+                'tenant_curriculum_registration_id' => $mapping['registration']->id,
+            ]);
+        }
+    }
+
     public function test_docx_preview_keeps_manual_choices_when_validated_cp_match_is_ambiguous(): void
     {
         $fixture = $this->createGuruAssignment();
@@ -1235,7 +1489,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame([(string) $mapping['cp']->id], $questions[0]['mapping_cp_ids']);
         $this->assertSame([], $questions[0]['mapping_outcome_ids']);
         $this->assertSame('', $component->mappingOutcomeSelections[0]);
-        $this->assertSame('NOT_MAPPED', $questions[0]['mapping_status']);
+        $this->assertSame('PENDING_TEACHER', $questions[0]['mapping_status']);
     }
 
     public function test_docx_preview_rejects_invalid_mapping_without_mutating_preview_batch(): void
@@ -1268,6 +1522,44 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame(0, DB::table('question_docx_import_batches')->count());
         $this->assertSame(0, Question::query()->count());
         $this->assertNotEmpty($mapping['cp']->id);
+    }
+
+    public function test_docx_bulk_save_keeps_publish_and_draft_questions_in_one_batch(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+
+        $publishRow = $this->docxDraftRow();
+        $draftRow = $this->docxDraftRow();
+        $draftRow['source_number'] = 2;
+        $draftRow['source_locator']['sequence'] = 2;
+        $draftRow['default_points'] = 50;
+
+        // Both rows are structurally valid. The teacher explicitly publishes
+        // the first and keeps the second as DRAFT; neither row may be lost
+        // because the batch contains mixed dispositions.
+        $result = $this->importDocxRows(
+            $fixture,
+            [$publishRow, $draftRow],
+            'bulk-save-publish-and-draft',
+            [1]
+        );
+
+        $this->assertSame(2, $result['imported']);
+        $this->assertSame(2, $result['question_count']);
+        $this->assertSame(1, $result['published']);
+        $this->assertSame(1, $result['draft']);
+        $this->assertSame(0, $result['needs_repair']);
+        $this->assertCount(2, $result['question_ids']);
+        $this->assertSame(2, DB::table('question_docx_import_items')->count());
+        $this->assertSame(1, QuestionVersion::query()
+            ->whereIn('question_id', $result['question_ids'])
+            ->where('status', 'PUBLISHED')
+            ->count());
+        $this->assertSame(1, QuestionVersion::query()
+            ->whereIn('question_id', $result['question_ids'])
+            ->where('status', 'DRAFT')
+            ->count());
     }
 
     public function test_docx_import_persists_valid_cp_tp_and_atp_mapping_relations(): void

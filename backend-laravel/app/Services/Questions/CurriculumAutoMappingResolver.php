@@ -150,34 +150,70 @@ class CurriculumAutoMappingResolver
         // rather than treating missing snapshot fields as proof that no master
         // curriculum exists. Registration and ownership are still required.
         $context = app(TeacherCurriculumContextService::class)->forAssignment($assignment);
+        $snapshot = $assignment->curriculum_context_snapshot ?? [];
         $registrationId = $assignment->tenant_curriculum_registration_id
+            ?: data_get($snapshot, 'registration_id')
+            ?: data_get($snapshot, 'registration.id')
             ?: data_get($context, 'registration_id');
         $versionId = $assignment->multi_curriculum_version_id
+            ?: data_get($snapshot, 'curriculum_version_id')
+            ?: data_get($snapshot, 'version.id')
             ?: data_get($context, 'curriculum_version_id');
         $ownerId = $assignment->curriculum_owner_id
+            ?: data_get($snapshot, 'curriculum_owner_id')
+            ?: data_get($snapshot, 'version.curriculum_owner_id')
             ?: data_get($context, 'curriculum_owner_id');
-        $subjectStructureId = data_get($assignment->curriculum_context_snapshot, 'subject.official_structure_id')
+        $subjectStructureId = data_get($snapshot, 'subject.official_structure_id')
+            ?: data_get($snapshot, 'subject_node.id')
             ?: data_get($context, 'subject_node.id');
 
+        // DEFERRED snapshots can omit the assignment FK while the school still
+        // has one unambiguous active registration for the captured version.
+        // Always scope this lookup to the current tenant; never infer an owner
+        // or registration from another school's records.
         $registrationQuery = TenantCurriculumRegistration::query()
             ->where('tenant_id', $tenantId)
             ->where('status', 'ACTIVE');
 
         if ($registrationId) {
             $registrationQuery->whereKey($registrationId);
-        } elseif ($versionId && $ownerId) {
-            $registrationQuery
-                ->where('multi_curriculum_version_id', $versionId)
-                ->where('curriculum_owner_id', $ownerId);
+        } elseif ($versionId) {
+            $registrationQuery->where('multi_curriculum_version_id', $versionId)
+                ->when($ownerId, fn ($query) => $query->where('curriculum_owner_id', $ownerId));
         } else {
             return ['cp_options' => [], 'outcome_options' => []];
         }
 
-        $registration = $registrationQuery->first();
+        $registrations = $registrationQuery->orderByDesc('registered_at')->get();
+        $registration = $registrations->count() === 1
+            ? $registrations->first()
+            : ($registrationId ? $registrations->first() : null);
 
-        if (!$registration || !$subjectStructureId
-            || (string) $registration->multi_curriculum_version_id !== (string) ($versionId ?: $registration->multi_curriculum_version_id)
-            || (string) $registration->curriculum_owner_id !== (string) ($ownerId ?: $registration->curriculum_owner_id)) {
+        if (!$registration
+            || ($versionId && (string) $registration->multi_curriculum_version_id !== (string) $versionId)
+            || ($ownerId && (string) $registration->curriculum_owner_id !== (string) $ownerId)) {
+            return ['cp_options' => [], 'outcome_options' => []];
+        }
+
+        $versionId = (string) $registration->multi_curriculum_version_id;
+        $ownerId = (string) $registration->curriculum_owner_id;
+
+        if (!$subjectStructureId) {
+            $subjectStructureId = TenantCurriculumSubjectMapping::query()
+                ->where('tenant_id', $tenantId)
+                ->where('subject_id', (string) $assignment->subject_id)
+                ->where('multi_curriculum_version_id', $versionId)
+                ->where('status', 'ACTIVE')
+                ->whereHas('curriculumStructure', fn ($query) => $query
+                    ->where('tenant_id', $ownerId)
+                    ->where('node_type', 'SUBJECT')
+                    ->where('status', 'ACTIVE')
+                    ->where('is_official', true)
+                    ->where('is_editable', false))
+                ->value('multi_curriculum_structure_id');
+        }
+
+        if (!$subjectStructureId) {
             return ['cp_options' => [], 'outcome_options' => []];
         }
 
@@ -296,7 +332,11 @@ class CurriculumAutoMappingResolver
             ->where('tenant_id', $tenantId)
             ->where('subject_id', $subjectId)
             ->where('teacher_subject_assignment_id', $assignment->id)
-            ->where('tenant_curriculum_registration_id', $registration->id)
+            ->where(fn ($query) => $query
+                ->where('tenant_curriculum_registration_id', $registration->id)
+                // Legacy DEFERRED assignments may have assignment-owned
+                // projections before their registration FK is backfilled.
+                ->orWhereNull('tenant_curriculum_registration_id'))
             ->where('multi_curriculum_version_id', $versionId)
             ->where('curriculum_owner_id', $ownerId)
             ->whereIn('parent_cp_id', $cpIds)
