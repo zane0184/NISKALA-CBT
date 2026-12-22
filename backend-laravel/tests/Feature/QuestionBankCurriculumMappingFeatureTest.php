@@ -18,6 +18,7 @@ use App\Models\TeacherProfile;
 use App\Models\Tenant;
 use App\Models\TeacherSubjectAssignment;
 use App\Models\User;
+use App\Services\Questions\CurriculumAutoMappingResolver;
 use App\Services\TeacherPortal\TeacherPortalDataService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
