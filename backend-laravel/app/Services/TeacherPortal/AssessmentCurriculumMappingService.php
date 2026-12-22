@@ -83,6 +83,12 @@ class AssessmentCurriculumMappingService
                 $registration = null;
             }
 
+            if ($outcomeIds !== [] && !$registration) {
+                throw ValidationException::withMessages([
+                    'selectedOutcomeIds' => 'Registrasi kurikulum aktif tidak dapat dipastikan untuk TP/ATP yang dipilih.',
+                ]);
+            }
+
             $subjectStructureId = data_get($snapshot, 'subject.official_structure_id')
                 ?: data_get($snapshot, 'subject_node.id')
                 ?: data_get($curriculumContext, 'subject_node.id');
@@ -132,6 +138,9 @@ class AssessmentCurriculumMappingService
             if ($outcomeIds !== []) {
                 $outcomes = TenantLearningOutcome::query()->withoutGlobalScopes()
                     ->where('tenant_id', (string) $lockedAssignment->tenant_id)
+                    ->where('tenant_curriculum_registration_id', (string) $registration->id)
+                    ->where('multi_curriculum_version_id', (string) $registration->multi_curriculum_version_id)
+                    ->where('curriculum_owner_id', (string) $registration->curriculum_owner_id)
                     ->where(function ($query) use ($lockedAssignment): void {
                         $query->where('teacher_subject_assignment_id', $lockedAssignment->id)
                             ->orWhere(function ($masterQuery) use ($lockedAssignment): void {
@@ -139,9 +148,6 @@ class AssessmentCurriculumMappingService
                                     ->where('subject_id', $lockedAssignment->subject_id);
                             });
                     })
-                    ->when($registration, fn ($query) => $query
-                        ->where('multi_curriculum_version_id', (string) $registration->multi_curriculum_version_id)
-                        ->where('curriculum_owner_id', (string) $registration->curriculum_owner_id))
                     ->whereIn('id', $outcomeIds)
                     ->whereIn('outcome_type', ['TP', 'ATP'])
                     ->where('status', 'PUBLISHED')
