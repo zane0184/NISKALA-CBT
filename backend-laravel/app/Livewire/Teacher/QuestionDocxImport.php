@@ -665,7 +665,11 @@ class QuestionDocxImport extends Component
                             && in_array((string) ($row['parent_cp_id'] ?? ''), $resolvedCpIds, true)
                     )
                 ));
-                if ($resolvedCpIds !== [] && $resolvedOutcomeIds !== []) {
+                if ($resolvedCpIds !== []) {
+                    // CP matching is independently useful when several
+                    // TP/ATP candidates remain ambiguous. Preserve the
+                    // validated CP in the preview while leaving the outcome
+                    // dropdown empty until a teacher resolves the ambiguity.
                     $cpIds = $resolvedCpIds;
                     $outcomeIds = $resolvedOutcomeIds;
                 }
