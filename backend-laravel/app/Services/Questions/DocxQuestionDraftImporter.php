@@ -580,13 +580,15 @@ class DocxQuestionDraftImporter
                         $mappingStatus = 'MAPPED';
                         $mappingMessage = null;
                     } catch (ValidationException $exception) {
+                        // A semantically invalid or unverifiable mapping is an
+                        // expected repair state. Keep the question as DRAFT and
+                        // retain an explicit PENDING_TEACHER reason in this batch.
                         $mappingErrors = collect($exception->errors())->flatten()->filter()->values();
                         $mappingMessage = (string) ($mappingErrors->first()
                             ?? 'Pemetaan belum memenuhi validasi kurikulum resmi. Lengkapi kembali melalui editor Bank Soal.');
                     } catch (AuthorizationException $exception) {
-                        // A Guru may import questions without curriculum.manage.
-                        // Never write mapping rows without that permission; retain
-                        // the question and record an explicit pending state instead.
+                        // Import remains available without curriculum.manage, but
+                        // mapping writes remain fail-closed and pending for review.
                         $mappingStatus = 'PENDING_TEACHER';
                         $mappingMessage = $exception->getMessage()
                             ?: 'Pemetaan menunggu pengguna dengan izin curriculum.manage.';

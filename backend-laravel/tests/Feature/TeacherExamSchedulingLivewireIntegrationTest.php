@@ -983,6 +983,42 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'assessment_id' => $assessmentId,
         ]);
         $this->assertSame('DRAFT', $exam->fresh()->status);
+
+        // Matching version and owner are insufficient without the exact
+        // registration provenance on each selected TP/ATP row.
+        $tp->update(['tenant_curriculum_registration_id' => null]);
+        try {
+            app(\App\Services\TeacherPortal\AssessmentCurriculumMappingService::class)->sync(
+                $exam->assessment,
+                $assignment,
+                [],
+                $expectedOutcomeIds
+            );
+            $this->fail('TP/ATP without exact registration provenance must be rejected.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->assertArrayHasKey('selectedOutcomeIds', $exception->errors());
+        }
+        $this->assertDatabaseMissing('assessment_curriculum_mappings', [
+            'assessment_id' => $assessmentId,
+        ]);
+
+        // A stale selection must also fail once its registration is inactive.
+        $tp->update(['tenant_curriculum_registration_id' => $registration->id]);
+        $registration->update(['status' => 'INACTIVE']);
+        try {
+            app(\App\Services\TeacherPortal\AssessmentCurriculumMappingService::class)->sync(
+                $exam->assessment,
+                $assignment,
+                [],
+                $expectedOutcomeIds
+            );
+            $this->fail('TP/ATP with an inactive registration must be rejected.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->assertArrayHasKey('selectedOutcomeIds', $exception->errors());
+        }
+        $this->assertDatabaseMissing('assessment_curriculum_mappings', [
+            'assessment_id' => $assessmentId,
+        ]);
     }
 
     public function test_gender_formatter_localizes_legacy_codes_and_both_profile_views_use_it(): void

@@ -664,6 +664,91 @@ class DocxImportLedgerIntegrityTest extends TestCase
             ->where('question_version_id', $versions['TRUE_FALSE']->id)->where('is_correct', true)->orderBy('sequence')->pluck('option_key')->all());
     }
 
+    public function test_mapping_failure_rolls_back_entire_docx_batch_and_new_media(): void
+    {
+        $this->requireMySql8();
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+        Storage::fake('local');
+        $legacyPath = 'private/tenants/' . $fixture['tenant']->id . '/media/legacy-before-mapping.png';
+        Storage::disk('local')->put($legacyPath, 'keep-this-file');
+
+        $docxPath = tempnam(sys_get_temp_dir(), 'docx-mapping-rollback-');
+        $this->assertNotFalse($docxPath);
+        file_put_contents($docxPath, 'test-docx-container');
+        $payload = [
+            'bytes' => 'new-media-before-mapping-failure',
+            'extension' => 'png',
+            'mime_type' => 'image/png',
+            'file_size' => 32,
+            'sha256' => str_repeat('a', 64),
+            'source_target' => 'word/media/image1.png',
+            'relationship_id' => 'rId1',
+        ];
+        $extractor = \Mockery::mock(new DocxQuestionMediaExtractor());
+        $extractor->shouldReceive('extractForQuestions')->once()->andReturn([1 => [0 => $payload]]);
+        $this->app->instance(DocxQuestionMediaExtractor::class, $extractor);
+
+        $mapping = \Mockery::mock(\App\Services\TeacherPortal\QuestionVersionCurriculumMappingService::class);
+        $mapping->shouldReceive('sync')->once()->andThrow(
+            new RuntimeException('Forced mapping persistence failure.')
+        );
+        $this->app->instance(\App\Services\TeacherPortal\QuestionVersionCurriculumMappingService::class, $mapping);
+
+        $row = [
+            'source_number' => 1,
+            'source_locator' => ['sequence' => 1],
+            'question_type' => 'MULTIPLE_CHOICE',
+            'stem' => 'Perhatikan gambar.',
+            'difficulty' => 'MEDIUM',
+            'options' => [
+                ['option_key' => 'A', 'content' => 'Benar', 'is_correct' => true],
+                ['option_key' => 'B', 'content' => 'Salah', 'is_correct' => false],
+            ],
+            'statements' => [],
+            'source_fragments' => [['kind' => 'IMAGE_REFERENCE', 'xml' => '<a:blip r:embed="rId1"/>']],
+            'default_points' => 100,
+            'answer_key_confirmed' => true,
+            'source_review_required' => false,
+            'source_review_reasons' => [],
+            'blocked_features' => [],
+            'mapping_manual' => true,
+            'mapping_cp_ids' => ['requested-cp'],
+            'mapping_outcome_ids' => ['requested-tp'],
+            'import_action' => 'DRAFT',
+            'included' => true,
+        ];
+
+        try {
+            app(DocxQuestionDraftImporter::class)->import(
+                [$row],
+                str_repeat('2', 64),
+                (string) $fixture['assignment']->id,
+                [],
+                [],
+                null,
+                null,
+                $docxPath,
+                []
+            );
+            $this->fail('A requested mapping failure must roll back the entire DOCX batch.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Forced mapping persistence failure.', $exception->getMessage());
+        } finally {
+            @unlink($docxPath);
+        }
+
+        $this->assertSame(0, Question::query()->count());
+        $this->assertSame(0, QuestionVersion::query()->count());
+        $this->assertSame(0, QuestionOption::query()->count());
+        $this->assertSame(0, DB::table('media_assets')->count());
+        $this->assertSame(0, DB::table('question_docx_import_batches')->count());
+        $this->assertSame(0, DB::table('question_docx_import_items')->count());
+        $mediaFiles = Storage::disk('local')->allFiles('private/tenants/' . $fixture['tenant']->id . '/media');
+        $this->assertSame([$legacyPath], $mediaFiles);
+        $this->assertSame('keep-this-file', Storage::disk('local')->get($legacyPath));
+    }
+
     public function test_import_rollback_removes_new_media_but_preserves_preexisting_media_file(): void
     {
         $this->requireMySql8();
@@ -750,6 +835,32 @@ class DocxImportLedgerIntegrityTest extends TestCase
     }
 
     
+    public function test_livewire_bulk_save_persists_mixed_published_and_draft_questions_atomically(): void
+    {
+        $this->requireMySql8();
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+        $parse = $this->docxParserResult([
+            $this->validDocxParserQuestion(1),
+            $this->validDocxParserQuestion(2),
+        ]);
+        $test = $this->startDocxPreview($parse, $parse);
+
+        $test->call('updateQuestionField', 0, 'answer_key_confirmed', true);
+        $test->call('updateQuestionField', 0, 'publish_on_import', true);
+        $test->call('updateQuestionField', 1, 'answer_key_confirmed', true);
+        $test->call('updateQuestionField', 1, 'publish_on_import', false);
+        $test->call('importQuestions')->assertHasNoErrors();
+
+        $this->assertSame(2, Question::query()->count());
+        $this->assertSame(1, Question::query()->where('status', 'PUBLISHED')->count());
+        $this->assertSame(1, Question::query()->where('status', 'DRAFT')->count());
+        $this->assertSame(1, QuestionVersion::query()->where('status', 'PUBLISHED')->count());
+        $this->assertSame(1, QuestionVersion::query()->where('status', 'DRAFT')->count());
+        $this->assertSame(1, DB::table('question_docx_import_batches')->count());
+        $this->assertSame(2, DB::table('question_docx_import_items')->count());
+    }
+
     public function test_livewire_rejects_preview_and_fresh_parse_sequence_set_mismatch(): void
     {
         $this->requireMySql8();
