@@ -942,7 +942,9 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                     'tenant_id' => $tenant->id,
                     'tenant_learning_outcome_id' => $outcome->id,
                     'teacher_subject_assignment_id' => $assignment->id,
-                    'tenant_curriculum_registration_id' => $deferredAssignment ? null : $registration->id,
+                    // Structure provenance rows are registration-scoped even when
+                    // their parent assignment is DEFERRED and has a NULL registration FK.
+                    'tenant_curriculum_registration_id' => $registration->id,
                     'multi_curriculum_version_id' => $version->id,
                     'curriculum_owner_id' => $registration->curriculum_owner_id,
                     'multi_curriculum_structure_id' => $node->id,
