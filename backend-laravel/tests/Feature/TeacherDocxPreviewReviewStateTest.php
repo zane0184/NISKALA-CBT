@@ -1267,8 +1267,49 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             $parentPhaseRecord = $subjectRecord?->parent_id
                 ? MultiCurriculumStructure::query()->find($subjectRecord->parent_id)
                 : null;
+            $resolverContext = app(\\App\\Services\\TeacherPortal\\TeacherCurriculumContextService::class)->forAssignment($fixture['assignment']);
+            $expectedCpQuery = \\App\\Models\\MultiLearningOutcome::query()
+                ->where('tenant_id', (string) $mapping['registration']->curriculum_owner_id)
+                ->where('multi_curriculum_version_id', (string) $mapping['registration']->multi_curriculum_version_id)
+                ->where('multi_curriculum_structure_id', (string) $mapping['subjectNode']->id)
+                ->where('outcome_type', 'CP')
+                ->where('status', 'ACTIVE')
+                ->where('is_official', true)
+                ->where('is_editable', false);
             $diagnostic = [
                 'phase_iteration' => $phaseCode,
+                'preflight' => [
+                    'subject_structure_matches_resolver_query' => \\App\\Models\\MultiCurriculumStructure::query()
+                        ->whereKey($mapping['subjectNode']->id)
+                        ->where('tenant_id', (string) $mapping['registration']->curriculum_owner_id)
+                        ->where('multi_curriculum_version_id', (string) $mapping['registration']->multi_curriculum_version_id)
+                        ->whereIn('node_type', ['SUBJECT', 'MATA_PELAJARAN'])
+                        ->where('status', 'ACTIVE')
+                        ->where('is_official', true)
+                        ->where('is_editable', false)
+                        ->exists(),
+                    'phase_matches_resolver_query' => \\App\\Models\\MultiCurriculumStructure::query()
+                        ->whereKey($mapping['subjectNode']->parent_id)
+                        ->where('tenant_id', (string) $mapping['registration']->curriculum_owner_id)
+                        ->where('multi_curriculum_version_id', (string) $mapping['registration']->multi_curriculum_version_id)
+                        ->where('node_type', 'PHASE')
+                        ->where('status', 'ACTIVE')
+                        ->where('is_official', true)
+                        ->exists(),
+                    'cp_count_matching_resolver_query' => (clone $expectedCpQuery)->count(),
+                    'cp_matching_rows' => (clone $expectedCpQuery)->with('source')->get()->map(fn ($row) => [
+                        'id' => (string) $row->id,
+                        'deleted_at' => $row->deleted_at?->toISOString(),
+                        'source_loaded' => $row->source !== null,
+                        'source_tenant_matches' => $row->source && (string) $row->source->tenant_id === (string) $row->tenant_id,
+                        'source_verified' => $row->source?->verification_status === 'ARTIFACT_CHECKSUM_VERIFIED',
+                        'source_checksum_matches' => $row->source && hash_equals((string) $row->source->checksum_sha256, (string) $row->source_checksum),
+                    ])->all(),
+                    'context_subject_node_id' => (string) data_get($resolverContext, 'subject_node.id'),
+                    'context_phase_code' => (string) data_get($resolverContext, 'phase.code'),
+                    'context_version_id' => (string) data_get($resolverContext, 'curriculum_version_id'),
+                    'context_owner_id' => (string) data_get($resolverContext, 'curriculum_owner_id'),
+                ],
                 'assignment' => [
                     'id' => (string) $fixture['assignment']->id,
                     'tenant_id' => (string) $fixture['assignment']->tenant_id,
