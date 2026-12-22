@@ -1158,6 +1158,36 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         }
     }
 
+    public function test_deferred_assignment_resolves_only_one_unambiguous_active_registration_for_tp_atp(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture, true, 'B', true);
+        $contextService = app(\\App\\Services\\TeacherPortal\\TeacherCurriculumContextService::class);
+        $resolver = app(\\App\\Services\\Questions\\CurriculumAutoMappingResolver::class);
+
+        $context = $contextService->forAssignment($fixture['assignment']);
+        $this->assertSame((string) $mapping['registration']->id, (string) $context['registration_id']);
+        $options = $resolver->validatedOptionsForAssignment($fixture['assignment']);
+        $this->assertContains((string) $mapping['tp']->id, collect($options['outcome_options'])->pluck('id')->map('strval')->all());
+        $this->assertContains((string) $mapping['atp']->id, collect($options['outcome_options'])->pluck('id')->map('strval')->all());
+
+        // A second active registration for the same captured version/owner
+        // makes the context ambiguous. Neither service may select by recency.
+        TenantCurriculumRegistration::create([
+            'tenant_id' => $fixture['tenant']->id,
+            'multi_curriculum_version_id' => $mapping['version']->id,
+            'curriculum_owner_id' => $mapping['registration']->curriculum_owner_id,
+            'status' => 'ACTIVE',
+            'registered_at' => now()->addSecond(),
+        ]);
+
+        $ambiguousContext = $contextService->forAssignment($fixture['assignment']);
+        $this->assertNull($ambiguousContext['registration_id']);
+        $ambiguousOptions = $resolver->validatedOptionsForAssignment($fixture['assignment']);
+        $this->assertSame([], $ambiguousOptions['cp_options']);
+        $this->assertSame([], $ambiguousOptions['outcome_options']);
+    }
+
     public function test_empty_or_unmapped_assignment_registry_fails_closed_without_dropdown_fallback(): void
     {
         $fixture = $this->createGuruAssignment();
