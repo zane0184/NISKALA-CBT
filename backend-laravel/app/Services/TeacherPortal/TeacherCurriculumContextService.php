@@ -8,6 +8,7 @@ use App\Models\TeacherSubjectAssignment;
 use App\Models\TenantCurriculumRegistration;
 use App\Models\TenantCurriculumSubjectMapping;
 use App\Models\TenantLearningOutcome;
+use App\Services\Curriculum\IntegratedCurriculumPackageGuard;
 use Illuminate\Support\Collection;
 
 class TeacherCurriculumContextService
@@ -203,29 +204,46 @@ class TeacherCurriculumContextService
             ?: data_get($snapshot, 'registration_id')
             ?: data_get($snapshot, 'registration.id');
 
-        // A DEFERRED assignment can retain version/owner context while its
-        // registration FK is intentionally NULL. Recover the registration
-        // only when the assignment's own installation has exactly one active
-        // match; never pick the newest row when the context is ambiguous.
-        $registrationQuery = TenantCurriculumRegistration::query()
-            ->where('tenant_id', (string) $assignment->tenant_id)
-            ->where('status', 'ACTIVE');
+        // Resolve only the one supported, fully verified Kurmer + KBC package.
+        // Missing assignment IDs may be recovered only from a unique active registration.
+        $packageGuard = app(IntegratedCurriculumPackageGuard::class);
+        $registration = null;
+
         if ($registrationId) {
-            $registrationQuery->whereKey($registrationId);
+            $candidate = TenantCurriculumRegistration::query()
+                ->where('tenant_id', (string) $assignment->tenant_id)
+                ->where('status', 'ACTIVE')
+                ->whereKey($registrationId)
+                ->with(['version.curriculum', 'version.source', 'owner'])
+                ->first();
+
+            if ($candidate
+                && (!$versionId || (string) $candidate->multi_curriculum_version_id === (string) $versionId)
+                && (!$ownerId || (string) $candidate->curriculum_owner_id === (string) $ownerId)
+                && $packageGuard->supportsIntegratedPackage($candidate)) {
+                $registration = $candidate;
+            }
         } elseif ($versionId) {
-            $registrationQuery->where('multi_curriculum_version_id', (string) $versionId)
-                ->when($ownerId, fn ($query) => $query->where('curriculum_owner_id', (string) $ownerId));
+            $candidates = $packageGuard->activeIntegratedRegistrations((string) $assignment->tenant_id)
+                ->filter(fn (TenantCurriculumRegistration $candidate): bool =>
+                    (string) $candidate->multi_curriculum_version_id === (string) $versionId
+                    && (!$ownerId || (string) $candidate->curriculum_owner_id === (string) $ownerId)
+                );
+            $registration = $candidates->count() === 1 ? $candidates->first() : null;
+        } else {
+            $registration = $packageGuard->resolveUniqueActiveRegistration((string) $assignment->tenant_id);
         }
-        $registrations = ($registrationId || $versionId) ? $registrationQuery->get() : collect();
-        $registration = $registrations->count() === 1 ? $registrations->first() : null;
-        if ($registration
-            && (!$versionId || (string) $registration->multi_curriculum_version_id === (string) $versionId)
-            && (!$ownerId || (string) $registration->curriculum_owner_id === (string) $ownerId)) {
+
+        if ($registration) {
             $registrationId = (string) $registration->id;
             $versionId = (string) $registration->multi_curriculum_version_id;
             $ownerId = (string) $registration->curriculum_owner_id;
         } else {
+            // An invalid or ambiguous registration must not fall through to an
+            // unscoped/global curriculum lookup.
             $registrationId = null;
+            $versionId = '__NO_SUPPORTED_ACTIVE_CURRICULUM__';
+            $ownerId = null;
         }
 
         // Each madrasah is a standalone installation. Resolve operational
