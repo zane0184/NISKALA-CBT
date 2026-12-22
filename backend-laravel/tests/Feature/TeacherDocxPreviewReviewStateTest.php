@@ -1164,8 +1164,8 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
     {
         $fixture = $this->createGuruAssignment();
         $mapping = $this->seedDocxCurriculumMapping($fixture, true, 'B', true);
-        $contextService = app(\\App\\Services\\TeacherPortal\\TeacherCurriculumContextService::class);
-        $resolver = app(\\App\\Services\\Questions\\CurriculumAutoMappingResolver::class);
+        $contextService = app(\App\Services\TeacherPortal\\TeacherCurriculumContextService::class);
+        $resolver = app(\App\Services\Questions\\CurriculumAutoMappingResolver::class);
 
         $context = $contextService->forAssignment($fixture['assignment']);
         $this->assertSame((string) $mapping['registration']->id, (string) $context['registration_id']);
