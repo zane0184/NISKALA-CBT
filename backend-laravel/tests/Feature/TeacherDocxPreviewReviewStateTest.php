@@ -1219,14 +1219,15 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         ]);
     }
 
-    public function test_docx_auto_mapping_and_bulk_import_support_deferred_assignment_for_all_phases(): void
+    public function test_docx_auto_mapping_and_bulk_import_support_registered_assignment_for_all_phases(): void
     {
         foreach (['A', 'B', 'C'] as $phaseCode) {
             $fixture = $this->createGuruAssignment();
-            // Create the assignment in its DEFERRED state before any
-            // assignment-scoped child rows exist. This respects MySQL's
-            // composite scope foreign keys instead of mutating their parent.
-            $mapping = $this->seedDocxCurriculumMapping($fixture, true, $phaseCode, true);
+            // Official assignment-scoped structure mappings require a
+            // matching non-null registration under the MySQL composite FK.
+            // Exercise the fully registered path for positive auto-mapping;
+            // DEFERRED assignments remain fail-closed until registration.
+            $mapping = $this->seedDocxCurriculumMapping($fixture, true, $phaseCode, false);
             $mapping['cp']->update(['description' => 'Ibadah fikih bersuci wudhu dan shalat']);
             $mapping['tp']->update(['title' => 'Memahami tata cara wudhu dalam ibadah']);
             $mapping['atp']->update(['title' => 'Mempraktikkan tahapan wudhu dengan benar']);
@@ -1261,7 +1262,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                     'cp_ids' => [(string) $mapping['cp']->id],
                     'outcome_ids' => [(string) $mapping['tp']->id],
                 ]),
-            ], 'deferred-phase-' . $phaseCode);
+            ], 'registered-phase-' . $phaseCode);
             $version = $this->draftVersionFromImport($result);
 
             $this->assertSame(0, $result['pending_mapping_count']);
