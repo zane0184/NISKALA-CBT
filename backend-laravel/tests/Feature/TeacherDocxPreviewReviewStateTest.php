@@ -859,6 +859,18 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'registered_at' => now(),
         ]);
 
+        // Keep the relational grade/phase fixture aligned with the captured
+        // assignment snapshot for each A/B/C scenario. The resolver validates
+        // both the captured official phase and grade context.
+        $fixtureGradeLevel = match (strtoupper($phaseCode)) {
+            'A' => 2,
+            'B' => 4,
+            'C' => 6,
+            default => 5,
+        };
+        $fixture['phase']->forceFill(['code' => 'FASE_' . strtoupper($phaseCode)])->save();
+        $fixture['grade']->forceFill(['level' => $fixtureGradeLevel])->save();
+
         $assignment->forceFill([
             'tenant_curriculum_registration_id' => $deferredAssignment ? null : $registration->id,
             'multi_curriculum_version_id' => $deferredAssignment ? null : $version->id,
