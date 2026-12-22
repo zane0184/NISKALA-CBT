@@ -749,7 +749,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
      * Creates a synthetic, test-only official curriculum registry and assignment
      * projections. No production curriculum source or migration is modified.
      */
-    private function seedDocxCurriculumMapping(array $fixture, bool $createAssignmentOutcomes = true, string $phaseCode = 'B'): array
+    private function seedDocxCurriculumMapping(array $fixture, bool $createAssignmentOutcomes = true, string $phaseCode = 'B', bool $deferredAssignment = false): array
     {
         $tenant = $fixture['tenant'];
         $user = $fixture['user'];
@@ -845,10 +845,11 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         ]);
 
         $assignment->forceFill([
-            'tenant_curriculum_registration_id' => $registration->id,
-            'multi_curriculum_version_id' => $version->id,
-            'curriculum_owner_id' => $registration->curriculum_owner_id,
+            'tenant_curriculum_registration_id' => $deferredAssignment ? null : $registration->id,
+            'multi_curriculum_version_id' => $deferredAssignment ? null : $version->id,
+            'curriculum_owner_id' => $deferredAssignment ? null : $registration->curriculum_owner_id,
             'curriculum_context_snapshot' => [
+                'status' => $deferredAssignment ? 'DEFERRED' : 'ACTIVE',
                 'phase' => ['code' => strtoupper($phaseCode)],
                 'grade' => ['level' => match (strtoupper($phaseCode)) { 'A' => 2, 'B' => 4, 'C' => 6, default => 5 }],
                 'curriculum_version_id' => $version->id,
@@ -880,10 +881,10 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             string $code,
             string $parentCpId,
             ?string $parentTpId = null
-        ) use ($tenant, $user, $assignment, $registration, $version, $subjectNode, $frameworkNodes): TenantLearningOutcome {
+) use ($tenant, $user, $assignment, $registration, $version, $subjectNode, $frameworkNodes, $deferredAssignment): TenantLearningOutcome {
             $outcome = TenantLearningOutcome::create([
                 'tenant_id' => $tenant->id,
-                'tenant_curriculum_registration_id' => $registration->id,
+                'tenant_curriculum_registration_id' => $deferredAssignment ? null : $registration->id,
                 'multi_curriculum_version_id' => $version->id,
                 'curriculum_owner_id' => $registration->curriculum_owner_id,
                 'subject_id' => $assignment->subject_id,
@@ -909,7 +910,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                     'tenant_id' => $tenant->id,
                     'tenant_learning_outcome_id' => $outcome->id,
                     'teacher_subject_assignment_id' => $assignment->id,
-                    'tenant_curriculum_registration_id' => $registration->id,
+                    'tenant_curriculum_registration_id' => $deferredAssignment ? null : $registration->id,
                     'multi_curriculum_version_id' => $version->id,
                     'curriculum_owner_id' => $registration->curriculum_owner_id,
                     'multi_curriculum_structure_id' => $node->id,
@@ -1217,33 +1218,13 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
     {
         foreach (['A', 'B', 'C'] as $phaseCode) {
             $fixture = $this->createGuruAssignment();
-            $mapping = $this->seedDocxCurriculumMapping($fixture, true, $phaseCode);
+            // Create the assignment in its DEFERRED state before any
+            // assignment-scoped child rows exist. This respects MySQL's
+            // composite scope foreign keys instead of mutating their parent.
+            $mapping = $this->seedDocxCurriculumMapping($fixture, true, $phaseCode, true);
             $mapping['cp']->update(['description' => 'Ibadah fikih bersuci wudhu dan shalat']);
-            $mapping['tp']->update([
-                'title' => 'Memahami tata cara wudhu dalam ibadah',
-                'tenant_curriculum_registration_id' => null,
-            ]);
-            $mapping['atp']->update([
-                'title' => 'Mempraktikkan tahapan wudhu dengan benar',
-                'tenant_curriculum_registration_id' => null,
-            ]);
-
-            // Simulate a DEFERRED assignment: operational foreign keys are
-            // still nullable, while its immutable context snapshot identifies
-            // the official phase, grade, subject node and curriculum version.
-            $fixture['assignment']->forceFill([
-                'tenant_curriculum_registration_id' => null,
-                'multi_curriculum_version_id' => null,
-                'curriculum_owner_id' => null,
-                'curriculum_context_snapshot' => [
-                    'status' => 'DEFERRED',
-                    'phase' => ['code' => $phaseCode],
-                    'grade' => ['level' => match ($phaseCode) { 'A' => 2, 'B' => 4, 'C' => 6 }],
-                    'curriculum_version_id' => $mapping['version']->id,
-                    'curriculum_owner_id' => $fixture['tenant']->id,
-                    'subject' => ['official_structure_id' => $mapping['subjectNode']->id],
-                ],
-            ])->save();
+            $mapping['tp']->update(['title' => 'Memahami tata cara wudhu dalam ibadah']);
+            $mapping['atp']->update(['title' => 'Mempraktikkan tahapan wudhu dengan benar']);
             $this->actingAs($fixture['user']);
 
             $resolver = app(\App\Services\Questions\CurriculumAutoMappingResolver::class);
