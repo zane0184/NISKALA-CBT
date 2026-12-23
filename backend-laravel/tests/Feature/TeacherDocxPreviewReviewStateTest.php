@@ -1307,7 +1307,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $snapshot['subject']['official_structure_id'] = '00000000-0000-4000-8000-000000000000';
         $assignment->forceFill(['curriculum_context_snapshot' => $snapshot])->save();
 
-        $resolver = app(\\App\\Services\\Questions\\CurriculumAutoMappingResolver::class);
+        $resolver = app(\App\Services\Questions\CurriculumAutoMappingResolver::class);
         $staleSnapshotOptions = $resolver->validatedOptionsForAssignment($assignment->fresh());
         $this->assertContains(
             (string) $mapping['cp']->id,
