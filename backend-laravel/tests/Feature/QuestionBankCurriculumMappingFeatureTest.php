@@ -256,6 +256,24 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         $this->assertTrue($component->curriculumSelectionManuallyChanged);
     }
 
+    public function test_question_bank_renders_read_only_curriculum_options_without_curriculum_manage(): void
+    {
+        $componentSource = file_get_contents(app_path('Livewire/Admin/QuestionBank.php'));
+        $viewSource = file_get_contents(resource_path('views/livewire/admin/question-bank.blade.php'));
+
+        $this->assertStringContainsString(
+            '$curriculumChoices = $selectedAssignment',
+            $componentSource,
+            'Question managers must be able to load assignment-scoped options independently of curriculum.manage.'
+        );
+        $this->assertStringNotContainsString(
+            '$selectedAssignment && $canManageCurriculum',
+            $componentSource
+        );
+        $this->assertStringContainsString('@disabled(!$canManageCurriculum)', $viewSource);
+        $this->assertStringContainsString('Mengubah atau menyimpan pemetaan memerlukan permission curriculum.manage.', $viewSource);
+    }
+
     public function test_teacher_without_curriculum_permission_cannot_submit_cp_selection(): void
     {
         $this->actingTeacher(false);

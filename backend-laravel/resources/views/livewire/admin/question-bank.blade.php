@@ -542,11 +542,12 @@
                         </div>
                         @if(!$selectedAssignment)
                             <p class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">Pilih penugasan mengajar untuk memuat pilihan CP dan TP/ATP.</p>
-                        @elseif(!$canManageCurriculum)
-                            <p class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">Akun Anda tidak memiliki permission curriculum.manage. Soal dapat disimpan tanpa mengubah pemetaan kurikulum.</p>
                         @elseif($cpOptions->isEmpty())
                             <p class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">Master CP/TP/ATP yang terverifikasi dan sesuai penugasan belum tersedia. Soal tetap dapat disimpan tanpa pemetaan.</p>
                         @else
+                            @unless($canManageCurriculum)
+                                <p class="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">Opsi kurikulum resmi ditampilkan untuk referensi. Mengubah atau menyimpan pemetaan memerlukan permission curriculum.manage.</p>
+                            @endunless
                             <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
                                 <div class="relative">
                                     <label class="block text-xs font-semibold text-slate-700" for="question-cp-dropdown">CP</label>
@@ -558,7 +559,7 @@
                                         <div class="absolute left-0 right-0 z-30 mt-1 max-h-56 space-y-1 overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 shadow-xl">
                                             @foreach($cpOptions as $cpOption)
                                                 <label class="flex cursor-pointer items-start gap-2 rounded-md px-2 py-2 text-xs text-slate-700 hover:bg-indigo-50">
-                                                    <input data-testid="cp-option-{{ $cpOption['id'] }}" type="checkbox" wire:model.live="selectedCpIds" value="{{ $cpOption['id'] }}" @checked(in_array((string) $cpOption['id'], array_map('strval', $selectedCpIds), true)) class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                                                    <input data-testid="cp-option-{{ $cpOption['id'] }}" type="checkbox" wire:model.live="selectedCpIds" value="{{ $cpOption['id'] }}" @disabled(!$canManageCurriculum) @checked(in_array((string) $cpOption['id'], array_map('strval', $selectedCpIds), true)) class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
                                                     <span>{{ $cpOption['label'] }}</span>
                                                 </label>
                                             @endforeach
@@ -569,7 +570,7 @@
                                 </div>
                                 <div class="relative">
                                     <label class="block text-xs font-semibold text-slate-700" for="question-tp-dropdown">TP / ATP</label>
-                                    @if($selectedCpIds === [])
+                                    @if($selectedCpIds === [] && $canManageCurriculum)
                                         <p class="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-500">Pilih CP terlebih dahulu untuk melihat TP/ATP.</p>
                                     @elseif($outcomes->isEmpty())
                                         <p class="mt-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800">Belum ada TP/ATP terpublikasi dan terverifikasi untuk CP terpilih.</p>
@@ -582,7 +583,7 @@
                                             <div class="absolute left-0 right-0 z-30 mt-1 max-h-56 space-y-1 overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 shadow-xl">
                                                 @foreach($outcomes as $outcomeOption)
                                                     <label class="flex cursor-pointer items-start gap-2 rounded-md px-2 py-2 text-xs text-slate-700 hover:bg-indigo-50">
-                                                        <input data-testid="tp-option-{{ $outcomeOption['id'] }}" type="checkbox" wire:model.live="selectedOutcomeIds" value="{{ $outcomeOption['id'] }}" @checked(in_array((string) $outcomeOption['id'], array_map('strval', $selectedOutcomeIds), true)) class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                                                        <input data-testid="tp-option-{{ $outcomeOption['id'] }}" type="checkbox" wire:model.live="selectedOutcomeIds" value="{{ $outcomeOption['id'] }}" @disabled(!$canManageCurriculum) @checked(in_array((string) $outcomeOption['id'], array_map('strval', $selectedOutcomeIds), true)) class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
                                                         <span>{{ $outcomeOption['label'] }}</span>
                                                     </label>
                                                 @endforeach

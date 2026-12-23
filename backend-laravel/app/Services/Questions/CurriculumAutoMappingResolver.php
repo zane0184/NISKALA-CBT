@@ -166,9 +166,12 @@ class CurriculumAutoMappingResolver
         $versionId = (string) data_get($context, 'curriculum_version_id');
         $ownerId = (string) data_get($context, 'curriculum_owner_id');
         $snapshot = $assignment->curriculum_context_snapshot ?? [];
-        $subjectStructureId = data_get($snapshot, 'subject.official_structure_id')
-            ?: data_get($snapshot, 'subject_node.id')
-            ?: data_get($context, 'subject_node.id');
+        // Prefer the subject node resolved by the live assignment context.
+        // A stale official_structure_id in an older assignment snapshot must
+        // not mask a valid active subject node recovered from the local registry.
+        $subjectStructureId = data_get($context, 'subject_node.id')
+            ?: data_get($snapshot, 'subject.official_structure_id')
+            ?: data_get($snapshot, 'subject_node.id');
 
         // DEFERRED snapshots can omit the assignment FK while the school still
         // has one unambiguous active registration for the captured version.
@@ -201,35 +204,66 @@ class CurriculumAutoMappingResolver
         $versionId = (string) $registration->multi_curriculum_version_id;
         $ownerId = (string) $registration->curriculum_owner_id;
 
-        if (!$subjectStructureId) {
-            $subjectStructureId = TenantCurriculumSubjectMapping::query()
+        $subjectStructure = $subjectStructureId
+            ? MultiCurriculumStructure::query()
+                ->whereKey($subjectStructureId)
+                ->where('tenant_id', $ownerId)
+                ->where('multi_curriculum_version_id', $versionId)
+                ->whereIn('node_type', ['SUBJECT', 'MATA_PELAJARAN'])
+                ->where('status', 'ACTIVE')
+                ->where('is_official', true)
+                ->where('is_editable', false)
+                ->first()
+            : null;
+
+        // A snapshot ID can be present but stale. Validate it before deciding
+        // that resolution is complete, then recover only from the active
+        // tenant-local subject mapping for this exact version and owner.
+        if (!$subjectStructure) {
+            $mappedSubjectStructureId = TenantCurriculumSubjectMapping::query()
                 ->where('tenant_id', $tenantId)
                 ->where('subject_id', (string) $assignment->subject_id)
                 ->where('multi_curriculum_version_id', $versionId)
                 ->where('status', 'ACTIVE')
                 ->whereHas('curriculumStructure', fn ($query) => $query
                     ->where('tenant_id', $ownerId)
+                    ->where('multi_curriculum_version_id', $versionId)
                     ->where('node_type', 'SUBJECT')
                     ->where('status', 'ACTIVE')
                     ->where('is_official', true)
                     ->where('is_editable', false))
                 ->value('multi_curriculum_structure_id');
+
+            $subjectStructure = $mappedSubjectStructureId
+                ? MultiCurriculumStructure::query()
+                    ->whereKey($mappedSubjectStructureId)
+                    ->where('tenant_id', $ownerId)
+                    ->where('multi_curriculum_version_id', $versionId)
+                    ->whereIn('node_type', ['SUBJECT', 'MATA_PELAJARAN'])
+                    ->where('status', 'ACTIVE')
+                    ->where('is_official', true)
+                    ->where('is_editable', false)
+                    ->first()
+                : null;
         }
 
-        if (!$subjectStructureId) {
+        if (!$subjectStructure) {
             return ['cp_options' => [], 'outcome_options' => []];
         }
 
         $assignment->loadMissing(['subject', 'rombel.gradeLevel.phase']);
+        // The live assignment relation is the operational source of grade
+        // and phase. Historical snapshots are fallback data only; stale phase
+        // metadata must not filter every CP/TP option out of a valid assignment.
         $gradeLevel = (int) (
-            data_get($assignment->curriculum_context_snapshot, 'grade.level')
-            ?: $assignment->rombel?->gradeLevel?->level
+            $assignment->rombel?->gradeLevel?->level
+            ?: data_get($assignment->curriculum_context_snapshot, 'grade.level')
             ?: preg_replace('/\\D+/', '', (string) ($assignment->rombel?->gradeLevel?->code ?? ''))
         );
         $phaseCode = strtoupper((string) (
-            data_get($assignment->curriculum_context_snapshot, 'phase.code')
+            $assignment->rombel?->gradeLevel?->phase?->code
             ?: data_get($context, 'phase.code')
-            ?: $assignment->rombel?->gradeLevel?->phase?->code
+            ?: data_get($assignment->curriculum_context_snapshot, 'phase.code')
             ?: ''
         ));
         $phaseCode = preg_replace('/[^A-Z0-9]/', '', $phaseCode) ?? '';
@@ -238,30 +272,35 @@ class CurriculumAutoMappingResolver
         $ownerId = (string) $registration->curriculum_owner_id;
         $versionId = (string) $registration->multi_curriculum_version_id;
 
-        $subjectStructure = MultiCurriculumStructure::query()
-            ->whereKey($subjectStructureId)
-            ->where('tenant_id', $ownerId)
-            ->where('multi_curriculum_version_id', $versionId)
-            ->whereIn('node_type', ['SUBJECT', 'MATA_PELAJARAN'])
-            ->where('status', 'ACTIVE')
-            ->where('is_official', true)
-            ->where('is_editable', false)
-            ->first();
-
-        if (!$subjectStructure) {
-            return ['cp_options' => [], 'outcome_options' => []];
-        }
-
-        $phaseStructure = $subjectStructure->parent_id
-            ? MultiCurriculumStructure::query()
-                ->whereKey($subjectStructure->parent_id)
+        // Curriculum packages may nest SUBJECT below GRADE_LEVEL rather than
+        // directly below PHASE. Walk only the official, active ancestry inside
+        // the registered owner/version; do not broaden the subject or phase scope.
+        $phaseStructure = null;
+        $ancestorId = $subjectStructure->parent_id;
+        $visitedAncestors = [];
+        while ($ancestorId && count($visitedAncestors) < 8) {
+            $ancestorId = (string) $ancestorId;
+            if (in_array($ancestorId, $visitedAncestors, true)) {
+                break;
+            }
+            $visitedAncestors[] = $ancestorId;
+            $ancestor = MultiCurriculumStructure::query()
+                ->whereKey($ancestorId)
                 ->where('tenant_id', $ownerId)
                 ->where('multi_curriculum_version_id', $versionId)
-                ->where('node_type', 'PHASE')
                 ->where('status', 'ACTIVE')
                 ->where('is_official', true)
-                ->first()
-            : null;
+                ->where('is_editable', false)
+                ->first();
+            if (!$ancestor) {
+                break;
+            }
+            if ($ancestor->node_type === 'PHASE') {
+                $phaseStructure = $ancestor;
+                break;
+            }
+            $ancestorId = $ancestor->parent_id;
+        }
 
         $normalizedPhaseStructureCode = preg_replace('/[^A-Z0-9]/', '', strtoupper((string) ($phaseStructure?->code ?? '')));
         if ($phaseCode === '' || !$phaseStructure
