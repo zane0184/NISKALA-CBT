@@ -514,18 +514,8 @@ class QuestionDocxImport extends Component
         $resolver = app(CurriculumAutoMappingResolver::class);
         $choices = $resolver->validatedOptionsForAssignment($assignment);
 
-        // Older global-master assignments may intentionally have no tenant
-        // registration. Keep their CP visible as preview-only context, but
-        // never expose TP/ATP options: the importer will retain such partial
-        // selections as PENDING_TEACHER and the sync service cannot write them.
-        if ($choices['cp_options'] === [] && $choices['outcome_options'] === []
-            && !$assignment->tenant_curriculum_registration_id
-            && !$assignment->multi_curriculum_version_id) {
-            // Compatibility display fallback: optionsForAssignment($assignment).
-            $legacyChoices = $resolver->optionsForAssignment($assignment);
-            $choices['cp_options'] = $legacyChoices['cp_options'];
-            $choices['outcome_options'] = [];
-        }
+        // No compatibility fallback: both dropdowns remain empty unless the
+        // assignment has a validated registration and verified master provenance.
 
         return $choices;
     }
