@@ -4,6 +4,7 @@ namespace App\Services\TeacherPortal;
 
 use App\Models\Material;
 use App\Models\MaterialTopic;
+use App\Models\MultiCurriculumStructure;
 use App\Models\MultiLearningOutcome;
 use App\Models\QuestionVersion;
 use App\Models\QuestionVersionCurriculumMapping;
@@ -11,6 +12,7 @@ use App\Models\QuestionVersionStructureMapping;
 use App\Models\QuestionVersionTenantOutcomeMapping;
 use App\Models\TeacherSubjectAssignment;
 use App\Models\TenantCurriculumRegistration;
+use App\Models\TenantCurriculumSubjectMapping;
 use App\Models\TenantLearningOutcome;
 use App\Services\AuditService;
 use App\Services\TeacherPortal\TeacherCurriculumContextService;
@@ -168,14 +170,66 @@ class QuestionVersionCurriculumMappingService
 
             $versionId = (string) $registration->multi_curriculum_version_id;
             $ownerId = (string) $registration->curriculum_owner_id;
-            $subjectStructureId = data_get($snapshot, 'subject.official_structure_id')
-                ?: data_get($snapshot, 'subject_node.id')
-                ?: data_get($curriculumContext, 'subject_node.id');
-            if (!$subjectStructureId) {
+            // Match the resolver's authority order: live assignment context first,
+            // then a snapshot only after validating the referenced official node.
+            // A stale snapshot ID must never override the current subject registry node.
+            $subjectStructureId = data_get($curriculumContext, 'subject_node.id')
+                ?: data_get($snapshot, 'subject.official_structure_id')
+                ?: data_get($snapshot, 'subject_node.id');
+
+            $subjectStructure = $subjectStructureId
+                ? MultiCurriculumStructure::query()
+                    ->whereKey($subjectStructureId)
+                    ->where('tenant_id', $ownerId)
+                    ->where('multi_curriculum_version_id', $versionId)
+                    ->whereIn('node_type', ['SUBJECT', 'MATA_PELAJARAN'])
+                    ->where('status', 'ACTIVE')
+                    ->where('is_official', true)
+                    ->where('is_editable', false)
+                    ->first()
+                : null;
+
+            // If both live context and historical snapshot are stale, recover
+            // only from one unambiguous active subject mapping in this tenant,
+            // registration version, and official curriculum owner.
+            if (!$subjectStructure) {
+                $mappedStructureIds = TenantCurriculumSubjectMapping::query()
+                    ->where('tenant_id', $tenantId)
+                    ->where('subject_id', (string) $assignment->subject_id)
+                    ->where('multi_curriculum_version_id', $versionId)
+                    ->where('status', 'ACTIVE')
+                    ->whereHas('curriculumStructure', fn ($query) => $query
+                        ->where('tenant_id', $ownerId)
+                        ->where('multi_curriculum_version_id', $versionId)
+                        ->whereIn('node_type', ['SUBJECT', 'MATA_PELAJARAN'])
+                        ->where('status', 'ACTIVE')
+                        ->where('is_official', true)
+                        ->where('is_editable', false))
+                    ->distinct()
+                    ->pluck('multi_curriculum_structure_id')
+                    ->map('strval')
+                    ->unique()
+                    ->values();
+
+                if ($mappedStructureIds->count() === 1) {
+                    $subjectStructure = MultiCurriculumStructure::query()
+                        ->whereKey($mappedStructureIds->first())
+                        ->where('tenant_id', $ownerId)
+                        ->where('multi_curriculum_version_id', $versionId)
+                        ->whereIn('node_type', ['SUBJECT', 'MATA_PELAJARAN'])
+                        ->where('status', 'ACTIVE')
+                        ->where('is_official', true)
+                        ->where('is_editable', false)
+                        ->first();
+                }
+            }
+
+            if (!$subjectStructure) {
                 throw ValidationException::withMessages([
-                    'selectedAssignmentId' => 'Snapshot penugasan tidak memiliki node mapel resmi.',
+                    'selectedAssignmentId' => 'Node mapel resmi tidak dapat dipastikan dari konteks aktif atau pemetaan mapel madrasah.',
                 ]);
             }
+            $subjectStructureId = (string) $subjectStructure->id;
 
             $cps = MultiLearningOutcome::query()
                 ->where('tenant_id', $registration->curriculum_owner_id)
@@ -242,16 +296,28 @@ class QuestionVersionCurriculumMappingService
                     ]);
                 }
 
+                $verifiedFrameworkRoles = [];
                 foreach ($outcome->structureMappings as $frameworkMapping) {
                     $node = $frameworkMapping->structure;
                     if (!$node
                         || (string) $node->tenant_id !== (string) $registration->curriculum_owner_id
                         || (string) $node->multi_curriculum_version_id !== (string) $registration->multi_curriculum_version_id
                         || !$node->is_official || $node->is_editable
+                        || (string) $frameworkMapping->mapping_role !== (string) $node->node_type
                         || !$node->source
                         || !in_array($node->source->verification_status, ['METADATA_VERIFIED', 'ARTIFACT_CHECKSUM_VERIFIED'], true)) {
                         throw ValidationException::withMessages([
                             'selectedOutcomeIds' => 'Pemetaan KBC/PM/profil lulusan pada TP/ATP tidak memiliki provenance resmi yang valid.',
+                        ]);
+                    }
+
+                    $verifiedFrameworkRoles[] = (string) $frameworkMapping->mapping_role;
+                }
+
+                foreach (['PANCA_CINTA', 'PM_PRINCIPLE', 'DIMENSI_PROFIL_LULUSAN'] as $requiredRole) {
+                    if (!in_array($requiredRole, $verifiedFrameworkRoles, true)) {
+                        throw ValidationException::withMessages([
+                            'selectedOutcomeIds' => 'Setiap TP/ATP terpilih wajib memiliki ketiga role framework resmi yang terverifikasi: PANCA_CINTA, PM_PRINCIPLE, dan DIMENSI_PROFIL_LULUSAN.',
                         ]);
                     }
                 }

@@ -193,7 +193,7 @@ class DocxQuestionDraftImporter
                     $hasQuestionSpecificMapping ? ($row['mapping_outcome_ids'] ?? []) : $outcomeIds
                 ));
                 if (!$hasQuestionSpecificMapping && $questionCpIds === [] && $questionOutcomeIds === []) {
-                    $resolved = app(CurriculumAutoMappingResolver::class)->resolve(
+                    $resolved = app(CurriculumAutoMappingResolver::class)->resolveValidated(
                         $assignment,
                         trim((string) ($row['stem'] ?? '') . ' ' . (string) data_get($row, 'stimulus.content', ''))
                     );

@@ -36,6 +36,26 @@ class TeacherCurriculumContextService
         };
     }
 
+    private function supportsCurriculumRegistry(TenantCurriculumRegistration $registration): bool
+    {
+        $registration->loadMissing(['version.curriculum', 'version.source', 'owner']);
+        $version = $registration->version;
+        $source = $version?->source;
+
+        return $registration->status === 'ACTIVE'
+            && $registration->owner
+            && (string) $registration->owner->id === (string) $registration->curriculum_owner_id
+            && $version
+            && (string) $version->tenant_id === (string) $registration->curriculum_owner_id
+            && $version->status === 'ACTIVE'
+            && $version->is_official
+            && !$version->is_editable
+            && strtoupper((string) $version->curriculum?->code) === 'KURIKULUM_MERDEKA'
+            && $source
+            && (string) $source->tenant_id === (string) $registration->curriculum_owner_id
+            && in_array($source->verification_status, ['METADATA_VERIFIED', 'ARTIFACT_CHECKSUM_VERIFIED'], true);
+    }
+
     private function outcomeArtifactVerified(MultiLearningOutcome $outcome): bool
     {
         $source = $outcome->source;
@@ -191,9 +211,9 @@ class TeacherCurriculumContextService
         ]);
 
         $snapshot = $assignment->curriculum_context_snapshot ?? [];
-        $phaseCode = $this->normalizeOfficialCode((string) ($snapshot['phase']['code'] ?? $assignment->rombel?->gradeLevel?->phase?->code ?? ''));
+        $phaseCode = $this->normalizeOfficialCode((string) ($assignment->rombel?->gradeLevel?->phase?->code ?? $snapshot['phase']['code'] ?? ''));
         $phaseCode = preg_replace('/^FASE/', '', $phaseCode) ?? $phaseCode;
-        $gradeNumber = (int) ($snapshot['grade']['level'] ?? $assignment->rombel?->gradeLevel?->level ?? 0);
+        $gradeNumber = (int) ($assignment->rombel?->gradeLevel?->level ?? $snapshot['grade']['level'] ?? 0);
         $versionId = $assignment->multi_curriculum_version_id
             ?: data_get($snapshot, 'curriculum_version_id')
             ?: data_get($snapshot, 'version.id');
@@ -202,34 +222,38 @@ class TeacherCurriculumContextService
             ?: data_get($snapshot, 'registration_id')
             ?: data_get($snapshot, 'registration.id');
 
-        // Resolve only the one supported, fully verified Kurmer + KBC package.
-        // Missing assignment IDs may be recovered only from a unique active registration.
-        $packageGuard = app(IntegratedCurriculumPackageGuard::class);
+        // CP registry access is independent from integrated framework readiness.
+        // Registration identity, official version, owner, and source provenance
+        // remain mandatory; TP/ATP options are separately filtered by their own
+        // Panca Cinta, PM, and graduate-dimension mappings below.
         $registration = null;
+        $registrationQuery = TenantCurriculumRegistration::query()
+            ->where('tenant_id', (string) $assignment->tenant_id)
+            ->where('status', 'ACTIVE')
+            ->with(['version.curriculum', 'version.source', 'owner']);
 
         if ($registrationId) {
-            $candidate = TenantCurriculumRegistration::query()
-                ->where('tenant_id', (string) $assignment->tenant_id)
-                ->where('status', 'ACTIVE')
-                ->whereKey($registrationId)
-                ->with(['version.curriculum', 'version.source', 'owner'])
-                ->first();
+            $candidate = (clone $registrationQuery)->whereKey($registrationId)->first();
 
             if ($candidate
                 && (!$versionId || (string) $candidate->multi_curriculum_version_id === (string) $versionId)
                 && (!$ownerId || (string) $candidate->curriculum_owner_id === (string) $ownerId)
-                && $packageGuard->supportsIntegratedPackage($candidate)) {
+                && $this->supportsCurriculumRegistry($candidate)) {
                 $registration = $candidate;
             }
         } elseif ($versionId) {
-            $candidates = $packageGuard->activeIntegratedRegistrations((string) $assignment->tenant_id)
-                ->filter(fn (TenantCurriculumRegistration $candidate): bool =>
-                    (string) $candidate->multi_curriculum_version_id === (string) $versionId
-                    && (!$ownerId || (string) $candidate->curriculum_owner_id === (string) $ownerId)
-                );
+            $candidates = (clone $registrationQuery)
+                ->where('multi_curriculum_version_id', (string) $versionId)
+                ->when($ownerId, fn ($query) => $query->where('curriculum_owner_id', (string) $ownerId))
+                ->get()
+                ->filter(fn (TenantCurriculumRegistration $candidate): bool => $this->supportsCurriculumRegistry($candidate))
+                ->values();
             $registration = $candidates->count() === 1 ? $candidates->first() : null;
         } else {
-            $registration = $packageGuard->resolveUniqueActiveRegistration((string) $assignment->tenant_id);
+            $candidates = $registrationQuery->get()
+                ->filter(fn (TenantCurriculumRegistration $candidate): bool => $this->supportsCurriculumRegistry($candidate))
+                ->values();
+            $registration = $candidates->count() === 1 ? $candidates->first() : null;
         }
 
         if ($registration) {
