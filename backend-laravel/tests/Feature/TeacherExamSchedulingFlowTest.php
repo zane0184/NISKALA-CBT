@@ -145,9 +145,7 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $this->assertStringNotContainsString('wire:model="selectedOutcomeIds"', $view);
         $this->assertStringContainsString('wire:model.live="mappingCpSelections.{{ $index }}"', $view);
         $this->assertStringContainsString('wire:model.live="mappingOutcomeSelections.{{ $index }}"', $view);
-        $this->assertStringContainsString('@if($curriculumCpOptions !== [])', $view);
-        $this->assertStringContainsString('Kandidat CP draft internal — belum terverifikasi', $view);
-        $this->assertStringContainsString('Kandidat TP/ATP draft internal — PENDING_TEACHER', $view);
+        $this->assertStringContainsString('@if(empty($curriculumCpOptions))', $view);
         $this->assertStringContainsString('@elseif(empty($curriculumOutcomeOptions))', $view);
         $this->assertStringNotContainsString('<select multiple', $view);
         $this->assertMatchesRegularExpression('/<select\\b(?=[^>]*wire:model\\.live="mappingCpSelections\\.\\{\\{ \\$index \\}\\}")/s', $view);
@@ -172,7 +170,7 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $method->setAccessible(true);
 
         $this->assertSame(
-            ['cp_options' => [], 'outcome_options' => [], 'cp_draft_options' => [], 'outcome_draft_options' => []],
+            ['cp_options' => [], 'outcome_options' => []],
             $method->invoke($component)
         );
     }
@@ -200,9 +198,7 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $this->assertStringContainsString("\$curriculumContext['status_label'] = 'Kurikulum Terpetakan'", $portal);
         $this->assertStringContainsString('wire:model.live="mappingCpSelections.{{ $index }}"', $view);
         $this->assertStringContainsString('wire:model.live="mappingOutcomeSelections.{{ $index }}"', $view);
-        $this->assertStringContainsString('@if($curriculumCpOptions !== [])', $view);
-        $this->assertStringContainsString('Kandidat CP draft internal — belum terverifikasi', $view);
-        $this->assertStringContainsString('Kandidat TP/ATP draft internal — PENDING_TEACHER', $view);
+        $this->assertStringContainsString('@if(empty($curriculumCpOptions))', $view);
         $this->assertStringContainsString('@elseif(empty($curriculumOutcomeOptions))', $view);
         $this->assertStringNotContainsString('<select multiple', $view);
     }
