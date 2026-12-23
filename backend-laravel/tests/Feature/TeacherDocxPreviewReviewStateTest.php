@@ -1593,7 +1593,12 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             $sql = strtolower(ltrim($query->sql));
             if ($armed && str_starts_with($sql, 'insert') && str_contains($sql, 'question_docx_import_batches')) {
                 $armed = false;
-                throw new \RuntimeException('Injected DOCX batch ledger insert failure after media attachment.');
+                throw new QueryException(
+                    'mysql',
+                    $query->sql,
+                    $query->bindings,
+                    new \PDOException('Injected SQL failure after media attachment.')
+                );
             }
         });
 
@@ -1611,8 +1616,8 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                 false
             );
             $this->fail('Injected DB failure must escape and roll back the complete DOCX transaction.');
-        } catch (\RuntimeException $exception) {
-            $this->assertStringContainsString('Injected DOCX batch ledger insert failure', $exception->getMessage());
+        } catch (QueryException $exception) {
+            $this->assertStringContainsString('Injected SQL failure after media attachment.', $exception->getMessage());
         }
 
         $this->assertSame(0, Question::query()->count());
