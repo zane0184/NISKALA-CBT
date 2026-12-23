@@ -1598,3 +1598,124 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
     }
 
     public function test_docx_import_without_curriculum_manage_keeps_valid_pair_pending_without_mapping_writes(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture);
+        $permission = Permission::query()->where('name', 'curriculum.manage')->firstOrFail();
+        $fixture['role']->permissions()->detach($permission->id);
+        $this->actingAs($fixture['user']);
+
+        $result = $this->importDocxRows($fixture, [
+            $this->docxDraftRow([
+                'cp_ids' => [$mapping['cp']->id],
+                'outcome_ids' => [$mapping['tp']->id],
+            ]),
+        ], 'without-curriculum-manage');
+        $version = $this->draftVersionFromImport($result);
+
+        $this->assertSame('DRAFT', $version->status);
+        $this->assertSame('PENDING_TEACHER', data_get($version->metadata, 'curriculum_mapping.status'));
+        $this->assertStringContainsString('curriculum.manage', (string) data_get($version->metadata, 'curriculum_mapping.message'));
+        $this->assertSame(0, DB::table('question_version_curriculum_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(0, DB::table('question_version_structure_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(1, DB::table('question_docx_import_batches')->count());
+        $this->assertSame(1, DB::table('question_docx_import_items')->where('question_id', $version->question_id)->count());
+    }
+
+    private function createDocxMediaFixtureArchive(): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'niskala-docx-media-');
+        if ($path === false) {
+            throw new \RuntimeException('Unable to allocate temporary DOCX fixture.');
+        }
+
+        $zip = new \ZipArchive();
+        if ($zip->open($path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            @unlink($path);
+            throw new \RuntimeException('Unable to create temporary DOCX fixture archive.');
+        }
+
+        $png = base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=',
+            true
+        );
+        if (!is_string($png)) {
+            $zip->close();
+            @unlink($path);
+            throw new \RuntimeException('Unable to decode test PNG fixture.');
+        }
+
+        $zip->addFromString('word/document.xml', '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+            . ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+            . ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+            . '<w:body><w:p><w:r><w:drawing><a:blip r:embed="rIdDocxImage1"/>'
+            . '</w:drawing></w:r></w:p></w:body></w:document>');
+        $zip->addFromString('word/_rels/document.xml.rels', '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rIdDocxImage1"'
+            . ' Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"'
+            . ' Target="media/image1.png"/>'
+            . '</Relationships>');
+        $zip->addFromString('word/media/image1.png', $png);
+        $zip->close();
+
+        return $path;
+    }
+
+    public function test_docx_import_db_failure_rolls_back_batch_ledger_question_relations_and_media_files(): void
+    {
+        $this->requireMySql8();
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+        Storage::fake('local');
+
+        $filePath = $this->createDocxMediaFixtureArchive();
+
+        $armed = true;
+        DB::listen(function (\Illuminate\Database\Events\QueryExecuted $query) use (&$armed): void {
+            $sql = strtolower(ltrim($query->sql));
+            if ($armed && str_starts_with($sql, 'insert') && str_contains($sql, 'question_docx_import_batches')) {
+                $armed = false;
+                throw new QueryException(
+                    'mysql',
+                    $query->sql,
+                    $query->bindings,
+                    new \PDOException('Injected SQL failure after media attachment.')
+                );
+            }
+        });
+
+        try {
+            app(DocxQuestionDraftImporter::class)->import(
+                [$this->docxDraftRow([], true)],
+                hash('sha256', 'docx-media-db-rollback-' . (string) \Illuminate\Support\Str::uuid()),
+                (string) $fixture['assignment']->id,
+                [],
+                [],
+                null,
+                null,
+                $filePath,
+                [],
+                false
+            );
+            $this->fail('Injected DB failure must escape and roll back the complete DOCX transaction.');
+        } catch (QueryException $exception) {
+            $this->assertStringContainsString('Injected SQL failure after media attachment.', $exception->getMessage());
+        }
+
+        $this->assertSame(0, Question::query()->count());
+        $this->assertSame(0, QuestionVersion::query()->count());
+        $this->assertSame(0, DB::table('question_options')->count());
+        $this->assertSame(0, DB::table('media_assets')->count());
+        $this->assertSame(0, DB::table('question_version_media')->count());
+        $this->assertSame(0, DB::table('question_docx_import_batches')->count());
+        $this->assertSame(0, DB::table('question_docx_import_items')->count());
+        $this->assertSame(0, DB::table('audit_logs')
+            ->whereIn('action', ['QUESTION_DOCX_MEDIA_ATTACHED', 'QUESTION_IMPORTED_FROM_DOCX'])->count());
+        $this->assertSame([], Storage::disk('local')->allFiles('private/tenants/' . $fixture['tenant']->id . '/media'));
+        @unlink($filePath);
+    }
+
+}
