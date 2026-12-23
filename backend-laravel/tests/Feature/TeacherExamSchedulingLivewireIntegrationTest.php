@@ -702,24 +702,16 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $kbcMasterOutcomes = TenantLearningOutcome::query()
             ->where('metadata->is_kbc_master', true)
             ->get();
-        $this->assertCount(412, $kbcMasterOutcomes, 'Each of 103 CP must produce TP and ATP for both grades in its phase.');
-        $this->assertSame(
-            ['ATP', 'TP'],
-            $kbcMasterOutcomes->pluck('outcome_type')->unique()->sort()->values()->all()
+        $this->assertCount(
+            0,
+            $kbcMasterOutcomes,
+            'The KBC registration seeder must not synthesize TP/ATP or KBC learning metadata.'
         );
+        $this->seed(\\Database\\Seeders\\MadrasahIbtidaiyahKbcMasterSeeder::class);
         $this->assertSame(
-            ['Berkesadaran (Mindful)', 'Bermakna (Meaningful)', 'Menggembirakan (Joyful)'],
-            data_get($kbcMasterOutcomes->first()->metadata, 'deep_learning_principles')
-        );
-        $this->assertSame(
-            ['Cinta Allah & Rasul-Nya', 'Cinta Ilmu', 'Cinta Diri & Sesama', 'Cinta Lingkungan', 'Cinta Tanah Air'],
-            data_get($kbcMasterOutcomes->first()->metadata, 'panca_cinta_pillars')
-        );
-        $this->seed(\Database\Seeders\MadrasahIbtidaiyahKbcMasterSeeder::class);
-        $this->assertSame(
-            412,
+            0,
             TenantLearningOutcome::query()->where('metadata->is_kbc_master', true)->count(),
-            'Rerunning KBC master seeder must update existing rows without duplicates.'
+            'Rerunning KBC registration must remain idempotent without fabricated templates.'
         );
 
         $version = MultiCurriculumVersion::query()
@@ -922,7 +914,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             ->orderBy('code')
             ->pluck('id')
             ->all();
-        $this->assertCount(10, $expectedOutcomeIds, 'Four CPs should supply four TP and four ATP for MI_5, plus the teacher TP and ATP.');
+        $this->assertCount(2, $expectedOutcomeIds, 'Only the explicitly authored assignment TP and ATP are selectable without verified master templates.');
 
         $component = Livewire::test(ExamManagement::class)
             ->call('openCreateModal')
