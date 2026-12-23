@@ -849,7 +849,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $frameworkNodes = [];
         foreach ($frameworkCodes as $role => $codes) {
             foreach ($codes as $code) {
-                $frameworkNodes[$role . ':' . $code] = MultiCurriculumStructure::create([
+                $frameworkNodes[$role][] = MultiCurriculumStructure::create([
                     'tenant_id' => $tenant->id,
                     'multi_curriculum_version_id' => $version->id,
                     'parent_id' => $phase->id,
@@ -951,20 +951,22 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             // so it cannot legally own these mapping rows under the existing FK.
             // Keep this fixture honest: do not bypass or weaken that constraint.
             if (!$deferredAssignment) {
-                foreach ($frameworkNodes as $role => $node) {
-                    LearningOutcomeStructureMapping::create([
-                        'tenant_id' => $tenant->id,
-                        'tenant_learning_outcome_id' => $outcome->id,
-                        'teacher_subject_assignment_id' => $assignment->id,
-                        'tenant_curriculum_registration_id' => $registration->id,
-                        'multi_curriculum_version_id' => $version->id,
-                        'curriculum_owner_id' => $registration->curriculum_owner_id,
-                        'multi_curriculum_structure_id' => $node->id,
-                        'mapping_role' => $role,
-                        'weight' => 1,
-                        'created_by' => $user->id,
-                        'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
-                    ]);
+                foreach ($frameworkNodes as $role => $nodes) {
+                    foreach ($nodes as $node) {
+                        LearningOutcomeStructureMapping::create([
+                            'tenant_id' => $tenant->id,
+                            'tenant_learning_outcome_id' => $outcome->id,
+                            'teacher_subject_assignment_id' => $assignment->id,
+                            'tenant_curriculum_registration_id' => $registration->id,
+                            'multi_curriculum_version_id' => $version->id,
+                            'curriculum_owner_id' => $registration->curriculum_owner_id,
+                            'multi_curriculum_structure_id' => $node->id,
+                            'mapping_role' => $role,
+                            'weight' => 1,
+                            'created_by' => $user->id,
+                            'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
+                        ]);
+                    }
                 }
             }
 
