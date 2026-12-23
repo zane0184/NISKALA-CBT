@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Contexts\TenantContext;
 use App\Models\MultiCurriculumStructure;
+use App\Models\MultiCurriculumVersion;
 use App\Models\Tenant;
 use App\Models\TenantCurriculumRegistration;
 use App\Models\AcademicYear;
@@ -33,13 +34,23 @@ class IntegratedCurriculumPackageGuardTest extends TestCase
 
     public function test_only_verified_integrated_kurmer_kbc_package_is_accepted_and_ambiguity_fails_closed(): void
     {
-        Tenant::query()->create([
-            'id' => Tenant::SYSTEM_TENANT_ID,
-            'name' => 'System Global',
-            'code' => Tenant::SYSTEM_TENANT_CODE,
-        ]);
+        $this->seed(DatabaseSeeder::class);
 
         $tenantId = TenantContext::resolveDefaultTenantId();
+        $versionId = MultiCurriculumVersion::query()
+            ->where('version_code', 'KMA-1503-2025')
+            ->value('id');
+
+        $this->assertNotNull($versionId, 'The verified integrated curriculum package must be seeded.');
+
+        TenantCurriculumRegistration::query()->create([
+            'tenant_id' => $tenantId,
+            'multi_curriculum_version_id' => $versionId,
+            'curriculum_owner_id' => Tenant::SYSTEM_TENANT_ID,
+            'status' => 'ACTIVE',
+            'registered_at' => now(),
+        ]);
+
         $guard = app(IntegratedCurriculumPackageGuard::class);
         $registrations = $guard->activeIntegratedRegistrations($tenantId);
 
@@ -134,8 +145,11 @@ class IntegratedCurriculumPackageGuardTest extends TestCase
         );
         $this->assertSame(
             0,
-            \Illuminate\Support\Facades\DB::table('learning_outcome_structure_mappings')->count(),
-            'Seeder execution must not leave partial structure mappings.'
+            \Illuminate\Support\Facades\DB::table('multi_learning_outcomes as outcomes')
+                ->leftJoin('multi_curriculum_structures as structures', 'structures.id', '=', 'outcomes.multi_curriculum_structure_id')
+                ->whereNull('structures.id')
+                ->count(),
+            'Every master learning outcome must retain its actual multi_curriculum_structures relation.'
         );
     }
 
@@ -153,8 +167,8 @@ class IntegratedCurriculumPackageGuardTest extends TestCase
         $teacher = User::factory()->create(['tenant_id' => $tenantId, 'is_active' => true]);
         $role = Role::query()->firstOrCreate(['name' => 'GURU'], ['label' => 'Guru']);
         $permission = Permission::query()->firstOrCreate(['name' => 'question.manage'], ['label' => 'Kelola Bank Soal']);
-        $role->permissions()->attach($permission->id);
-        $teacher->roles()->attach($role->id);
+        $role->permissions()->syncWithoutDetaching([$permission->id]);
+        $teacher->roles()->syncWithoutDetaching([$role->id]);
 
         $profile = TeacherProfile::query()->create([
             'user_id' => $teacher->id,
