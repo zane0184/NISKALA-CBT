@@ -1343,8 +1343,12 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'created_by' => $fixture['user']->id,
         ]);
 
-        // Keep the stale snapshot ID in place: the resolver must recover the
-        // official subject through the active mapping and walk its phase ancestry.
+        // Keep stale subject, phase, and grade snapshot values in place:
+        // the resolver must use the active subject mapping and live assignment
+        // phase/grade while walking the official phase ancestry.
+        $snapshot['phase']['code'] = 'C';
+        $snapshot['grade']['level'] = 6;
+        $assignment->forceFill(['curriculum_context_snapshot' => $snapshot])->save();
         $nestedHierarchyOptions = $resolver->validatedOptionsForAssignment($assignment->fresh());
         $this->assertContains(
             (string) $mapping['cp']->id,
