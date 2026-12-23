@@ -426,10 +426,12 @@
                                 </select>
                             </label>
                         </div>
-                        @if(empty($curriculumCpOptions) && empty($curriculumOutcomeOptions))
-                            <p class="text-[11px] text-slate-500">Master kurikulum untuk penugasan ini belum tersedia. Soal tetap dapat disimpan tanpa pemetaan.</p>
+                        @if(empty($curriculumCpOptions))
+                            <p class="text-[11px] text-slate-500">CP resmi terverifikasi untuk penugasan ini belum tersedia. Soal tetap dapat disimpan tanpa pemetaan; jangan memilih CP dari mapel atau registrasi lain.</p>
+                        @elseif(empty($curriculumOutcomeOptions))
+                            <p class="text-[11px] text-slate-500">CP resmi tersedia. TP/ATP terbitan tervalidasi atau TP/ATP milik Guru yang sudah berstatus PUBLISHED belum tersedia untuk CP/penugasan ini. Pemetaan tetap PENDING_TEACHER sampai pilihan yang sah tersedia.</p>
                         @else
-                            <p class="text-[11px] text-slate-500">Pilihan CP dan TP/ATP tersedia otomatis sesuai mapel dan fase. Guru dapat mengubah pilihan untuk setiap butir soal.</p>
+                            <p class="text-[11px] text-slate-500">CP resmi dan TP/ATP tersedia untuk mapel/fase ini. Label TP/ATP menampilkan asal data dan status publikasinya; Guru dapat mengubah pilihan untuk setiap butir soal.</p>
                         @endif
                     </div>
 

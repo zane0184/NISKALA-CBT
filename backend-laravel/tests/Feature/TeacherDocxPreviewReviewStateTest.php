@@ -787,26 +787,28 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $source = CurriculumReferenceSource::create([
             'tenant_id' => $tenant->id,
             'issuer' => 'NISKALA-CBT TEST FIXTURE',
-            'document_number' => 'DOCX-MAPPING-TEST-ONLY',
+            'document_number' => 'DOCX-' . strtoupper(substr(hash('sha256', (string) $fixture['subject']->id), 0, 24)),
             'title' => 'Synthetic curriculum fixture; not government provenance',
             'document_version' => 'test-1',
-            'source_uri' => 'urn:niskala-cbt:test:docx-mapping',
+            'source_uri' => 'urn:niskala-cbt:test:docx-mapping:' . (string) $fixture['subject']->id,
             'checksum_sha256' => $checksum,
             'verification_status' => 'ARTIFACT_CHECKSUM_VERIFIED',
             'verified_at' => now(),
             'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
         ]);
 
-        $curriculum = MultiCurriculum::create([
-            'tenant_id' => $tenant->id,
-            'code' => 'DOCX-TEST-' . strtoupper(substr((string) $tenant->id, 0, 8)),
-            'name' => 'Synthetic DOCX mapping curriculum',
-            'status' => 'ACTIVE',
-        ]);
+        // The package guard accepts only the registered Kurmer package identity.
+        // Reuse that tenant-local curriculum across subject fixtures; each subject
+        // gets its own version so the test remains isolated without weakening guards.
+        $curriculum = MultiCurriculum::firstOrCreate(
+            ['tenant_id' => $tenant->id, 'code' => 'KURIKULUM_MERDEKA'],
+            ['name' => 'Kurikulum Merdeka (test fixture)', 'status' => 'ACTIVE']
+        );
+        $subjectFixtureKey = strtoupper(substr(hash('sha256', (string) $fixture['subject']->id), 0, 16));
         $version = MultiCurriculumVersion::create([
             'tenant_id' => $tenant->id,
             'multi_curriculum_id' => $curriculum->id,
-            'version_code' => 'DOCX-TEST-1',
+            'version_code' => 'DOCX-TEST-' . $subjectFixtureKey,
             'title' => 'Synthetic DOCX mapping version',
             'effective_year' => 2026,
             'status' => 'ACTIVE',
@@ -830,27 +832,36 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'multi_curriculum_version_id' => $version->id,
             'parent_id' => $phase->id,
             'node_type' => 'SUBJECT',
-            'code' => 'DOCX-' . strtoupper(substr((string) $fixture['subject']->id, 0, 8)),
+            'code' => strtoupper((string) $fixture['subject']->code),
             'title' => 'Matematika (fixture)',
             'status' => 'ACTIVE',
             'source_id' => $source->id,
             'is_official' => true,
             'is_editable' => false,
         ]);
+        $frameworkCodes = [
+            'PANCA_CINTA' => ['CINTA_ALLAH_RASUL', 'CINTA_ILMU', 'CINTA_LINGKUNGAN', 'CINTA_DIRI_SESAMA', 'CINTA_TANAH_AIR'],
+            'PM_PRINCIPLE' => ['MEMULIAKAN', 'BERKESADARAN', 'BERMAKNA', 'MENGGEMBIRAKAN'],
+            'PM_OLAH' => ['OLAH_PIKIR', 'OLAH_HATI', 'OLAH_RASA', 'OLAH_RAGA'],
+            'PM_FRAMEWORK' => ['PRAKTIK_PEDAGOGIS', 'LINGKUNGAN_PEMBELAJARAN', 'KEMITRAAN_PEMBELAJARAN', 'PEMANFAATAN_DIGITAL'],
+            'DIMENSI_PROFIL_LULUSAN' => ['KEIMANAN_KETAKWAAN', 'KEWARGAAN', 'PENALARAN_KRITIS', 'KREATIVITAS', 'KOLABORASI', 'KEMANDIRIAN', 'KESEHATAN', 'KOMUNIKASI'],
+        ];
         $frameworkNodes = [];
-        foreach (['PANCA_CINTA', 'PM_PRINCIPLE', 'DIMENSI_PROFIL_LULUSAN'] as $role) {
-            $frameworkNodes[$role] = MultiCurriculumStructure::create([
-                'tenant_id' => $tenant->id,
-                'multi_curriculum_version_id' => $version->id,
-                'parent_id' => $phase->id,
-                'node_type' => $role,
-                'code' => 'DOCX-' . $role,
-                'title' => 'Synthetic ' . $role,
-                'status' => 'ACTIVE',
-                'source_id' => $source->id,
-                'is_official' => true,
-                'is_editable' => false,
-            ]);
+        foreach ($frameworkCodes as $role => $codes) {
+            foreach ($codes as $code) {
+                $frameworkNodes[$role][] = MultiCurriculumStructure::create([
+                    'tenant_id' => $tenant->id,
+                    'multi_curriculum_version_id' => $version->id,
+                    'parent_id' => $phase->id,
+                    'node_type' => $role,
+                    'code' => $code,
+                    'title' => 'Test fixture ' . $code,
+                    'status' => 'ACTIVE',
+                    'source_id' => $source->id,
+                    'is_official' => true,
+                    'is_editable' => false,
+                ]);
+            }
         }
 
         $registration = TenantCurriculumRegistration::create([
@@ -940,20 +951,22 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             // so it cannot legally own these mapping rows under the existing FK.
             // Keep this fixture honest: do not bypass or weaken that constraint.
             if (!$deferredAssignment) {
-                foreach ($frameworkNodes as $role => $node) {
-                    LearningOutcomeStructureMapping::create([
-                        'tenant_id' => $tenant->id,
-                        'tenant_learning_outcome_id' => $outcome->id,
-                        'teacher_subject_assignment_id' => $assignment->id,
-                        'tenant_curriculum_registration_id' => $registration->id,
-                        'multi_curriculum_version_id' => $version->id,
-                        'curriculum_owner_id' => $registration->curriculum_owner_id,
-                        'multi_curriculum_structure_id' => $node->id,
-                        'mapping_role' => $role,
-                        'weight' => 1,
-                        'created_by' => $user->id,
-                        'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
-                    ]);
+                foreach ($frameworkNodes as $role => $nodes) {
+                    foreach ($nodes as $node) {
+                        LearningOutcomeStructureMapping::create([
+                            'tenant_id' => $tenant->id,
+                            'tenant_learning_outcome_id' => $outcome->id,
+                            'teacher_subject_assignment_id' => $assignment->id,
+                            'tenant_curriculum_registration_id' => $registration->id,
+                            'multi_curriculum_version_id' => $version->id,
+                            'curriculum_owner_id' => $registration->curriculum_owner_id,
+                            'multi_curriculum_structure_id' => $node->id,
+                            'mapping_role' => $role,
+                            'weight' => 1,
+                            'created_by' => $user->id,
+                            'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
+                        ]);
+                    }
                 }
             }
 
@@ -1151,6 +1164,78 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
     }
 
 
+    public function test_multi_subject_dropdowns_keep_verified_cp_and_show_assigned_teacher_tp_atp_with_status(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+
+        $firstMapping = $this->seedDocxCurriculumMapping($fixture, true);
+
+        // Add a second subject/assignment under the same standalone school.
+        $secondSubject = Subject::factory()->create(['name' => 'IPAS', 'code' => 'IPAS']);
+        $secondAssignment = TeacherSubjectAssignment::create([
+            'teacher_profile_id' => $fixture['assignment']->teacher_profile_id,
+            'subject_id' => $secondSubject->id,
+            'rombel_id' => $fixture['assignment']->rombel_id,
+            'academic_year_id' => $fixture['assignment']->academic_year_id,
+            'semester_id' => $fixture['assignment']->semester_id,
+            'status' => 'ACTIVE',
+            'starts_at' => now()->subDay()->toDateString(),
+            'ends_at' => now()->addMonth()->toDateString(),
+            'created_by' => $fixture['user']->id,
+            'tenant_curriculum_registration_id' => null,
+            'multi_curriculum_version_id' => null,
+            'curriculum_owner_id' => null,
+        ]);
+        $secondFixture = $fixture;
+        $secondFixture['subject'] = $secondSubject;
+        $secondFixture['assignment'] = $secondAssignment;
+        $secondMapping = $this->seedDocxCurriculumMapping($secondFixture, true);
+
+        $resolver = app(\App\Services\Questions\CurriculumAutoMappingResolver::class);
+        foreach ([
+            [$fixture['assignment'], $firstMapping],
+            [$secondAssignment, $secondMapping],
+        ] as [$assignment, $mapping]) {
+            $options = $resolver->validatedOptionsForAssignment($assignment);
+
+            $this->assertContains(
+                (string) $mapping['cp']->id,
+                array_column($options['cp_options'], 'id'),
+                'Verified official CP must remain visible independently of TP/ATP projections.'
+            );
+            $this->assertContains((string) $mapping['tp']->id, array_column($options['outcome_options'], 'id'));
+            $this->assertContains((string) $mapping['atp']->id, array_column($options['outcome_options'], 'id'));
+
+            $teacherOptions = collect($options['outcome_options'])->where('origin', 'TEACHER_AUTHORED');
+            $this->assertCount(2, $teacherOptions);
+            $this->assertTrue($teacherOptions->every(
+                fn (array $option): bool => $option['status'] === 'PUBLISHED'
+                    && str_contains($option['label'], 'TP/ATP guru')
+                    && str_contains($option['label'], 'PUBLISHED')
+            ));
+        }
+
+        // DOCX preview consumes the same resolver projection for the selected
+        // assignment; it must expose both dropdowns without a compatibility
+        // fallback or synthetic curriculum data.
+        $component = new QuestionDocxImport();
+        $component->selectedAssignmentId = (string) $secondAssignment->id;
+        (new \ReflectionProperty($component, 'questions'))->setValue($component, [[
+            'source_number' => 1,
+            'stem' => 'Materi CP-DOCX-VALID untuk mapel IPAS.',
+            'mapping_manual' => false,
+        ]]);
+        (new \ReflectionMethod($component, 'reapplyCurriculumDefaults'))->invoke($component);
+
+        $this->assertNotEmpty($component->curriculumCpOptions);
+        $this->assertNotEmpty($component->curriculumOutcomeOptions);
+        $this->assertSame('PENDING_TEACHER', (
+            new \ReflectionProperty($component, 'questions')
+        )->getValue($component)[0]['mapping_status']);
+    }
+
+
     public function test_unverified_registry_exposes_no_assignment_bound_tp_atp_options(): void
     {
         $fixture = $this->createGuruAssignment();
@@ -1183,15 +1268,15 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
     }
 
 
-    public function test_empty_or_unmapped_assignment_registry_fails_closed_without_dropdown_fallback(): void
+    public function test_verified_cp_remains_visible_when_assignment_has_no_tp_atp_outcomes(): void
     {
         $fixture = $this->createGuruAssignment();
-        $this->seedDocxCurriculumMapping($fixture, false);
+        $mapping = $this->seedDocxCurriculumMapping($fixture, false);
         $this->actingAs($fixture['user']);
 
         $resolver = app(\App\Services\Questions\CurriculumAutoMappingResolver::class);
         $options = $resolver->validatedOptionsForAssignment($fixture['assignment']);
-        $this->assertSame([], $options['cp_options']);
+        $this->assertContains((string) $mapping['cp']->id, array_column($options['cp_options'], 'id'));
         $this->assertSame([], $options['outcome_options']);
 
         $component = new QuestionDocxImport();
@@ -1203,12 +1288,12 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         ]]);
         (new \ReflectionMethod($component, 'reapplyCurriculumDefaults'))->invoke($component);
 
-        $this->assertSame([], $component->curriculumCpOptions);
+        $this->assertNotEmpty($component->curriculumCpOptions);
         $this->assertSame([], $component->curriculumOutcomeOptions);
         $this->assertSame('', $component->mappingCpSelections[0]);
         $this->assertSame('', $component->mappingOutcomeSelections[0]);
-        $emptyQuestion = (new \ReflectionProperty($component, 'questions'))->getValue($component);
-        $this->assertSame('NOT_MAPPED', $emptyQuestion[0]['mapping_status']);
+        $question = (new \ReflectionProperty($component, 'questions'))->getValue($component);
+        $this->assertSame('NOT_MAPPED', $question[0]['mapping_status']);
     }
 
     public function test_livewire_docx_parse_preview_keeps_unverified_curriculum_dropdowns_empty(): void
@@ -1426,7 +1511,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'tenant_learning_outcome_id' => $mapping['atp']->id,
             'mapping_role' => 'ATP',
         ]);
-        $this->assertSame(3, DB::table('question_version_structure_mappings')
+        $this->assertSame(25, DB::table('question_version_structure_mappings')
             ->where('question_version_id', $version->id)->count());
         $this->assertSame(1, DB::table('question_docx_import_batches')->where('id', data_get($version->metadata, 'docx_import.batch_id'))->count());
         $this->assertSame(1, DB::table('question_docx_import_items')->where('question_id', $version->question_id)->count());

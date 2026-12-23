@@ -76,6 +76,46 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         $this->app->instance(CurriculumAutoMappingResolver::class, $resolver);
     }
 
+    public function test_question_bank_uses_same_teacher_outcome_options_for_each_selected_subject(): void
+    {
+        $this->actingTeacher(true);
+        $first = $this->assignment('assignment-matematika', 'subject-matematika');
+        $second = $this->assignment('assignment-ipas', 'subject-ipas');
+        $this->provideAssignments([
+            ['assignment' => $first],
+            ['assignment' => $second],
+        ]);
+
+        $secondOptions = [
+            'cp_options' => [['id' => 'cp-ipas', 'label' => 'CP IPAS']],
+            'outcome_options' => [[
+                'id' => 'tp-ipas',
+                'parent_cp_id' => 'cp-ipas',
+                'origin' => 'TEACHER_AUTHORED',
+                'status' => 'PUBLISHED',
+                'label' => 'TP IPAS (TP/ATP guru; PUBLISHED)',
+            ]],
+        ];
+        $resolver = Mockery::mock(CurriculumAutoMappingResolver::class);
+        $resolver->shouldReceive('validatedOptionsForAssignment')
+            ->times(3)
+            ->with($second)
+            ->andReturn($secondOptions);
+        $this->app->instance(CurriculumAutoMappingResolver::class, $resolver);
+
+        $component = new QuestionBank();
+        $component->selectedAssignmentId = 'assignment-ipas';
+        $choicesMethod = new \ReflectionMethod($component, 'curriculumChoicesForSelectedAssignment');
+        $choices = $choicesMethod->invoke($component);
+
+        $this->assertSame($secondOptions, $choices);
+        $component->updatedSelectedCpIds(['cp-ipas']);
+        $component->updatedSelectedOutcomeIds(['tp-ipas']);
+        $this->assertSame(['cp-ipas'], $component->selectedCpIds);
+        $this->assertSame(['tp-ipas'], $component->selectedOutcomeIds);
+    }
+
+
     public function test_create_without_curriculum_master_keeps_mapping_empty_and_optional(): void
     {
         $this->actingTeacher(true);
