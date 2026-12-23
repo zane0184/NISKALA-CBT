@@ -12,6 +12,7 @@ use App\Services\Questions\DocxQuestionTemplate;
 use App\Services\TeacherPortal\TeacherPortalDataService;
 use App\Support\Security\TeacherPortalAccess;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Database\QueryException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
@@ -1393,6 +1394,15 @@ class QuestionDocxImport extends Component
                     array_values(array_filter($questionsForImport, fn (array $question): bool => ($question['import_action'] ?? 'DRAFT') === 'PUBLISH'))
                 ))
             );
+        } catch (QueryException $exception) {
+            // The importer has already rolled back its transaction and removed
+            // any media files written during the failed attempt. Report the
+            // database failure, then return safe feedback at the Livewire edge.
+            report($exception);
+
+            throw ValidationException::withMessages([
+                'docx' => 'Penyimpanan batch soal gagal karena kendala database. Tidak ada soal yang disimpan; silakan coba kembali.',
+            ]);
         } catch (HttpExceptionInterface $exception) {
             // Convert canonical Bank Soal publication aborts (409/422) into
             // visible Livewire validation feedback instead of a silent reset.
