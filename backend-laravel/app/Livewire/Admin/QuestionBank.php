@@ -2101,7 +2101,11 @@ class QuestionBank extends Component
         $curriculumContext = $selectedAssignmentRow['curriculum_context'] ?? [];
 
         $canManageCurriculum = $user->hasPermission('curriculum.manage');
-        $curriculumChoices = $selectedAssignment && $canManageCurriculum
+        // Reading the assignment's official curriculum options is separate
+        // from permission to change/persist a mapping. Keep the option list
+        // visible to question managers; mutation handlers and the mapping
+        // service continue to enforce curriculum.manage fail-closed.
+        $curriculumChoices = $selectedAssignment
             ? app(CurriculumAutoMappingResolver::class)->validatedOptionsForAssignment($selectedAssignment)
             : ['cp_options' => [], 'outcome_options' => []];
         $cpOptions = collect($curriculumChoices['cp_options'] ?? []);
