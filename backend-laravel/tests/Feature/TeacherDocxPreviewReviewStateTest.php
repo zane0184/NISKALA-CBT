@@ -787,7 +787,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $source = CurriculumReferenceSource::create([
             'tenant_id' => $tenant->id,
             'issuer' => 'NISKALA-CBT TEST FIXTURE',
-            'document_number' => 'DOCX-MAPPING-TEST-' . strtoupper(substr((string) $fixture['subject']->id, 0, 8)),
+            'document_number' => 'DOCX-' . strtoupper(substr(hash('sha256', (string) $fixture['subject']->id), 0, 24)),
             'title' => 'Synthetic curriculum fixture; not government provenance',
             'document_version' => 'test-1',
             'source_uri' => 'urn:niskala-cbt:test:docx-mapping:' . (string) $fixture['subject']->id,
