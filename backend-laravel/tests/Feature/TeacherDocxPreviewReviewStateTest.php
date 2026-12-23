@@ -764,6 +764,53 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
     }
 
 
+
+    public function test_docx_preview_exposes_pending_local_master_as_separate_draft_candidates(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture, false);
+
+        $mapping['cp']->forceFill([
+            'source_id' => null,
+            'source_checksum' => null,
+        ])->save();
+
+        $master = TenantLearningOutcome::create([
+            'tenant_id' => $fixture['tenant']->id,
+            'tenant_curriculum_registration_id' => null,
+            'multi_curriculum_version_id' => $mapping['version']->id,
+            'curriculum_owner_id' => $fixture['tenant']->id,
+            'subject_id' => $fixture['subject']->id,
+            'multi_curriculum_structure_id' => $mapping['subjectNode']->id,
+            'teacher_subject_assignment_id' => null,
+            'academic_year_id' => $fixture['assignment']->academic_year_id,
+            'semester_id' => $fixture['assignment']->semester_id,
+            'parent_cp_id' => $mapping['cp']->id,
+            'parent_tp_id' => null,
+            'outcome_type' => 'TP',
+            'code' => 'TP-DRAFT-LOCAL',
+            'title' => 'Kandidat TP internal',
+            'description' => 'Belum diverifikasi',
+            'sequence_number' => 1,
+            'is_current' => true,
+            'status' => 'PUBLISHED',
+            'author_user_id' => $fixture['user']->id,
+            'metadata' => ['grade_level' => '4', 'phase_code' => 'B'],
+        ]);
+
+        $resolver = app(\\App\\Services\\Questions\\CurriculumAutoMappingResolver::class);
+        $official = $resolver->validatedOptionsForAssignment($fixture['assignment']->fresh());
+        $draft = $resolver->draftOptionsForAssignment($fixture['assignment']->fresh());
+
+        $this->assertSame([], $official['cp_options']);
+        $this->assertSame([], $official['outcome_options']);
+        $this->assertSame([(string) $mapping['cp']->id], array_column($draft['cp_draft_options'], 'id'));
+        $this->assertSame([(string) $master->id], array_column($draft['outcome_draft_options'], 'id'));
+        $this->assertSame('PENDING_TEACHER', $draft['cp_draft_options'][0]['status']);
+        $this->assertSame('PENDING_TEACHER', $draft['outcome_draft_options'][0]['status']);
+        $this->assertStringContainsString('BELUM TERVERIFIKASI', $draft['cp_draft_options'][0]['label']);
+    }
+
     /**
      * Creates a synthetic, test-only official curriculum registry and assignment
      * projections. No production curriculum source or migration is modified.
