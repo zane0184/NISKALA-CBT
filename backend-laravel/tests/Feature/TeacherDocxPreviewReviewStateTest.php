@@ -809,6 +809,23 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame('PENDING_TEACHER', $draft['cp_draft_options'][0]['status']);
         $this->assertSame('PENDING_TEACHER', $draft['outcome_draft_options'][0]['status']);
         $this->assertStringContainsString('BELUM TERVERIFIKASI', $draft['cp_draft_options'][0]['label']);
+
+        // Selecting a draft pair is persisted only as a teacher-review request.
+        // The official mapping service must reject it atomically.
+        $this->actingAs($fixture['user']);
+        $result = $this->importDocxRows($fixture, [
+            $this->docxDraftRow([
+                'cp_ids' => [(string) $mapping['cp']->id],
+                'outcome_ids' => [(string) $master->id],
+            ]),
+        ], 'pending-internal-draft-pair');
+        $version = $this->draftVersionFromImport($result);
+
+        $this->assertSame('DRAFT', $version->status);
+        $this->assertSame('PENDING_TEACHER', data_get($version->metadata, 'curriculum_mapping.status'));
+        $this->assertSame(0, DB::table('question_version_curriculum_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(0, DB::table('question_version_structure_mappings')->where('question_version_id', $version->id)->count());
     }
 
     /**
