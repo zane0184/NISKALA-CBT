@@ -798,7 +798,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'metadata' => ['grade_level' => '4', 'phase_code' => 'B'],
         ]);
 
-        $resolver = app(\\App\\Services\\Questions\\CurriculumAutoMappingResolver::class);
+        $resolver = app(\App\Services\Questions\CurriculumAutoMappingResolver::class);
         $official = $resolver->validatedOptionsForAssignment($fixture['assignment']->fresh());
         $draft = $resolver->draftOptionsForAssignment($fixture['assignment']->fresh());
 
