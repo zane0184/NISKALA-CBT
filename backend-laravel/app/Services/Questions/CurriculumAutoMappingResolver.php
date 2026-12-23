@@ -204,22 +204,50 @@ class CurriculumAutoMappingResolver
         $versionId = (string) $registration->multi_curriculum_version_id;
         $ownerId = (string) $registration->curriculum_owner_id;
 
-        if (!$subjectStructureId) {
-            $subjectStructureId = TenantCurriculumSubjectMapping::query()
+        $subjectStructure = $subjectStructureId
+            ? MultiCurriculumStructure::query()
+                ->whereKey($subjectStructureId)
+                ->where('tenant_id', $ownerId)
+                ->where('multi_curriculum_version_id', $versionId)
+                ->whereIn('node_type', ['SUBJECT', 'MATA_PELAJARAN'])
+                ->where('status', 'ACTIVE')
+                ->where('is_official', true)
+                ->where('is_editable', false)
+                ->first()
+            : null;
+
+        // A snapshot ID can be present but stale. Validate it before deciding
+        // that resolution is complete, then recover only from the active
+        // tenant-local subject mapping for this exact version and owner.
+        if (!$subjectStructure) {
+            $mappedSubjectStructureId = TenantCurriculumSubjectMapping::query()
                 ->where('tenant_id', $tenantId)
                 ->where('subject_id', (string) $assignment->subject_id)
                 ->where('multi_curriculum_version_id', $versionId)
                 ->where('status', 'ACTIVE')
                 ->whereHas('curriculumStructure', fn ($query) => $query
                     ->where('tenant_id', $ownerId)
+                    ->where('multi_curriculum_version_id', $versionId)
                     ->where('node_type', 'SUBJECT')
                     ->where('status', 'ACTIVE')
                     ->where('is_official', true)
                     ->where('is_editable', false))
                 ->value('multi_curriculum_structure_id');
+
+            $subjectStructure = $mappedSubjectStructureId
+                ? MultiCurriculumStructure::query()
+                    ->whereKey($mappedSubjectStructureId)
+                    ->where('tenant_id', $ownerId)
+                    ->where('multi_curriculum_version_id', $versionId)
+                    ->whereIn('node_type', ['SUBJECT', 'MATA_PELAJARAN'])
+                    ->where('status', 'ACTIVE')
+                    ->where('is_official', true)
+                    ->where('is_editable', false)
+                    ->first()
+                : null;
         }
 
-        if (!$subjectStructureId) {
+        if (!$subjectStructure) {
             return ['cp_options' => [], 'outcome_options' => []];
         }
 
@@ -240,20 +268,6 @@ class CurriculumAutoMappingResolver
         $subjectId = (string) $assignment->subject_id;
         $ownerId = (string) $registration->curriculum_owner_id;
         $versionId = (string) $registration->multi_curriculum_version_id;
-
-        $subjectStructure = MultiCurriculumStructure::query()
-            ->whereKey($subjectStructureId)
-            ->where('tenant_id', $ownerId)
-            ->where('multi_curriculum_version_id', $versionId)
-            ->whereIn('node_type', ['SUBJECT', 'MATA_PELAJARAN'])
-            ->where('status', 'ACTIVE')
-            ->where('is_official', true)
-            ->where('is_editable', false)
-            ->first();
-
-        if (!$subjectStructure) {
-            return ['cp_options' => [], 'outcome_options' => []];
-        }
 
         // Curriculum packages may nest SUBJECT below GRADE_LEVEL rather than
         // directly below PHASE. Walk only the official, active ancestry inside
