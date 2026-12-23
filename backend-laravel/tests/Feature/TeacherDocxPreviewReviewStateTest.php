@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Contexts\TenantContext;
+use App\Livewire\Admin\QuestionBank;
 use App\Livewire\Teacher\QuestionDocxImport;
 use App\Models\AcademicYear;
 use App\Models\Curriculum;
@@ -1541,18 +1542,24 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             ->count());
     }
 
-    public function test_docx_import_persists_valid_cp_tp_and_atp_mapping_relations(): void
+    public function test_docx_import_persists_valid_cp_tp_and_atp_mapping_relations_with_stale_snapshot(): void
     {
         $fixture = $this->createGuruAssignment();
         $mapping = $this->seedDocxCurriculumMapping($fixture);
         $this->actingAs($fixture['user']);
+
+        // Reproduce the production regression: the active subject node is valid,
+        // but the historical assignment snapshot still references a deleted ID.
+        $snapshot = (array) $fixture['assignment']->curriculum_context_snapshot;
+        $snapshot['subject']['official_structure_id'] = '00000000-0000-4000-8000-000000000000';
+        $fixture['assignment']->forceFill(['curriculum_context_snapshot' => $snapshot])->save();
 
         $result = $this->importDocxRows($fixture, [
             $this->docxDraftRow([
                 'cp_ids' => [$mapping['cp']->id],
                 'outcome_ids' => [$mapping['tp']->id, $mapping['atp']->id],
             ]),
-        ], 'valid-cp-tp-atp');
+        ], 'valid-cp-tp-atp-stale-snapshot');
         $version = $this->draftVersionFromImport($result);
 
         $this->assertSame('DRAFT', $version->status);
@@ -1577,6 +1584,96 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             ->where('question_version_id', $version->id)->count());
         $this->assertSame(1, DB::table('question_docx_import_batches')->where('id', data_get($version->metadata, 'docx_import.batch_id'))->count());
         $this->assertSame(1, DB::table('question_docx_import_items')->where('question_id', $version->question_id)->count());
+    }
+
+    public function test_docx_import_without_cp_tp_is_saved_as_not_mapped(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+
+        $result = $this->importDocxRows($fixture, [
+            $this->docxDraftRow(),
+        ], 'empty-curriculum-mapping');
+        $version = $this->draftVersionFromImport($result);
+
+        $this->assertSame('DRAFT', $version->status);
+        $this->assertSame('NOT_MAPPED', data_get($version->metadata, 'curriculum_mapping.status'));
+        $this->assertSame(0, DB::table('question_version_curriculum_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(0, DB::table('question_version_structure_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(1, DB::table('question_docx_import_batches')->count());
+        $this->assertSame(1, DB::table('question_docx_import_items')->where('question_id', $version->question_id)->count());
+    }
+
+    public function test_question_bank_single_save_accepts_valid_mapping_and_unmapped_question(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture);
+        $this->actingAs($fixture['user']);
+
+        $snapshot = (array) $fixture['assignment']->curriculum_context_snapshot;
+        $snapshot['subject']['official_structure_id'] = '00000000-0000-4000-8000-000000000000';
+        $fixture['assignment']->forceFill(['curriculum_context_snapshot' => $snapshot])->save();
+
+        Livewire::test(QuestionBank::class)
+            ->call('openCreateModal')
+            ->set('questionCode', 'QB-CURRICULUM-MAPPED-001')
+            ->set('stem', 'Jelaskan konsep dasar bilangan dan operasi hitung.')
+            ->set('optionA', 'Pilihan benar')
+            ->set('optionB', 'Pilihan salah')
+            ->set('correctOption', 'A')
+            ->set('selectedCpIds', [(string) $mapping['cp']->id])
+            ->set('selectedOutcomeIds', [(string) $mapping['tp']->id])
+            ->call('saveQuestion')
+            ->assertHasNoErrors();
+
+        $mappedQuestion = Question::query()->where('question_code', 'QB-CURRICULUM-MAPPED-001')->firstOrFail();
+        $mappedVersion = $mappedQuestion->currentVersion;
+        $this->assertSame(1, DB::table('question_version_curriculum_mappings')
+            ->where('question_version_id', $mappedVersion->id)
+            ->where('multi_learning_outcome_id', $mapping['cp']->id)->count());
+        $this->assertSame(1, DB::table('question_version_tenant_outcome_mappings')
+            ->where('question_version_id', $mappedVersion->id)
+            ->where('tenant_learning_outcome_id', $mapping['tp']->id)->count());
+
+        Livewire::test(QuestionBank::class)
+            ->call('openCreateModal')
+            ->set('questionCode', 'QB-CURRICULUM-UNMAPPED-001')
+            ->set('stem', 'Jelaskan pengertian bilangan asli.')
+            ->set('optionA', 'Pilihan benar')
+            ->set('optionB', 'Pilihan salah')
+            ->set('correctOption', 'A')
+            ->set('selectedCpIds', [])
+            ->set('selectedOutcomeIds', [])
+            ->call('saveQuestion')
+            ->assertHasNoErrors();
+
+        $unmappedQuestion = Question::query()->where('question_code', 'QB-CURRICULUM-UNMAPPED-001')->firstOrFail();
+        $unmappedVersion = $unmappedQuestion->currentVersion;
+        $this->assertSame('NOT_MAPPED', data_get($unmappedVersion->metadata, 'curriculum_mapping.status'));
+        $this->assertSame(0, DB::table('question_version_curriculum_mappings')
+            ->where('question_version_id', $unmappedVersion->id)->count());
+        $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')
+            ->where('question_version_id', $unmappedVersion->id)->count());
+    }
+
+    public function test_verified_cp_remains_available_when_integrated_framework_registry_is_incomplete(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture);
+        $this->actingAs($fixture['user']);
+
+        // Make the package incomplete without changing the verified CP artifact.
+        $mapping['frameworkNodes']['PANCA_CINTA'][0]->forceFill(['status' => 'INACTIVE'])->save();
+
+        $options = app(\App\Services\Questions\CurriculumAutoMappingResolver::class)
+            ->validatedOptionsForAssignment($fixture['assignment']->fresh());
+
+        $this->assertContains(
+            (string) $mapping['cp']->id,
+            array_column($options['cp_options'], 'id'),
+            'Panca Cinta completeness must not hide an independently verified official CP.'
+        );
     }
 
     public function test_docx_import_with_registration_version_mismatch_is_pending_and_keeps_batch_ledger(): void
