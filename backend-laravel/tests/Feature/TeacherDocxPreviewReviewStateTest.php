@@ -34,6 +34,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Database\QueryException;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -720,23 +721,24 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             $sql = strtolower(ltrim($query->sql));
             if ($armed && str_starts_with($sql, 'insert') && str_contains($sql, 'question_docx_import_batches')) {
                 $armed = false;
-                throw new \RuntimeException('Injected failure after import rows, at batch insert.');
+                throw new QueryException(
+                    'mysql',
+                    $query->sql,
+                    $query->bindings,
+                    new \PDOException('Injected SQL failure after import rows, at batch insert.')
+                );
             }
         });
 
-        $component = Livewire::test(QuestionDocxImport::class)
+        Livewire::test(QuestionDocxImport::class)
             ->set('file', $file)
             ->call('preview')
             ->assertHasNoErrors()
             ->call('updateQuestionField', 0, 'publish_on_import', false)
-            ->assertHasNoErrors();
-
-        try {
-            $component->call('importQuestions');
-            $this->fail('The injected batch insert failure must escape the importer.');
-        } catch (\Throwable $exception) {
-            $this->assertStringContainsString('Injected failure after import rows, at batch insert.', $exception->getMessage());
-        }
+            ->assertHasNoErrors()
+            ->call('importQuestions')
+            ->assertHasErrors('docx')
+            ->assertSee('Penyimpanan batch soal gagal karena kendala database');
 
         $this->assertSame(0, Question::query()->count());
         $this->assertSame(0, QuestionVersion::query()->count());
@@ -1351,39 +1353,42 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertNotEmpty($mapping['cp']->id);
     }
 
-    public function test_docx_bulk_save_keeps_publish_and_draft_questions_in_one_batch(): void
+    public function test_docx_bulk_save_keeps_35_questions_and_mixed_publish_draft_statuses(): void
     {
+        $this->requireMySql8();
         $fixture = $this->createGuruAssignment();
         $this->actingAs($fixture['user']);
 
-        $publishRow = $this->docxDraftRow();
-        $draftRow = $this->docxDraftRow();
-        $draftRow['source_number'] = 2;
-        $draftRow['source_locator']['sequence'] = 2;
-        $draftRow['default_points'] = 50;
+        $rows = [];
+        for ($sequence = 1; $sequence <= 35; $sequence++) {
+            $row = $this->docxDraftRow();
+            $row['source_number'] = $sequence;
+            $row['source_locator']['sequence'] = $sequence;
+            $row['stem'] = 'Soal batch ' . $sequence . ': berapakah hasil dua ditambah dua?';
+            $rows[] = $row;
+        }
 
-        // Both rows are structurally valid. The teacher explicitly publishes
-        // the first and keeps the second as DRAFT; neither row may be lost
-        // because the batch contains mixed dispositions.
+        // Keep the first question PUBLISHED and the remaining 34 as DRAFT.
+        // A single batch must preserve all rows and each explicit disposition.
         $result = $this->importDocxRows(
             $fixture,
-            [$publishRow, $draftRow],
-            'bulk-save-publish-and-draft',
+            $rows,
+            'bulk-save-35-publish-and-draft',
             [1]
         );
 
-        $this->assertSame(2, $result['imported']);
-        $this->assertSame(2, $result['question_count']);
+        $this->assertSame(35, $result['imported']);
+        $this->assertSame(35, $result['question_count']);
         $this->assertSame(1, $result['published']);
-        $this->assertSame(1, $result['draft']);
+        $this->assertSame(34, $result['draft']);
         $this->assertSame(0, $result['needs_repair']);
-        $this->assertCount(2, $result['question_ids']);
-        $this->assertSame(2, DB::table('question_docx_import_items')->count());
+        $this->assertCount(35, $result['question_ids']);
+        $this->assertSame(35, DB::table('question_docx_import_items')->count());
         $this->assertSame(1, QuestionVersion::query()
             ->whereIn('question_id', $result['question_ids'])
             ->where('status', 'PUBLISHED')
             ->count());
-        $this->assertSame(1, QuestionVersion::query()
+        $this->assertSame(34, QuestionVersion::query()
             ->whereIn('question_id', $result['question_ids'])
             ->where('status', 'DRAFT')
             ->count());
