@@ -518,9 +518,20 @@ class QuestionDocxImport extends Component
         $official = $resolver->validatedOptionsForAssignment($assignment);
         $draft = $resolver->draftOptionsForAssignment($assignment);
 
-        // Draft candidates are displayed separately and never enter the
-        // validated resolver or automatic MAPPED path.
-        return $official + $draft;
+        // Keep the legacy preview contract limited to official options.
+        // Draft candidates are loaded through a separate method and never enter
+        // the validated resolver or automatic MAPPED path.
+        return $official;
+    }
+
+    private function draftCurriculumChoicesForPreview(): array
+    {
+        $assignment = $this->selectedAssignmentRow()['assignment'] ?? null;
+        if (!$assignment instanceof TeacherSubjectAssignment) {
+            return ['cp_draft_options' => [], 'outcome_draft_options' => []];
+        }
+
+        return app(CurriculumAutoMappingResolver::class)->draftOptionsForAssignment($assignment);
     }
 
     public function updatedMappingCpSelections(mixed $value, string $questionIndex): void
@@ -541,8 +552,8 @@ class QuestionDocxImport extends Component
         $options = $this->curriculumChoicesForPreview()[
             $mappingType === 'cp' ? 'cp_options' : 'outcome_options'
         ];
-        $choices = $this->curriculumChoicesForPreview();
-        $draftOptions = $choices[$mappingType === 'cp' ? 'cp_draft_options' : 'outcome_draft_options'] ?? [];
+        $draftChoices = $this->draftCurriculumChoicesForPreview();
+        $draftOptions = $draftChoices[$mappingType === 'cp' ? 'cp_draft_options' : 'outcome_draft_options'] ?? [];
         $allowedIds = collect($options)->concat($draftOptions)->pluck('id')->all();
         $ids = array_values(array_unique(array_filter(array_map('strval', $ids))));
         // Replaces abort_unless(count(array_diff($ids, $allowedIds)) === 0, 422, ...)
@@ -591,10 +602,11 @@ class QuestionDocxImport extends Component
         }
         $resolver = app(CurriculumAutoMappingResolver::class);
         $choices = $this->curriculumChoicesForPreview();
+        $draftChoices = $this->draftCurriculumChoicesForPreview();
         $this->curriculumCpOptions = $choices['cp_options'];
         $this->curriculumOutcomeOptions = $choices['outcome_options'];
-        $this->curriculumCpDraftOptions = $choices['cp_draft_options'] ?? [];
-        $this->curriculumOutcomeDraftOptions = $choices['outcome_draft_options'] ?? [];
+        $this->curriculumCpDraftOptions = $draftChoices['cp_draft_options'] ?? [];
+        $this->curriculumOutcomeDraftOptions = $draftChoices['outcome_draft_options'] ?? [];
         $allowedCpIds = collect($this->curriculumCpOptions)->concat($this->curriculumCpDraftOptions)->pluck('id')->all();
         $allowedOutcomeIds = collect($this->curriculumOutcomeOptions)->concat($this->curriculumOutcomeDraftOptions)->pluck('id')->all();
 
