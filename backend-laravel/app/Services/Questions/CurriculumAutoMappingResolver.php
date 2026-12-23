@@ -252,15 +252,18 @@ class CurriculumAutoMappingResolver
         }
 
         $assignment->loadMissing(['subject', 'rombel.gradeLevel.phase']);
+        // The live assignment relation is the operational source of grade
+        // and phase. Historical snapshots are fallback data only; stale phase
+        // metadata must not filter every CP/TP option out of a valid assignment.
         $gradeLevel = (int) (
-            data_get($assignment->curriculum_context_snapshot, 'grade.level')
-            ?: $assignment->rombel?->gradeLevel?->level
+            $assignment->rombel?->gradeLevel?->level
+            ?: data_get($assignment->curriculum_context_snapshot, 'grade.level')
             ?: preg_replace('/\\D+/', '', (string) ($assignment->rombel?->gradeLevel?->code ?? ''))
         );
         $phaseCode = strtoupper((string) (
-            data_get($assignment->curriculum_context_snapshot, 'phase.code')
+            $assignment->rombel?->gradeLevel?->phase?->code
             ?: data_get($context, 'phase.code')
-            ?: $assignment->rombel?->gradeLevel?->phase?->code
+            ?: data_get($assignment->curriculum_context_snapshot, 'phase.code')
             ?: ''
         ));
         $phaseCode = preg_replace('/[^A-Z0-9]/', '', $phaseCode) ?? '';
