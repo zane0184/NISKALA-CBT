@@ -1296,6 +1296,53 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame('NOT_MAPPED', $question[0]['mapping_status']);
     }
 
+    public function test_resolver_recovers_stale_subject_snapshot_and_nested_grade_phase_hierarchy(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture);
+        $this->actingAs($fixture['user']);
+
+        $assignment = $fixture['assignment'];
+        $snapshot = (array) $assignment->curriculum_context_snapshot;
+        $snapshot['subject']['official_structure_id'] = '00000000-0000-4000-8000-000000000000';
+        $assignment->forceFill(['curriculum_context_snapshot' => $snapshot])->save();
+
+        $resolver = app(\\App\\Services\\Questions\\CurriculumAutoMappingResolver::class);
+        $staleSnapshotOptions = $resolver->validatedOptionsForAssignment($assignment->fresh());
+        $this->assertContains(
+            (string) $mapping['cp']->id,
+            array_column($staleSnapshotOptions['cp_options'], 'id'),
+            'A stale snapshot subject ID must not hide the subject node resolved from the current registry.'
+        );
+
+        $phase = MultiCurriculumStructure::query()
+            ->whereKey($mapping['subjectNode']->parent_id)
+            ->firstOrFail();
+        $gradeNode = MultiCurriculumStructure::create([
+            'tenant_id' => $fixture['tenant']->id,
+            'multi_curriculum_version_id' => $mapping['version']->id,
+            'parent_id' => $phase->id,
+            'node_type' => 'GRADE_LEVEL',
+            'code' => 'MI_4',
+            'title' => 'Kelas IV (fixture)',
+            'status' => 'ACTIVE',
+            'source_id' => $mapping['source']->id,
+            'is_official' => true,
+            'is_editable' => false,
+        ]);
+        $mapping['subjectNode']->forceFill(['parent_id' => $gradeNode->id])->save();
+        $snapshot['subject']['official_structure_id'] = $mapping['subjectNode']->id;
+        $assignment->forceFill(['curriculum_context_snapshot' => $snapshot])->save();
+
+        $nestedHierarchyOptions = $resolver->validatedOptionsForAssignment($assignment->fresh());
+        $this->assertContains(
+            (string) $mapping['cp']->id,
+            array_column($nestedHierarchyOptions['cp_options'], 'id'),
+            'An official subject nested below GRADE_LEVEL must still resolve through its official PHASE ancestor.'
+        );
+        $this->assertContains((string) $mapping['tp']->id, array_column($nestedHierarchyOptions['outcome_options'], 'id'));
+    }
+
     public function test_livewire_docx_parse_preview_keeps_unverified_curriculum_dropdowns_empty(): void
     {
         $fixture = $this->createGuruAssignment();
