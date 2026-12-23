@@ -631,6 +631,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             ->assertHasNoErrors()
             ->call('importQuestions')
             ->assertHasNoErrors()
+            ->assertStatus(200)
             ->assertRedirect(route('teacher.questions.index'));
 
         $questions = Question::query()->orderBy('created_at')->get();
@@ -657,6 +658,10 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         )->sort()->values()->all();
         $this->assertSame(['NOT_MAPPED', 'PENDING_TEACHER'], $mappingStates);
         $pendingVersion = $versionBySourceNumber->get(1);
+        $this->assertSame('PENDING_TEACHER', data_get($pendingVersion->metadata, 'curriculum_mapping.status'));
+        $this->assertSame(0, DB::table('question_version_curriculum_mappings')->where('question_version_id', $pendingVersion->id)->count());
+        $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')->where('question_version_id', $pendingVersion->id)->count());
+        $this->assertSame(0, DB::table('question_version_structure_mappings')->where('question_version_id', $pendingVersion->id)->count());
         $this->assertStringContainsString('harus dilengkapi berpasangan', (string) data_get($pendingVersion->metadata, 'curriculum_mapping.message'));
         $this->assertSame(0, DB::table('question_version_curriculum_mappings')
             ->whereIn('question_version_id', $versions->pluck('id'))->count());
