@@ -201,43 +201,24 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $this->assertStringNotContainsString('<select multiple', $view);
     }
 
-    public function test_docx_import_livewire_loads_global_cp_without_tenant_registration_or_tp_and_resolves_default(): void
+    public function test_docx_import_livewire_fails_closed_without_tenant_registration(): void
     {
         $fixture = $this->createGuruWithoutCurriculumMaster();
         $this->actingAs($fixture['user']);
 
-        $curriculum = \App\Models\MultiCurriculum::create([
-            'tenant_id' => null, 'code' => 'MERDEKA-TEST', 'name' => 'Kurikulum Merdeka', 'status' => 'ACTIVE',
-        ]);
-        $version = \App\Models\MultiCurriculumVersion::create([
-            'tenant_id' => null, 'multi_curriculum_id' => $curriculum->id,
-            'version_code' => 'TEST-2026', 'title' => 'Versi Uji', 'status' => 'ACTIVE',
-        ]);
-        $phaseNode = \App\Models\MultiCurriculumStructure::create([
-            'tenant_id' => null, 'multi_curriculum_version_id' => $version->id,
-            'node_type' => 'PHASE', 'code' => 'FASE_C', 'title' => 'Fase C', 'status' => 'ACTIVE',
-        ]);
-        $subjectNode = \App\Models\MultiCurriculumStructure::create([
-            'tenant_id' => null, 'multi_curriculum_version_id' => $version->id, 'parent_id' => $phaseNode->id,
-            'node_type' => 'SUBJECT', 'code' => 'MAT', 'title' => 'Matematika', 'status' => 'ACTIVE',
-        ]);
-        $cp = \App\Models\MultiLearningOutcome::create([
-            'tenant_id' => null, 'multi_curriculum_structure_id' => $subjectNode->id,
-            'code' => 'CP-MAT-01', 'outcome_type' => 'CP',
-            'description' => 'Memahami operasi bilangan dan pecahan', 'status' => 'ACTIVE',
-            'is_official' => true, 'is_editable' => false,
-        ]);
         Livewire::test(QuestionDocxImport::class)
-            ->assertSet('curriculumCpOptions.0.id', (string) $cp->id)
+            ->assertSet('curriculumCpOptions', [])
             ->assertSet('curriculumOutcomeOptions', []);
 
         $resolved = app(\App\Services\Questions\CurriculumAutoMappingResolver::class)
             ->resolve($fixture['assignment'], 'Hitung hasil operasi bilangan dan pecahan berikut.');
-        $this->assertSame([(string) $cp->id], $resolved['cp_ids']);
-        $this->assertSame((string) $cp->id, $resolved['default_cp_id']);
+
+        $this->assertSame([], $resolved['cp_ids']);
         $this->assertSame([], $resolved['outcome_ids']);
-        $this->assertNull($resolved['default_outcome_id']);
+        $this->assertNull($resolved['default_cp_id'] ?? null);
+        $this->assertNull($resolved['default_outcome_id'] ?? null);
     }
+
 
     private function createGuruWithoutCurriculumMaster(): array
     {

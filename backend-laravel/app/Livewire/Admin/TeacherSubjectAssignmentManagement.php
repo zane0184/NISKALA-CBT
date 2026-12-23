@@ -8,6 +8,9 @@ use App\Models\Semester;
 use App\Models\Subject;
 use App\Models\TeacherProfile;
 use App\Models\TeacherSubjectAssignment;
+use App\Models\MultiCurriculumStructure;
+use App\Models\TenantCurriculumSubjectMapping;
+use App\Services\Curriculum\IntegratedCurriculumPackageGuard;
 use App\Services\AuditService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -215,20 +218,74 @@ class TeacherSubjectAssignmentManagement extends Component
                     ]);
                 }
 
+                $tenantId = (string) auth()->user()->tenant_id;
+                $packageGuard = app(IntegratedCurriculumPackageGuard::class);
+                $activePackageRegistrations = $packageGuard->activeIntegratedRegistrations($tenantId);
+
+                if ($activePackageRegistrations->count() > 1) {
+                    throw ValidationException::withMessages([
+                        'selectedRombelId' => 'Terdapat lebih dari satu registrasi aktif Kurikulum Merdeka + KBC. Admin harus menyelesaikan ambiguitas sebelum penugasan dibuat.',
+                    ]);
+                }
+
+                $registration = $activePackageRegistrations->count() === 1
+                    ? $activePackageRegistrations->first()
+                    : null;
+                $versionId = $registration?->multi_curriculum_version_id;
+                $ownerId = $registration?->curriculum_owner_id;
+                $phaseNode = $registration ? MultiCurriculumStructure::query()
+                    ->where('tenant_id', (string) $ownerId)
+                    ->where('multi_curriculum_version_id', (string) $versionId)
+                    ->where('node_type', 'PHASE')
+                    ->where('code', 'FASE_'.$phaseCode)
+                    ->where('status', 'ACTIVE')
+                    ->where('is_official', true)
+                    ->where('is_editable', false)
+                    ->first() : null;
+
+                $subjectCandidates = ($registration && $phaseNode) ? TenantCurriculumSubjectMapping::query()
+                    ->where('tenant_id', $tenantId)
+                    ->where('subject_id', (string) $subject->id)
+                    ->where('multi_curriculum_version_id', (string) $versionId)
+                    ->where('status', 'ACTIVE')
+                    ->with('curriculumStructure')
+                    ->get()
+                    ->filter(fn (TenantCurriculumSubjectMapping $mapping): bool =>
+                        $mapping->curriculumStructure
+                        && (string) $mapping->curriculumStructure->tenant_id === (string) $ownerId
+                        && (string) $mapping->curriculumStructure->multi_curriculum_version_id === (string) $versionId
+                        && $mapping->curriculumStructure->node_type === 'SUBJECT'
+                        && $mapping->curriculumStructure->status === 'ACTIVE'
+                        && $mapping->curriculumStructure->is_official
+                        && !$mapping->curriculumStructure->is_editable
+                        && (!$phaseNode || (string) $mapping->curriculumStructure->parent_id === (string) $phaseNode->id)
+                    )
+                    ->values() : collect();
+                $subjectNode = $subjectCandidates->count() === 1
+                    ? $subjectCandidates->first()->curriculumStructure
+                    : null;
+
                 $contextSnapshot = [
-                    'registration_id' => null,
-                    'curriculum_owner_id' => null,
-                    'curriculum_version_id' => null,
-                    'curriculum_status' => 'DEFERRED',
+                    'registration_id' => $registration?->id,
+                    'curriculum_owner_id' => $ownerId,
+                    'curriculum_version_id' => $versionId,
+                    'curriculum_status' => $registration ? ($subjectNode ? 'BOUND' : 'SUBJECT_MAPPING_PENDING') : 'DEFERRED',
                     'phase' => ['id' => $phase->id, 'code' => $phase->code, 'title' => $phase->name ?? $phase->code],
                     'grade' => ['id' => $rombel->gradeLevel->id, 'code' => $rombel->gradeLevel->code ?? null, 'title' => $rombel->gradeLevel->name, 'level' => $gradeNumber],
-                    'subject' => ['local_id' => $subject->id, 'local_code' => $subject->code, 'local_name' => $subject->name, 'official_structure_id' => null, 'official_code' => null, 'official_name' => null],
+                    'subject' => [
+                        'local_id' => $subject->id,
+                        'local_code' => $subject->code,
+                        'local_name' => $subject->name,
+                        'official_structure_id' => $subjectNode?->id,
+                        'official_code' => $subjectNode?->code,
+                        'official_name' => $subjectNode?->title,
+                    ],
                     'academic_period' => ['academic_year_id' => $rombel->academic_year_id, 'academic_year_name' => $rombel->academicYear?->name, 'semester_id' => $semester->id, 'semester_name' => $semester->name],
                     'captured_at' => now()->toISOString(),
                 ];
 
                 $assignment = TeacherSubjectAssignment::query()->create([
-                    'tenant_id' => (string) auth()->user()->tenant_id,
+                    'tenant_id' => $tenantId,
                     'teacher_profile_id' => $teacher->id,
                     'created_by' => auth()->id(),
                     'subject_id' => $subject->id,
@@ -238,9 +295,9 @@ class TeacherSubjectAssignmentManagement extends Component
                     'starts_at' => $startsAt,
                     'ends_at' => $endsAt,
                     'status' => 'ACTIVE',
-                    'tenant_curriculum_registration_id' => null,
-                    'multi_curriculum_version_id' => null,
-                    'curriculum_owner_id' => null,
+                    'tenant_curriculum_registration_id' => $registration?->id,
+                    'multi_curriculum_version_id' => $versionId,
+                    'curriculum_owner_id' => $ownerId,
                     'curriculum_context_snapshot' => $contextSnapshot,
                 ]);
 
