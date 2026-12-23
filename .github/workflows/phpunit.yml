@@ -147,8 +147,8 @@ jobs:
           <?php
           require 'vendor/autoload.php';
           $app = require 'bootstrap/app.php';
-          $app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();
-          $db = Illuminate\\Support\\Facades\\DB::connection();
+          $app->make(Illuminate\Contracts\\Console\\Kernel::class)->bootstrap();
+          $db = Illuminate\Support\\Facades\\DB::connection();
           $version = $db->selectOne('SELECT VERSION() AS version')->version;
           if (!str_starts_with($version, '8.')) {
               throw new RuntimeException('Fresh-install seed audit requires MySQL 8; got '.$version);
