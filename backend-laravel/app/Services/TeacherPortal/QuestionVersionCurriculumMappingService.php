@@ -296,16 +296,28 @@ class QuestionVersionCurriculumMappingService
                     ]);
                 }
 
+                $verifiedFrameworkRoles = [];
                 foreach ($outcome->structureMappings as $frameworkMapping) {
                     $node = $frameworkMapping->structure;
                     if (!$node
                         || (string) $node->tenant_id !== (string) $registration->curriculum_owner_id
                         || (string) $node->multi_curriculum_version_id !== (string) $registration->multi_curriculum_version_id
                         || !$node->is_official || $node->is_editable
+                        || (string) $frameworkMapping->mapping_role !== (string) $node->node_type
                         || !$node->source
                         || !in_array($node->source->verification_status, ['METADATA_VERIFIED', 'ARTIFACT_CHECKSUM_VERIFIED'], true)) {
                         throw ValidationException::withMessages([
                             'selectedOutcomeIds' => 'Pemetaan KBC/PM/profil lulusan pada TP/ATP tidak memiliki provenance resmi yang valid.',
+                        ]);
+                    }
+
+                    $verifiedFrameworkRoles[] = (string) $frameworkMapping->mapping_role;
+                }
+
+                foreach (['PANCA_CINTA', 'PM_PRINCIPLE', 'DIMENSI_PROFIL_LULUSAN'] as $requiredRole) {
+                    if (!in_array($requiredRole, $verifiedFrameworkRoles, true)) {
+                        throw ValidationException::withMessages([
+                            'selectedOutcomeIds' => 'Setiap TP/ATP terpilih wajib memiliki ketiga role framework resmi yang terverifikasi: PANCA_CINTA, PM_PRINCIPLE, dan DIMENSI_PROFIL_LULUSAN.',
                         ]);
                     }
                 }
