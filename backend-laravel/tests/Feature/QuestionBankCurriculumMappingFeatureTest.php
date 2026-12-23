@@ -98,7 +98,7 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         ];
         $resolver = Mockery::mock(CurriculumAutoMappingResolver::class);
         $resolver->shouldReceive('validatedOptionsForAssignment')
-            ->twice()
+            ->times(3)
             ->with($second)
             ->andReturn($secondOptions);
         $this->app->instance(CurriculumAutoMappingResolver::class, $resolver);
