@@ -511,7 +511,7 @@ class QuestionDocxImport extends Component
     {
         $assignment = $this->selectedAssignmentRow()['assignment'] ?? null;
         if (!$assignment instanceof TeacherSubjectAssignment) {
-            return ['cp_options' => [], 'outcome_options' => [], 'cp_draft_options' => [], 'outcome_draft_options' => []];
+            return ['cp_options' => [], 'outcome_options' => []];
         }
 
         $resolver = app(CurriculumAutoMappingResolver::class);
