@@ -1179,7 +1179,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $secondFixture['assignment'] = $secondAssignment;
         $secondMapping = $this->seedDocxCurriculumMapping($secondFixture, true);
 
-        $resolver = app(\\App\\Services\\Questions\\CurriculumAutoMappingResolver::class);
+        $resolver = app(\App\Services\Questions\CurriculumAutoMappingResolver::class);
         foreach ([
             [$fixture['assignment'], $firstMapping],
             [$secondAssignment, $secondMapping],
@@ -1208,17 +1208,17 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         // fallback or synthetic curriculum data.
         $component = new QuestionDocxImport();
         $component->selectedAssignmentId = (string) $secondAssignment->id;
-        (new \\ReflectionProperty($component, 'questions'))->setValue($component, [[
+        (new \ReflectionProperty($component, 'questions'))->setValue($component, [[
             'source_number' => 1,
             'stem' => 'Materi CP-DOCX-VALID untuk mapel IPAS.',
             'mapping_manual' => false,
         ]]);
-        (new \\ReflectionMethod($component, 'reapplyCurriculumDefaults'))->invoke($component);
+        (new \ReflectionMethod($component, 'reapplyCurriculumDefaults'))->invoke($component);
 
         $this->assertNotEmpty($component->curriculumCpOptions);
         $this->assertNotEmpty($component->curriculumOutcomeOptions);
         $this->assertSame('PENDING_TEACHER', (
-            new \\ReflectionProperty($component, 'questions')
+            new \ReflectionProperty($component, 'questions')
         )->getValue($component)[0]['mapping_status']);
     }
 
