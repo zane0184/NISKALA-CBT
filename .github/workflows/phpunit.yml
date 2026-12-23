@@ -139,6 +139,122 @@ jobs:
       - name: Build disposable CI database schema
         run: php artisan migrate --force
 
+      - name: Run fresh-install DatabaseSeeder twice and report MI curriculum matrix
+        run: |
+          php artisan db:seed --force
+          php artisan db:seed --force
+          php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();
+          $db = Illuminate\\Support\\Facades\\DB::connection();
+          $version = $db->selectOne('SELECT VERSION() AS version')->version;
+          if (!str_starts_with($version, '8.')) {
+              throw new RuntimeException('Fresh-install seed audit requires MySQL 8; got '.$version);
+          }
+
+          $cpRows = $db->table('multi_learning_outcomes')
+              ->where('outcome_type', 'CP')
+              ->where('status', 'ACTIVE')
+              ->where('is_official', true)
+              ->where('is_editable', false)
+              ->get(['id', 'source_id', 'source_checksum', 'metadata']);
+
+          $raw = [];
+          $subjectPairs = [];
+          foreach ($cpRows as $cp) {
+              $metadata = json_decode((string) $cp->metadata, true) ?: [];
+              $phase = strtoupper((string) ($metadata['phase_code'] ?? $metadata['phase'] ?? ''));
+              $phase = preg_replace('/[^A-Z0-9]/', '', $phase);
+              $phase = preg_replace('/^FASE/', '', $phase);
+              $subject = strtoupper((string) ($metadata['subject_code'] ?? ''));
+              $grades = (array) ($metadata['grade_levels'] ?? []);
+              if (!in_array($phase, ['A', 'B', 'C'], true) || $subject === '') {
+                  continue;
+              }
+              $subjectPairs[$phase.'|'.$subject] = true;
+              foreach ($grades as $grade) {
+                  $grade = (int) preg_replace('/\\D+/', '', (string) $grade);
+                  if ($grade < 1 || $grade > 6) {
+                      continue;
+                  }
+                  $raw[$phase][$grade][$subject] = ($raw[$phase][$grade][$subject] ?? 0) + 1;
+              }
+          }
+
+          $verifiedCpIds = $db->table('multi_learning_outcomes as cp')
+              ->join('curriculum_reference_sources as src', 'src.id', '=', 'cp.source_id')
+              ->where('cp.outcome_type', 'CP')
+              ->where('cp.status', 'ACTIVE')
+              ->where('cp.is_official', true)
+              ->where('cp.is_editable', false)
+              ->where('src.verification_status', 'ARTIFACT_CHECKSUM_VERIFIED')
+              ->whereNotNull('cp.source_checksum')
+              ->whereNotNull('src.checksum_sha256')
+              ->whereRaw('LOWER(cp.source_checksum) = LOWER(src.checksum_sha256)')
+              ->pluck('cp.id')->map(fn ($id) => (string) $id)->all();
+
+          $outcomes = $db->table('tenant_learning_outcomes')
+              ->whereIn('outcome_type', ['TP', 'ATP'])
+              ->where('is_current', true)
+              ->get(['outcome_type', 'parent_cp_id', 'metadata']);
+          $seededByGradeSubject = [];
+          foreach ($outcomes as $outcome) {
+              $metadata = json_decode((string) $outcome->metadata, true) ?: [];
+              $phase = strtoupper((string) ($metadata['phase_code'] ?? $metadata['phase'] ?? ''));
+              $phase = preg_replace('/[^A-Z0-9]/', '', $phase);
+              $phase = preg_replace('/^FASE/', '', $phase);
+              $grade = (int) preg_replace('/\\D+/', '', (string) ($metadata['grade_level'] ?? ''));
+              $subject = strtoupper((string) ($metadata['subject_code'] ?? ''));
+              $seededByGradeSubject[$phase][$grade][$subject][$outcome->outcome_type] =
+                  ($seededByGradeSubject[$phase][$grade][$subject][$outcome->outcome_type] ?? 0) + 1;
+          }
+
+          echo "MySQL ".$version.PHP_EOL;
+          echo "phase\tgrade\tsubject\tCP_raw\tCP_resolver_source_gate\tTP_seeded\tATP_seeded".PHP_EOL;
+          foreach (['A', 'B', 'C'] as $phase) {
+              for ($grade = 1; $grade <= 6; $grade++) {
+                  if (($phase === 'A' && $grade > 2) || ($phase === 'B' && ($grade < 3 || $grade > 4)) || ($phase === 'C' && $grade < 5)) {
+                      continue;
+                  }
+                  $subjects = array_keys(array_filter($raw[$phase][$grade] ?? []));
+                  sort($subjects);
+                  foreach ($subjects as $subject) {
+                      $cpRaw = $raw[$phase][$grade][$subject] ?? 0;
+                      $cpVerified = 0;
+                      foreach ($cpRows as $cp) {
+                          $metadata = json_decode((string) $cp->metadata, true) ?: [];
+                          $cpPhase = strtoupper((string) ($metadata['phase_code'] ?? $metadata['phase'] ?? ''));
+                          $cpPhase = preg_replace('/[^A-Z0-9]/', '', $cpPhase);
+                          $cpPhase = preg_replace('/^FASE/', '', $cpPhase);
+                          $cpSubject = strtoupper((string) ($metadata['subject_code'] ?? ''));
+                          $grades = array_map(fn ($g) => (int) preg_replace('/\\D+/', '', (string) $g), (array) ($metadata['grade_levels'] ?? []));
+                          if ($cpPhase === $phase && $cpSubject === $subject && in_array($grade, $grades, true) && in_array((string) $cp->id, $verifiedCpIds, true)) {
+                              $cpVerified++;
+                          }
+                      }
+                      $seeded = $seededByGradeSubject[$phase][$grade][$subject] ?? [];
+                      echo implode("\t", [$phase, $grade, $subject, $cpRaw, $cpVerified, $seeded['TP'] ?? 0, $seeded['ATP'] ?? 0]).PHP_EOL;
+                  }
+              }
+          }
+          $mulokCpIds = $cpRows->filter(function ($cp) {
+              $metadata = json_decode((string) $cp->metadata, true) ?: [];
+              return strtoupper((string) ($metadata['subject_code'] ?? '')) === 'MUATAN_LOKAL';
+          })->pluck('id')->map(fn ($id) => (string) $id)->all();
+          $mulokOutcomes = $db->table('tenant_learning_outcomes')->whereIn('parent_cp_id', $mulokCpIds)->count();
+          $partialMappings = $db->table('learning_outcome_structure_mappings')->count();
+          echo "TOTAL\tCP_raw=".$cpRows->count()."\tCP_resolver_source_gate=".count($verifiedCpIds)
+              ."\tTP_seeded=".$outcomes->where('outcome_type', 'TP')->count()
+              ."\tATP_seeded=".$outcomes->where('outcome_type', 'ATP')->count()
+              ."\tMULOK_outcomes=".$mulokOutcomes."\tstructure_mappings=".$partialMappings.PHP_EOL;
+          if ($mulokOutcomes !== 0 || $partialMappings !== 0) {
+              throw new RuntimeException('Fresh-install seeding produced MULOK outcomes or partial structure mappings.');
+          }
+          PHP
+
+
       - name: Compile Blade templates and lint compiled PHP
         run: |
           php artisan view:cache
