@@ -166,9 +166,12 @@ class CurriculumAutoMappingResolver
         $versionId = (string) data_get($context, 'curriculum_version_id');
         $ownerId = (string) data_get($context, 'curriculum_owner_id');
         $snapshot = $assignment->curriculum_context_snapshot ?? [];
-        $subjectStructureId = data_get($snapshot, 'subject.official_structure_id')
-            ?: data_get($snapshot, 'subject_node.id')
-            ?: data_get($context, 'subject_node.id');
+        // Prefer the subject node resolved by the live assignment context.
+        // A stale official_structure_id in an older assignment snapshot must
+        // not mask a valid active subject node recovered from the local registry.
+        $subjectStructureId = data_get($context, 'subject_node.id')
+            ?: data_get($snapshot, 'subject.official_structure_id')
+            ?: data_get($snapshot, 'subject_node.id');
 
         // DEFERRED snapshots can omit the assignment FK while the school still
         // has one unambiguous active registration for the captured version.
@@ -252,16 +255,35 @@ class CurriculumAutoMappingResolver
             return ['cp_options' => [], 'outcome_options' => []];
         }
 
-        $phaseStructure = $subjectStructure->parent_id
-            ? MultiCurriculumStructure::query()
-                ->whereKey($subjectStructure->parent_id)
+        // Curriculum packages may nest SUBJECT below GRADE_LEVEL rather than
+        // directly below PHASE. Walk only the official, active ancestry inside
+        // the registered owner/version; do not broaden the subject or phase scope.
+        $phaseStructure = null;
+        $ancestorId = $subjectStructure->parent_id;
+        $visitedAncestors = [];
+        while ($ancestorId && count($visitedAncestors) < 8) {
+            $ancestorId = (string) $ancestorId;
+            if (in_array($ancestorId, $visitedAncestors, true)) {
+                break;
+            }
+            $visitedAncestors[] = $ancestorId;
+            $ancestor = MultiCurriculumStructure::query()
+                ->whereKey($ancestorId)
                 ->where('tenant_id', $ownerId)
                 ->where('multi_curriculum_version_id', $versionId)
-                ->where('node_type', 'PHASE')
                 ->where('status', 'ACTIVE')
                 ->where('is_official', true)
-                ->first()
-            : null;
+                ->where('is_editable', false)
+                ->first();
+            if (!$ancestor) {
+                break;
+            }
+            if ($ancestor->node_type === 'PHASE') {
+                $phaseStructure = $ancestor;
+                break;
+            }
+            $ancestorId = $ancestor->parent_id;
+        }
 
         $normalizedPhaseStructureCode = preg_replace('/[^A-Z0-9]/', '', strtoupper((string) ($phaseStructure?->code ?? '')));
         if ($phaseCode === '' || !$phaseStructure
