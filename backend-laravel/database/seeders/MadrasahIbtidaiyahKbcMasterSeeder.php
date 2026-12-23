@@ -54,6 +54,9 @@ class MadrasahIbtidaiyahKbcMasterSeeder extends Seeder
                 }
             }
 
+            // This seeder registers the official curriculum package and resolves
+            // subject records only. TP/ATP templates must come from verified,
+            // teacher-authored source data; this seeder never fabricates them.
             $registrations = [];
 
             foreach ($cps as $cp) {
