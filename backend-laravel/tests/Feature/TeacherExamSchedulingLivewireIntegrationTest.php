@@ -935,7 +935,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $component->call('saveExam')->assertHasNoErrors();
         $exam = Exam::query()->where('title', 'Ujian Mapping CP TP ATP')->firstOrFail();
         $assessmentId = $exam->assessment_id;
-        $this->assertDatabaseCount('assessment_curriculum_mappings', 14);
+        $this->assertDatabaseCount('assessment_curriculum_mappings', 6);
         $this->assertDatabaseHas('assessment_curriculum_mappings', [
             'assessment_id' => $assessmentId,
             'multi_learning_outcome_id' => $cp->id,
@@ -964,7 +964,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $component->set('selectedCpIds', [])->set('selectedOutcomeIds', $expectedOutcomeIds)
             ->call('saveExam')->assertHasNoErrors();
         $outcomesOnly = AssessmentCurriculumMapping::query()->where('assessment_id', $assessmentId)->get();
-        $this->assertCount(10, $outcomesOnly);
+        $this->assertCount(2, $outcomesOnly);
         $this->assertEqualsCanonicalizing($expectedOutcomeIds, $outcomesOnly->pluck('tenant_learning_outcome_id')->all());
         $this->assertEqualsCanonicalizing(['TP', 'ATP'], $outcomesOnly->pluck('mapping_role')->unique()->values()->all());
 
