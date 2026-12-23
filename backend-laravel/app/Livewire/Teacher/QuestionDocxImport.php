@@ -516,7 +516,6 @@ class QuestionDocxImport extends Component
 
         $resolver = app(CurriculumAutoMappingResolver::class);
         $official = $resolver->validatedOptionsForAssignment($assignment);
-        $draft = $resolver->draftOptionsForAssignment($assignment);
 
         // Keep the legacy preview contract limited to official options.
         // Draft candidates are loaded through a separate method and never enter
