@@ -448,14 +448,18 @@
                                 </select>
                             </label>
                         </div>
-                        @if(empty($curriculumCpOptions) && empty($curriculumCpDraftOptions))
-                            <p class="text-[11px] text-slate-500">CP resmi terverifikasi maupun kandidat draft lokal untuk penugasan ini belum tersedia. Soal tetap dapat disimpan tanpa pemetaan.</p>
-                        @elseif(empty($curriculumCpOptions) && !empty($curriculumCpDraftOptions))
-                            <p class="text-[11px] text-amber-700">CP resmi terverifikasi belum tersedia. Kandidat yang tampil adalah draft internal dan tidak dapat menjadi pemetaan resmi; jika dipilih, status pemetaan tetap PENDING_TEACHER sampai provenance diverifikasi.</p>
-                        @elseif(empty($curriculumOutcomeOptions) && !empty($curriculumOutcomeDraftOptions))
-                            <p class="text-[11px] text-amber-700">Kandidat TP/ATP draft internal tersedia. Pilihan ini hanya untuk referensi Guru dan akan disimpan sebagai PENDING_TEACHER, bukan MAPPED.</p>
+                        @if(empty($curriculumCpOptions))
+                            @if(!empty($curriculumCpDraftOptions))
+                                <p class="text-[11px] text-amber-700">CP resmi terverifikasi belum tersedia. Kandidat yang tampil adalah draft internal dan tidak dapat menjadi pemetaan resmi; jika dipilih, status pemetaan tetap PENDING_TEACHER sampai provenance diverifikasi.</p>
+                            @else
+                                <p class="text-[11px] text-slate-500">CP resmi terverifikasi maupun kandidat draft lokal untuk penugasan ini belum tersedia. Soal tetap dapat disimpan tanpa pemetaan.</p>
+                            @endif
                         @elseif(empty($curriculumOutcomeOptions))
-                            <p class="text-[11px] text-slate-500">CP resmi tersedia. TP/ATP tervalidasi belum tersedia untuk CP/penugasan ini.</p>
+                            @if(!empty($curriculumOutcomeDraftOptions))
+                                <p class="text-[11px] text-amber-700">Kandidat TP/ATP draft internal tersedia. Pilihan ini hanya untuk referensi Guru dan akan disimpan sebagai PENDING_TEACHER, bukan MAPPED.</p>
+                            @else
+                                <p class="text-[11px] text-slate-500">CP resmi tersedia. TP/ATP tervalidasi belum tersedia untuk CP/penugasan ini.</p>
+                            @endif
                         @else
                             <p class="text-[11px] text-slate-500">CP resmi dan TP/ATP tersedia untuk mapel/fase ini. Label TP/ATP menampilkan asal data dan status publikasinya; Guru dapat mengubah pilihan untuk setiap butir soal.</p>
                         @endif
