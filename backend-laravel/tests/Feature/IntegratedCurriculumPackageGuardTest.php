@@ -6,6 +6,22 @@ use App\Contexts\TenantContext;
 use App\Models\MultiCurriculumStructure;
 use App\Models\Tenant;
 use App\Models\TenantCurriculumRegistration;
+use App\Models\AcademicYear;
+use App\Models\Curriculum;
+use App\Models\GradeLevel;
+use App\Models\Permission;
+use App\Models\Phase;
+use App\Models\Rombel;
+use App\Models\Role;
+use App\Models\Semester;
+use App\Models\Subject;
+use App\Models\TeacherProfile;
+use App\Models\TeacherSubjectAssignment;
+use App\Models\User;
+use App\Models\QuestionVersion;
+use App\Services\Questions\CurriculumAutoMappingResolver;
+use App\Services\Questions\DocxQuestionDraftImporter;
+use Mockery;
 use App\Services\Curriculum\IntegratedCurriculumPackageGuard;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -75,18 +91,18 @@ class IntegratedCurriculumPackageGuardTest extends TestCase
         $this->seed(DatabaseSeeder::class);
 
         $snapshot = static fn (): array => [
-            'cp' => \\Illuminate\\Support\\Facades\\DB::table('multi_learning_outcomes')
+            'cp' => \Illuminate\\Support\\Facades\\DB::table('multi_learning_outcomes')
                 ->where('outcome_type', 'CP')->count(),
-            'tenant_outcomes' => \\Illuminate\\Support\\Facades\\DB::table('tenant_learning_outcomes')->count(),
-            'registrations' => \\Illuminate\\Support\\Facades\\DB::table('tenant_curriculum_registrations')->count(),
-            'subjects' => \\Illuminate\\Support\\Facades\\DB::table('subjects')->count(),
+            'tenant_outcomes' => \Illuminate\\Support\\Facades\\DB::table('tenant_learning_outcomes')->count(),
+            'registrations' => \Illuminate\\Support\\Facades\\DB::table('tenant_curriculum_registrations')->count(),
+            'subjects' => \Illuminate\\Support\\Facades\\DB::table('subjects')->count(),
         ];
 
         $firstSeed = $snapshot();
         $this->assertSame(103, $firstSeed['cp']);
         $this->assertSame(0, $firstSeed['tenant_outcomes']);
 
-        $mulokCpIds = \\Illuminate\\Support\\Facades\\DB::table('multi_learning_outcomes')
+        $mulokCpIds = \Illuminate\\Support\\Facades\\DB::table('multi_learning_outcomes')
             ->where('outcome_type', 'CP')
             ->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.subject_code')) = ?", ['MUATAN_LOKAL'])
             ->pluck('id');
@@ -97,7 +113,7 @@ class IntegratedCurriculumPackageGuardTest extends TestCase
         $this->assertCount(6, $mulokCpIds);
         $this->assertSame(
             0,
-            \\Illuminate\\Support\\Facades\\DB::table('tenant_learning_outcomes')
+            \Illuminate\\Support\\Facades\\DB::table('tenant_learning_outcomes')
                 ->whereIn('parent_cp_id', $mulokCpIds)
                 ->count()
         );
@@ -107,16 +123,136 @@ class IntegratedCurriculumPackageGuardTest extends TestCase
         $this->assertSame($firstSeed, $snapshot(), 'Running DatabaseSeeder twice must be idempotent.');
         $this->assertSame(
             0,
-            \\Illuminate\\Support\\Facades\\DB::table('tenant_learning_outcomes')
+            \Illuminate\\Support\\Facades\\DB::table('tenant_learning_outcomes')
                 ->whereIn('outcome_type', ['TP', 'ATP'])
                 ->count(),
             'The KBC master seeder must not fabricate TP/ATP or mark synthetic outcomes as verified.'
         );
         $this->assertSame(
             0,
-            \\Illuminate\\Support\\Facades\\DB::table('learning_outcome_structure_mappings')->count(),
+            \Illuminate\\Support\\Facades\\DB::table('learning_outcome_structure_mappings')->count(),
             'Seeder execution must not leave partial structure mappings.'
         );
+    }
+
+
+    public function test_docx_import_persists_mulok_question_version_as_not_mapped_without_partial_relations(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $tenantId = TenantContext::resolveDefaultTenantId();
+        $tenant = Tenant::query()->whereKey($tenantId)->firstOrFail();
+        $context = new TenantContext();
+        $context->setTenantId($tenantId);
+        $this->app->instance(TenantContext::class, $context);
+
+        $teacher = User::factory()->create(['tenant_id' => $tenantId, 'is_active' => true]);
+        $role = Role::query()->create(['name' => 'GURU', 'label' => 'Guru']);
+        $permission = Permission::query()->create(['name' => 'question.manage', 'label' => 'Kelola Bank Soal']);
+        $role->permissions()->attach($permission->id);
+        $teacher->roles()->attach($role->id);
+
+        $profile = TeacherProfile::query()->create([
+            'user_id' => $teacher->id,
+            'employment_status' => 'HONORER',
+            'nik' => '3174010101900191',
+            'employee_identifier' => '3174010101900191',
+            'full_name' => 'Guru Uji Muatan Lokal',
+        ]);
+
+        $curriculum = Curriculum::factory()->create();
+        $phase = Phase::factory()->create(['curriculum_id' => $curriculum->id]);
+        $grade = GradeLevel::factory()->create([
+            'phase_id' => $phase->id,
+            'name' => 'Kelas 4',
+            'level' => 4,
+        ]);
+        $year = AcademicYear::factory()->create(['name' => '2026/2027']);
+        $semester = Semester::query()->create([
+            'academic_year_id' => $year->id,
+            'term' => 'GANJIL',
+            'is_active' => true,
+        ]);
+        $subject = Subject::factory()->create([
+            'name' => 'Muatan Lokal',
+            'code' => 'MUATAN_LOKAL',
+        ]);
+        $rombel = Rombel::factory()->create([
+            'academic_year_id' => $year->id,
+            'grade_level_id' => $grade->id,
+            'name' => 'IV-MULOK',
+        ]);
+        $assignment = TeacherSubjectAssignment::query()->create([
+            'teacher_profile_id' => $profile->id,
+            'subject_id' => $subject->id,
+            'rombel_id' => $rombel->id,
+            'academic_year_id' => $year->id,
+            'semester_id' => $semester->id,
+            'status' => 'ACTIVE',
+            'starts_at' => now()->subDay()->toDateString(),
+            'ends_at' => now()->addMonth()->toDateString(),
+            'created_by' => $teacher->id,
+            'tenant_curriculum_registration_id' => null,
+            'multi_curriculum_version_id' => null,
+            'curriculum_owner_id' => null,
+            'curriculum_context_snapshot' => ['phase' => ['code' => 'B'], 'grade' => ['level' => 4]],
+        ]);
+
+        $resolver = Mockery::mock(CurriculumAutoMappingResolver::class);
+        $resolver->shouldReceive('resolveValidated')
+            ->once()
+            ->with(Mockery::type(TeacherSubjectAssignment::class), 'Soal Muatan Lokal untuk diuji.')
+            ->andReturn(['cp_ids' => [], 'outcome_ids' => []]);
+        $this->app->instance(CurriculumAutoMappingResolver::class, $resolver);
+
+        $this->actingAs($teacher);
+        $result = app(DocxQuestionDraftImporter::class)->import(
+            [[
+                'included' => true,
+                'source_number' => 1,
+                'source_locator' => ['sequence' => 1],
+                'question_type' => 'ESSAY',
+                'stem' => 'Soal Muatan Lokal untuk diuji.',
+                'difficulty' => 'MEDIUM',
+                'options' => [],
+                'explanation' => 'Rubrik penilaian telah disediakan untuk pengujian.',
+                'default_points' => 10,
+                'answer_key_confirmed' => true,
+                'import_action' => 'DRAFT',
+                'mapping_cp_ids' => [],
+                'mapping_outcome_ids' => [],
+                'mapping_manual' => false,
+                'source_fragments' => [],
+                'blocked_features' => [],
+                'source_review_required' => false,
+                'source_review_reasons' => [],
+            ]],
+            hash('sha256', 'mulok-docx-import-fixture'),
+            (string) $assignment->id,
+            [],
+            [],
+            null,
+            null,
+            null,
+            []
+        );
+
+        $this->assertSame(1, $result['question_count']);
+        $this->assertSame(0, $result['pending_mapping_count']);
+        $version = QuestionVersion::query()
+            ->where('question_id', $result['question_ids'][0])
+            ->firstOrFail();
+
+        $mapping = data_get($version->metadata, 'curriculum_mapping');
+        $this->assertSame('NOT_MAPPED', $mapping['status'] ?? null);
+        $this->assertSame([], $mapping['requested_cp_ids'] ?? null);
+        $this->assertSame([], $mapping['requested_outcome_ids'] ?? null);
+        $this->assertDatabaseMissing('question_version_curriculum_mappings', [
+            'question_version_id' => $version->id,
+        ]);
+        $this->assertDatabaseMissing('question_version_tenant_outcome_mappings', [
+            'question_version_id' => $version->id,
+        ]);
     }
 
 }
