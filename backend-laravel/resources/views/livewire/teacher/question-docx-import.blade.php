@@ -412,24 +412,50 @@
                             <label class="block text-xs font-semibold text-slate-700">CP
                                 <select wire:model.live="mappingCpSelections.{{ $index }}" class="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
                                     <option value="">Pilih CP</option>
-                                    @foreach($curriculumCpOptions as $cpOption)
-                                        <option value="{{ $cpOption['id'] }}" @selected((string) ($mappingCpSelections[$index] ?? '') === (string) $cpOption['id'])>{{ $cpOption['label'] }}</option>
-                                    @endforeach
+                                    @if($curriculumCpOptions !== [])
+                                        <optgroup label="CP resmi terverifikasi">
+                                            @foreach($curriculumCpOptions as $cpOption)
+                                                <option value="{{ $cpOption['id'] }}" @selected((string) ($mappingCpSelections[$index] ?? '') === (string) $cpOption['id'])>{{ $cpOption['label'] }}</option>
+                                            @endforeach
+                                        </optgroup>
+                                    @endif
+                                    @if($curriculumCpDraftOptions !== [])
+                                        <optgroup label="Kandidat CP draft internal — belum terverifikasi">
+                                            @foreach($curriculumCpDraftOptions as $cpOption)
+                                                <option value="{{ $cpOption['id'] }}" @selected((string) ($mappingCpSelections[$index] ?? '') === (string) $cpOption['id'])>{{ $cpOption['label'] }}</option>
+                                            @endforeach
+                                        </optgroup>
+                                    @endif
                                 </select>
                             </label>
                             <label class="block text-xs font-semibold text-slate-700">TP/ATP
                                 <select wire:model.live="mappingOutcomeSelections.{{ $index }}" class="mt-1 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
                                     <option value="">Pilih TP/ATP</option>
-                                    @foreach($curriculumOutcomeOptions as $outcomeOption)
-                                        <option value="{{ $outcomeOption['id'] }}" @selected((string) ($mappingOutcomeSelections[$index] ?? '') === (string) $outcomeOption['id'])>{{ $outcomeOption['label'] }}</option>
-                                    @endforeach
+                                    @if($curriculumOutcomeOptions !== [])
+                                        <optgroup label="TP/ATP resmi atau penugasan tervalidasi">
+                                            @foreach($curriculumOutcomeOptions as $outcomeOption)
+                                                <option value="{{ $outcomeOption['id'] }}" @selected((string) ($mappingOutcomeSelections[$index] ?? '') === (string) $outcomeOption['id'])>{{ $outcomeOption['label'] }}</option>
+                                            @endforeach
+                                        </optgroup>
+                                    @endif
+                                    @if($curriculumOutcomeDraftOptions !== [])
+                                        <optgroup label="Kandidat TP/ATP draft internal — PENDING_TEACHER">
+                                            @foreach($curriculumOutcomeDraftOptions as $outcomeOption)
+                                                <option value="{{ $outcomeOption['id'] }}" @selected((string) ($mappingOutcomeSelections[$index] ?? '') === (string) $outcomeOption['id'])>{{ $outcomeOption['label'] }}</option>
+                                            @endforeach
+                                        </optgroup>
+                                    @endif
                                 </select>
                             </label>
                         </div>
-                        @if(empty($curriculumCpOptions))
-                            <p class="text-[11px] text-slate-500">CP resmi terverifikasi untuk penugasan ini belum tersedia. Soal tetap dapat disimpan tanpa pemetaan; jangan memilih CP dari mapel atau registrasi lain.</p>
+                        @if(empty($curriculumCpOptions) && empty($curriculumCpDraftOptions))
+                            <p class="text-[11px] text-slate-500">CP resmi terverifikasi maupun kandidat draft lokal untuk penugasan ini belum tersedia. Soal tetap dapat disimpan tanpa pemetaan.</p>
+                        @elseif(empty($curriculumCpOptions) && !empty($curriculumCpDraftOptions))
+                            <p class="text-[11px] text-amber-700">CP resmi terverifikasi belum tersedia. Kandidat yang tampil adalah draft internal dan tidak dapat menjadi pemetaan resmi; jika dipilih, status pemetaan tetap PENDING_TEACHER sampai provenance diverifikasi.</p>
+                        @elseif(empty($curriculumOutcomeOptions) && !empty($curriculumOutcomeDraftOptions))
+                            <p class="text-[11px] text-amber-700">Kandidat TP/ATP draft internal tersedia. Pilihan ini hanya untuk referensi Guru dan akan disimpan sebagai PENDING_TEACHER, bukan MAPPED.</p>
                         @elseif(empty($curriculumOutcomeOptions))
-                            <p class="text-[11px] text-slate-500">CP resmi tersedia. TP/ATP terbitan tervalidasi atau TP/ATP milik Guru yang sudah berstatus PUBLISHED belum tersedia untuk CP/penugasan ini. Pemetaan tetap PENDING_TEACHER sampai pilihan yang sah tersedia.</p>
+                            <p class="text-[11px] text-slate-500">CP resmi tersedia. TP/ATP tervalidasi belum tersedia untuk CP/penugasan ini.</p>
                         @else
                             <p class="text-[11px] text-slate-500">CP resmi dan TP/ATP tersedia untuk mapel/fase ini. Label TP/ATP menampilkan asal data dan status publikasinya; Guru dapat mengubah pilihan untuk setiap butir soal.</p>
                         @endif
