@@ -319,9 +319,11 @@ class CurriculumAutoMappingResolver
             ->get()
             ->filter(function (TenantLearningOutcome $master) use ($gradeLevel, $phaseCode): bool {
                 $metadataGrade = strtoupper((string) data_get($master->metadata, 'grade_level', ''));
-                $metadataPhase = strtoupper((string) data_get($master->metadata, 'phase_code', ''));
+                $metadataPhase = strtoupper((string) (data_get($master->metadata, 'phase_code') ?: data_get($master->metadata, 'phase', '')));
+                $metadataPhase = preg_replace('/[^A-Z0-9]/', '', $metadataPhase) ?? '';
+                $metadataPhase = preg_replace('/^FASE/', '', $metadataPhase) ?? '';
                 $validGrades = array_filter([(string) $gradeLevel, 'MI_'.$gradeLevel]);
-                $validPhases = array_filter([$phaseCode, 'FASE'.$phaseCode]);
+                $validPhases = array_filter([$phaseCode]);
 
                 return $gradeLevel > 0
                     && in_array($metadataGrade, $validGrades, true)
@@ -365,7 +367,8 @@ class CurriculumAutoMappingResolver
                     || (string) $parentCp->multi_curriculum_version_id !== (string) $registration->multi_curriculum_version_id
                     || (string) $parentCp->tenant_id !== (string) $registration->curriculum_owner_id
                     || (string) $outcome->multi_curriculum_structure_id !== (string) $subjectStructure->id
-                    || ($masterIds !== [] && !in_array($masterId, $masterIds, true))
+                    || $masterIds === []
+                    || !in_array($masterId, $masterIds, true)
                     || $outcome->structureMappings->isEmpty()) {
                     return false;
                 }

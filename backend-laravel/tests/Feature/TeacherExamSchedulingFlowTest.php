@@ -149,7 +149,7 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $this->assertStringNotContainsString('<select multiple', $view);
         $this->assertMatchesRegularExpression('/<select\\b(?=[^>]*wire:model\\.live="mappingCpSelections\\.\\{\\{ \\$index \\}\\}")/s', $view);
         $this->assertMatchesRegularExpression('/<select\\b(?=[^>]*wire:model\\.live="mappingOutcomeSelections\\.\\{\\{ \\$index \\}\\}")/s', $view);
-        $this->assertStringContainsString('optionsForAssignment($assignment)', $component);
+        $this->assertStringContainsString('validatedOptionsForAssignment($assignment)', $component);
         $this->assertStringNotContainsString('TenantLearningOutcome::query()', $component);
         $this->assertStringContainsString("abort_unless(count(array_diff(\$ids, \$allowedIds)) === 0", $component);
         $this->assertStringContainsString("\$questionRow['mapping_cp_ids'] = array_values", $component);
@@ -189,7 +189,7 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $this->assertStringContainsString("->where('status', 'PUBLISHED')", $resolver);
         $this->assertStringContainsString("->where('is_current', true)", $resolver);
         $this->assertStringContainsString("whereIn('id', \$referencedCpIds->all())", $resolver);
-        $this->assertStringContainsString("optionsForAssignment(\$assignment)", $component);
+        $this->assertStringContainsString("validatedOptionsForAssignment(\$assignment)", $component);
         $this->assertStringContainsString('$allowedCpIds', $component);
         $this->assertStringContainsString('$allowedOutcomeIds', $component);
         $this->assertStringNotContainsString('MultiLearningOutcome::query()', $component);
