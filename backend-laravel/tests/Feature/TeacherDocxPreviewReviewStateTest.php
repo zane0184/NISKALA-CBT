@@ -1210,7 +1210,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $component->selectedAssignmentId = (string) $secondAssignment->id;
         (new \\ReflectionProperty($component, 'questions'))->setValue($component, [[
             'source_number' => 1,
-            'stem' => 'Pertanyaan IPAS tentang lingkungan.',
+            'stem' => 'Materi CP-DOCX-VALID untuk mapel IPAS.',
             'mapping_manual' => false,
         ]]);
         (new \\ReflectionMethod($component, 'reapplyCurriculumDefaults'))->invoke($component);
@@ -1255,15 +1255,15 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
     }
 
 
-    public function test_empty_or_unmapped_assignment_registry_fails_closed_without_dropdown_fallback(): void
+    public function test_verified_cp_remains_visible_when_assignment_has_no_tp_atp_outcomes(): void
     {
         $fixture = $this->createGuruAssignment();
-        $this->seedDocxCurriculumMapping($fixture, false);
+        $mapping = $this->seedDocxCurriculumMapping($fixture, false);
         $this->actingAs($fixture['user']);
 
         $resolver = app(\App\Services\Questions\CurriculumAutoMappingResolver::class);
         $options = $resolver->validatedOptionsForAssignment($fixture['assignment']);
-        $this->assertSame([], $options['cp_options']);
+        $this->assertContains((string) $mapping['cp']->id, array_column($options['cp_options'], 'id'));
         $this->assertSame([], $options['outcome_options']);
 
         $component = new QuestionDocxImport();
@@ -1275,12 +1275,12 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         ]]);
         (new \ReflectionMethod($component, 'reapplyCurriculumDefaults'))->invoke($component);
 
-        $this->assertSame([], $component->curriculumCpOptions);
+        $this->assertNotEmpty($component->curriculumCpOptions);
         $this->assertSame([], $component->curriculumOutcomeOptions);
         $this->assertSame('', $component->mappingCpSelections[0]);
         $this->assertSame('', $component->mappingOutcomeSelections[0]);
-        $emptyQuestion = (new \ReflectionProperty($component, 'questions'))->getValue($component);
-        $this->assertSame('NOT_MAPPED', $emptyQuestion[0]['mapping_status']);
+        $question = (new \ReflectionProperty($component, 'questions'))->getValue($component);
+        $this->assertSame('NOT_MAPPED', $question[0]['mapping_status']);
     }
 
     public function test_livewire_docx_parse_preview_keeps_unverified_curriculum_dropdowns_empty(): void
