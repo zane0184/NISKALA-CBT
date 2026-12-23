@@ -69,4 +69,54 @@ class IntegratedCurriculumPackageGuardTest extends TestCase
         $this->assertCount(2, $guard->activeIntegratedRegistrations($tenantId));
         $this->assertNull($guard->resolveUniqueActiveRegistration($tenantId));
     }
+
+    public function test_fresh_install_curriculum_seed_is_idempotent_and_keeps_unverified_mulok_unmapped(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $snapshot = static fn (): array => [
+            'cp' => \\Illuminate\\Support\\Facades\\DB::table('multi_learning_outcomes')
+                ->where('outcome_type', 'CP')->count(),
+            'tenant_outcomes' => \\Illuminate\\Support\\Facades\\DB::table('tenant_learning_outcomes')->count(),
+            'registrations' => \\Illuminate\\Support\\Facades\\DB::table('tenant_curriculum_registrations')->count(),
+            'subjects' => \\Illuminate\\Support\\Facades\\DB::table('subjects')->count(),
+        ];
+
+        $firstSeed = $snapshot();
+        $this->assertSame(103, $firstSeed['cp']);
+        $this->assertSame(0, $firstSeed['tenant_outcomes']);
+
+        $mulokCpIds = \\Illuminate\\Support\\Facades\\DB::table('multi_learning_outcomes')
+            ->where('outcome_type', 'CP')
+            ->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.subject_code')) = ?", ['MUATAN_LOKAL'])
+            ->pluck('id');
+
+        // The three MI phases each contain two generic local-content CP
+        // elements, but none may be projected into active TP/ATP mappings
+        // until the madrasah validates its local content.
+        $this->assertCount(6, $mulokCpIds);
+        $this->assertSame(
+            0,
+            \\Illuminate\\Support\\Facades\\DB::table('tenant_learning_outcomes')
+                ->whereIn('parent_cp_id', $mulokCpIds)
+                ->count()
+        );
+
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertSame($firstSeed, $snapshot(), 'Running DatabaseSeeder twice must be idempotent.');
+        $this->assertSame(
+            0,
+            \\Illuminate\\Support\\Facades\\DB::table('tenant_learning_outcomes')
+                ->whereIn('outcome_type', ['TP', 'ATP'])
+                ->count(),
+            'The KBC master seeder must not fabricate TP/ATP or mark synthetic outcomes as verified.'
+        );
+        $this->assertSame(
+            0,
+            \\Illuminate\\Support\\Facades\\DB::table('learning_outcome_structure_mappings')->count(),
+            'Seeder execution must not leave partial structure mappings.'
+        );
+    }
+
 }
