@@ -105,7 +105,7 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
 
         $component = new QuestionBank();
         $component->selectedAssignmentId = 'assignment-ipas';
-        $choicesMethod = new \\ReflectionMethod($component, 'curriculumChoicesForSelectedAssignment');
+        $choicesMethod = new \ReflectionMethod($component, 'curriculumChoicesForSelectedAssignment');
         $choices = $choicesMethod->invoke($component);
 
         $this->assertSame($secondOptions, $choices);
