@@ -536,6 +536,23 @@ class CurriculumAutoMappingResolver
             ->orderBy('id')
             ->get();
 
+        $assignment->loadMissing(['rombel.gradeLevel.phase']);
+        $gradeLevel = (int) ($assignment->rombel?->gradeLevel?->level ?? 0);
+        $phaseCode = strtoupper((string) ($assignment->rombel?->gradeLevel?->phase?->code ?? data_get($context, 'phase.code', '')));
+        $phaseCode = preg_replace('/[^A-Z0-9]/', '', $phaseCode) ?? '';
+        $phaseCode = preg_replace('/^FASE/', '', $phaseCode) ?? '';
+        $masters = $masters->filter(function (TenantLearningOutcome $master) use ($gradeLevel, $phaseCode): bool {
+            $metadataGrade = strtoupper((string) data_get($master->metadata, 'grade_level', ''));
+            $metadataPhase = strtoupper((string) (data_get($master->metadata, 'phase_code') ?: data_get($master->metadata, 'phase', '')));
+            $metadataPhase = preg_replace('/[^A-Z0-9]/', '', $metadataPhase) ?? '';
+            $metadataPhase = preg_replace('/^FASE/', '', $metadataPhase) ?? '';
+
+            return $gradeLevel > 0
+                && in_array($metadataGrade, [(string) $gradeLevel, 'MI_'.$gradeLevel], true)
+                && $phaseCode !== ''
+                && $metadataPhase === $phaseCode;
+        })->values();
+
         if ($masters->isEmpty()) {
             return $empty;
         }
