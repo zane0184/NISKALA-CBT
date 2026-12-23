@@ -469,6 +469,146 @@ class CurriculumAutoMappingResolver
         ];
     }
 
+    /**
+     * Draft-only options sourced from local nullable KBC master rows.
+     *
+     * These records are intentionally separate from validatedOptionsForAssignment()
+     * and must never be used by resolveValidated() or treated as official mappings.
+     *
+     * @return array{cp_draft_options: array<int, array{id: string, label: string, status: string}>, outcome_draft_options: array<int, array{id: string, label: string, parent_cp_id: string, status: string}>}
+     */
+    public function draftOptionsForAssignment(TeacherSubjectAssignment $assignment): array
+    {
+        $empty = ['cp_draft_options' => [], 'outcome_draft_options' => []];
+        if (!$assignment->tenant_id || !$assignment->subject_id) {
+            return $empty;
+        }
+
+        // Reuse the assignment-local context. No tenant/owner/version is inferred
+        // from another installation or from an untrusted outcome row.
+        $context = app(TeacherCurriculumContextService::class)->forAssignment($assignment);
+        $registrationId = (string) data_get($context, 'registration_id', '');
+        $versionId = (string) data_get($context, 'curriculum_version_id', '');
+        $ownerId = (string) data_get($context, 'curriculum_owner_id', '');
+        $subjectNodeId = (string) data_get($context, 'subject_node.id', '');
+
+        if ($registrationId === '' || $versionId === '' || $ownerId === '' || $subjectNodeId === '') {
+            return $empty;
+        }
+
+        $registration = TenantCurriculumRegistration::query()
+            ->whereKey($registrationId)
+            ->where('tenant_id', (string) $assignment->tenant_id)
+            ->where('curriculum_owner_id', $ownerId)
+            ->where('multi_curriculum_version_id', $versionId)
+            ->where('status', 'ACTIVE')
+            ->first();
+
+        $subjectNode = MultiCurriculumStructure::query()
+            ->whereKey($subjectNodeId)
+            ->where('tenant_id', $ownerId)
+            ->where('multi_curriculum_version_id', $versionId)
+            ->whereIn('node_type', ['SUBJECT', 'MATA_PELAJARAN'])
+            ->where('status', 'ACTIVE')
+            ->where('is_official', true)
+            ->where('is_editable', false)
+            ->first();
+
+        if (!$registration || !$subjectNode) {
+            return $empty;
+        }
+
+        // Only pre-existing nullable KBC master rows local to this exact
+        // registration context are eligible as teacher-review candidates.
+        $masters = TenantLearningOutcome::withoutGlobalScopes()
+            ->where('tenant_id', (string) $assignment->tenant_id)
+            ->where('subject_id', (string) $assignment->subject_id)
+            ->where('multi_curriculum_version_id', $versionId)
+            ->where('curriculum_owner_id', $ownerId)
+            ->where('multi_curriculum_structure_id', $subjectNode->id)
+            ->whereNull('teacher_subject_assignment_id')
+            ->whereNull('tenant_curriculum_registration_id')
+            ->whereIn('outcome_type', ['TP', 'ATP'])
+            ->where('status', 'PUBLISHED')
+            ->where('is_current', true)
+            ->whereNotNull('parent_cp_id')
+            ->orderBy('sequence_number')
+            ->orderBy('id')
+            ->get();
+
+        $assignment->loadMissing(['rombel.gradeLevel.phase']);
+        $gradeLevel = (int) ($assignment->rombel?->gradeLevel?->level ?? 0);
+        $phaseCode = strtoupper((string) ($assignment->rombel?->gradeLevel?->phase?->code ?? data_get($context, 'phase.code', '')));
+        $phaseCode = preg_replace('/[^A-Z0-9]/', '', $phaseCode) ?? '';
+        $phaseCode = preg_replace('/^FASE/', '', $phaseCode) ?? '';
+        $masters = $masters->filter(function (TenantLearningOutcome $master) use ($gradeLevel, $phaseCode): bool {
+            $metadataGrade = strtoupper((string) data_get($master->metadata, 'grade_level', ''));
+            $metadataPhase = strtoupper((string) (data_get($master->metadata, 'phase_code') ?: data_get($master->metadata, 'phase', '')));
+            $metadataPhase = preg_replace('/[^A-Z0-9]/', '', $metadataPhase) ?? '';
+            $metadataPhase = preg_replace('/^FASE/', '', $metadataPhase) ?? '';
+
+            return $gradeLevel > 0
+                && in_array($metadataGrade, [(string) $gradeLevel, 'MI_'.$gradeLevel], true)
+                && $phaseCode !== ''
+                && $metadataPhase === $phaseCode;
+        })->values();
+
+        if ($masters->isEmpty()) {
+            return $empty;
+        }
+
+        $cpIds = $masters->pluck('parent_cp_id')->map('strval')->unique()->values();
+        $draftCps = MultiLearningOutcome::query()
+            ->where('tenant_id', $ownerId)
+            ->where('multi_curriculum_version_id', $versionId)
+            ->where('multi_curriculum_structure_id', $subjectNode->id)
+            ->whereIn('id', $cpIds)
+            ->where('outcome_type', 'CP')
+            ->where('status', 'ACTIVE')
+            ->where('is_official', true)
+            ->where('is_editable', false)
+            ->with('source')
+            ->get()
+            ->filter(function (MultiLearningOutcome $cp): bool {
+                $source = $cp->source;
+                $sourceChecksum = (string) ($source?->checksum_sha256 ?? '');
+                $outcomeChecksum = (string) ($cp->source_checksum ?? '');
+
+                $verified = $source
+                    && (string) $source->tenant_id === (string) $cp->tenant_id
+                    && $source->verification_status === 'ARTIFACT_CHECKSUM_VERIFIED'
+                    && preg_match('/^[a-f0-9]{64}$/i', $sourceChecksum) === 1
+                    && preg_match('/^[a-f0-9]{64}$/i', $outcomeChecksum) === 1
+                    && hash_equals($sourceChecksum, $outcomeChecksum);
+
+                return !$verified;
+            })
+            ->keyBy(fn (MultiLearningOutcome $cp): string => (string) $cp->id);
+
+        if ($draftCps->isEmpty()) {
+            return $empty;
+        }
+
+        $eligibleMasters = $masters->filter(fn (TenantLearningOutcome $row): bool =>
+            $draftCps->has((string) $row->parent_cp_id)
+        )->values();
+
+        return [
+            'cp_draft_options' => $draftCps->map(fn (MultiLearningOutcome $cp): array => [
+                'id' => (string) $cp->id,
+                'status' => 'PENDING_TEACHER',
+                'label' => trim((string) $cp->code.' — '.(string) $cp->description.' (DRAFT INTERNAL; BELUM TERVERIFIKASI)'),
+            ])->values()->all(),
+            'outcome_draft_options' => $eligibleMasters->map(fn (TenantLearningOutcome $outcome): array => [
+                'id' => (string) $outcome->id,
+                'parent_cp_id' => (string) $outcome->parent_cp_id,
+                'status' => 'PENDING_TEACHER',
+                'label' => trim((string) $outcome->code.' — '.(string) ($outcome->title ?: $outcome->description)
+                    .' ('.$outcome->outcome_type.'; DRAFT INTERNAL; BELUM TERVERIFIKASI)'),
+            ])->all(),
+        ];
+    }
+
     public function resolveValidated(TeacherSubjectAssignment $assignment, string $questionText = ''): array
     {
         $empty = ['cp_ids' => [], 'outcome_ids' => [], 'default_cp_id' => null, 'default_outcome_id' => null];

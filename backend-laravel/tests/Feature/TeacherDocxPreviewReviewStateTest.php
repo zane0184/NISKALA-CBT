@@ -631,6 +631,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             ->assertHasNoErrors()
             ->call('importQuestions')
             ->assertHasNoErrors()
+            ->assertStatus(200)
             ->assertRedirect(route('teacher.questions.index'));
 
         $questions = Question::query()->orderBy('created_at')->get();
@@ -657,6 +658,10 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         )->sort()->values()->all();
         $this->assertSame(['NOT_MAPPED', 'PENDING_TEACHER'], $mappingStates);
         $pendingVersion = $versionBySourceNumber->get(1);
+        $this->assertSame('PENDING_TEACHER', data_get($pendingVersion->metadata, 'curriculum_mapping.status'));
+        $this->assertSame(0, DB::table('question_version_curriculum_mappings')->where('question_version_id', $pendingVersion->id)->count());
+        $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')->where('question_version_id', $pendingVersion->id)->count());
+        $this->assertSame(0, DB::table('question_version_structure_mappings')->where('question_version_id', $pendingVersion->id)->count());
         $this->assertStringContainsString('harus dilengkapi berpasangan', (string) data_get($pendingVersion->metadata, 'curriculum_mapping.message'));
         $this->assertSame(0, DB::table('question_version_curriculum_mappings')
             ->whereIn('question_version_id', $versions->pluck('id'))->count());
@@ -763,6 +768,70 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertStringContainsString("'status' => \$mappingStatus", $importerSource);
     }
 
+
+
+    public function test_docx_preview_exposes_pending_local_master_as_separate_draft_candidates(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture, false);
+
+        $mapping['cp']->forceFill([
+            'source_id' => null,
+            'source_checksum' => null,
+        ])->save();
+
+        $master = TenantLearningOutcome::create([
+            'tenant_id' => $fixture['tenant']->id,
+            'tenant_curriculum_registration_id' => null,
+            'multi_curriculum_version_id' => $mapping['version']->id,
+            'curriculum_owner_id' => $fixture['tenant']->id,
+            'subject_id' => $fixture['subject']->id,
+            'multi_curriculum_structure_id' => $mapping['subjectNode']->id,
+            'teacher_subject_assignment_id' => null,
+            'academic_year_id' => $fixture['assignment']->academic_year_id,
+            'semester_id' => $fixture['assignment']->semester_id,
+            'parent_cp_id' => $mapping['cp']->id,
+            'parent_tp_id' => null,
+            'outcome_type' => 'TP',
+            'code' => 'TP-DRAFT-LOCAL',
+            'title' => 'Kandidat TP internal',
+            'description' => 'Belum diverifikasi',
+            'sequence_number' => 1,
+            'is_current' => true,
+            'status' => 'PUBLISHED',
+            'author_user_id' => $fixture['user']->id,
+            'metadata' => ['grade_level' => '4', 'phase_code' => 'B'],
+        ]);
+
+        $resolver = app(\App\Services\Questions\CurriculumAutoMappingResolver::class);
+        $official = $resolver->validatedOptionsForAssignment($fixture['assignment']->fresh());
+        $draft = $resolver->draftOptionsForAssignment($fixture['assignment']->fresh());
+
+        $this->assertNotContains((string) $mapping['cp']->id, array_column($official['cp_options'], 'id'));
+        $this->assertSame([], $official['outcome_options']);
+        $this->assertSame([(string) $mapping['cp']->id], array_column($draft['cp_draft_options'], 'id'));
+        $this->assertSame([(string) $master->id], array_column($draft['outcome_draft_options'], 'id'));
+        $this->assertSame('PENDING_TEACHER', $draft['cp_draft_options'][0]['status']);
+        $this->assertSame('PENDING_TEACHER', $draft['outcome_draft_options'][0]['status']);
+        $this->assertStringContainsString('BELUM TERVERIFIKASI', $draft['cp_draft_options'][0]['label']);
+
+        // Selecting a draft pair is persisted only as a teacher-review request.
+        // The official mapping service must reject it atomically.
+        $this->actingAs($fixture['user']);
+        $result = $this->importDocxRows($fixture, [
+            $this->docxDraftRow([
+                'cp_ids' => [(string) $mapping['cp']->id],
+                'outcome_ids' => [(string) $master->id],
+            ]),
+        ], 'pending-internal-draft-pair');
+        $version = $this->draftVersionFromImport($result);
+
+        $this->assertSame('DRAFT', $version->status);
+        $this->assertSame('PENDING_TEACHER', data_get($version->metadata, 'curriculum_mapping.status'));
+        $this->assertSame(0, DB::table('question_version_curriculum_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(0, DB::table('question_version_structure_mappings')->where('question_version_id', $version->id)->count());
+    }
 
     /**
      * Creates a synthetic, test-only official curriculum registry and assignment

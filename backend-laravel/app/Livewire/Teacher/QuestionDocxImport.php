@@ -31,6 +31,8 @@ class QuestionDocxImport extends Component
     public array $selectedOutcomeIds = [];
     public array $curriculumCpOptions = [];
     public array $curriculumOutcomeOptions = [];
+    public array $curriculumCpDraftOptions = [];
+    public array $curriculumOutcomeDraftOptions = [];
     public array $mappingCpSelections = [];
     public array $mappingOutcomeSelections = [];
     protected array $questions = [];
@@ -513,12 +515,22 @@ class QuestionDocxImport extends Component
         }
 
         $resolver = app(CurriculumAutoMappingResolver::class);
-        $choices = $resolver->validatedOptionsForAssignment($assignment);
+        $official = $resolver->validatedOptionsForAssignment($assignment);
 
-        // No compatibility fallback: both dropdowns remain empty unless the
-        // assignment has a validated registration and verified master provenance.
+        // Keep the legacy preview contract limited to official options.
+        // Draft candidates are loaded through a separate method and never enter
+        // the validated resolver or automatic MAPPED path.
+        return $official;
+    }
 
-        return $choices;
+    private function draftCurriculumChoicesForPreview(): array
+    {
+        $assignment = $this->selectedAssignmentRow()['assignment'] ?? null;
+        if (!$assignment instanceof TeacherSubjectAssignment) {
+            return ['cp_draft_options' => [], 'outcome_draft_options' => []];
+        }
+
+        return app(CurriculumAutoMappingResolver::class)->draftOptionsForAssignment($assignment);
     }
 
     public function updatedMappingCpSelections(mixed $value, string $questionIndex): void
@@ -539,13 +551,15 @@ class QuestionDocxImport extends Component
         $options = $this->curriculumChoicesForPreview()[
             $mappingType === 'cp' ? 'cp_options' : 'outcome_options'
         ];
-        $allowedIds = collect($options)->pluck('id')->all();
+        $draftChoices = $this->draftCurriculumChoicesForPreview();
+        $draftOptions = $draftChoices[$mappingType === 'cp' ? 'cp_draft_options' : 'outcome_draft_options'] ?? [];
+        $allowedIds = collect($options)->concat($draftOptions)->pluck('id')->all();
         $ids = array_values(array_unique(array_filter(array_map('strval', $ids))));
         // Replaces abort_unless(count(array_diff($ids, $allowedIds)) === 0, 422, ...)
         // with a validation response so Livewire does not turn a rejected mapping into 405.
         if (count(array_diff($ids, $allowedIds)) !== 0) {
             throw ValidationException::withMessages([
-                'curriculumMapping' => 'Pilihan CP/TP/ATP tidak tersedia pada registry resmi untuk penugasan aktif ini.',
+                'curriculumMapping' => 'Pilihan CP/TP/ATP tidak tersedia sebagai opsi resmi atau kandidat draft lokal untuk penugasan aktif ini.',
             ]);
         }
 
@@ -555,10 +569,10 @@ class QuestionDocxImport extends Component
         if ($mappingType === 'cp') {
             $selectedCpId = $ids[0] ?? '';
             $selectedOutcomeId = (string) ($this->mappingOutcomeSelections[$questionIndex] ?? '');
-            $outcome = collect($this->curriculumOutcomeOptions)->first(
-                fn (array $row): bool => (string) $row['id'] === $selectedOutcomeId
-                    && (string) ($row['parent_cp_id'] ?? '') === $selectedCpId
-            );
+            $outcome = collect($this->curriculumOutcomeOptions)
+                ->concat($this->curriculumOutcomeDraftOptions)
+                ->first(fn (array $row): bool => (string) $row['id'] === $selectedOutcomeId
+                    && (string) ($row['parent_cp_id'] ?? '') === $selectedCpId);
             if (!$outcome) {
                 $this->questions[$questionIndex]['mapping_outcome_ids'] = [];
                 $this->mappingOutcomeSelections[$questionIndex] = '';
@@ -579,16 +593,21 @@ class QuestionDocxImport extends Component
         if (!$assignment instanceof TeacherSubjectAssignment) {
             $this->curriculumCpOptions = [];
             $this->curriculumOutcomeOptions = [];
+            $this->curriculumCpDraftOptions = [];
+            $this->curriculumOutcomeDraftOptions = [];
             $this->mappingCpSelections = [];
             $this->mappingOutcomeSelections = [];
             return;
         }
         $resolver = app(CurriculumAutoMappingResolver::class);
         $choices = $this->curriculumChoicesForPreview();
+        $draftChoices = $this->draftCurriculumChoicesForPreview();
         $this->curriculumCpOptions = $choices['cp_options'];
         $this->curriculumOutcomeOptions = $choices['outcome_options'];
-        $allowedCpIds = collect($this->curriculumCpOptions)->pluck('id')->all();
-        $allowedOutcomeIds = collect($this->curriculumOutcomeOptions)->pluck('id')->all();
+        $this->curriculumCpDraftOptions = $draftChoices['cp_draft_options'] ?? [];
+        $this->curriculumOutcomeDraftOptions = $draftChoices['outcome_draft_options'] ?? [];
+        $allowedCpIds = collect($this->curriculumCpOptions)->concat($this->curriculumCpDraftOptions)->pluck('id')->all();
+        $allowedOutcomeIds = collect($this->curriculumOutcomeOptions)->concat($this->curriculumOutcomeDraftOptions)->pluck('id')->all();
 
         foreach ($this->questions as $index => $question) {
             if (!empty($question['mapping_manual'])) {
@@ -599,7 +618,7 @@ class QuestionDocxImport extends Component
                 $validCpIds = $this->normalizeMappingIds(array_intersect($requestedCpIds, $allowedCpIds));
                 $validOutcomeIds = $this->normalizeMappingIds(array_filter(
                     $requestedOutcomeIds,
-                    fn (string $id): bool => collect($this->curriculumOutcomeOptions)->contains(
+                    fn (string $id): bool => collect($this->curriculumOutcomeOptions)->concat($this->curriculumOutcomeDraftOptions)->contains(
                         fn (array $row): bool => (string) $row['id'] === $id
                             && in_array((string) ($row['parent_cp_id'] ?? ''), $validCpIds, true)
                     )
@@ -631,7 +650,7 @@ class QuestionDocxImport extends Component
             $cpIds = $this->normalizeMappingIds(array_intersect($requestedCpIds, $allowedCpIds));
             $outcomeIds = $this->normalizeMappingIds(array_filter(
                 $requestedOutcomeIds,
-                fn (string $id): bool => collect($this->curriculumOutcomeOptions)->contains(
+                fn (string $id): bool => collect($this->curriculumOutcomeOptions)->concat($this->curriculumOutcomeDraftOptions)->contains(
                     fn (array $row): bool => (string) $row['id'] === $id
                         && in_array((string) ($row['parent_cp_id'] ?? ''), $cpIds, true)
                 )
