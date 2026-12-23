@@ -1582,8 +1582,66 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         ]);
         $this->assertSame(25, DB::table('question_version_structure_mappings')
             ->where('question_version_id', $version->id)->count());
+
+        foreach ([$mapping['tp'], $mapping['atp']] as $outcome) {
+            $verifiedRoles = LearningOutcomeStructureMapping::query()
+                ->where('tenant_learning_outcome_id', $outcome->id)
+                ->pluck('mapping_role')
+                ->all();
+
+            $this->assertContains('PANCA_CINTA', $verifiedRoles);
+            $this->assertContains('PM_PRINCIPLE', $verifiedRoles);
+            $this->assertContains('DIMENSI_PROFIL_LULUSAN', $verifiedRoles);
+        }
         $this->assertSame(1, DB::table('question_docx_import_batches')->where('id', data_get($version->metadata, 'docx_import.batch_id'))->count());
         $this->assertSame(1, DB::table('question_docx_import_items')->where('question_id', $version->question_id)->count());
+    }
+
+    public function test_docx_import_rejects_batch_when_one_main_subject_outcome_lacks_a_required_framework_role(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture);
+
+        LearningOutcomeStructureMapping::query()
+            ->where('tenant_learning_outcome_id', $mapping['atp']->id)
+            ->where('mapping_role', 'DIMENSI_PROFIL_LULUSAN')
+            ->delete();
+
+        $this->actingAs($fixture['user']);
+        $result = $this->importDocxRows($fixture, [
+            $this->docxDraftRow([
+                'cp_ids' => [$mapping['cp']->id],
+                'outcome_ids' => [$mapping['tp']->id, $mapping['atp']->id],
+            ]),
+        ], 'one-outcome-missing-framework-role');
+        $version = $this->draftVersionFromImport($result);
+
+        $this->assertSame('DRAFT', $version->status);
+        $this->assertSame('PENDING_TEACHER', data_get($version->metadata, 'curriculum_mapping.status'));
+        $this->assertStringContainsString('Setiap TP/ATP', (string) data_get($version->metadata, 'curriculum_mapping.message'));
+        $this->assertSame(0, DB::table('question_version_curriculum_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(0, DB::table('question_version_structure_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(1, DB::table('question_docx_import_batches')->count());
+        $this->assertSame(1, DB::table('question_docx_import_items')->where('question_id', $version->question_id)->count());
+    }
+
+    public function test_docx_mulok_question_without_official_mapping_is_saved_as_not_mapped(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $fixture['subject']->forceFill(['subject_category' => 'MULOK'])->save();
+        $this->actingAs($fixture['user']);
+
+        $result = $this->importDocxRows($fixture, [
+            $this->docxDraftRow(),
+        ], 'mulok-manual-curriculum-no-official-mapping');
+        $version = $this->draftVersionFromImport($result);
+
+        $this->assertSame('DRAFT', $version->status);
+        $this->assertSame('NOT_MAPPED', data_get($version->metadata, 'curriculum_mapping.status'));
+        $this->assertSame(0, DB::table('question_version_curriculum_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')->where('question_version_id', $version->id)->count());
+        $this->assertSame(0, DB::table('question_version_structure_mappings')->where('question_version_id', $version->id)->count());
     }
 
     public function test_docx_import_without_cp_tp_is_saved_as_not_mapped(): void
