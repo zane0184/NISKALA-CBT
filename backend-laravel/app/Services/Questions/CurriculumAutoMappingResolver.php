@@ -294,10 +294,9 @@ class CurriculumAutoMappingResolver
             })
             ->values();
 
-        if ($cpRows->isEmpty()) {
-            return ['cp_options' => [], 'outcome_options' => []];
-        }
-
+        // CP availability is independent from TP/ATP availability. A verified
+        // official CP remains selectable even when no validated outcome
+        // projection exists yet for this assignment.
         $cpIds = $cpRows->pluck('id')->map('strval')->all();
 
         // Nullable master TP/ATP rows are source records only. The final
@@ -397,11 +396,11 @@ class CurriculumAutoMappingResolver
             })
             ->values();
 
-        $availableCpIds = $outcomes->pluck('parent_cp_id')->map('strval')->unique()->values();
-        $cps = $cpRows->whereIn('id', $availableCpIds)->values();
-
+        // Do not derive CP choices from the currently available TP/ATP rows:
+        // doing so hides every official CP for subjects whose outcomes have not
+        // yet been authored or projected.
         return [
-            'cp_options' => $cps->map(fn (MultiLearningOutcome $cp): array => [
+            'cp_options' => $cpRows->map(fn (MultiLearningOutcome $cp): array => [
                 'id' => (string) $cp->id,
                 'label' => trim((string) $cp->code . ' — ' . (string) $cp->description),
             ])->all(),
