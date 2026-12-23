@@ -511,7 +511,7 @@ class QuestionDocxImport extends Component
     {
         $assignment = $this->selectedAssignmentRow()['assignment'] ?? null;
         if (!$assignment instanceof TeacherSubjectAssignment) {
-            return ['cp_options' => [], 'outcome_options' => []];
+            return ['cp_options' => [], 'outcome_options' => [], 'cp_draft_options' => [], 'outcome_draft_options' => []];
         }
 
         $resolver = app(CurriculumAutoMappingResolver::class);
@@ -559,10 +559,10 @@ class QuestionDocxImport extends Component
         if ($mappingType === 'cp') {
             $selectedCpId = $ids[0] ?? '';
             $selectedOutcomeId = (string) ($this->mappingOutcomeSelections[$questionIndex] ?? '');
-            $outcome = collect($this->curriculumOutcomeOptions)->first(
-                fn (array $row): bool => (string) $row['id'] === $selectedOutcomeId
-                    && (string) ($row['parent_cp_id'] ?? '') === $selectedCpId
-            );
+            $outcome = collect($this->curriculumOutcomeOptions)
+                ->concat($this->curriculumOutcomeDraftOptions)
+                ->first(fn (array $row): bool => (string) $row['id'] === $selectedOutcomeId
+                    && (string) ($row['parent_cp_id'] ?? '') === $selectedCpId);
             if (!$outcome) {
                 $this->questions[$questionIndex]['mapping_outcome_ids'] = [];
                 $this->mappingOutcomeSelections[$questionIndex] = '';
@@ -610,10 +610,7 @@ class QuestionDocxImport extends Component
                     fn (string $id): bool => collect($this->curriculumOutcomeOptions)->concat($this->curriculumOutcomeDraftOptions)->contains(
                         fn (array $row): bool => (string) $row['id'] === $id
                             && in_array((string) ($row['parent_cp_id'] ?? ''), $validCpIds, true)
-                    )->orWhere(fn ($query) => collect($this->curriculumOutcomeDraftOptions)->contains(
-                        fn (array $row): bool => (string) $row['id'] === $id
-                            && in_array((string) ($row['parent_cp_id'] ?? ''), $validCpIds, true)
-                    ))
+                    )
                 ));
 
                 // Keep the teacher's original request in the server-side import
