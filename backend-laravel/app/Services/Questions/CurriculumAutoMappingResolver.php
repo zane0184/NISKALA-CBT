@@ -332,6 +332,8 @@ class CurriculumAutoMappingResolver
             ->values();
 
         $masterIds = $masterOutcomes->pluck('id')->map('strval')->all();
+        $assignment->loadMissing('teacherProfile');
+        $assignedTeacherUserId = (string) ($assignment->teacherProfile?->user_id ?? '');
         $outcomes = TenantLearningOutcome::withoutGlobalScopes()
             ->where('tenant_id', $tenantId)
             ->where('subject_id', $subjectId)
@@ -356,18 +358,25 @@ class CurriculumAutoMappingResolver
             ->filter(function (TenantLearningOutcome $outcome) use (
                 $cpIds,
                 $masterIds,
+                $assignedTeacherUserId,
                 $registration,
                 $subjectStructure
             ): bool {
                 $parentCp = $outcome->parentCp;
                 $masterId = (string) data_get($outcome->metadata, 'master_outcome_id', '');
+                $isVerifiedMasterProjection = $masterId !== '' && in_array($masterId, $masterIds, true);
+                // Teacher-authored TP/ATP are valid candidates only when the
+                // exact active assignment owns them and their author is the
+                // teacher assigned to that assignment. Draft, foreign-owner,
+                // and unlinked records remain excluded by the query/guards.
+                $isAssignedTeacherAuthored = $assignedTeacherUserId !== ''
+                    && (string) $outcome->author_user_id === $assignedTeacherUserId;
                 if (!$parentCp
                     || !in_array((string) $parentCp->id, $cpIds, true)
                     || (string) $parentCp->multi_curriculum_version_id !== (string) $registration->multi_curriculum_version_id
                     || (string) $parentCp->tenant_id !== (string) $registration->curriculum_owner_id
                     || (string) $outcome->multi_curriculum_structure_id !== (string) $subjectStructure->id
-                    || $masterIds === []
-                    || !in_array($masterId, $masterIds, true)
+                    || (!$isVerifiedMasterProjection && !$isAssignedTeacherAuthored)
                     || $outcome->structureMappings->isEmpty()) {
                     return false;
                 }
@@ -404,11 +413,20 @@ class CurriculumAutoMappingResolver
                 'id' => (string) $cp->id,
                 'label' => trim((string) $cp->code . ' — ' . (string) $cp->description),
             ])->all(),
-            'outcome_options' => $outcomes->map(fn (TenantLearningOutcome $outcome): array => [
-                'id' => (string) $outcome->id,
-                'parent_cp_id' => (string) $outcome->parent_cp_id,
-                'label' => trim((string) $outcome->code . ' — ' . (string) ($outcome->title ?: $outcome->description) . ' (' . $outcome->outcome_type . ')'),
-            ])->all(),
+            'outcome_options' => $outcomes->map(function (TenantLearningOutcome $outcome) use ($assignedTeacherUserId): array {
+                $teacherAuthored = $assignedTeacherUserId !== ''
+                    && (string) $outcome->author_user_id === $assignedTeacherUserId;
+                $origin = $teacherAuthored ? 'TP/ATP guru' : 'master tervalidasi';
+
+                return [
+                    'id' => (string) $outcome->id,
+                    'parent_cp_id' => (string) $outcome->parent_cp_id,
+                    'status' => (string) $outcome->status,
+                    'origin' => $teacherAuthored ? 'TEACHER_AUTHORED' : 'VERIFIED_MASTER',
+                    'label' => trim((string) $outcome->code . ' — ' . (string) ($outcome->title ?: $outcome->description)
+                        . ' (' . $outcome->outcome_type . '; ' . $origin . '; ' . $outcome->status . ')'),
+                ];
+            })->all(),
         ];
     }
 
