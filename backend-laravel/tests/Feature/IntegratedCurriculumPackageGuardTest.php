@@ -33,7 +33,11 @@ class IntegratedCurriculumPackageGuardTest extends TestCase
 
     public function test_only_verified_integrated_kurmer_kbc_package_is_accepted_and_ambiguity_fails_closed(): void
     {
-        $this->seed(DatabaseSeeder::class);
+        Tenant::query()->create([
+            'id' => Tenant::SYSTEM_TENANT_ID,
+            'name' => 'System Global',
+            'code' => Tenant::SYSTEM_TENANT_CODE,
+        ]);
 
         $tenantId = TenantContext::resolveDefaultTenantId();
         $guard = app(IntegratedCurriculumPackageGuard::class);
@@ -147,8 +151,8 @@ class IntegratedCurriculumPackageGuardTest extends TestCase
         $this->app->instance(TenantContext::class, $context);
 
         $teacher = User::factory()->create(['tenant_id' => $tenantId, 'is_active' => true]);
-        $role = Role::query()->create(['name' => 'GURU', 'label' => 'Guru']);
-        $permission = Permission::query()->create(['name' => 'question.manage', 'label' => 'Kelola Bank Soal']);
+        $role = Role::query()->firstOrCreate(['name' => 'GURU'], ['label' => 'Guru']);
+        $permission = Permission::query()->firstOrCreate(['name' => 'question.manage'], ['label' => 'Kelola Bank Soal']);
         $role->permissions()->attach($permission->id);
         $teacher->roles()->attach($role->id);
 
