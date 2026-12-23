@@ -797,16 +797,18 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
         ]);
 
-        $curriculum = MultiCurriculum::create([
-            'tenant_id' => $tenant->id,
-            'code' => 'DOCX-TEST-' . strtoupper(substr((string) $fixture['subject']->id, 0, 8)),
-            'name' => 'Synthetic DOCX mapping curriculum',
-            'status' => 'ACTIVE',
-        ]);
+        // The package guard accepts only the registered Kurmer package identity.
+        // Reuse that tenant-local curriculum across subject fixtures; each subject
+        // gets its own version so the test remains isolated without weakening guards.
+        $curriculum = MultiCurriculum::firstOrCreate(
+            ['tenant_id' => $tenant->id, 'code' => 'KURIKULUM_MERDEKA'],
+            ['name' => 'Kurikulum Merdeka (test fixture)', 'status' => 'ACTIVE']
+        );
+        $subjectFixtureKey = strtoupper(substr(hash('sha256', (string) $fixture['subject']->id), 0, 16));
         $version = MultiCurriculumVersion::create([
             'tenant_id' => $tenant->id,
             'multi_curriculum_id' => $curriculum->id,
-            'version_code' => 'DOCX-TEST-1',
+            'version_code' => 'DOCX-TEST-' . $subjectFixtureKey,
             'title' => 'Synthetic DOCX mapping version',
             'effective_year' => 2026,
             'status' => 'ACTIVE',
@@ -830,27 +832,36 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'multi_curriculum_version_id' => $version->id,
             'parent_id' => $phase->id,
             'node_type' => 'SUBJECT',
-            'code' => 'DOCX-' . strtoupper(substr((string) $fixture['subject']->id, 0, 8)),
+            'code' => strtoupper((string) $fixture['subject']->code),
             'title' => 'Matematika (fixture)',
             'status' => 'ACTIVE',
             'source_id' => $source->id,
             'is_official' => true,
             'is_editable' => false,
         ]);
+        $frameworkCodes = [
+            'PANCA_CINTA' => ['CINTA_ALLAH_RASUL', 'CINTA_ILMU', 'CINTA_LINGKUNGAN', 'CINTA_DIRI_SESAMA', 'CINTA_TANAH_AIR'],
+            'PM_PRINCIPLE' => ['MEMULIAKAN', 'BERKESADARAN', 'BERMAKNA', 'MENGGEMBIRAKAN'],
+            'PM_OLAH' => ['OLAH_PIKIR', 'OLAH_HATI', 'OLAH_RASA', 'OLAH_RAGA'],
+            'PM_FRAMEWORK' => ['PRAKTIK_PEDAGOGIS', 'LINGKUNGAN_PEMBELAJARAN', 'KEMITRAAN_PEMBELAJARAN', 'PEMANFAATAN_DIGITAL'],
+            'DIMENSI_PROFIL_LULUSAN' => ['KEIMANAN_KETAKWAAN', 'KEWARGAAN', 'PENALARAN_KRITIS', 'KREATIVITAS', 'KOLABORASI', 'KEMANDIRIAN', 'KESEHATAN', 'KOMUNIKASI'],
+        ];
         $frameworkNodes = [];
-        foreach (['PANCA_CINTA', 'PM_PRINCIPLE', 'DIMENSI_PROFIL_LULUSAN'] as $role) {
-            $frameworkNodes[$role] = MultiCurriculumStructure::create([
-                'tenant_id' => $tenant->id,
-                'multi_curriculum_version_id' => $version->id,
-                'parent_id' => $phase->id,
-                'node_type' => $role,
-                'code' => 'DOCX-' . $role,
-                'title' => 'Synthetic ' . $role,
-                'status' => 'ACTIVE',
-                'source_id' => $source->id,
-                'is_official' => true,
-                'is_editable' => false,
-            ]);
+        foreach ($frameworkCodes as $role => $codes) {
+            foreach ($codes as $code) {
+                $frameworkNodes[$role . ':' . $code] = MultiCurriculumStructure::create([
+                    'tenant_id' => $tenant->id,
+                    'multi_curriculum_version_id' => $version->id,
+                    'parent_id' => $phase->id,
+                    'node_type' => $role,
+                    'code' => $code,
+                    'title' => 'Test fixture ' . $code,
+                    'status' => 'ACTIVE',
+                    'source_id' => $source->id,
+                    'is_official' => true,
+                    'is_editable' => false,
+                ]);
+            }
         }
 
         $registration = TenantCurriculumRegistration::create([
