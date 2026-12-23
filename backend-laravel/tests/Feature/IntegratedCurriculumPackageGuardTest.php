@@ -43,13 +43,17 @@ class IntegratedCurriculumPackageGuardTest extends TestCase
 
         $this->assertNotNull($versionId, 'The verified integrated curriculum package must be seeded.');
 
-        TenantCurriculumRegistration::query()->create([
-            'tenant_id' => $tenantId,
-            'multi_curriculum_version_id' => $versionId,
-            'curriculum_owner_id' => Tenant::SYSTEM_TENANT_ID,
-            'status' => 'ACTIVE',
-            'registered_at' => now(),
-        ]);
+        TenantCurriculumRegistration::query()->updateOrCreate(
+            [
+                'tenant_id' => $tenantId,
+                'multi_curriculum_version_id' => $versionId,
+            ],
+            [
+                'curriculum_owner_id' => Tenant::SYSTEM_TENANT_ID,
+                'status' => 'ACTIVE',
+                'registered_at' => now(),
+            ]
+        );
 
         $guard = app(IntegratedCurriculumPackageGuard::class);
         $registrations = $guard->activeIntegratedRegistrations($tenantId);
@@ -191,10 +195,10 @@ class IntegratedCurriculumPackageGuardTest extends TestCase
             'term' => 'GANJIL',
             'is_active' => true,
         ]);
-        $subject = Subject::factory()->create([
-            'name' => 'Muatan Lokal',
-            'code' => 'MUATAN_LOKAL',
-        ]);
+        $subject = Subject::query()->firstOrCreate(
+            ['code' => 'MUATAN_LOKAL'],
+            ['name' => 'Muatan Lokal']
+        );
         $rombel = Rombel::factory()->create([
             'academic_year_id' => $year->id,
             'grade_level_id' => $grade->id,
