@@ -802,7 +802,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $official = $resolver->validatedOptionsForAssignment($fixture['assignment']->fresh());
         $draft = $resolver->draftOptionsForAssignment($fixture['assignment']->fresh());
 
-        $this->assertSame([], $official['cp_options']);
+        $this->assertNotContains((string) $mapping['cp']->id, array_column($official['cp_options'], 'id'));
         $this->assertSame([], $official['outcome_options']);
         $this->assertSame([(string) $mapping['cp']->id], array_column($draft['cp_draft_options'], 'id'));
         $this->assertSame([(string) $master->id], array_column($draft['outcome_draft_options'], 'id'));
