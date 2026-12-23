@@ -18,6 +18,7 @@ use App\Models\Phase;
 use App\Models\Question;
 use App\Models\QuestionVersion;
 use App\Models\TenantCurriculumRegistration;
+use App\Models\TenantCurriculumSubjectMapping;
 use App\Models\TenantLearningOutcome;
 use App\Models\Role;
 use App\Models\Rombel;
@@ -1331,9 +1332,19 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'is_editable' => false,
         ]);
         $mapping['subjectNode']->forceFill(['parent_id' => $gradeNode->id])->save();
-        $snapshot['subject']['official_structure_id'] = $mapping['subjectNode']->id;
-        $assignment->forceFill(['curriculum_context_snapshot' => $snapshot])->save();
+        TenantCurriculumSubjectMapping::create([
+            'tenant_id' => $fixture['tenant']->id,
+            'subject_id' => $fixture['subject']->id,
+            'tenant_curriculum_registration_id' => $mapping['registration']->id,
+            'multi_curriculum_version_id' => $mapping['version']->id,
+            'curriculum_owner_id' => $mapping['registration']->curriculum_owner_id,
+            'multi_curriculum_structure_id' => $mapping['subjectNode']->id,
+            'status' => 'ACTIVE',
+            'created_by' => $fixture['user']->id,
+        ]);
 
+        // Keep the stale snapshot ID in place: the resolver must recover the
+        // official subject through the active mapping and walk its phase ancestry.
         $nestedHierarchyOptions = $resolver->validatedOptionsForAssignment($assignment->fresh());
         $this->assertContains(
             (string) $mapping['cp']->id,
