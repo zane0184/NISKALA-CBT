@@ -707,7 +707,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             $kbcMasterOutcomes,
             'The KBC registration seeder must not synthesize TP/ATP or KBC learning metadata.'
         );
-        $this->seed(\\Database\\Seeders\\MadrasahIbtidaiyahKbcMasterSeeder::class);
+        $this->seed(\Database\Seeders\MadrasahIbtidaiyahKbcMasterSeeder::class);
         $this->assertSame(
             0,
             TenantLearningOutcome::query()->where('metadata->is_kbc_master', true)->count(),
