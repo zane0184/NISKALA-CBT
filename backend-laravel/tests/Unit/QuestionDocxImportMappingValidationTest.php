@@ -250,9 +250,9 @@ class QuestionDocxImportMappingValidationTest extends TestCase
             '->where(\'tenant_id\', (string) $assignment->tenant_id)',
             '->where(\'multi_curriculum_version_id\', $versionId)',
             "resource_path('curriculum/catalogs/mi-internal-tp-atp-v0.2.0.json')",
-            "'id' => 'catalog:'.$itemId",
-            "'parent_cp_id' => null",
-            "'origin' => 'INTERNAL_CATALOG'",
+            "\'id\' => \'catalog:\'.$itemId",
+            "\'parent_cp_id\' => null",
+            "\'origin\' => \'INTERNAL_CATALOG\'",
         ] as $contract) {
             $this->assertStringContainsString($contract, $draftMethod);
         }
@@ -265,14 +265,14 @@ class QuestionDocxImportMappingValidationTest extends TestCase
         $component = file_get_contents(app_path('Livewire/Teacher/QuestionDocxImport.php'));
         $importer = file_get_contents(app_path('Services/Questions/DocxQuestionDraftImporter.php'));
 
-        $this->assertStringContainsString("'mapping_catalog_item_ids'] = $ids", $component);
-        $this->assertStringContainsString("'mapping_catalog_item_ids'] = $validCatalogIds", $component);
-        $this->assertStringContainsString("'mapping_catalog_item_ids'] = array_values($previewRow['mapping_catalog_item_ids'] ?? [])", $component);
+        $this->assertStringContainsString("\$this->questions[\$questionIndex]['mapping_catalog_item_ids'] = \$ids", $component);
+        $this->assertStringContainsString("\$this->questions[\$index]['mapping_catalog_item_ids'] = \$validCatalogIds", $component);
+        $this->assertStringContainsString("\$questionRow['mapping_catalog_item_ids'] = array_values(\$previewRow['mapping_catalog_item_ids'] ?? [])", $component);
         $this->assertStringContainsString("'mapping_pending_teacher'] = true", $component);
         $this->assertStringContainsString("'mapping_status'] = 'PENDING_TEACHER'", $component);
         $this->assertStringContainsString('$pendingPublishRows', $importer);
         $this->assertStringContainsString('tidak dapat dipublikasikan', $importer);
-        $this->assertStringContainsString("$mappingStatus === 'PENDING_TEACHER'", $importer);
+        $this->assertStringContainsString("\$mappingStatus === 'PENDING_TEACHER'", $importer);
     }
 
     public function test_resolver_mapping_ids_drop_empty_values_and_duplicates(): void
