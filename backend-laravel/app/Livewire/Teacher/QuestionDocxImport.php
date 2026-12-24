@@ -694,33 +694,18 @@ class QuestionDocxImport extends Component
             // Only strict, validated options may be auto-mapped. Draft/local
             // options remain visible for teacher selection but are not silently
             // promoted to MAPPED by a heuristic.
-            $requestedCpIds = $this->normalizeMappingIds($question['mapping_cp_ids'] ?? []);
-            $requestedOutcomeIds = $this->normalizeMappingIds($question['mapping_outcome_ids'] ?? []);
-            $cpIds = $this->normalizeMappingIds(array_intersect($requestedCpIds, $allowedCpIds));
-            $cpIds = count($cpIds) === 1 ? $cpIds : [];
+            // Recompute automatic choices from the current strict option set on
+            // every preview/hydrate. A formerly unique choice must not survive
+            // if the current data has become ambiguous.
+            $uniqueCp = $this->uniqueOption($this->curriculumCpOptions);
+            $cpIds = $uniqueCp ? [(string) $uniqueCp['id']] : [];
+            $outcomeIds = [];
 
-            $validOutcomeIds = $this->normalizeMappingIds(array_filter(
-                $requestedOutcomeIds,
-                fn (string $id): bool => collect($this->curriculumOutcomeOptions)->contains(
-                    fn (array $row): bool => (string) $row['id'] === $id
-                        && count($cpIds) === 1
-                        && (string) ($row['parent_cp_id'] ?? '') === $cpIds[0]
-                )
-            ));
-            $outcomeIds = count($validOutcomeIds) === 1 ? $validOutcomeIds : [];
-
-            // No text similarity/ranking is used here: when multiple CPs or
-            // TP/ATP rows remain, guessing would risk cross-curriculum mapping.
-            // A sole validated CP is selected deterministically; then a sole
-            // validated TP/ATP linked to that CP is selected deterministically.
-            if ($cpIds === []) {
-                $uniqueCp = $this->uniqueOption($this->curriculumCpOptions);
-                if ($uniqueCp) {
-                    $cpIds = [(string) $uniqueCp['id']];
-                }
-            }
-
-            if (count($cpIds) === 1 && $outcomeIds === []) {
+            // No text similarity/ranking is used here: when zero or multiple
+            // CPs remain, or zero/multiple linked TP/ATP rows remain, guessing
+            // would risk cross-curriculum mapping. A sole validated pair is the
+            // only automatic path to MAPPED.
+            if (count($cpIds) === 1) {
                 $uniqueOutcome = $this->uniqueOutcomeForCp($this->curriculumOutcomeOptions, $cpIds[0]);
                 if ($uniqueOutcome) {
                     $outcomeIds = [(string) $uniqueOutcome['id']];
