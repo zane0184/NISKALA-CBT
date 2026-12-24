@@ -115,10 +115,15 @@ class MadrasahIbtidaiyahMasterCpSeeder extends Seeder
     public function run(): void
     {
         DB::transaction(function (): void {
+            // This seeder owns only the explicitly versioned KMA 1503/2025
+            // catalogue. Never populate unrelated curriculum versions.
             $phaseNodesByVersion = MultiCurriculumStructure::query()
-                ->where('node_type', 'PHASE')
-                ->whereIn('code', ['FASE_A', 'FASE_B', 'FASE_C'])
-                ->where('status', 'ACTIVE')
+                ->join('multi_curriculum_versions as versions', 'versions.id', '=', 'multi_curriculum_structures.multi_curriculum_version_id')
+                ->where('versions.version_code', 'KMA-1503-2025')
+                ->where('multi_curriculum_structures.node_type', 'PHASE')
+                ->whereIn('multi_curriculum_structures.code', ['FASE_A', 'FASE_B', 'FASE_C'])
+                ->where('multi_curriculum_structures.status', 'ACTIVE')
+                ->select('multi_curriculum_structures.*')
                 ->get()
                 ->groupBy('multi_curriculum_version_id');
 
@@ -210,15 +215,16 @@ class MadrasahIbtidaiyahMasterCpSeeder extends Seeder
                                 'grade_levels' => $gradeLevels,
                                 'subject_code' => $subjectCode,
                                 'sort_order' => $index + 1,
-                                'source_document' => in_array($subjectCode, self::KBC_SUBJECTS, true)
-                                    ? 'Keputusan Dirjen Pendidikan Islam Nomor 3302 Tahun 2024'
-                                    : ($subjectCode === 'KODING_AI'
-                                        ? 'Keputusan Kepala BSKAP Nomor 046/H/KR/2025'
-                                        : 'Keputusan Kepala BSKAP Nomor 032/H/KR/2024'),
-                                'source_basis' => 'KMA Nomor 450 Tahun 2024; struktur kurikulum madrasah yang terdaftar pada versi ini',
+                                // Editable teacher-review candidates, not official CP
+                                // transcriptions. No regulatory source/checksum is asserted.
+                                'candidate_origin' => 'GENERATED_MI_FRAMEWORK_TEMPLATE',
+                                'candidate_version' => 'KMA-1503-2025',
+                                'verification_status' => 'PENDING',
+                                'requires_teacher_review' => true,
+                                'official_source_attached' => false,
                                 'content_note' => $subjectCode === 'MUATAN_LOKAL'
-                                    ? 'Templat capaian berbasis kerangka resmi muatan lokal; konten dan konteks wajib ditetapkan oleh madrasah.'
-                                    : 'Rumusan ringkas/parafrase elemen CP untuk pemetaan awal; rujuk dokumen regulasi untuk redaksi lengkap.',
+                                    ? 'Kandidat muatan lokal. Madrasah wajib mengganti atau melengkapi rumusan berdasarkan kurikulum lokal yang disahkan.'
+                                    : 'Kandidat elemen untuk telaah guru; bukan redaksi CP resmi dan tidak boleh diperlakukan sebagai CP terverifikasi.',
                             ];
 
                             if (in_array($subjectCode, self::KBC_SUBJECTS, true)) {
@@ -230,24 +236,86 @@ class MadrasahIbtidaiyahMasterCpSeeder extends Seeder
                                 $metadata['requires_local_adaptation'] = true;
                             }
 
-                            MultiLearningOutcome::query()->updateOrCreate(
-                                [
-                                    'multi_curriculum_version_id' => $subjectNode->multi_curriculum_version_id,
-                                    'code' => $code,
+                            $candidate = MultiLearningOutcome::query()->firstOrNew([
+                                'multi_curriculum_version_id' => $subjectNode->multi_curriculum_version_id,
+                                'code' => $code,
+                            ]);
+
+                            if ($candidate->exists && (
+                                (string) $candidate->tenant_id !== (string) $subjectNode->tenant_id
+                                || (string) $candidate->multi_curriculum_structure_id !== (string) $subjectNode->id
+                                || $candidate->outcome_type !== 'CP'
+                            )) {
+                                throw new \\RuntimeException("Curriculum candidate identity conflict for {$code}.");
+                            }
+
+                            // Preserve a genuine verified artifact import. This
+                            // template seeder must never downgrade or rewrite it.
+                            if ($candidate->exists
+                                && $candidate->is_official
+                                && !$candidate->is_editable
+                                && $candidate->source_id
+                                && preg_match('/^[a-f0-9]{64}$/i', (string) $candidate->source_checksum) === 1
+                                && $candidate->verification_status === 'ARTIFACT_CHECKSUM_VERIFIED') {
+                                continue;
+                            }
+
+                            $candidate->forceFill([
+                                'tenant_id' => $subjectNode->tenant_id,
+                                'multi_curriculum_structure_id' => $subjectNode->id,
+                                'code' => $code,
+                                'outcome_type' => 'CP',
+                                'description' => $description,
+                                'status' => 'DRAFT',
+                                'is_official' => false,
+                                'is_editable' => true,
+                                'source_id' => null,
+                                'source_locator' => 'KANDIDAT_GURU:KMA-1503-2025',
+                                'source_checksum' => null,
+                                'verification_status' => 'PENDING',
+                                'verified_at' => null,
+                                'metadata' => $metadata,
+                            ])->save();
+                        }
+
+                        if ($subjectCode === 'MUATAN_LOKAL') {
+                            // PLBJ is a separately selectable local-content candidate,
+                            // not an alias for the whole MUATAN_LOKAL subject.
+                            $plbjCode = 'FASE_' . $phaseCode . '_MULOK_PLBJ';
+                            $plbj = MultiCurriculumStructure::query()->firstOrNew([
+                                'multi_curriculum_version_id' => $versionId,
+                                'code' => $plbjCode,
+                            ]);
+                            if ($plbj->exists && (
+                                (string) $plbj->tenant_id !== (string) $subjectNode->tenant_id
+                                || $plbj->node_type !== 'LOCAL_CONTENT_CATEGORY'
+                                || (string) $plbj->parent_id !== (string) $subjectNode->id
+                            )) {
+                                throw new \\RuntimeException("Local-content identity conflict for {$plbjCode}.");
+                            }
+                            $plbj->forceFill([
+                                'tenant_id' => $subjectNode->tenant_id,
+                                'multi_curriculum_version_id' => $versionId,
+                                'parent_id' => $subjectNode->id,
+                                'node_type' => 'LOCAL_CONTENT_CATEGORY',
+                                'code' => $plbjCode,
+                                'title' => 'Pendidikan Lingkungan dan Budaya Jakarta (PLBJ)',
+                                'sort_order' => 90,
+                                'status' => 'ACTIVE',
+                                'is_official' => false,
+                                'is_editable' => true,
+                                'source_id' => null,
+                                'source_locator' => 'KANDIDAT_GURU:PLBJ',
+                                'source_checksum' => null,
+                                'verification_status' => 'PENDING',
+                                'verified_at' => null,
+                                'metadata' => [
+                                    'local_subject_code' => 'PLBJ',
+                                    'local_content_parent' => 'MUATAN_LOKAL',
+                                    'requires_teacher_review' => true,
+                                    'requires_local_adaptation' => true,
                                 ],
-                                [
-                                    'tenant_id' => $subjectNode->tenant_id,
-                                    'multi_curriculum_structure_id' => $subjectNode->id,
-                                    'code' => $code,
-                                    'outcome_type' => 'CP',
-                                    'description' => $description,
-                                    'status' => 'ACTIVE',
-                                    'is_official' => true,
-                                    'is_editable' => false,
-                                    'source_locator' => $metadata['source_document'],
-                                    'metadata' => $metadata,
-                                ]
-                            );
+                            ])->save();
                         }
 
                         $processedVersions[$subjectNode->multi_curriculum_version_id] = true;
@@ -258,8 +326,10 @@ class MadrasahIbtidaiyahMasterCpSeeder extends Seeder
             foreach (array_keys($processedVersions) as $versionId) {
                 $version = MultiCurriculumVersion::query()->findOrFail($versionId);
                 $metadata = $version->metadata ?? [];
-                $metadata['cp_content_imported'] = true;
-                $metadata['cp_content_imported_at'] = now()->toIso8601String();
+                $metadata['cp_candidate_templates_seeded'] = true;
+                $metadata['cp_candidate_templates_seeded_at'] = now()->toIso8601String();
+                // Candidate templates are not an official CP artifact import.
+                $metadata['cp_content_imported'] = false;
                 $version->metadata = $metadata;
                 $version->save();
             }
