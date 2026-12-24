@@ -556,7 +556,7 @@ class DocxQuestionDraftImporter
                     // found zero or ambiguous candidates must remain visible
                     // for teacher review. Legacy/general imports without this
                     // explicit marker retain the intentional NOT_MAPPED state.
-                    if (!empty($row['mapping_pending_teacher'])) {
+                    if (!empty($row['mapping_pending_teacher']) || !empty($row['mapping_manual'])) {
                         $mappingStatus = 'PENDING_TEACHER';
                         $mappingMessage = 'Kandidat CP atau TP/ATP tidak tersedia secara unik pada data lokal untuk penugasan ini. Periksa pilihan kurikulum melalui editor Bank Soal.';
                     } else {
@@ -595,8 +595,14 @@ class DocxQuestionDraftImporter
                     $mappingMessage = 'Pemetaan CP dan TP/ATP harus dilengkapi berpasangan. Lengkapi keduanya melalui editor Bank Soal sebelum menerbitkan soal.';
                 }
 
+                // Audit the rows actually persisted by sync(), not the requested IDs.
+                $persistedCpMappingCount = $version->curriculumMappings()->count();
+                $persistedOutcomeMappingCount = $version->tenantOutcomeMappings()->count();
+
                 $versionMetadata = $version->metadata ?? [];
                 $versionMetadata['curriculum_mapping'] = [
+                    'persisted_cp_mapping_count' => $persistedCpMappingCount,
+                    'persisted_outcome_mapping_count' => $persistedOutcomeMappingCount,
                     'status' => $mappingStatus,
                     'teacher_subject_assignment_id' => (string) $assignment->id,
                     'requested_cp_ids' => $questionCpIds,
@@ -638,8 +644,8 @@ class DocxQuestionDraftImporter
                             'teacher_subject_assignment_id' => $assignment->id,
                             'source_file_sha256' => $fileSha256,
                             'source_question_number' => (int) ($row['source_number'] ?? 0),
-                            'cp_mapping_count' => count($questionCpIds),
-                            'outcome_mapping_count' => count($questionOutcomeIds),
+                            'cp_mapping_count' => $persistedCpMappingCount,
+                            'outcome_mapping_count' => $persistedOutcomeMappingCount,
                         ]
                     );
                 }

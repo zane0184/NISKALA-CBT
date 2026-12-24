@@ -840,11 +840,16 @@ class DocxImportLedgerIntegrityTest extends TestCase
         $this->requireMySql8();
         $fixture = $this->createGuruAssignment();
         $this->actingAs($fixture['user']);
+        $mapping = $this->seedVerifiedDocxMapping($fixture);
         $parse = $this->docxParserResult([
             $this->validDocxParserQuestion(1),
             $this->validDocxParserQuestion(2),
         ]);
         $test = $this->startDocxPreview($parse, $parse);
+        foreach ([0, 1] as $index) {
+            $test->call('updateQuestionMapping', $index, 'cp', [$mapping['cp']->id])->assertHasNoErrors();
+            $test->call('updateQuestionMapping', $index, 'outcome', [$mapping['tp']->id])->assertHasNoErrors();
+        }
 
         $test->call('updateQuestionField', 0, 'answer_key_confirmed', true);
         $test->call('updateQuestionField', 0, 'publish_on_import', true);
@@ -857,6 +862,17 @@ class DocxImportLedgerIntegrityTest extends TestCase
         $this->assertSame(1, Question::query()->where('status', 'DRAFT')->count());
         $this->assertSame(1, QuestionVersion::query()->where('status', 'PUBLISHED')->count());
         $this->assertSame(1, QuestionVersion::query()->where('status', 'DRAFT')->count());
+        $publishedVersion = QuestionVersion::query()->where('status', 'PUBLISHED')->sole();
+        $this->assertDatabaseHas('question_version_curriculum_mappings', [
+            'question_version_id' => $publishedVersion->id,
+            'multi_learning_outcome_id' => $mapping['cp']->id,
+            'mapping_role' => 'CP',
+        ]);
+        $this->assertDatabaseHas('question_version_tenant_outcome_mappings', [
+            'question_version_id' => $publishedVersion->id,
+            'tenant_learning_outcome_id' => $mapping['tp']->id,
+            'mapping_role' => 'TP',
+        ]);
         $this->assertSame(1, DB::table('question_docx_import_batches')->count());
         $this->assertSame(2, DB::table('question_docx_import_items')->count());
     }
@@ -968,6 +984,197 @@ class DocxImportLedgerIntegrityTest extends TestCase
         $this->assertSame('mysql', DB::getDriverName(), 'DOCX ledger integrity tests require MySQL 8.');
         $version = (string) DB::selectOne('SELECT VERSION() AS version')->version;
         $this->assertStringContainsString('8.', $version);
+    }
+
+
+    /**
+     * Build an isolated checksum-verified curriculum fixture for publication tests.
+     * The provenance is explicitly synthetic and never represents a government artifact.
+     */
+    private function seedVerifiedDocxMapping(array $fixture): array
+    {
+        $tenant = $fixture['tenant'];
+        $user = $fixture['user'];
+        $assignment = $fixture['assignment'];
+        $subject = $fixture['subject'];
+        $fixtureKey = strtoupper(substr(hash('sha256', (string) $assignment->id), 0, 16));
+        $curriculumPermission = \App\Models\Permission::firstOrCreate(
+            ['name' => 'curriculum.manage'],
+            ['label' => 'Kelola Pemetaan Kurikulum']
+        );
+        $fixture['role']->permissions()->syncWithoutDetaching([$curriculumPermission->id]);
+        $payload = json_encode([
+            'fixture_only' => true,
+            'not_government_artifact' => true,
+            'purpose' => 'DOCX publication mapping integration test',
+            'assignment_id' => (string) $assignment->id,
+        ], JSON_THROW_ON_ERROR);
+        $checksum = hash('sha256', $payload);
+
+        $source = \App\Models\CurriculumReferenceSource::create([
+            'tenant_id' => $tenant->id,
+            'issuer' => 'NISKALA-CBT TEST FIXTURE',
+            'document_number' => 'DOCX-VERIFIED-' . $fixtureKey,
+            'title' => 'Synthetic checksum-verified DOCX test fixture',
+            'document_version' => 'test-1',
+            'source_uri' => 'urn:niskala-cbt:test:docx-verified:' . $fixtureKey,
+            'checksum_sha256' => $checksum,
+            'verification_status' => 'ARTIFACT_CHECKSUM_VERIFIED',
+            'verified_at' => now(),
+            'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
+        ]);
+        $curriculum = \App\Models\MultiCurriculum::firstOrCreate(
+            ['tenant_id' => $tenant->id, 'code' => 'KURIKULUM_MERDEKA'],
+            ['name' => 'Kurikulum Merdeka (test fixture)', 'status' => 'ACTIVE']
+        );
+        $version = \App\Models\MultiCurriculumVersion::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_id' => $curriculum->id,
+            'version_code' => 'DOCX-VERIFIED-' . $fixtureKey,
+            'title' => 'Synthetic verified DOCX fixture',
+            'effective_year' => 2026,
+            'status' => 'ACTIVE',
+            'source_id' => $source->id,
+            'is_official' => true,
+            'is_editable' => false,
+        ]);
+        $phase = \App\Models\MultiCurriculumStructure::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'node_type' => 'PHASE',
+            'code' => 'FASE_C',
+            'title' => 'Fase C (synthetic test fixture)',
+            'status' => 'ACTIVE',
+            'source_id' => $source->id,
+            'is_official' => true,
+            'is_editable' => false,
+        ]);
+        $subjectNode = \App\Models\MultiCurriculumStructure::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'parent_id' => $phase->id,
+            'node_type' => 'SUBJECT',
+            'code' => (string) ($subject->code ?: 'MATEMATIKA'),
+            'title' => (string) $subject->name . ' (synthetic test fixture)',
+            'status' => 'ACTIVE',
+            'source_id' => $source->id,
+            'is_official' => true,
+            'is_editable' => false,
+        ]);
+        $frameworkNodes = [];
+        foreach (['PANCA_CINTA', 'PM_PRINCIPLE', 'DIMENSI_PROFIL_LULUSAN'] as $role) {
+            $frameworkNodes[$role] = \App\Models\MultiCurriculumStructure::create([
+                'tenant_id' => $tenant->id,
+                'multi_curriculum_version_id' => $version->id,
+                'parent_id' => $phase->id,
+                'node_type' => $role,
+                'code' => $role . '_DOCX_FIXTURE',
+                'title' => $role . ' (synthetic test fixture)',
+                'status' => 'ACTIVE',
+                'source_id' => $source->id,
+                'is_official' => true,
+                'is_editable' => false,
+            ]);
+        }
+        $registration = \App\Models\TenantCurriculumRegistration::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $tenant->id,
+            'status' => 'ACTIVE',
+            'registered_at' => now(),
+        ]);
+        $fixture['phase']->forceFill(['code' => 'FASE_C'])->save();
+        $fixture['grade']->forceFill(['level' => 5])->save();
+        $assignment->forceFill([
+            'tenant_curriculum_registration_id' => $registration->id,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $tenant->id,
+            'curriculum_context_snapshot' => [
+                'status' => 'ACTIVE',
+                'phase' => ['code' => 'C'],
+                'grade' => ['level' => 5],
+                'curriculum_version_id' => $version->id,
+                'curriculum_owner_id' => $tenant->id,
+                'subject' => ['official_structure_id' => $subjectNode->id],
+            ],
+        ])->save();
+
+        $cp = \App\Models\MultiLearningOutcome::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'multi_curriculum_structure_id' => $subjectNode->id,
+            'code' => 'CP-DOCX-' . $fixtureKey,
+            'outcome_type' => 'CP',
+            'description' => 'Capaian pembelajaran synthetic fixture',
+            'status' => 'ACTIVE',
+            'source_id' => $source->id,
+            'source_checksum' => $checksum,
+            'is_official' => true,
+            'is_editable' => false,
+        ]);
+        $tp = \App\Models\TenantLearningOutcome::create([
+            'tenant_id' => $tenant->id,
+            'tenant_curriculum_registration_id' => $registration->id,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $tenant->id,
+            'subject_id' => $subject->id,
+            'multi_curriculum_structure_id' => $subjectNode->id,
+            'teacher_subject_assignment_id' => $assignment->id,
+            'academic_year_id' => $assignment->academic_year_id,
+            'semester_id' => $assignment->semester_id,
+            'parent_cp_id' => $cp->id,
+            'outcome_type' => 'TP',
+            'code' => 'TP-DOCX-' . $fixtureKey,
+            'title' => 'Tujuan pembelajaran synthetic fixture',
+            'description' => 'Assignment-bound TP for DOCX publication test',
+            'sequence_number' => 1,
+            'is_current' => true,
+            'status' => 'PUBLISHED',
+            'author_user_id' => $user->id,
+            'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
+        ]);
+        $atp = \App\Models\TenantLearningOutcome::create([
+            'tenant_id' => $tenant->id,
+            'tenant_curriculum_registration_id' => $registration->id,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $tenant->id,
+            'subject_id' => $subject->id,
+            'multi_curriculum_structure_id' => $subjectNode->id,
+            'teacher_subject_assignment_id' => $assignment->id,
+            'academic_year_id' => $assignment->academic_year_id,
+            'semester_id' => $assignment->semester_id,
+            'parent_cp_id' => $cp->id,
+            'parent_tp_id' => $tp->id,
+            'outcome_type' => 'ATP',
+            'code' => 'ATP-DOCX-' . $fixtureKey,
+            'title' => 'Alur tujuan pembelajaran synthetic fixture',
+            'description' => 'Assignment-bound ATP for DOCX publication test',
+            'sequence_number' => 1,
+            'is_current' => true,
+            'status' => 'PUBLISHED',
+            'author_user_id' => $user->id,
+            'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
+        ]);
+
+        foreach ([$tp, $atp] as $outcome) {
+            foreach ($frameworkNodes as $role => $node) {
+                \App\Models\LearningOutcomeStructureMapping::create([
+                    'tenant_id' => $tenant->id,
+                    'tenant_learning_outcome_id' => $outcome->id,
+                    'teacher_subject_assignment_id' => $assignment->id,
+                    'tenant_curriculum_registration_id' => $registration->id,
+                    'multi_curriculum_version_id' => $version->id,
+                    'curriculum_owner_id' => $tenant->id,
+                    'multi_curriculum_structure_id' => $node->id,
+                    'mapping_role' => $role,
+                    'weight' => 1,
+                    'created_by' => $user->id,
+                    'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
+                ]);
+            }
+        }
+
+        return compact('source', 'version', 'registration', 'subjectNode', 'cp', 'tp', 'atp');
     }
 
     private function createGuruAssignment(): array

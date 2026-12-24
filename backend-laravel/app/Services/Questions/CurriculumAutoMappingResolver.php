@@ -308,10 +308,24 @@ class CurriculumAutoMappingResolver
             return ['cp_options' => [], 'outcome_options' => []];
         }
 
+        // Require a real SUBJECT node in the exact registered owner/version.
+        // An orphaned Fase C structure reference therefore cannot become selectable.
         $cpRows = MultiLearningOutcome::query()
             ->where('tenant_id', $ownerId)
             ->where('multi_curriculum_version_id', $versionId)
             ->where('multi_curriculum_structure_id', $subjectStructure->id)
+            ->whereExists(function ($query) use ($subjectStructure, $ownerId, $versionId): void {
+                $query->selectRaw('1')
+                    ->from('multi_curriculum_structures as cp_subject')
+                    ->whereColumn('cp_subject.id', 'multi_learning_outcomes.multi_curriculum_structure_id')
+                    ->where('cp_subject.id', $subjectStructure->id)
+                    ->where('cp_subject.tenant_id', $ownerId)
+                    ->where('cp_subject.multi_curriculum_version_id', $versionId)
+                    ->where('cp_subject.node_type', 'SUBJECT')
+                    ->where('cp_subject.status', 'ACTIVE')
+                    ->where('cp_subject.is_official', true)
+                    ->where('cp_subject.is_editable', false);
+            })
             ->where('outcome_type', 'CP')
             ->where('status', 'ACTIVE')
             ->where('is_official', true)

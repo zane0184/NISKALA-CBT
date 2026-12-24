@@ -629,6 +629,8 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $component
             ->call('updateQuestionField', 0, 'publish_on_import', false)
             ->assertHasNoErrors()
+            ->call('updateQuestionField', 1, 'publish_on_import', false)
+            ->assertHasNoErrors()
             ->call('importQuestions')
             ->assertHasNoErrors()
             ->assertStatus(200)
@@ -651,12 +653,12 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             ->where('is_correct', true)->orderBy('option_key')->pluck('option_key')->all());
         $this->assertSame('B', data_get($firstVersion->metadata, 'source_answer_key.text'));
         $this->assertSame('A', data_get($secondVersion->metadata, 'source_answer_key.text'));
-        $this->assertSame(['DRAFT', 'PUBLISHED'], $questions->pluck('status')->sort()->values()->all());
-        $this->assertSame(['DRAFT', 'PUBLISHED'], $versions->pluck('status')->sort()->values()->all());
+        $this->assertSame(['DRAFT', 'DRAFT'], $questions->pluck('status')->sort()->values()->all());
+        $this->assertSame(['DRAFT', 'DRAFT'], $versions->pluck('status')->sort()->values()->all());
         $mappingStates = $versions->map(fn (QuestionVersion $version): string =>
             (string) data_get($version->metadata, 'curriculum_mapping.status')
         )->sort()->values()->all();
-        $this->assertSame(['NOT_MAPPED', 'PENDING_TEACHER'], $mappingStates);
+        $this->assertSame(['PENDING_TEACHER', 'PENDING_TEACHER'], $mappingStates);
         $pendingVersion = $versionBySourceNumber->get(1);
         $this->assertSame('PENDING_TEACHER', data_get($pendingVersion->metadata, 'curriculum_mapping.status'));
         $this->assertSame(0, DB::table('question_version_curriculum_mappings')->where('question_version_id', $pendingVersion->id)->count());
@@ -677,7 +679,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertCount(2, $items);
         $this->assertSame($questions->pluck('id')->map('strval')->sort()->values()->all(),
             $items->pluck('question_id')->map('strval')->sort()->values()->all());
-        $this->assertSame(['DRAFT_BY_CHOICE', 'PUBLISHED_READY'], $items->pluck('state')->all());
+        $this->assertSame(['DRAFT_BY_CHOICE', 'DRAFT_BY_CHOICE'], $items->pluck('state')->all());
         $this->assertSame(2, DB::table('question_docx_import_items')->count());
     }
 
@@ -1653,11 +1655,15 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
     {
         $this->requireMySql8();
         $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture);
         $this->actingAs($fixture['user']);
 
         $rows = [];
         for ($sequence = 1; $sequence <= 35; $sequence++) {
-            $row = $this->docxDraftRow();
+            $row = $this->docxDraftRow([
+                'cp_ids' => [$mapping['cp']->id],
+                'outcome_ids' => [$mapping['tp']->id, $mapping['atp']->id],
+            ]);
             $row['source_number'] = $sequence;
             $row['source_locator']['sequence'] = $sequence;
             $row['stem'] = 'Soal batch ' . $sequence . ': berapakah hasil dua ditambah dua?';
@@ -1680,10 +1686,15 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame(0, $result['needs_repair']);
         $this->assertCount(35, $result['question_ids']);
         $this->assertSame(35, DB::table('question_docx_import_items')->count());
-        $this->assertSame(1, QuestionVersion::query()
+        $publishedVersion = QuestionVersion::query()
             ->whereIn('question_id', $result['question_ids'])
             ->where('status', 'PUBLISHED')
-            ->count());
+            ->sole();
+        $this->assertSame(1, DB::table('question_version_curriculum_mappings')
+            ->where('question_version_id', $publishedVersion->id)
+            ->where('mapping_role', 'CP')->count());
+        $this->assertSame(2, DB::table('question_version_tenant_outcome_mappings')
+            ->where('question_version_id', $publishedVersion->id)->count());
         $this->assertSame(34, QuestionVersion::query()
             ->whereIn('question_id', $result['question_ids'])
             ->where('status', 'DRAFT')
@@ -1774,7 +1785,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame(1, DB::table('question_docx_import_items')->where('question_id', $version->question_id)->count());
     }
 
-    public function test_docx_mulok_question_without_official_mapping_is_saved_as_not_mapped(): void
+    public function test_docx_mulok_question_without_official_mapping_is_saved_as_pending_teacher(): void
     {
         $fixture = $this->createGuruAssignment();
         $fixture['subject']->forceFill(['subject_category' => 'MULOK'])->save();
@@ -1786,13 +1797,13 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $version = $this->draftVersionFromImport($result);
 
         $this->assertSame('DRAFT', $version->status);
-        $this->assertSame('NOT_MAPPED', data_get($version->metadata, 'curriculum_mapping.status'));
+        $this->assertSame('PENDING_TEACHER', data_get($version->metadata, 'curriculum_mapping.status'));
         $this->assertSame(0, DB::table('question_version_curriculum_mappings')->where('question_version_id', $version->id)->count());
         $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')->where('question_version_id', $version->id)->count());
         $this->assertSame(0, DB::table('question_version_structure_mappings')->where('question_version_id', $version->id)->count());
     }
 
-    public function test_docx_import_without_cp_tp_is_saved_as_not_mapped(): void
+    public function test_docx_import_without_cp_tp_is_saved_as_pending_teacher(): void
     {
         $fixture = $this->createGuruAssignment();
         $this->actingAs($fixture['user']);
@@ -1803,12 +1814,37 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $version = $this->draftVersionFromImport($result);
 
         $this->assertSame('DRAFT', $version->status);
-        $this->assertSame('NOT_MAPPED', data_get($version->metadata, 'curriculum_mapping.status'));
+        $this->assertSame('PENDING_TEACHER', data_get($version->metadata, 'curriculum_mapping.status'));
         $this->assertSame(0, DB::table('question_version_curriculum_mappings')->where('question_version_id', $version->id)->count());
         $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')->where('question_version_id', $version->id)->count());
         $this->assertSame(0, DB::table('question_version_structure_mappings')->where('question_version_id', $version->id)->count());
         $this->assertSame(1, DB::table('question_docx_import_batches')->count());
         $this->assertSame(1, DB::table('question_docx_import_items')->where('question_id', $version->question_id)->count());
+    }
+
+    public function test_question_bank_publication_returns_422_for_pending_teacher_mapping(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+
+        $result = $this->importDocxRows($fixture, [
+            $this->docxDraftRow([
+                'cp_ids' => [(string) \Illuminate\Support\Str::uuid()],
+                'outcome_ids' => [],
+            ]),
+        ], 'pending-teacher-publication-blocked');
+        $version = $this->draftVersionFromImport($result);
+
+        $this->assertSame('DRAFT', $version->status);
+        $this->assertSame('PENDING_TEACHER', data_get($version->metadata, 'curriculum_mapping.status'));
+        $this->assertSame(0, DB::table('question_version_curriculum_mappings')
+            ->where('question_version_id', $version->id)->count());
+
+        Livewire::test(QuestionBank::class)
+            ->call('publishQuestion', $version->question_id)
+            ->assertHasNoErrors();
+        $this->assertSame('DRAFT', $version->fresh()->status);
+        $this->assertSame('DRAFT', $version->question()->firstOrFail()->status);
     }
 
     public function test_question_bank_single_save_accepts_valid_mapping_and_unmapped_question(): void
