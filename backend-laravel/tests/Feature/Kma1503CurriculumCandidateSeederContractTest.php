@@ -31,7 +31,7 @@ class Kma1503CurriculumCandidateSeederContractTest extends TestCase
             $this->assertStringContainsString($phase, $source);
         }
 
-        $this->assertStringContainsString('"FASE_\' . $phaseCode . \'_MULOK_PLBJ"', $source);
+        $this->assertStringContainsString('\'FASE_\' . $phaseCode . \'_MULOK_PLBJ\'', $source);
         $this->assertStringContainsString("'node_type' => 'LOCAL_CONTENT_CATEGORY'", $source);
         $this->assertStringContainsString("'local_subject_code' => 'PLBJ'", $source);
         $this->assertStringContainsString("'local_content_parent' => 'MUATAN_LOKAL'", $source);
