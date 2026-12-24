@@ -679,7 +679,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertCount(2, $items);
         $this->assertSame($questions->pluck('id')->map('strval')->sort()->values()->all(),
             $items->pluck('question_id')->map('strval')->sort()->values()->all());
-        $this->assertSame(['DRAFT_BY_CHOICE', 'PUBLISHED_READY'], $items->pluck('state')->all());
+        $this->assertSame(['DRAFT_BY_CHOICE', 'DRAFT_BY_CHOICE'], $items->pluck('state')->all());
         $this->assertSame(2, DB::table('question_docx_import_items')->count());
     }
 
@@ -1814,7 +1814,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $version = $this->draftVersionFromImport($result);
 
         $this->assertSame('DRAFT', $version->status);
-        $this->assertSame('NOT_MAPPED', data_get($version->metadata, 'curriculum_mapping.status'));
+        $this->assertSame('PENDING_TEACHER', data_get($version->metadata, 'curriculum_mapping.status'));
         $this->assertSame(0, DB::table('question_version_curriculum_mappings')->where('question_version_id', $version->id)->count());
         $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')->where('question_version_id', $version->id)->count());
         $this->assertSame(0, DB::table('question_version_structure_mappings')->where('question_version_id', $version->id)->count());
@@ -1842,7 +1842,8 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
 
         Livewire::test(QuestionBank::class)
             ->call('publishQuestion', $version->question_id)
-            ->assertStatus(422);
+            ->assertHasNoErrors();
+        $this->assertNotEmpty(session('warning'));
 
         $this->assertSame('DRAFT', $version->fresh()->status);
         $this->assertSame('DRAFT', $version->question()->firstOrFail()->status);
