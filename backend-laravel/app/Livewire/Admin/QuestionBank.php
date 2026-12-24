@@ -343,7 +343,7 @@ class QuestionBank extends Component
             return ['cp_options' => [], 'outcome_options' => []];
         }
 
-        return app(CurriculumAutoMappingResolver::class)->validatedOptionsForAssignment($assignment);
+        return app(CurriculumAutoMappingResolver::class)->availableOptionsForAssignment($assignment);
     }
 
     public function updatedSelectedAssignmentId($value): void
@@ -2106,7 +2106,7 @@ class QuestionBank extends Component
         // visible to question managers; mutation handlers and the mapping
         // service continue to enforce curriculum.manage fail-closed.
         $curriculumChoices = $selectedAssignment
-            ? app(CurriculumAutoMappingResolver::class)->validatedOptionsForAssignment($selectedAssignment)
+            ? app(CurriculumAutoMappingResolver::class)->availableOptionsForAssignment($selectedAssignment)
             : ['cp_options' => [], 'outcome_options' => []];
         $cpOptions = collect($curriculumChoices['cp_options'] ?? []);
         $outcomes = collect($curriculumChoices['outcome_options'] ?? [])
