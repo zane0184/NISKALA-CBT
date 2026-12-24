@@ -74,6 +74,19 @@ class QuestionDocxImportMappingValidationTest extends TestCase
         $this->assertArrayHasKey('questions.0.mapping_cp_ids.0', $invalidUuid->errors()->toArray());
     }
 
+
+    public function test_docx_local_curriculum_copy_matches_mapped_and_pending_teacher_save_semantics(): void
+    {
+        $view = file_get_contents(resource_path('views/livewire/teacher/question-docx-import.blade.php'));
+
+        $this->assertStringContainsString('CP lokal madrasah (di luar registry terverifikasi)', $view);
+        $this->assertStringContainsString('TP/ATP lokal madrasah (di luar registry terverifikasi)', $view);
+        $this->assertStringContainsString('dapat disimpan sebagai MAPPED', $view);
+        $this->assertStringContainsString('statusnya PENDING_TEACHER', $view);
+        $this->assertStringNotContainsString('akan disimpan sebagai PENDING_TEACHER, bukan MAPPED', $view);
+        $this->assertStringNotContainsString('status pemetaan tetap PENDING_TEACHER sampai provenance diverifikasi', $view);
+    }
+
     public function test_resolver_mapping_ids_drop_empty_values_and_duplicates(): void
     {
         $normalized = $this->invokePrivate('normalizeMappingIds', [[
