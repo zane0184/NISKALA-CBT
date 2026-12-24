@@ -846,6 +846,14 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $otherFixture = $this->createGuruAssignment();
         $otherMapping = $this->seedDocxCurriculumMapping($otherFixture, true);
 
+        // createGuruAssignment() installs its tenant in the application context.
+        // Restore the primary fixture before asserting resolver isolation and
+        // creating deliberately cross-subject outcomes; otherwise model tenant
+        // scopes and composite registration FKs observe the secondary tenant.
+        $primaryTenantContext = new TenantContext();
+        $primaryTenantContext->setTenantId($fixture['tenant']->id);
+        $this->app->instance(TenantContext::class, $primaryTenantContext);
+
         $makeScopedOutcome = function (string $code, array $overrides = []) use ($fixture, $mapping): TenantLearningOutcome {
             return TenantLearningOutcome::create(array_merge([
                 'tenant_id' => $fixture['tenant']->id,
