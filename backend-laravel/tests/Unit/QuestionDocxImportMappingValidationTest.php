@@ -130,14 +130,14 @@ class QuestionDocxImportMappingValidationTest extends TestCase
         $resolver = file_get_contents(app_path('Services/Questions/CurriculumAutoMappingResolver.php'));
 
         foreach ([
-            "->where('tenant_id', (string) $assignment->tenant_id)",
-            "->where('subject_id', (string) $assignment->subject_id)",
-            "->whereIn('parent_cp_id', $allCpIds)",
-            "->orWhere('teacher_subject_assignment_id', (string) $assignment->id)",
-            "->orWhere('tenant_curriculum_registration_id', $registrationId)",
-            "->orWhere('multi_curriculum_version_id', $versionId)",
-            "->orWhere('curriculum_owner_id', $ownerId)",
-            "->orWhere('multi_curriculum_structure_id', $subjectNode->id)",
+            '->where(\'tenant_id\', (string) $assignment->tenant_id)',
+            '->where(\'subject_id\', (string) $assignment->subject_id)',
+            '->whereIn(\'parent_cp_id\', $allCpIds)',
+            '->orWhere(\'teacher_subject_assignment_id\', (string) $assignment->id)',
+            '->orWhere(\'tenant_curriculum_registration_id\', $registrationId)',
+            '->orWhere(\'multi_curriculum_version_id\', $versionId)',
+            '->orWhere(\'curriculum_owner_id\', $ownerId)',
+            '->orWhere(\'multi_curriculum_structure_id\', $subjectNode->id)',
         ] as $scopeClause) {
             $this->assertStringContainsString($scopeClause, $resolver);
         }
