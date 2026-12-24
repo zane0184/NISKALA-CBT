@@ -967,10 +967,15 @@ class QuestionBank extends Component
             $hasVersionMappings = $version->curriculumMappings()->exists()
                 || $version->tenantOutcomeMappings()->exists()
                 || $version->structureMappings()->exists();
+            $previousMappingStatus = strtoupper((string) data_get($mappingMetadata, 'status', ''));
+            $preservePendingMapping = $previousMappingStatus === 'PENDING_TEACHER'
+                && !$this->curriculumSelectionManuallyChanged;
             $versionMetadata['curriculum_mapping'] = array_merge(
                 is_array($mappingMetadata) ? $mappingMetadata : [],
                 [
-                    'status' => $hasVersionMappings ? 'MAPPED' : 'NOT_MAPPED',
+                    'status' => $hasVersionMappings
+                        ? 'MAPPED'
+                        : ($preservePendingMapping ? 'PENDING_TEACHER' : 'NOT_MAPPED'),
                     'teacher_subject_assignment_id' => (string) $this->selectedAssignmentId,
                     'auto_mapping' => !$this->curriculumSelectionManuallyChanged,
                     'resolved_at' => now()->toISOString(),
@@ -1247,6 +1252,11 @@ class QuestionBank extends Component
                 abort_if(!$validItems, 422, 'Soal Benar/Salah kelompok wajib memiliki tepat tiga pernyataan valid sebelum diterbitkan.');
             }
 
+            $mappingMetadata = $version->metadata['curriculum_mapping'] ?? [];
+            if (strtoupper((string) data_get($mappingMetadata, 'status', '')) === 'PENDING_TEACHER') {
+                abort(422, 'Soal masih berstatus PENDING_TEACHER. Lengkapi dan simpan pemetaan CP serta TP/ATP sebelum publikasi.');
+            }
+
             $cpMappings = QuestionVersionCurriculumMapping::query()
                 ->where('question_version_id', $version->id)
                 ->with('learningOutcome.source')
@@ -1263,8 +1273,8 @@ class QuestionBank extends Component
                 || $outcomeMappings->isNotEmpty()
                 || $structureMappings->isNotEmpty();
 
-            // Curriculum mappings are historical metadata only during this CBT phase.
-            // Partial, stale, or unavailable CP/TP mappings never block publication.
+            // A PENDING_TEACHER state is a publication blocker. Do not normalize it
+            // into NOT_MAPPED merely because no relation rows exist yet.
 
             $versionMetadata = $version->metadata ?? [];
             if (isset($versionMetadata['docx_import']) && is_array($versionMetadata['docx_import'])) {
