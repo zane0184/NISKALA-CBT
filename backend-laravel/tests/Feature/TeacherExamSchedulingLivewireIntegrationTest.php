@@ -1067,39 +1067,14 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             ->where('node_type', 'SUBJECT')
             ->where('code', 'FASE_C_MATEMATIKA')
             ->firstOrFail();
-        $sentinelKey = strtoupper(substr(hash('sha256', (string) $tenant->id . ':' . (string) Str::uuid()), 0, 16));
-        $sentinelPayload = json_encode([
-            'fixture_only' => true,
-            'not_government_artifact' => true,
-            'purpose' => 'TP/ATP sentinel preservation integration test',
-        ], JSON_THROW_ON_ERROR);
-        $sentinelChecksum = hash('sha256', $sentinelPayload);
-        $sentinelSource = \App\Models\CurriculumReferenceSource::create([
-            'tenant_id' => $systemTenant->id,
-            'issuer' => 'NISKALA-CBT TEST FIXTURE',
-            'document_number' => 'TP-ATP-SENTINEL-' . $sentinelKey,
-            'title' => 'Synthetic checksum-verified TP/ATP sentinel fixture',
-            'document_version' => 'test-1',
-            'source_uri' => 'urn:niskala-cbt:test:tp-atp-sentinel:' . $sentinelKey,
-            'checksum_sha256' => $sentinelChecksum,
-            'verification_status' => 'ARTIFACT_CHECKSUM_VERIFIED',
-            'verified_at' => now(),
-            'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
-        ]);
-        $sentinelCp = MultiLearningOutcome::create([
-            'tenant_id' => $systemTenant->id,
-            'multi_curriculum_version_id' => $version->id,
-            'multi_curriculum_structure_id' => $subjectNode->id,
-            'code' => 'CP-SENTINEL-' . $sentinelKey,
-            'outcome_type' => 'CP',
-            'description' => 'Synthetic verified CP fixture for sentinel preservation',
-            'status' => 'ACTIVE',
-            'source_id' => $sentinelSource->id,
-            'source_checksum' => $sentinelChecksum,
-            'is_official' => true,
-            'is_editable' => false,
-            'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
-        ]);
+        // Keep the provisioned CP candidate DRAFT and non-official. The sentinel
+        // test must not manufacture or promote a candidate into a verified CP.
+        $candidateCp = MultiLearningOutcome::query()
+            ->where('multi_curriculum_structure_id', $subjectNode->id)
+            ->where('outcome_type', 'CP')
+            ->where('status', 'DRAFT')
+            ->where('is_official', false)
+            ->firstOrFail();
 
         $user = User::factory()->create(['is_active' => true]);
         $profile = TeacherProfile::create([
@@ -1174,7 +1149,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'teacher_subject_assignment_id' => $assignment->id,
             'academic_year_id' => $year->id,
             'semester_id' => $semester->id,
-            'parent_cp_id' => $sentinelCp->id,
+            'parent_cp_id' => $candidateCp->id,
             'outcome_type' => 'TP',
             'code' => 'TP-SENTINEL-' . strtoupper(substr((string) $assignment->id, 0, 8)),
             'title' => 'Sentinel tujuan pembelajaran',
@@ -1195,7 +1170,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'teacher_subject_assignment_id' => $assignment->id,
             'academic_year_id' => $year->id,
             'semester_id' => $semester->id,
-            'parent_cp_id' => $sentinelCp->id,
+            'parent_cp_id' => $candidateCp->id,
             'parent_tp_id' => $tp->id,
             'outcome_type' => 'ATP',
             'code' => 'ATP-SENTINEL-' . strtoupper(substr((string) $assignment->id, 0, 8)),
@@ -1254,17 +1229,16 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             $this->assertDatabaseHas('tenant_learning_outcomes', [
                 'id' => $sentinel->id,
                 'tenant_id' => $tenant->id,
-                'parent_cp_id' => $sentinelCp->id,
+                'parent_cp_id' => $candidateCp->id,
                 'parent_tp_id' => $sentinel->outcome_type === 'ATP' ? $tp->id : null,
                 'status' => 'PUBLISHED',
             ]);
         }
         $this->assertDatabaseHas('multi_learning_outcomes', [
-            'id' => $sentinelCp->id,
-            'source_id' => $sentinelSource->id,
-            'source_checksum' => $sentinelChecksum,
-            'is_official' => true,
-            'is_editable' => false,
+            'id' => $candidateCp->id,
+            'status' => 'DRAFT',
+            'is_official' => false,
+            'is_editable' => true,
         ]);
         $this->assertEqualsCanonicalizing(
             $sentinelMappingIds,
