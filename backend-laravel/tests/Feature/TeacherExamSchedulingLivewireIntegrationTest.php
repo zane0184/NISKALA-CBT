@@ -714,7 +714,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'Rerunning KBC registration must remain idempotent without fabricated templates.'
         );
 
-        $version = MultiCurriculumVersion::query()
+        $registryVersion = MultiCurriculumVersion::query()
             ->where('version_code', 'KMA-1503-2025')
             ->firstOrFail();
 
@@ -726,12 +726,12 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
 
         foreach ($expectedSubjects as $phaseKey => $subjectCodes) {
             $registeredPhase = MultiCurriculumStructure::query()
-                ->where('multi_curriculum_version_id', $version->id)
+                ->where('multi_curriculum_version_id', $registryVersion->id)
                 ->where('node_type', 'PHASE')
                 ->where('code', 'FASE_'.$phaseKey)
                 ->firstOrFail();
             $registeredSubjects = MultiCurriculumStructure::query()
-                ->where('multi_curriculum_version_id', $version->id)
+                ->where('multi_curriculum_version_id', $registryVersion->id)
                 ->where('parent_id', $registeredPhase->id)
                 ->where('node_type', 'SUBJECT')
                 ->get();
@@ -742,57 +742,51 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             );
 
             foreach ($registeredSubjects as $registeredSubject) {
-                $this->assertGreaterThanOrEqual(
-                    2,
-                    MultiLearningOutcome::query()
-                        ->where('multi_curriculum_structure_id', $registeredSubject->id)
-                        ->where('outcome_type', 'CP')
-                        ->where('status', 'ACTIVE')
-                        ->where('is_official', true)
-                        ->where('is_editable', false)
-                        ->count(),
-                    'Every registered MI subject must have at least two active official CP elements.'
-                );
+                $candidates = MultiLearningOutcome::query()
+                    ->where('multi_curriculum_structure_id', $registeredSubject->id)
+                    ->where('outcome_type', 'CP')
+                    ->get();
+                $this->assertGreaterThanOrEqual(2, $candidates->count());
+                $this->assertTrue($candidates->every(fn (MultiLearningOutcome $candidate): bool =>
+                    $candidate->status === 'DRAFT'
+                    && !$candidate->is_official
+                    && $candidate->is_editable
+                    && $candidate->source_id === null
+                    && $candidate->source_checksum === null
+                    && data_get($candidate->metadata, 'requires_teacher_review') === true
+                ), 'Generated MI CP entries must remain DRAFT teacher-review candidates, never official CPs.');
             }
         }
 
         $expectedCpCount = 103;
-        $this->assertSame(
-            $expectedCpCount,
-            MultiLearningOutcome::query()
-                ->where('multi_curriculum_version_id', $version->id)
-                ->where('outcome_type', 'CP')
-                ->count()
-        );
-        $this->assertTrue((bool) data_get($version->fresh()->metadata, 'cp_content_imported'));
+        $registryCandidates = MultiLearningOutcome::query()
+            ->where('multi_curriculum_version_id', $registryVersion->id)
+            ->where('outcome_type', 'CP')
+            ->get();
+        $this->assertSame($expectedCpCount, $registryCandidates->count());
+        $this->assertFalse((bool) data_get($registryVersion->fresh()->metadata, 'cp_content_imported'));
+        $this->assertTrue($registryCandidates->every(fn (MultiLearningOutcome $candidate): bool =>
+            $candidate->status === 'DRAFT' && !$candidate->is_official && $candidate->is_editable
+        ), 'The generated CP rows must remain candidates until an authenticated artifact is imported.');
 
         $this->seed(\Database\Seeders\MadrasahIbtidaiyahMasterCpSeeder::class);
         $this->assertSame(
             $expectedCpCount,
             MultiLearningOutcome::query()
-                ->where('multi_curriculum_version_id', $version->id)
+                ->where('multi_curriculum_version_id', $registryVersion->id)
                 ->where('outcome_type', 'CP')
                 ->count(),
             'Running the master CP seeder twice must not create duplicates.'
         );
 
-        // The KBC master seeder registers this version in the local madrasah DB.
-        $registration = TenantCurriculumRegistration::query()
-            ->where('tenant_id', $tenant->id)
-            ->where('multi_curriculum_version_id', $version->id)
-            ->firstOrFail();
-
+        // Use a separate checksum-verified test-only source for official CP
+        // fixture rows. Generated DRAFT candidates above are never promoted.
+        $verifiedFixture = $this->createVerifiedSchedulingCurriculumFixture($systemTenant, $tenant, $subject);
+        $version = $verifiedFixture['version'];
+        $registration = $verifiedFixture['registration'];
         $phaseCode = 'C';
-        $phaseNode = MultiCurriculumStructure::query()
-            ->where('multi_curriculum_version_id', $version->id)
-            ->where('node_type', 'PHASE')
-            ->where('code', 'FASE_C')
-            ->firstOrFail();
-        $subjectNode = MultiCurriculumStructure::query()
-            ->where('multi_curriculum_version_id', $version->id)
-            ->where('node_type', 'SUBJECT')
-            ->where('code', 'FASE_C_MATEMATIKA')
-            ->firstOrFail();
+        $phaseNode = $verifiedFixture['phaseNode'];
+        $subjectNode = $verifiedFixture['subjectNode'];
 
         $assignment = TeacherSubjectAssignment::create([
             'teacher_profile_id' => $profile->id,
@@ -814,11 +808,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             ],
         ]);
 
-        $cp = MultiLearningOutcome::query()
-            ->where('multi_curriculum_structure_id', $subjectNode->id)
-            ->where('outcome_type', 'CP')
-            ->orderBy('code')
-            ->firstOrFail();
+        $cp = $verifiedFixture['cps'][0];
 
         $tp = TenantLearningOutcome::create([
             'tenant_id' => $tenant->id,
@@ -863,6 +853,24 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             'status' => 'PUBLISHED',
             'author_user_id' => $user->id,
         ]);
+
+        foreach ([$tp, $atp] as $outcome) {
+            foreach ($verifiedFixture['frameworkNodes'] as $roleName => $node) {
+                \App\Models\LearningOutcomeStructureMapping::create([
+                    'tenant_id' => $tenant->id,
+                    'tenant_learning_outcome_id' => $outcome->id,
+                    'teacher_subject_assignment_id' => $assignment->id,
+                    'tenant_curriculum_registration_id' => $registration->id,
+                    'multi_curriculum_version_id' => $version->id,
+                    'curriculum_owner_id' => $systemTenant->id,
+                    'multi_curriculum_structure_id' => $node->id,
+                    'mapping_role' => $roleName,
+                    'weight' => 1,
+                    'created_by' => $user->id,
+                    'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
+                ]);
+            }
+        }
 
         $taxonomy = [];
         foreach ([
@@ -1014,6 +1022,113 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $this->assertDatabaseMissing('assessment_curriculum_mappings', [
             'assessment_id' => $assessmentId,
         ]);
+    }
+
+
+    /**
+     * Create an isolated, checksum-verified synthetic source for this test only.
+     * The fixture is not a government artifact and never mutates generated DRAFT candidates.
+     */
+    private function createVerifiedSchedulingCurriculumFixture(Tenant $ownerTenant, Tenant $tenant, Subject $subject): array
+    {
+        $fixtureKey = strtoupper(substr(hash('sha256', (string) $subject->id . ':' . (string) $tenant->id), 0, 16));
+        $payload = json_encode([
+            'fixture_only' => true,
+            'not_government_artifact' => true,
+            'purpose' => 'Teacher exam scheduling integration test',
+            'subject_id' => (string) $subject->id,
+        ], JSON_THROW_ON_ERROR);
+        $checksum = hash('sha256', $payload);
+        $source = \App\Models\CurriculumReferenceSource::create([
+            'tenant_id' => $ownerTenant->id,
+            'issuer' => 'NISKALA-CBT TEST FIXTURE',
+            'document_number' => 'EXAM-VERIFIED-' . $fixtureKey,
+            'title' => 'Synthetic checksum-verified exam scheduling fixture',
+            'document_version' => 'test-1',
+            'source_uri' => 'urn:niskala-cbt:test:exam-verified:' . $fixtureKey,
+            'checksum_sha256' => $checksum,
+            'verification_status' => 'ARTIFACT_CHECKSUM_VERIFIED',
+            'verified_at' => now(),
+            'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
+        ]);
+        $curriculum = MultiCurriculum::firstOrCreate(
+            ['tenant_id' => $ownerTenant->id, 'code' => 'KURIKULUM_MERDEKA'],
+            ['name' => 'Kurikulum Merdeka (test fixture)', 'status' => 'ACTIVE']
+        );
+        $version = MultiCurriculumVersion::create([
+            'tenant_id' => $ownerTenant->id,
+            'multi_curriculum_id' => $curriculum->id,
+            'version_code' => 'EXAM-VERIFIED-' . $fixtureKey,
+            'title' => 'Synthetic verified exam scheduling fixture',
+            'effective_year' => 2026,
+            'status' => 'ACTIVE',
+            'source_id' => $source->id,
+            'is_official' => true,
+            'is_editable' => false,
+        ]);
+        $phaseNode = MultiCurriculumStructure::create([
+            'tenant_id' => $ownerTenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'node_type' => 'PHASE',
+            'code' => 'FASE_C',
+            'title' => 'Fase C (synthetic test fixture)',
+            'status' => 'ACTIVE',
+            'source_id' => $source->id,
+            'is_official' => true,
+            'is_editable' => false,
+        ]);
+        $subjectNode = MultiCurriculumStructure::create([
+            'tenant_id' => $ownerTenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'parent_id' => $phaseNode->id,
+            'node_type' => 'SUBJECT',
+            'code' => 'FASE_C_MATEMATIKA',
+            'title' => 'Matematika (synthetic test fixture)',
+            'status' => 'ACTIVE',
+            'source_id' => $source->id,
+            'is_official' => true,
+            'is_editable' => false,
+        ]);
+        $frameworkNodes = [];
+        foreach (['PANCA_CINTA', 'PM_PRINCIPLE', 'DIMENSI_PROFIL_LULUSAN'] as $role) {
+            $frameworkNodes[$role] = MultiCurriculumStructure::create([
+                'tenant_id' => $ownerTenant->id,
+                'multi_curriculum_version_id' => $version->id,
+                'parent_id' => $phaseNode->id,
+                'node_type' => $role,
+                'code' => $role . '_EXAM_FIXTURE',
+                'title' => $role . ' (synthetic test fixture)',
+                'status' => 'ACTIVE',
+                'source_id' => $source->id,
+                'is_official' => true,
+                'is_editable' => false,
+            ]);
+        }
+        $registration = TenantCurriculumRegistration::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $ownerTenant->id,
+            'status' => 'ACTIVE',
+            'registered_at' => now(),
+        ]);
+        $cps = [];
+        for ($index = 1; $index <= 4; $index++) {
+            $cps[] = MultiLearningOutcome::create([
+                'tenant_id' => $ownerTenant->id,
+                'multi_curriculum_version_id' => $version->id,
+                'multi_curriculum_structure_id' => $subjectNode->id,
+                'code' => 'CP-EXAM-' . $fixtureKey . '-' . $index,
+                'outcome_type' => 'CP',
+                'description' => 'Synthetic verified CP fixture ' . $index,
+                'status' => 'ACTIVE',
+                'source_id' => $source->id,
+                'source_checksum' => $checksum,
+                'is_official' => true,
+                'is_editable' => false,
+            ]);
+        }
+
+        return compact('source', 'version', 'registration', 'phaseNode', 'subjectNode', 'frameworkNodes', 'cps');
     }
 
     public function test_gender_formatter_localizes_legacy_codes_and_both_profile_views_use_it(): void
