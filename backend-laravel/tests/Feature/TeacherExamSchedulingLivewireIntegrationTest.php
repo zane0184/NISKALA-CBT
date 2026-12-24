@@ -1080,8 +1080,8 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $profile = TeacherProfile::create([
             'user_id' => $user->id,
             'employment_status' => 'HONORER',
-            'nik' => (string) random_int(1000000000000000, 9999999999999999),
-            'employee_identifier' => (string) random_int(1000000000000000, 9999999999999999),
+            'nik' => '3174010101900002',
+            'employee_identifier' => '3174010101900002',
             'full_name' => 'Guru Sentinel TP ATP',
         ]);
         $phase = Phase::factory()->create(['curriculum_id' => Curriculum::factory()->create()->id]);
