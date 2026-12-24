@@ -18,7 +18,7 @@ class Kma1503CurriculumCandidateSeederContractTest extends TestCase
         $this->assertStringContainsString("'source_checksum' => null", $source);
         $this->assertStringContainsString('firstOrNew([', $source);
         $this->assertStringContainsString('cp_candidate_templates_seeded', $source);
-        $this->assertStringContainsString("$metadata['cp_content_imported'] = false", $source);
+        $this->assertStringContainsString("cp_content_imported'] = false", $source);
         $this->assertStringContainsString('ARTIFACT_CHECKSUM_VERIFIED', $source);
     }
 
