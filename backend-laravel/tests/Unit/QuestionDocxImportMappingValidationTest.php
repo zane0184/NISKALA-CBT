@@ -208,6 +208,7 @@ class QuestionDocxImportMappingValidationTest extends TestCase
         $method = substr($resolver, $start, $end - $start);
 
         $this->assertStringContainsString('TenantLearningOutcome::withoutGlobalScopes()', $method);
+        $this->assertStringContainsString("->whereNull('deleted_at')", $method);
         $this->assertStringContainsString("->where('tenant_id', (string) $assignment->tenant_id)", $method);
         $this->assertStringContainsString("->whereIn('parent_cp_id', $allCpIds)", $method);
         $this->assertStringContainsString("->orWhereIn('parent_tp_id', $parentTpIds)", $method);
