@@ -261,6 +261,14 @@ class MadrasahIbtidaiyahMasterCpSeeder extends Seeder
                                 continue;
                             }
 
+                            // Do not overwrite a teacher-edited candidate on reseed.
+                            if ($candidate->exists
+                                && !$candidate->is_official
+                                && $candidate->is_editable
+                                && data_get($candidate->metadata, 'candidate_origin') === 'GENERATED_MI_FRAMEWORK_TEMPLATE') {
+                                continue;
+                            }
+
                             $candidate->forceFill([
                                 'tenant_id' => $subjectNode->tenant_id,
                                 'multi_curriculum_structure_id' => $subjectNode->id,
@@ -294,6 +302,12 @@ class MadrasahIbtidaiyahMasterCpSeeder extends Seeder
                             )) {
                                 throw new \RuntimeException("Local-content identity conflict for {$plbjCode}.");
                             }
+                            if ($plbj->exists
+                                && data_get($plbj->metadata, 'local_subject_code') === 'PLBJ'
+                                && data_get($plbj->metadata, 'requires_teacher_review') === true) {
+                                continue;
+                            }
+
                             $plbj->forceFill([
                                 'tenant_id' => $subjectNode->tenant_id,
                                 'multi_curriculum_version_id' => $versionId,
@@ -328,7 +342,7 @@ class MadrasahIbtidaiyahMasterCpSeeder extends Seeder
                 $version = MultiCurriculumVersion::query()->findOrFail($versionId);
                 $metadata = $version->metadata ?? [];
                 $metadata['cp_candidate_templates_seeded'] = true;
-                $metadata['cp_candidate_templates_seeded_at'] = now()->toIso8601String();
+                $metadata['cp_candidate_templates_seeded_at'] ??= now()->toIso8601String();
                 // Do not alter the official artifact-import flag here. The registry
                 // bootstrap owns that field; these rows are only teacher candidates.
                 $version->metadata = $metadata;
