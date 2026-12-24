@@ -257,7 +257,7 @@ class QuestionDocxImportMappingValidationTest extends TestCase
             $this->assertStringContainsString($contract, $draftMethod);
         }
         $this->assertStringNotContainsString('TenantLearningOutcome::create(', $draftMethod);
-        $this->assertStringNotContainsString("'catalog:'.\$itemId", substr($resolver, $validatedMethodStart));
+        $this->assertStringNotContainsString('\'catalog:\'.$itemId', substr($resolver, $validatedMethodStart));
     }
 
     public function test_catalog_selection_stays_pending_through_hydrate_and_bulk_payload_and_blocks_publish(): void
