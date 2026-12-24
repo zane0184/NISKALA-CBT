@@ -68,7 +68,7 @@ class Kma1503CurriculumCandidateSeederContractTest extends TestCase
         $this->assertStringContainsString('$persistedCpMappingCount = $version->curriculumMappings()->count();', $source);
         $this->assertStringContainsString('$persistedOutcomeMappingCount = $version->tenantOutcomeMappings()->count();', $source);
         $this->assertStringContainsString('\'cp_mapping_count\' => $persistedCpMappingCount', $source);
-        $this->assertStringContainsString("'outcome_mapping_count' => $persistedOutcomeMappingCount", $source);
+        $this->assertStringContainsString("'outcome_mapping_count' => \$persistedOutcomeMappingCount", $source);
     }
 
     public function test_bulk_save_preserves_pending_teacher_until_an_explicit_selection_change(): void
