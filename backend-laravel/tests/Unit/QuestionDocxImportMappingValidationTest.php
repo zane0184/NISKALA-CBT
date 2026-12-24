@@ -87,6 +87,21 @@ class QuestionDocxImportMappingValidationTest extends TestCase
         $this->assertStringNotContainsString('status pemetaan tetap PENDING_TEACHER sampai provenance diverifikasi', $view);
     }
 
+    public function test_assignment_subject_mapping_takes_precedence_over_stale_snapshot_subject(): void
+    {
+        $context = file_get_contents(app_path('Services/TeacherPortal/TeacherCurriculumContextService.php'));
+        $assignmentMethod = strpos($context, "public function forAssignment");
+        $mappingLookup = strpos($context, "TenantCurriculumSubjectMapping::query()", $assignmentMethod);
+        $snapshotFallback = strpos($context, "data_get($snapshot, 'subject.official_structure_id')", $assignmentMethod);
+
+        $this->assertNotFalse($mappingLookup);
+        $this->assertNotFalse($snapshotFallback);
+        $this->assertLessThan($snapshotFallback, $mappingLookup);
+        $this->assertStringContainsString("->where('tenant_id', (string) $assignment->tenant_id)", substr($context, $mappingLookup, 1200));
+        $this->assertStringContainsString("->where('subject_id', (string) $assignment->subject_id)", substr($context, $mappingLookup, 1200));
+        $this->assertStringContainsString("subjectNodeBelongsToPhase", $context);
+    }
+
     public function test_selected_cp_auto_selects_only_one_scoped_tp_atp_candidate(): void
     {
         $selected = $this->invokePrivate('uniqueOutcomeForCp', [[
