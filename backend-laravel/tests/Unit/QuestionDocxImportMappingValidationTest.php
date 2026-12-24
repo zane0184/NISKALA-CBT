@@ -148,10 +148,10 @@ class QuestionDocxImportMappingValidationTest extends TestCase
         $importer = file_get_contents(app_path('Services/Questions/DocxQuestionDraftImporter.php'));
         $mappingService = file_get_contents(app_path('Services/TeacherPortal/QuestionVersionCurriculumMappingService.php'));
 
-        $this->assertStringContainsString("$mappingStatus = 'MAPPED';", $importer);
-        $this->assertStringContainsString("$mappingStatus = 'PENDING_TEACHER';", $importer);
-        $this->assertStringContainsString("if (($cpIds === []) !== ($outcomeIds === []))", $mappingService);
-        $this->assertStringContainsString("if ($outcomes->count() !== count($outcomeIds))", $mappingService);
+        $this->assertStringContainsString('$mappingStatus = \'MAPPED\';', $importer);
+        $this->assertStringContainsString('$mappingStatus = \'PENDING_TEACHER\';', $importer);
+        $this->assertStringContainsString('if (($cpIds === []) !== ($outcomeIds === []))', $mappingService);
+        $this->assertStringContainsString('if ($outcomes->count() !== count($outcomeIds))', $mappingService);
     }
 
     public function test_resolver_mapping_ids_drop_empty_values_and_duplicates(): void
