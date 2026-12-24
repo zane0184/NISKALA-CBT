@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\MultiCurriculumStructure;
 use App\Models\MultiCurriculumVersion;
 use App\Models\MultiLearningOutcome;
+use App\Models\Tenant;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
