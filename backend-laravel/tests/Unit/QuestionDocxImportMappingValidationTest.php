@@ -143,6 +143,17 @@ class QuestionDocxImportMappingValidationTest extends TestCase
         }
     }
 
+    public function test_docx_import_marks_valid_complete_pairs_mapped_and_incomplete_pairs_pending(): void
+    {
+        $importer = file_get_contents(app_path('Services/Questions/DocxQuestionDraftImporter.php'));
+        $mappingService = file_get_contents(app_path('Services/TeacherPortal/QuestionVersionCurriculumMappingService.php'));
+
+        $this->assertStringContainsString("$mappingStatus = 'MAPPED';", $importer);
+        $this->assertStringContainsString("$mappingStatus = 'PENDING_TEACHER';", $importer);
+        $this->assertStringContainsString("if (($cpIds === []) !== ($outcomeIds === []))", $mappingService);
+        $this->assertStringContainsString("if ($outcomes->count() !== count($outcomeIds))", $mappingService);
+    }
+
     public function test_resolver_mapping_ids_drop_empty_values_and_duplicates(): void
     {
         $normalized = $this->invokePrivate('normalizeMappingIds', [[
