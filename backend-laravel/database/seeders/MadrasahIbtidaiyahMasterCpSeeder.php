@@ -247,7 +247,7 @@ class MadrasahIbtidaiyahMasterCpSeeder extends Seeder
                                 || (string) $candidate->multi_curriculum_structure_id !== (string) $subjectNode->id
                                 || $candidate->outcome_type !== 'CP'
                             )) {
-                                throw new \\RuntimeException("Curriculum candidate identity conflict for {$code}.");
+                                throw new \RuntimeException("Curriculum candidate identity conflict for {$code}.");
                             }
 
                             // Preserve a genuine verified artifact import. This
@@ -292,7 +292,7 @@ class MadrasahIbtidaiyahMasterCpSeeder extends Seeder
                                 || $plbj->node_type !== 'LOCAL_CONTENT_CATEGORY'
                                 || (string) $plbj->parent_id !== (string) $subjectNode->id
                             )) {
-                                throw new \\RuntimeException("Local-content identity conflict for {$plbjCode}.");
+                                throw new \RuntimeException("Local-content identity conflict for {$plbjCode}.");
                             }
                             $plbj->forceFill([
                                 'tenant_id' => $subjectNode->tenant_id,
