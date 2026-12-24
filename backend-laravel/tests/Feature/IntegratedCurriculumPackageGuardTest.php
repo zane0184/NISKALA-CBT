@@ -221,10 +221,10 @@ class IntegratedCurriculumPackageGuardTest extends TestCase
         ]);
 
         $resolver = Mockery::mock(CurriculumAutoMappingResolver::class);
-        $resolver->shouldReceive('resolveValidated')
-            ->once()
-            ->with(Mockery::type(TeacherSubjectAssignment::class), 'Soal Muatan Lokal untuk diuji.')
-            ->andReturn(['cp_ids' => [], 'outcome_ids' => []]);
+        // Empty legacy/general imports must not invoke heuristic resolution.
+        // DOCX preview-originated empty mappings carry mapping_pending_teacher
+        // and are persisted as PENDING_TEACHER by the importer instead.
+        $resolver->shouldNotReceive('resolveValidated');
         $this->app->instance(CurriculumAutoMappingResolver::class, $resolver);
 
         $this->actingAs($teacher);
