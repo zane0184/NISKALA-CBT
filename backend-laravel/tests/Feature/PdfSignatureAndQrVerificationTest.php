@@ -214,7 +214,10 @@ class PdfSignatureAndQrVerificationTest extends TestCase
         ])->render();
 
         $this->assertSame(2, substr_count($rendered, 'NIP. -'));
-        $this->assertStringNotContainsString('NIK', $rendered);
+        // QR image bytes are base64 and may coincidentally contain the
+        // character sequence "NIK"; inspect rendered markup, not binary payloads.
+        $visibleMarkup = preg_replace('/src="data:image\\/[^"]+"/', 'src="[embedded-image]"', $rendered) ?? $rendered;
+        $this->assertStringNotContainsString('NIK', $visibleMarkup);
     }
 
     public function test_qr_issued_at_uses_madrasah_local_timezone_and_resolves_classroom(): void
