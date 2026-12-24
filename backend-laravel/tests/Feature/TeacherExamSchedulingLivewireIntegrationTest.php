@@ -1046,11 +1046,17 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $version = MultiCurriculumVersion::query()
             ->where('version_code', 'KMA-1503-2025')
             ->firstOrFail();
-        $registration = TenantCurriculumRegistration::query()
-            ->where('tenant_id', $tenant->id)
-            ->where('multi_curriculum_version_id', $version->id)
-            ->where('status', 'ACTIVE')
-            ->firstOrFail();
+        // The current local registry contains DRAFT candidates only, so the
+        // KBC seeder correctly does not create an official registration for it.
+        // This sentinel test creates its own explicit registration fixture rather
+        // than promoting generated candidates or changing production seeder rules.
+        $registration = TenantCurriculumRegistration::create([
+            'tenant_id' => $tenant->id,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $version->tenant_id ?: $systemTenant->id,
+            'status' => 'ACTIVE',
+            'registered_at' => now(),
+        ]);
         $phaseNode = MultiCurriculumStructure::query()
             ->where('multi_curriculum_version_id', $version->id)
             ->where('node_type', 'PHASE')
