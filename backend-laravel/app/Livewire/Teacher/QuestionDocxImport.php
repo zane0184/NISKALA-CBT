@@ -569,14 +569,28 @@ class QuestionDocxImport extends Component
         if ($mappingType === 'cp') {
             $selectedCpId = $ids[0] ?? '';
             $selectedOutcomeId = (string) ($this->mappingOutcomeSelections[$questionIndex] ?? '');
-            $outcome = collect($this->curriculumOutcomeOptions)
+            $outcomeOptions = collect($this->curriculumOutcomeOptions)
                 ->concat($this->curriculumOutcomeDraftOptions)
+                ->values()
+                ->all();
+            $outcome = collect($outcomeOptions)
                 ->first(fn (array $row): bool => (string) $row['id'] === $selectedOutcomeId
                     && (string) ($row['parent_cp_id'] ?? '') === $selectedCpId);
+
             if (!$outcome) {
-                $this->questions[$questionIndex]['mapping_outcome_ids'] = [];
-                $this->mappingOutcomeSelections[$questionIndex] = '';
+                // Auto-fill only when this selected CP has exactly one
+                // assignment-scoped TP/ATP candidate. Ambiguous or absent
+                // candidates remain empty for explicit teacher review.
+                $outcome = $selectedCpId !== ''
+                    ? $this->uniqueOutcomeForCp($outcomeOptions, $selectedCpId)
+                    : null;
             }
+
+            $selectedOutcomeId = (string) ($outcome['id'] ?? '');
+            $this->questions[$questionIndex]['mapping_outcome_ids'] = $selectedOutcomeId !== ''
+                ? [$selectedOutcomeId]
+                : [];
+            $this->mappingOutcomeSelections[$questionIndex] = $selectedOutcomeId;
             $this->mappingCpSelections[$questionIndex] = $selectedCpId;
         } else {
             $this->mappingOutcomeSelections[$questionIndex] = $ids[0] ?? '';
@@ -585,6 +599,30 @@ class QuestionDocxImport extends Component
         $this->questions[$questionIndex]['mapping_manual'] = true;
         $this->questions[$questionIndex]['mapping_status'] = 'MANUAL_SELECTION';
         $this->persistQuestionCache();
+    }
+
+    /**
+     * Return the sole TP/ATP candidate linked to the selected CP.
+     *
+     * Candidate scope (tenant, subject, phase, assignment, registration,
+     * version, owner, and subject structure) is enforced by the resolver
+     * before these options reach the component. Parent CP is rechecked here
+     * so a UI selection can never bind an outcome belonging to another CP.
+     *
+     * @param array<int, array<string, mixed>> $outcomes
+     * @return array<string, mixed>|null
+     */
+    private function uniqueOutcomeForCp(array $outcomes, string $cpId): ?array
+    {
+        if ($cpId === '') {
+            return null;
+        }
+
+        $matches = collect($outcomes)
+            ->filter(fn (array $row): bool => (string) ($row['parent_cp_id'] ?? '') === $cpId)
+            ->values();
+
+        return $matches->count() === 1 ? $matches->first() : null;
     }
 
     private function reapplyCurriculumDefaults(): void
