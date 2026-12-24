@@ -1613,7 +1613,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame([], $component->curriculumOutcomeOptions);
         $this->assertSame([], $questions[0]['mapping_cp_ids']);
         $this->assertSame([], $questions[0]['mapping_outcome_ids']);
-        $this->assertSame('NOT_MAPPED', $questions[0]['mapping_status']);
+        $this->assertSame('PENDING_TEACHER', $questions[0]['mapping_status']);
     }
 
 
