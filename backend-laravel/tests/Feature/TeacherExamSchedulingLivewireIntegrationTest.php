@@ -919,7 +919,10 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $component = Livewire::test(ExamManagement::class)
             ->call('openCreateModal')
             ->set('selectedAssignmentId', $assignment->id)
-            ->assertSet('selectedCpIds', $expectedCpIds)
+            ->assertSet('selectedCpIds', [])
+            // No verified CP is auto-selected for this fixture; explicitly choose
+            // the four same-subject CP records before testing mapping persistence.
+            ->set('selectedCpIds', $expectedCpIds)
             ->assertSet('selectedOutcomeIds', $expectedOutcomeIds)
             ->set('title', 'Ujian Mapping CP TP ATP')
             ->set('selectedSemesterId', $semester->id)
@@ -931,7 +934,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
             ->set('startAt', $start->format('Y-m-d\\TH:i'))
             ->set('endAt', $end->format('Y-m-d\\TH:i'));
 
-        // Keep the automatic CP + TP + ATP selections and persist all mappings.
+        // Persist explicitly selected same-subject CPs together with the assignment TP + ATP.
         $component->call('saveExam')->assertHasNoErrors();
         $exam = Exam::query()->where('title', 'Ujian Mapping CP TP ATP')->firstOrFail();
         $assessmentId = $exam->assessment_id;

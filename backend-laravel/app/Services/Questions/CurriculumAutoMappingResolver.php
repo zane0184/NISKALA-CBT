@@ -557,13 +557,56 @@ class CurriculumAutoMappingResolver
         $phaseCode = preg_replace('/[^A-Z0-9]/', '', $phaseCode) ?? '';
         $phaseCode = preg_replace('/^FASE/', '', $phaseCode) ?? '';
 
+        // Resolve parent TP IDs in a separate, explicitly tenant-scoped query.
+        // whereHas('parentTp') invokes the related model's global scopes inside
+        // Laravel's aliased EXISTS subquery; the tenant scope emits invalid
+        // MySQL ("table as laravel_reserved_N.tenant_id"). This avoids that
+        // alias path without weakening any assignment/curriculum boundary.
+        $parentTpIds = TenantLearningOutcome::withoutGlobalScopes()
+            ->where('tenant_id', (string) $assignment->tenant_id)
+            ->where('subject_id', (string) $assignment->subject_id)
+            ->whereIn('parent_cp_id', $allCpIds)
+            ->where('outcome_type', 'TP')
+            ->whereNull('deleted_at')
+            ->where('status', 'PUBLISHED')
+            ->where('is_current', true)
+            ->where(fn ($scope) => $scope->whereNull('teacher_subject_assignment_id')
+                ->orWhere('teacher_subject_assignment_id', (string) $assignment->id))
+            ->where(fn ($scope) => $scope->whereNull('tenant_curriculum_registration_id')
+                ->orWhere('tenant_curriculum_registration_id', $registrationId))
+            ->where(fn ($scope) => $scope->whereNull('multi_curriculum_version_id')
+                ->orWhere('multi_curriculum_version_id', $versionId))
+            ->where(fn ($scope) => $scope->whereNull('curriculum_owner_id')
+                ->orWhere('curriculum_owner_id', $ownerId))
+            ->where(fn ($scope) => $scope->whereNull('multi_curriculum_structure_id')
+                ->orWhere('multi_curriculum_structure_id', $subjectNode->id))
+            ->get(['id', 'metadata'])
+            ->filter(function (TenantLearningOutcome $parentTp) use ($gradeLevel, $phaseCode): bool {
+                $metadataGrade = strtoupper((string) data_get($parentTp->metadata, 'grade_level', ''));
+                $metadataPhase = strtoupper((string) (data_get($parentTp->metadata, 'phase_code')
+                    ?: data_get($parentTp->metadata, 'phase', '')));
+                $metadataPhase = preg_replace('/[^A-Z0-9]/', '', $metadataPhase) ?? '';
+                $metadataPhase = preg_replace('/^FASE/', '', $metadataPhase) ?? '';
+
+                return !($gradeLevel > 0 && $metadataGrade !== ''
+                        && !in_array($metadataGrade, [(string) $gradeLevel, 'MI_'.$gradeLevel], true))
+                    && !($phaseCode !== '' && $metadataPhase !== '' && $metadataPhase !== $phaseCode);
+            })
+            ->pluck('id')
+            ->map('strval')
+            ->all();
+
         // Existing TP/ATP rows remain their original records. Parent CP
         // supplies the curriculum/subject/phase boundary; nullable legacy
         // snapshots are accepted only inside this tenant and assignment.
         $localOutcomes = TenantLearningOutcome::withoutGlobalScopes()
             ->where('tenant_id', (string) $assignment->tenant_id)
-            ->where('subject_id', (string) $assignment->subject_id)
-            ->whereIn('parent_cp_id', $allCpIds)
+            ->where(fn ($query) => $query->where('subject_id', (string) $assignment->subject_id)
+                ->orWhere(fn ($assignmentOwned) => $assignmentOwned
+                    ->whereNull('subject_id')
+                    ->where('teacher_subject_assignment_id', (string) $assignment->id)))
+            ->where(fn ($query) => $query->whereIn('parent_cp_id', $allCpIds)
+                ->orWhereIn('parent_tp_id', $parentTpIds))
             ->whereIn('outcome_type', ['TP', 'ATP'])
             ->where(fn ($query) => $query->whereNull('teacher_subject_assignment_id')
                 ->orWhere('teacher_subject_assignment_id', (string) $assignment->id))
@@ -608,7 +651,7 @@ class CurriculumAutoMappingResolver
                 ->reject(fn (TenantLearningOutcome $outcome): bool => in_array((string) $outcome->id, $validatedOutcomeIds, true))
                 ->map(fn (TenantLearningOutcome $outcome): array => [
                     'id' => (string) $outcome->id,
-                    'parent_cp_id' => (string) $outcome->parent_cp_id,
+                    'parent_cp_id' => (string) ($outcome->parent_cp_id ?: $outcome->parentTp?->parent_cp_id),
                     'status' => (string) ($outcome->status ?? 'LOCAL'),
                     'label' => trim((string) $outcome->code.' — '.(string) ($outcome->title ?: $outcome->description)
                         .' ('.$outcome->outcome_type.')'),
