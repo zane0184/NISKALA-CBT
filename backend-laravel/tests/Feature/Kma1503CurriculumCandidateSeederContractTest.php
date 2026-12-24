@@ -55,7 +55,7 @@ class Kma1503CurriculumCandidateSeederContractTest extends TestCase
         $source = file_get_contents(app_path('Services/Questions/CurriculumAutoMappingResolver.php'));
 
         $this->assertStringContainsString('whereExists(function ($query) use ($subjectStructure, $ownerId, $versionId)', $source);
-        $this->assertStringContainsString("->where('node_type', 'SUBJECT')", $source);
+        $this->assertStringContainsString("->where('cp_subject.node_type', 'SUBJECT')", $source);
         $this->assertStringContainsString("->where('is_official', true)", $source);
         $this->assertStringContainsString("->where('is_editable', false)", $source);
     }
@@ -84,7 +84,7 @@ class Kma1503CurriculumCandidateSeederContractTest extends TestCase
     public function test_publication_guard_rejects_pending_teacher_before_status_is_changed(): void
     {
         $source = file_get_contents(app_path('Livewire/Admin/QuestionBank.php'));
-        $guard = strpos($source, "=== 'PENDING_TEACHER'");
+        $guard = strpos($source, "if (strtoupper((string) data_get($mappingMetadata, 'status', '')) === 'PENDING_TEACHER')");
         $publish = strpos($source, "\$lockedQuestion->update(['status' => 'PUBLISHED'])");
 
         $this->assertNotFalse($guard);
