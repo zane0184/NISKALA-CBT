@@ -420,7 +420,7 @@
                                         </optgroup>
                                     @endif
                                     @if($curriculumCpDraftOptions !== [])
-                                        <optgroup label="Kandidat CP draft internal — belum terverifikasi">
+                                        <optgroup label="CP lokal madrasah (di luar registry terverifikasi)">
                                             @foreach($curriculumCpDraftOptions as $cpOption)
                                                 <option value="{{ $cpOption['id'] }}" @selected((string) ($mappingCpSelections[$index] ?? '') === (string) $cpOption['id'])>{{ $cpOption['label'] }}</option>
                                             @endforeach
@@ -439,7 +439,7 @@
                                         </optgroup>
                                     @endif
                                     @if($curriculumOutcomeDraftOptions !== [])
-                                        <optgroup label="Kandidat TP/ATP draft internal — PENDING_TEACHER">
+                                        <optgroup label="TP/ATP lokal madrasah (di luar registry terverifikasi)">
                                             @foreach($curriculumOutcomeDraftOptions as $outcomeOption)
                                                 <option value="{{ $outcomeOption['id'] }}" @selected((string) ($mappingOutcomeSelections[$index] ?? '') === (string) $outcomeOption['id'])>{{ $outcomeOption['label'] }}</option>
                                             @endforeach
@@ -450,15 +450,15 @@
                         </div>
                         @if(empty($curriculumCpOptions))
                             @if(!empty($curriculumCpDraftOptions))
-                                <p class="text-[11px] text-amber-700">CP resmi terverifikasi belum tersedia. Kandidat yang tampil adalah draft internal dan tidak dapat menjadi pemetaan resmi; jika dipilih, status pemetaan tetap PENDING_TEACHER sampai provenance diverifikasi.</p>
+                                <p class="text-[11px] text-amber-700">CP lokal tersedia untuk penugasan ini. CP/TP/ATP lokal yang terhubung dan valid dapat disimpan sebagai MAPPED; pilihan yang tidak lengkap atau tidak sesuai cakupan tetap PENDING_TEACHER.</p>
                             @else
-                                <p class="text-[11px] text-slate-500">CP resmi terverifikasi maupun kandidat draft lokal untuk penugasan ini belum tersedia. Soal tetap dapat disimpan tanpa pemetaan.</p>
+                                <p class="text-[11px] text-slate-500">Belum ada CP lokal yang cocok dengan tenant, mapel, dan fase penugasan aktif. Soal tetap dapat disimpan tanpa pemetaan.</p>
                             @endif
                         @elseif(empty($curriculumOutcomeOptions))
                             @if(!empty($curriculumOutcomeDraftOptions))
-                                <p class="text-[11px] text-amber-700">Kandidat TP/ATP draft internal tersedia. Pilihan ini hanya untuk referensi Guru dan akan disimpan sebagai PENDING_TEACHER, bukan MAPPED.</p>
+                                <p class="text-[11px] text-amber-700">TP/ATP lokal tersedia untuk CP terpilih. Jika CP dan TP/ATP dipilih lengkap serta lolos validasi tenant, mapel, dan fase, pemetaan disimpan sebagai MAPPED; jika belum lengkap atau tidak valid, statusnya PENDING_TEACHER.</p>
                             @else
-                                <p class="text-[11px] text-slate-500">CP resmi tersedia. TP/ATP tervalidasi belum tersedia untuk CP/penugasan ini.</p>
+                                <p class="text-[11px] text-slate-500">CP tersedia, tetapi belum ada TP/ATP lokal yang terhubung dengan CP terpilih pada penugasan aktif.</p>
                             @endif
                         @else
                             <p class="text-[11px] text-slate-500">CP resmi dan TP/ATP tersedia untuk mapel/fase ini. Label TP/ATP menampilkan asal data dan status publikasinya; Guru dapat mengubah pilihan untuk setiap butir soal.</p>
