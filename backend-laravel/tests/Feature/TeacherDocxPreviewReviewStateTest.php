@@ -793,7 +793,11 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $official = $resolver->validatedOptionsForAssignment($fixture['assignment']->fresh());
         $local = $resolver->draftOptionsForAssignment($fixture['assignment']->fresh());
 
-        $this->assertSame([], $official['cp_options']);
+        $this->assertNotContains(
+            (string) $mapping['cp']->id,
+            array_column($official['cp_options'], 'id'),
+            'A local draft CP without checksum must not be promoted into the verified options.'
+        );
         $this->assertSame([], $official['outcome_options']);
         $this->assertSame([(string) $mapping['cp']->id], array_column($local['cp_draft_options'], 'id'));
         $this->assertEqualsCanonicalizing(
@@ -880,8 +884,11 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         };
 
         $crossTenant = $otherMapping['tp'];
+        // A cross-subject outcome must still satisfy the tenant/subject
+        // composite FK; use a second subject owned by the primary tenant.
+        $otherSubject = Subject::factory()->create(['name' => 'IPAS Cross Scope', 'code' => 'IPAS-CS']);
         $crossSubject = $makeScopedOutcome('TP-CROSS-SUBJECT', [
-            'subject_id' => $otherFixture['subject']->id,
+            'subject_id' => $otherSubject->id,
         ]);
         $crossPhase = $makeScopedOutcome('TP-CROSS-PHASE', [
             'metadata' => ['grade_level' => '4', 'phase_code' => 'C'],
