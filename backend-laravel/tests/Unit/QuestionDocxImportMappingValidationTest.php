@@ -202,7 +202,7 @@ class QuestionDocxImportMappingValidationTest extends TestCase
         
         $importer = file_get_contents(app_path('Services/Questions/DocxQuestionDraftImporter.php'));
         $this->assertStringNotContainsString('resolveValidated(', $importer);
-        $this->assertStringContainsString("!empty($row['mapping_pending_teacher'])", $importer);
+        $this->assertStringContainsString('!empty($row[\'mapping_pending_teacher\'])', $importer);
         $this->assertStringContainsString("'Kandidat CP atau TP/ATP tidak tersedia secara unik", $importer);
     }
 
