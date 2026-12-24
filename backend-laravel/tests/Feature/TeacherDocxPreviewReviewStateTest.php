@@ -1829,7 +1829,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
 
         $result = $this->importDocxRows($fixture, [
             $this->docxDraftRow([
-                'cp_ids' => [(string) \\Illuminate\\Support\\Str::uuid()],
+                'cp_ids' => [(string) \Illuminate\Support\Str::uuid()],
                 'outcome_ids' => [],
             ]),
         ], 'pending-teacher-publication-blocked');
