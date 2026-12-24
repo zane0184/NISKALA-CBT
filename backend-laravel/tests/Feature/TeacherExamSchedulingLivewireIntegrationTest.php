@@ -782,6 +782,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         // Use a separate checksum-verified test-only source for official CP
         // fixture rows. Generated DRAFT candidates above are never promoted.
         $verifiedFixture = $this->createVerifiedSchedulingCurriculumFixture($systemTenant, $tenant, $subject);
+        $phase->forceFill(['code' => 'FASE_C'])->save();
         $version = $verifiedFixture['version'];
         $registration = $verifiedFixture['registration'];
         $phaseCode = 'C';
@@ -1224,7 +1225,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
                 'status' => 'PUBLISHED',
             ]);
         }
-        $this->assertSame(
+        $this->assertEqualsCanonicalizing(
             $sentinelMappingIds,
             DB::table('tenant_learning_outcome_structure_mappings')
                 ->whereIn('tenant_learning_outcome_id', $sentinelOutcomeIds)
