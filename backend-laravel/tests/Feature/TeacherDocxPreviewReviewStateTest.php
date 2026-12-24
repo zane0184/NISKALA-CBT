@@ -789,7 +789,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             ])->save();
         }
 
-        $resolver = app(\\App\\Services\\Questions\\CurriculumAutoMappingResolver::class);
+        $resolver = app(\App\Services\Questions\CurriculumAutoMappingResolver::class);
         $official = $resolver->validatedOptionsForAssignment($fixture['assignment']->fresh());
         $local = $resolver->draftOptionsForAssignment($fixture['assignment']->fresh());
 
@@ -885,10 +885,10 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             'cross-phase' => $crossPhase->id,
         ] as $scope => $outcomeId) {
             try {
-                app(\\App\\Services\\TeacherPortal\\QuestionVersionCurriculumMappingService::class)
+                app(\App\Services\TeacherPortal\QuestionVersionCurriculumMappingService::class)
                     ->sync($version, (string) $fixture['assignment']->id, [(string) $mapping['cp']->id], [(string) $outcomeId]);
                 $this->fail("Mapping {$scope} outcome must be rejected.");
-            } catch (\\Illuminate\\Validation\\ValidationException $exception) {
+            } catch (\Illuminate\Validation\ValidationException $exception) {
                 $this->assertArrayHasKey('selectedOutcomeIds', $exception->errors(), "{$scope} rejection must fail closed.");
             }
         }
