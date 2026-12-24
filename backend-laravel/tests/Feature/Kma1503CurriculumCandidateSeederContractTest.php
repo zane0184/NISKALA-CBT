@@ -39,10 +39,10 @@ class Kma1503CurriculumCandidateSeederContractTest extends TestCase
     {
         $source = file_get_contents(app_path('Services/Questions/CurriculumAutoMappingResolver.php'));
 
-        $this->assertStringContainsString("->where('tenant_id', $tenantId)", $source);
-        $this->assertStringContainsString("->where('tenant_id', $ownerId)", $source);
-        $this->assertStringContainsString("->where('multi_curriculum_version_id', $versionId)", $source);
-        $this->assertStringContainsString("->where('subject_id', $subjectId)", $source);
+        $this->assertStringContainsString('->where(\'tenant_id\', $tenantId)', $source);
+        $this->assertStringContainsString('->where(\'tenant_id\', $ownerId)', $source);
+        $this->assertStringContainsString('->where(\'multi_curriculum_version_id\', $versionId)', $source);
+        $this->assertStringContainsString('->where(\'subject_id\', $subjectId)', $source);
         $this->assertStringContainsString('TenantCurriculumSubjectMapping::query()', $source);
     }
 
@@ -60,7 +60,7 @@ class Kma1503CurriculumCandidateSeederContractTest extends TestCase
     {
         $source = file_get_contents(app_path('Services/Questions/DocxQuestionDraftImporter.php'));
 
-        $this->assertStringContainsString("!empty($row['mapping_pending_teacher']) || !empty($row['mapping_manual'])", $source);
+        $this->assertStringContainsString('!empty($row[\'mapping_pending_teacher\']) || !empty($row[\'mapping_manual\'])', $source);
         $this->assertStringContainsString('$persistedCpMappingCount = $version->curriculumMappings()->count();', $source);
         $this->assertStringContainsString('$persistedOutcomeMappingCount = $version->tenantOutcomeMappings()->count();', $source);
         $this->assertStringContainsString("'cp_mapping_count' => $persistedCpMappingCount", $source);
@@ -71,9 +71,9 @@ class Kma1503CurriculumCandidateSeederContractTest extends TestCase
     {
         $source = file_get_contents(app_path('Livewire/Admin/QuestionBank.php'));
 
-        $this->assertStringContainsString("$previousMappingStatus === 'PENDING_TEACHER'", $source);
-        $this->assertStringContainsString("&& !$this->curriculumSelectionManuallyChanged", $source);
-        $this->assertStringContainsString("($preservePendingMapping ? 'PENDING_TEACHER' : 'NOT_MAPPED')", $source);
+        $this->assertStringContainsString('$previousMappingStatus === \'PENDING_TEACHER\'', $source);
+        $this->assertStringContainsString('&& !$this->curriculumSelectionManuallyChanged', $source);
+        $this->assertStringContainsString('($preservePendingMapping ? \'PENDING_TEACHER\' : \'NOT_MAPPED\')', $source);
         $this->assertStringContainsString('DB::transaction(', $source);
     }
 
