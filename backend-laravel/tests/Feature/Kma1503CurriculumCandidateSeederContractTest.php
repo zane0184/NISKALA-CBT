@@ -100,4 +100,26 @@ class Kma1503CurriculumCandidateSeederContractTest extends TestCase
         $this->assertStringContainsString('DB::transaction(', $source);
         $this->assertStringContainsString('QuestionVersionCurriculumMappingService::class', $source);
     }
+    public function test_candidate_seeder_cannot_empty_tenant_tp_atp_or_question_outcome_mappings(): void
+    {
+        $source = file_get_contents(database_path('seeders/MadrasahIbtidaiyahMasterCpSeeder.php'));
+
+        // This master-candidate seeder must never own tenant TP/ATP projections
+        // or question-version mappings. Rerunning it therefore cannot clear them.
+        foreach ([
+            'tenant_learning_outcomes',
+            'tenant_learning_outcome_structure_mappings',
+            'question_version_tenant_outcome_mappings',
+        ] as $protectedTable) {
+            $this->assertStringNotContainsString($protectedTable, $source);
+        }
+
+        foreach (['truncate(', 'delete(', 'forceDelete(', '->delete(', '->forceDelete('] as $destructiveCall) {
+            $this->assertStringNotContainsString($destructiveCall, strtolower($source));
+        }
+
+        $this->assertStringContainsString('DB::transaction(', $source);
+        $this->assertStringContainsString('firstOrNew([', $source);
+    }
+
 }
