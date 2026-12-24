@@ -199,6 +199,48 @@ class TeacherCurriculumContextService
         ];
     }
 
+    /**
+     * Confirm that an official subject node belongs to the assignment's exact
+     * active phase, including curriculum packages nested through grade nodes.
+     */
+    private function subjectNodeBelongsToPhase(
+        MultiCurriculumStructure $subjectNode,
+        ?MultiCurriculumStructure $phaseNode,
+        string $ownerId,
+        string $versionId
+    ): bool {
+        if (!$phaseNode || $ownerId === '' || $versionId === '') {
+            return false;
+        }
+
+        $ancestorId = $subjectNode->parent_id;
+        $visited = [];
+        while ($ancestorId && count($visited) < 8) {
+            $ancestorId = (string) $ancestorId;
+            if (in_array($ancestorId, $visited, true)) {
+                return false;
+            }
+            $visited[] = $ancestorId;
+            $ancestor = MultiCurriculumStructure::query()
+                ->whereKey($ancestorId)
+                ->where('tenant_id', $ownerId)
+                ->where('multi_curriculum_version_id', $versionId)
+                ->where('status', 'ACTIVE')
+                ->where('is_official', true)
+                ->where('is_editable', false)
+                ->first();
+            if (!$ancestor) {
+                return false;
+            }
+            if ($ancestor->node_type === 'PHASE') {
+                return (string) $ancestor->id === (string) $phaseNode->id;
+            }
+            $ancestorId = $ancestor->parent_id;
+        }
+
+        return false;
+    }
+
     public function forAssignment(TeacherSubjectAssignment $assignment): array
     {
         $assignment->loadMissing([
@@ -291,40 +333,73 @@ class TeacherCurriculumContextService
             ->first();
 
         $subjectCode = $this->normalizeOfficialCode((string) ($assignment->subject?->code ?? ''));
-        $subjectNodeId = data_get($snapshot, 'subject.official_structure_id')
-            ?: data_get($snapshot, 'subject_node.id');
-        $subjectNode = $subjectNodeId
-            ? MultiCurriculumStructure::query()
-                ->whereKey($subjectNodeId)
-                ->where('node_type', 'SUBJECT')
-                ->where('status', 'ACTIVE')
-                ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
-                ->with('source')
-                ->first()
-            : null;
 
+        // The active subject mapping is authoritative. A persisted assignment
+        // snapshot can outlive a subject change and must never override the
+        // current subject_id (e.g. IPAS inheriting a Bahasa Indonesia node).
+        $subjectMapping = TenantCurriculumSubjectMapping::query()
+            ->where('tenant_id', (string) $assignment->tenant_id)
+            ->where('subject_id', (string) $assignment->subject_id)
+            ->where('status', 'ACTIVE')
+            ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
+            ->with('curriculumStructure.source')
+            ->get()
+            ->first(function (TenantCurriculumSubjectMapping $mapping) use ($phaseNode, $ownerId, $versionId): bool {
+                $node = $mapping->curriculumStructure;
+                return $node
+                    && in_array($node->node_type, ['SUBJECT', 'MATA_PELAJARAN'], true)
+                    && (string) $node->tenant_id === (string) $ownerId
+                    && (string) $node->multi_curriculum_version_id === (string) $versionId
+                    && $node->status === 'ACTIVE'
+                    && $node->is_official
+                    && !$node->is_editable
+                    && $this->subjectNodeBelongsToPhase($node, $phaseNode, (string) $ownerId, (string) $versionId);
+            });
+        $subjectNode = $subjectMapping?->curriculumStructure;
+
+        // A snapshot is only a fallback when no active subject mapping exists,
+        // and its subject identity must still match the current assignment.
         if (!$subjectNode) {
-            $subjectMapping = TenantCurriculumSubjectMapping::query()
-                ->where('subject_id', $assignment->subject_id)
-                ->where('status', 'ACTIVE')
-                ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
-                ->with('curriculumStructure.source')
-                ->get()
-                ->first(fn (TenantCurriculumSubjectMapping $mapping) => $mapping->curriculumStructure
-                    && (!$phaseNode || $mapping->curriculumStructure->parent_id === $phaseNode->id));
-            $subjectNode = $subjectMapping?->curriculumStructure;
+            $snapshotSubjectId = (string) (data_get($snapshot, 'subject.id') ?: data_get($snapshot, 'subject_id', ''));
+            $snapshotNodeId = data_get($snapshot, 'subject.official_structure_id')
+                ?: data_get($snapshot, 'subject_node.id');
+            $snapshotNode = $snapshotNodeId
+                ? MultiCurriculumStructure::query()
+                    ->whereKey($snapshotNodeId)
+                    ->where('tenant_id', (string) $ownerId)
+                    ->where('multi_curriculum_version_id', (string) $versionId)
+                    ->whereIn('node_type', ['SUBJECT', 'MATA_PELAJARAN'])
+                    ->where('status', 'ACTIVE')
+                    ->where('is_official', true)
+                    ->where('is_editable', false)
+                    ->with('source')
+                    ->first()
+                : null;
+            $snapshotNodeCode = $this->normalizeOfficialCode((string) ($snapshotNode?->code ?? ''));
+            $snapshotIdentityMatches = $snapshotSubjectId === (string) $assignment->subject_id
+                || ($subjectCode !== '' && $snapshotNodeCode === $subjectCode);
+            if ($snapshotNode && $snapshotIdentityMatches
+                && $this->subjectNodeBelongsToPhase($snapshotNode, $phaseNode, (string) $ownerId, (string) $versionId)) {
+                $subjectNode = $snapshotNode;
+            }
         }
 
+        // Last-resort registry lookup is exact to the assignment's subject
+        // code, registered owner/version, and active phase ancestry.
         if (!$subjectNode && $subjectCode !== '') {
             $subjectNode = MultiCurriculumStructure::query()
-                ->where('node_type', 'SUBJECT')
+                ->where('tenant_id', (string) $ownerId)
+                ->where('multi_curriculum_version_id', (string) $versionId)
+                ->whereIn('node_type', ['SUBJECT', 'MATA_PELAJARAN'])
                 ->whereRaw("REPLACE(REPLACE(REPLACE(UPPER(code), '_', ''), '-', ''), ' ', '') = ?", [$subjectCode])
                 ->where('status', 'ACTIVE')
                 ->where('is_official', true)
-                ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
-                ->when($phaseNode, fn ($query) => $query->where('parent_id', $phaseNode->id))
+                ->where('is_editable', false)
                 ->with('source')
-                ->first();
+                ->get()
+                ->first(fn (MultiCurriculumStructure $node): bool =>
+                    $this->subjectNodeBelongsToPhase($node, $phaseNode, (string) $ownerId, (string) $versionId)
+                );
         }
 
         $cpQuery = MultiLearningOutcome::query()
