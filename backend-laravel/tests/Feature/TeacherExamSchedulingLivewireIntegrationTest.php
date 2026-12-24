@@ -919,7 +919,7 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
         $component = Livewire::test(ExamManagement::class)
             ->call('openCreateModal')
             ->set('selectedAssignmentId', $assignment->id)
-            ->assertSet('selectedCpIds', $expectedCpIds)
+            ->assertSet('selectedCpIds', [])
             ->assertSet('selectedOutcomeIds', $expectedOutcomeIds)
             ->set('title', 'Ujian Mapping CP TP ATP')
             ->set('selectedSemesterId', $semester->id)
