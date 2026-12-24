@@ -567,6 +567,7 @@ class CurriculumAutoMappingResolver
             ->where('subject_id', (string) $assignment->subject_id)
             ->whereIn('parent_cp_id', $allCpIds)
             ->where('outcome_type', 'TP')
+            ->whereNull('deleted_at')
             ->where('status', 'PUBLISHED')
             ->where('is_current', true)
             ->where(fn ($scope) => $scope->whereNull('teacher_subject_assignment_id')
