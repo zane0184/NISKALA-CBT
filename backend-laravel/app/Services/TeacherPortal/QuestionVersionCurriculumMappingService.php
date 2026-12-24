@@ -297,21 +297,49 @@ class QuestionVersionCurriculumMappingService
 
             if ($outcomes->count() !== count($outcomeIds)) {
                 throw ValidationException::withMessages([
-                    'selectedOutcomeIds' => 'TP/ATP tidak tersedia untuk tenant, mapel, fase, dan CP terpilih.',
+                    'selectedOutcomeIds' => 'TP/ATP tidak tersedia atau tidak terhubung ke CP terpilih dalam cakupan tenant, mapel, dan fase.',
                 ]);
             }
 
             $selectedCpIds = $cps->pluck('id')->all();
             foreach ($outcomes as $outcome) {
-                if (!in_array($outcome->parent_cp_id, $selectedCpIds, true)) {
+                if (!in_array((string) $outcome->parent_cp_id, array_map('strval', $selectedCpIds), true)) {
                     throw ValidationException::withMessages([
                         'selectedOutcomeIds' => 'Setiap TP/ATP yang dipilih harus terhubung ke salah satu CP yang dipetakan pada soal.',
                     ]);
                 }
 
-                // Framework mappings are optional metadata for local/draft
-                // curriculum rows. Their absence must not block saving a draft.
+                if ($outcome->structureMappings->isEmpty()) {
+                    throw ValidationException::withMessages([
+                        'selectedOutcomeIds' => 'TP/ATP terpilih belum memiliki pemetaan Panca Cinta, Pembelajaran Mendalam, dan dimensi profil lulusan.',
+                    ]);
+                }
 
+                $verifiedFrameworkRoles = [];
+                foreach ($outcome->structureMappings as $frameworkMapping) {
+                    $node = $frameworkMapping->structure;
+                    if (!$node
+                        || (string) $node->tenant_id !== (string) $registration->curriculum_owner_id
+                        || (string) $node->multi_curriculum_version_id !== (string) $registration->multi_curriculum_version_id
+                        || !$node->is_official || $node->is_editable
+                        || (string) $frameworkMapping->mapping_role !== (string) $node->node_type
+                        || !$node->source
+                        || !in_array($node->source->verification_status, ['METADATA_VERIFIED', 'ARTIFACT_CHECKSUM_VERIFIED'], true)) {
+                        throw ValidationException::withMessages([
+                            'selectedOutcomeIds' => 'Pemetaan KBC/PM/profil lulusan pada TP/ATP tidak memiliki provenance resmi yang valid.',
+                        ]);
+                    }
+
+                    $verifiedFrameworkRoles[] = (string) $frameworkMapping->mapping_role;
+                }
+
+                foreach (['PANCA_CINTA', 'PM_PRINCIPLE', 'DIMENSI_PROFIL_LULUSAN'] as $requiredRole) {
+                    if (!in_array($requiredRole, $verifiedFrameworkRoles, true)) {
+                        throw ValidationException::withMessages([
+                            'selectedOutcomeIds' => 'Setiap TP/ATP terpilih wajib memiliki ketiga role framework resmi yang terverifikasi: PANCA_CINTA, PM_PRINCIPLE, dan DIMENSI_PROFIL_LULUSAN.',
+                        ]);
+                    }
+                }
             }
 
             $material = null;
