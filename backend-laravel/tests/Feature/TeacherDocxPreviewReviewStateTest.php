@@ -761,7 +761,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $importerSource = file_get_contents(app_path('Services/Questions/DocxQuestionDraftImporter.php'));
 
         $this->assertStringContainsString('validatedOptionsForAssignment($assignment)', $componentSource);
-        $this->assertStringContainsString('resolveValidated($assignment', $componentSource);
+        $this->assertStringNotContainsString('resolveValidated(', $componentSource);
         $this->assertStringContainsString("hasPermission('curriculum.manage')", $serviceSource);
         $this->assertStringContainsString('throw new AuthorizationException(', $serviceSource);
         $this->assertStringContainsString('catch (AuthorizationException $exception)', $importerSource);
@@ -1216,7 +1216,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame([], $component->curriculumOutcomeOptions);
         $this->assertSame([], $questions[0]['mapping_cp_ids']);
         $this->assertSame([], $questions[0]['mapping_outcome_ids']);
-        $this->assertSame('NOT_MAPPED', $questions[0]['mapping_status']);
+        $this->assertSame('PENDING_TEACHER', $questions[0]['mapping_status']);
     }
 
 
@@ -1443,7 +1443,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame('', $component->mappingCpSelections[0]);
         $this->assertSame('', $component->mappingOutcomeSelections[0]);
         $question = (new \ReflectionProperty($component, 'questions'))->getValue($component);
-        $this->assertSame('NOT_MAPPED', $question[0]['mapping_status']);
+        $this->assertSame('PENDING_TEACHER', $question[0]['mapping_status']);
     }
 
     public function test_resolver_recovers_stale_subject_snapshot_and_nested_grade_phase_hierarchy(): void
@@ -1613,7 +1613,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame([], $component->curriculumOutcomeOptions);
         $this->assertSame([], $questions[0]['mapping_cp_ids']);
         $this->assertSame([], $questions[0]['mapping_outcome_ids']);
-        $this->assertSame('NOT_MAPPED', $questions[0]['mapping_status']);
+        $this->assertSame('PENDING_TEACHER', $questions[0]['mapping_status']);
     }
 
 

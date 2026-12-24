@@ -343,6 +343,7 @@ class CurriculumAutoMappingResolver
         // assignment-bound outcome rows, so expose only projections linked
         // to a valid master while retaining its strict final validation.
         $masterOutcomes = TenantLearningOutcome::withoutGlobalScopes()
+            ->whereNull('deleted_at')
             ->where('tenant_id', $tenantId)
             ->where('subject_id', $subjectId)
             ->where('multi_curriculum_version_id', $versionId)
@@ -374,6 +375,7 @@ class CurriculumAutoMappingResolver
         $assignment->loadMissing('teacherProfile');
         $assignedTeacherUserId = (string) ($assignment->teacherProfile?->user_id ?? '');
         $outcomes = TenantLearningOutcome::withoutGlobalScopes()
+            ->whereNull('deleted_at')
             ->where('tenant_id', $tenantId)
             ->where('subject_id', $subjectId)
             ->where('teacher_subject_assignment_id', $assignment->id)
@@ -600,6 +602,7 @@ class CurriculumAutoMappingResolver
         // supplies the curriculum/subject/phase boundary; nullable legacy
         // snapshots are accepted only inside this tenant and assignment.
         $localOutcomes = TenantLearningOutcome::withoutGlobalScopes()
+            ->whereNull('deleted_at')
             ->where('tenant_id', (string) $assignment->tenant_id)
             ->where(fn ($query) => $query->where('subject_id', (string) $assignment->subject_id)
                 ->orWhere(fn ($assignmentOwned) => $assignmentOwned

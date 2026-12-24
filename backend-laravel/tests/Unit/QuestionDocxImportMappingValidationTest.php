@@ -170,6 +170,59 @@ class QuestionDocxImportMappingValidationTest extends TestCase
         $this->assertStringContainsString('if ($outcomes->count() !== count($outcomeIds))', $mappingService);
     }
 
+    public function test_docx_auto_selects_a_cp_only_when_exactly_one_strict_candidate_exists(): void
+    {
+        $only = $this->invokePrivate('uniqueOption', [[
+            ['id' => 'cp-only'],
+        ]]);
+        $none = $this->invokePrivate('uniqueOption', [[]]);
+        $ambiguous = $this->invokePrivate('uniqueOption', [[
+            ['id' => 'cp-one'],
+            ['id' => 'cp-two'],
+        ]]);
+
+        $this->assertSame('cp-only', $only['id']);
+        $this->assertNull($none);
+        $this->assertNull($ambiguous);
+    }
+
+    public function test_docx_open_mapping_never_keyword_guesses_between_multiple_candidates(): void
+    {
+        $component = file_get_contents(app_path('Livewire/Teacher/QuestionDocxImport.php'));
+        $start = strpos($component, 'private function reapplyCurriculumDefaults(): void');
+        $end = strpos($component, 'public function updatedSelectedAssignmentId(): void', $start);
+        $method = substr($component, $start, $end - $start);
+
+        $this->assertStringContainsString('$this->uniqueOption($this->curriculumCpOptions)', $method);
+        $this->assertStringContainsString('$this->uniqueOutcomeForCp($this->curriculumOutcomeOptions', $method);
+        $this->assertStringNotContainsString('resolveValidated(', $method);
+        $this->assertStringContainsString("'AUTO_MAPPED'", $method);
+        $this->assertStringContainsString("'PENDING_TEACHER'", $method);
+        $this->assertStringContainsString("'mapping_pending_teacher'", $method);
+        
+        $importer = file_get_contents(app_path('Services/Questions/DocxQuestionDraftImporter.php'));
+        $this->assertStringNotContainsString('resolveValidated(', $importer);
+        $this->assertStringContainsString('!empty($row[\'mapping_pending_teacher\'])', $importer);
+        $this->assertStringContainsString("'Kandidat CP atau TP/ATP tidak tersedia secara unik", $importer);
+    }
+
+    public function test_tp_atp_candidates_are_read_only_existing_tenant_local_rows(): void
+    {
+        $resolver = file_get_contents(app_path('Services/Questions/CurriculumAutoMappingResolver.php'));
+        $start = strpos($resolver, 'public function draftOptionsForAssignment');
+        $end = strpos($resolver, 'public function resolveValidated', $start);
+        $method = substr($resolver, $start, $end - $start);
+
+        $this->assertStringContainsString('TenantLearningOutcome::withoutGlobalScopes()', $method);
+        $this->assertStringContainsString("->whereNull('deleted_at')", $method);
+        $this->assertStringContainsString('->where(\'tenant_id\', (string) $assignment->tenant_id)', $method);
+        $this->assertStringContainsString('->whereIn(\'parent_cp_id\', $allCpIds)', $method);
+        $this->assertStringContainsString('->orWhereIn(\'parent_tp_id\', $parentTpIds)', $method);
+        $this->assertStringContainsString('->whereIn(\'outcome_type\', [\'TP\', \'ATP\'])', $method);
+        $this->assertStringNotContainsString('TenantLearningOutcome::create(', $method);
+        $this->assertStringNotContainsString('publisher', strtolower($method));
+    }
+
     public function test_resolver_mapping_ids_drop_empty_values_and_duplicates(): void
     {
         $normalized = $this->invokePrivate('normalizeMappingIds', [[

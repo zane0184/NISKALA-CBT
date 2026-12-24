@@ -192,7 +192,8 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $this->assertStringContainsString("whereIn('id', \$referencedCpIds->all())", $resolver);
         $this->assertStringContainsString("validatedOptionsForAssignment(\$assignment)", $component);
         $this->assertStringContainsString('$allowedCpIds', $component);
-        $this->assertStringContainsString('$allowedOutcomeIds', $component);
+        $this->assertStringContainsString('$allOutcomeOptions', $component);
+        $this->assertStringContainsString('$validOutcomeIds', $component);
         $this->assertStringNotContainsString('MultiLearningOutcome::query()', $component);
         $this->assertStringNotContainsString('TenantLearningOutcome::query()', $component);
         $this->assertStringContainsString("\$curriculumContext['status_label'] = 'Kurikulum Terpetakan'", $portal);
