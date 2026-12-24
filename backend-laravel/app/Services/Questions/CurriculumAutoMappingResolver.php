@@ -656,6 +656,49 @@ class CurriculumAutoMappingResolver
             })
             ->values();
 
+        $assignment->loadMissing(['subject', 'rombel.gradeLevel.phase']);
+        $subjectCode = strtoupper(trim((string) ($assignment->subject?->code ?? '')));
+        $catalogGrade = (int) ($assignment->rombel?->gradeLevel?->level ?? 0);
+        $catalogPhase = strtoupper((string) ($assignment->rombel?->gradeLevel?->phase?->code ?? data_get($context, 'phase.code', '')));
+        $catalogPhase = preg_replace('/[^A-Z0-9]/', '', $catalogPhase) ?? '';
+        $catalogPhase = preg_replace('/^FASE/', '', $catalogPhase) ?? '';
+        $catalogOptions = [];
+        $catalogPath = resource_path('curriculum/catalogs/mi-internal-tp-atp-v0.2.0.json');
+        if ($subjectCode !== '' && $catalogGrade > 0 && $catalogPhase !== '' && is_file($catalogPath)) {
+            $catalog = json_decode((string) file_get_contents($catalogPath), true);
+            if (is_array($catalog)
+                && ($catalog['catalog_id'] ?? null) === 'CBT_MI_INTERNAL_TP_ATP_CATALOG'
+                && ($catalog['catalog_version'] ?? null) === '0.2.0'
+                && ($catalog['database_write_performed'] ?? true) === false
+                && data_get($catalog, 'content_policy.tp_atp_are_internal_drafts') === true
+                && data_get($catalog, 'content_policy.official_cp_is_not_generated_from_this_catalog') === true) {
+                foreach (($catalog['items'] ?? []) as $item) {
+                    if (strtoupper((string) ($item['subject_code'] ?? '')) !== $subjectCode
+                        || (int) ($item['grade'] ?? 0) !== $catalogGrade
+                        || strtoupper((string) ($item['phase'] ?? '')) !== $catalogPhase
+                        || ($item['outcome_type'] ?? null) !== 'TP'
+                        || ($item['is_official'] ?? true) !== false
+                        || ($item['verification_status'] ?? null) !== 'NEEDS_CURATOR_REVIEW') {
+                        continue;
+                    }
+                    $itemId = trim((string) ($item['catalog_item_id'] ?? ''));
+                    if ($itemId === '') {
+                        continue;
+                    }
+                    $catalogOptions[] = [
+                        'id' => 'catalog:'.$itemId,
+                        'catalog_item_id' => $itemId,
+                        'catalog_version' => (string) $catalog['catalog_version'],
+                        'parent_cp_id' => null,
+                        'status' => 'SYSTEM_DRAFT_INTERNAL',
+                        'origin' => 'INTERNAL_CATALOG',
+                        'label' => trim((string) ($item['tp_sequence'] ?? '').'. '.(string) ($item['title'] ?? '')
+                            .' (Katalog internal v'.(string) $catalog['catalog_version'].'; NEEDS_CURATOR_REVIEW; CP belum dipetakan)'),
+                    ];
+                }
+            }
+        }
+
         return [
             'cp_draft_options' => $localCps
                 ->reject(fn (MultiLearningOutcome $cp): bool => in_array((string) $cp->id, $validatedCpIds, true))
@@ -672,7 +715,7 @@ class CurriculumAutoMappingResolver
                     'status' => (string) ($outcome->status ?? 'LOCAL'),
                     'label' => trim((string) $outcome->code.' — '.(string) ($outcome->title ?: $outcome->description)
                         .' ('.$outcome->outcome_type.')'),
-                ])->values()->all(),
+                ])->concat($catalogOptions)->values()->all(),
         ];
     }
 

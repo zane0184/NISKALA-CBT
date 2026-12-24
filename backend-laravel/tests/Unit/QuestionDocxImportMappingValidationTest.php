@@ -223,6 +223,58 @@ class QuestionDocxImportMappingValidationTest extends TestCase
         $this->assertStringNotContainsString('publisher', strtolower($method));
     }
 
+    public function test_internal_tp_catalog_is_read_only_and_contains_696_non_official_candidates(): void
+    {
+        $path = resource_path('curriculum/catalogs/mi-internal-tp-atp-v0.2.0.json');
+        $catalog = json_decode((string) file_get_contents($path), true);
+
+        $this->assertIsArray($catalog);
+        $this->assertSame('CBT_MI_INTERNAL_TP_ATP_CATALOG', $catalog['catalog_id']);
+        $this->assertSame('0.2.0', $catalog['catalog_version']);
+        $this->assertFalse($catalog['database_write_performed']);
+        $this->assertCount(696, $catalog['items']);
+        $this->assertSame('SYSTEM_DRAFT_INTERNAL', $catalog['items'][0]['content_status']);
+        $this->assertFalse($catalog['items'][0]['is_official']);
+        $this->assertSame('NEEDS_CURATOR_REVIEW', $catalog['items'][0]['verification_status']);
+    }
+
+    public function test_catalog_candidates_are_assignment_scoped_and_never_become_validated_outcomes(): void
+    {
+        $resolver = file_get_contents(app_path('Services/Questions/CurriculumAutoMappingResolver.php'));
+        $draftMethodStart = strpos($resolver, 'public function draftOptionsForAssignment');
+        $validatedMethodStart = strpos($resolver, 'public function resolveValidated', $draftMethodStart);
+        $draftMethod = substr($resolver, $draftMethodStart, $validatedMethodStart - $draftMethodStart);
+
+        foreach ([
+            '->whereKey($registrationId)',
+            '->where(\'tenant_id\', (string) $assignment->tenant_id)',
+            '->where(\'multi_curriculum_version_id\', $versionId)',
+            "resource_path('curriculum/catalogs/mi-internal-tp-atp-v0.2.0.json')",
+            "'id' => 'catalog:'.$itemId",
+            "'parent_cp_id' => null",
+            "'origin' => 'INTERNAL_CATALOG'",
+        ] as $contract) {
+            $this->assertStringContainsString($contract, $draftMethod);
+        }
+        $this->assertStringNotContainsString('TenantLearningOutcome::create(', $draftMethod);
+        $this->assertStringNotContainsString("'catalog:'.$itemId", substr($resolver, $validatedMethodStart));
+    }
+
+    public function test_catalog_selection_stays_pending_through_hydrate_and_bulk_payload_and_blocks_publish(): void
+    {
+        $component = file_get_contents(app_path('Livewire/Teacher/QuestionDocxImport.php'));
+        $importer = file_get_contents(app_path('Services/Questions/DocxQuestionDraftImporter.php'));
+
+        $this->assertStringContainsString("'mapping_catalog_item_ids'] = $ids", $component);
+        $this->assertStringContainsString("'mapping_catalog_item_ids'] = $validCatalogIds", $component);
+        $this->assertStringContainsString("'mapping_catalog_item_ids'] = array_values($previewRow['mapping_catalog_item_ids'] ?? [])", $component);
+        $this->assertStringContainsString("'mapping_pending_teacher'] = true", $component);
+        $this->assertStringContainsString("'mapping_status'] = 'PENDING_TEACHER'", $component);
+        $this->assertStringContainsString('$pendingPublishRows', $importer);
+        $this->assertStringContainsString('tidak dapat dipublikasikan', $importer);
+        $this->assertStringContainsString("$mappingStatus === 'PENDING_TEACHER'", $importer);
+    }
+
     public function test_resolver_mapping_ids_drop_empty_values_and_duplicates(): void
     {
         $normalized = $this->invokePrivate('normalizeMappingIds', [[

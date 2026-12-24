@@ -563,6 +563,17 @@ class QuestionDocxImport extends Component
             ]);
         }
 
+        if ($mappingType === 'outcome' && isset($ids[0]) && str_starts_with($ids[0], 'catalog:')) {
+            $this->questions[$questionIndex]['mapping_catalog_item_ids'] = $ids;
+            $this->questions[$questionIndex]['mapping_outcome_ids'] = [];
+            $this->questions[$questionIndex]['mapping_manual'] = true;
+            $this->questions[$questionIndex]['mapping_pending_teacher'] = true;
+            $this->questions[$questionIndex]['mapping_status'] = 'PENDING_TEACHER';
+            $this->mappingOutcomeSelections[$questionIndex] = $ids[0];
+            $this->persistQuestionCache();
+            return;
+        }
+
         $field = $mappingType === 'cp' ? 'mapping_cp_ids' : 'mapping_outcome_ids';
         $this->questions[$questionIndex][$field] = $ids;
 
@@ -593,6 +604,7 @@ class QuestionDocxImport extends Component
             $this->mappingOutcomeSelections[$questionIndex] = $selectedOutcomeId;
             $this->mappingCpSelections[$questionIndex] = $selectedCpId;
         } else {
+            $this->questions[$questionIndex]['mapping_catalog_item_ids'] = [];
             $this->mappingOutcomeSelections[$questionIndex] = $ids[0] ?? '';
         }
 
@@ -672,6 +684,13 @@ class QuestionDocxImport extends Component
                 // while exposing only currently valid selections in the UI.
                 $requestedCpIds = $this->normalizeMappingIds($question['mapping_cp_ids'] ?? []);
                 $requestedOutcomeIds = $this->normalizeMappingIds($question['mapping_outcome_ids'] ?? []);
+                $requestedCatalogIds = array_values(array_unique(array_filter(array_map('strval', $question['mapping_catalog_item_ids'] ?? []))));
+                $validCatalogIds = array_values(array_intersect(
+                    $requestedCatalogIds,
+                    collect($this->curriculumOutcomeDraftOptions)
+                        ->filter(fn (array $row): bool => ($row['origin'] ?? null) === 'INTERNAL_CATALOG')
+                        ->pluck('id')->map('strval')->all()
+                ));
                 $validCpIds = $this->normalizeMappingIds(array_intersect($requestedCpIds, $allowedCpIds));
                 $validOutcomeIds = $this->normalizeMappingIds(array_filter(
                     $requestedOutcomeIds,
@@ -685,10 +704,13 @@ class QuestionDocxImport extends Component
                 $this->questions[$index]['mapping_outcome_ids'] = $requestedCpIds === []
                     ? $requestedOutcomeIds
                     : $validOutcomeIds;
+                $this->questions[$index]['mapping_catalog_item_ids'] = $validCatalogIds;
                 $this->mappingCpSelections[$index] = $validCpIds[0] ?? '';
-                $this->mappingOutcomeSelections[$index] = $validOutcomeIds[0] ?? '';
+                $this->mappingOutcomeSelections[$index] = $validOutcomeIds[0] ?? ($validCatalogIds[0] ?? '');
                 $this->questions[$index]['mapping_pending_teacher'] = $validCpIds === [] || $validOutcomeIds === [];
-                $this->questions[$index]['mapping_status'] = 'MANUAL_SELECTION';
+                $this->questions[$index]['mapping_status'] = $validCatalogIds !== []
+                    ? 'PENDING_TEACHER'
+                    : 'MANUAL_SELECTION';
                 continue;
             }
 
@@ -1301,6 +1323,7 @@ class QuestionDocxImport extends Component
             $questionRow['included'] = true;
             $questionRow['mapping_cp_ids'] = array_values($previewRow['mapping_cp_ids'] ?? []);
             $questionRow['mapping_outcome_ids'] = array_values($previewRow['mapping_outcome_ids'] ?? []);
+            $questionRow['mapping_catalog_item_ids'] = array_values($previewRow['mapping_catalog_item_ids'] ?? []);
             $questionRow['mapping_manual'] = (bool) ($previewRow['mapping_manual'] ?? false);
             $questionRow['mapping_pending_teacher'] = (bool) ($previewRow['mapping_pending_teacher'] ?? false);
             foreach (['question_type', 'stem', 'difficulty', 'options', 'statements', 'matching_pairs', 'accepted_answers', 'table_rows', 'default_points', 'explanation', 'answer_key_confirmed', 'publish_on_import'] as $editableField) {
