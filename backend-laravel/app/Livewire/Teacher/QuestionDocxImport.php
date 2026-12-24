@@ -602,17 +602,6 @@ class QuestionDocxImport extends Component
     }
 
     /**
-     * Return the sole TP/ATP candidate linked to the selected CP.
-     *
-     * Candidate scope (tenant, subject, phase, assignment, registration,
-     * version, owner, and subject structure) is enforced by the resolver
-     * before these options reach the component. Parent CP is rechecked here
-     * so a UI selection can never bind an outcome belonging to another CP.
-     *
-     * @param array<int, array<string, mixed>> $outcomes
-     * @return array<string, mixed>|null
-     */
-    /**
      * Return a candidate only when exactly one strict, validated option exists.
      *
      * @param array<int, array<string, mixed>> $options
@@ -623,6 +612,17 @@ class QuestionDocxImport extends Component
         return count($options) === 1 ? $options[0] : null;
     }
 
+    /**
+     * Return the sole TP/ATP candidate linked to the selected CP.
+     *
+     * Candidate scope (tenant, subject, phase, assignment, registration,
+     * version, owner, and subject structure) is enforced by the resolver
+     * before these options reach the component. Parent CP is rechecked here
+     * so a UI selection can never bind an outcome belonging to another CP.
+     *
+     * @param array<int, array<string, mixed>> $outcomes
+     * @return array<string, mixed>|null
+     */
     private function uniqueOutcomeForCp(array $outcomes, string $cpId): ?array
     {
         if ($cpId === '') {
@@ -687,6 +687,7 @@ class QuestionDocxImport extends Component
                     : $validOutcomeIds;
                 $this->mappingCpSelections[$index] = $validCpIds[0] ?? '';
                 $this->mappingOutcomeSelections[$index] = $validOutcomeIds[0] ?? '';
+                $this->questions[$index]['mapping_pending_teacher'] = $validCpIds === [] || $validOutcomeIds === [];
                 $this->questions[$index]['mapping_status'] = 'MANUAL_SELECTION';
                 continue;
             }
@@ -716,9 +717,10 @@ class QuestionDocxImport extends Component
             $this->questions[$index]['mapping_outcome_ids'] = $outcomeIds;
             $this->mappingCpSelections[$index] = $cpIds[0] ?? '';
             $this->mappingOutcomeSelections[$index] = $outcomeIds[0] ?? '';
-            $this->questions[$index]['mapping_status'] = $cpIds !== [] && $outcomeIds !== []
-                ? 'AUTO_MAPPED'
-                : 'PENDING_TEACHER';
+            $this->questions[$index]['mapping_pending_teacher'] = $cpIds === [] || $outcomeIds === [];
+            $this->questions[$index]['mapping_status'] = $this->questions[$index]['mapping_pending_teacher']
+                ? 'PENDING_TEACHER'
+                : 'AUTO_MAPPED';
         }
 
         $this->persistQuestionCache();
@@ -1069,6 +1071,7 @@ class QuestionDocxImport extends Component
             $question['mapping_cp_ids'] = [];
             $question['mapping_outcome_ids'] = [];
             $question['mapping_manual'] = false;
+            $question['mapping_pending_teacher'] = false;
             $question['mapping_status'] = 'NOT_MAPPED';
             $question['import_action'] = 'PUBLISH';
             $question['publish_on_import'] = true;
@@ -1299,6 +1302,7 @@ class QuestionDocxImport extends Component
             $questionRow['mapping_cp_ids'] = array_values($previewRow['mapping_cp_ids'] ?? []);
             $questionRow['mapping_outcome_ids'] = array_values($previewRow['mapping_outcome_ids'] ?? []);
             $questionRow['mapping_manual'] = (bool) ($previewRow['mapping_manual'] ?? false);
+            $questionRow['mapping_pending_teacher'] = (bool) ($previewRow['mapping_pending_teacher'] ?? false);
             foreach (['question_type', 'stem', 'difficulty', 'options', 'statements', 'matching_pairs', 'accepted_answers', 'table_rows', 'default_points', 'explanation', 'answer_key_confirmed', 'publish_on_import'] as $editableField) {
                 if (array_key_exists($editableField, $previewRow)) {
                     $questionRow[$editableField] = $previewRow[$editableField];
