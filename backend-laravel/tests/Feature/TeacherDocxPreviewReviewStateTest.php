@@ -1686,10 +1686,15 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame(0, $result['needs_repair']);
         $this->assertCount(35, $result['question_ids']);
         $this->assertSame(35, DB::table('question_docx_import_items')->count());
-        $this->assertSame(1, QuestionVersion::query()
+        $publishedVersion = QuestionVersion::query()
             ->whereIn('question_id', $result['question_ids'])
             ->where('status', 'PUBLISHED')
-            ->count());
+            ->sole();
+        $this->assertSame(1, DB::table('question_version_curriculum_mappings')
+            ->where('question_version_id', $publishedVersion->id)
+            ->where('mapping_role', 'CP')->count());
+        $this->assertSame(2, DB::table('question_version_tenant_outcome_mappings')
+            ->where('question_version_id', $publishedVersion->id)->count());
         $this->assertSame(34, QuestionVersion::query()
             ->whereIn('question_id', $result['question_ids'])
             ->where('status', 'DRAFT')
@@ -1815,6 +1820,32 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame(0, DB::table('question_version_structure_mappings')->where('question_version_id', $version->id)->count());
         $this->assertSame(1, DB::table('question_docx_import_batches')->count());
         $this->assertSame(1, DB::table('question_docx_import_items')->where('question_id', $version->question_id)->count());
+    }
+
+    public function test_question_bank_publication_returns_422_for_pending_teacher_mapping(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $this->actingAs($fixture['user']);
+
+        $result = $this->importDocxRows($fixture, [
+            $this->docxDraftRow([
+                'cp_ids' => [(string) \\Illuminate\\Support\\Str::uuid()],
+                'outcome_ids' => [],
+            ]),
+        ], 'pending-teacher-publication-blocked');
+        $version = $this->draftVersionFromImport($result);
+
+        $this->assertSame('DRAFT', $version->status);
+        $this->assertSame('PENDING_TEACHER', data_get($version->metadata, 'curriculum_mapping.status'));
+        $this->assertSame(0, DB::table('question_version_curriculum_mappings')
+            ->where('question_version_id', $version->id)->count());
+
+        Livewire::test(QuestionBank::class)
+            ->call('publishQuestion', $version->question_id)
+            ->assertStatus(422);
+
+        $this->assertSame('DRAFT', $version->fresh()->status);
+        $this->assertSame('DRAFT', $version->question()->firstOrFail()->status);
     }
 
     public function test_question_bank_single_save_accepts_valid_mapping_and_unmapped_question(): void
