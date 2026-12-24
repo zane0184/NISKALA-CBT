@@ -250,9 +250,9 @@ class QuestionDocxImportMappingValidationTest extends TestCase
             '->where(\'tenant_id\', (string) $assignment->tenant_id)',
             '->where(\'multi_curriculum_version_id\', $versionId)',
             "resource_path('curriculum/catalogs/mi-internal-tp-atp-v0.2.0.json')",
-            "\'id\' => \'catalog:\'.$itemId",
-            "\'parent_cp_id\' => null",
-            "\'origin\' => \'INTERNAL_CATALOG\'",
+            '\'id\' => \'catalog:\'.$itemId',
+            '\'parent_cp_id\' => null',
+            '\'origin\' => \'INTERNAL_CATALOG\'',
         ] as $contract) {
             $this->assertStringContainsString($contract, $draftMethod);
         }
