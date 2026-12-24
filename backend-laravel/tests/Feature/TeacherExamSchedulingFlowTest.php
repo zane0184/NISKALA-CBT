@@ -146,7 +146,7 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $this->assertStringContainsString('wire:model.live="mappingCpSelections.{{ $index }}"', $view);
         $this->assertStringContainsString('wire:model.live="mappingOutcomeSelections.{{ $index }}"', $view);
         $this->assertStringContainsString('@if(empty($curriculumCpOptions))', $view);
-        $this->assertStringContainsString('@elseif(empty($curriculumOutcomeOptions))', $view);
+        $this->assertStringContainsString('@elseif(empty($curriculumOutcomeOptions) && empty($curriculumOutcomeDraftOptions))', $view);
         $this->assertStringNotContainsString('<select multiple', $view);
         $this->assertMatchesRegularExpression('/<select\\b(?=[^>]*wire:model\\.live="mappingCpSelections\\.\\{\\{ \\$index \\}\\}")/s', $view);
         $this->assertMatchesRegularExpression('/<select\\b(?=[^>]*wire:model\\.live="mappingOutcomeSelections\\.\\{\\{ \\$index \\}\\}")/s', $view);
@@ -199,7 +199,7 @@ class TeacherExamSchedulingFlowTest extends TestCase
         $this->assertStringContainsString('wire:model.live="mappingCpSelections.{{ $index }}"', $view);
         $this->assertStringContainsString('wire:model.live="mappingOutcomeSelections.{{ $index }}"', $view);
         $this->assertStringContainsString('@if(empty($curriculumCpOptions))', $view);
-        $this->assertStringContainsString('@elseif(empty($curriculumOutcomeOptions))', $view);
+        $this->assertStringContainsString('@elseif(empty($curriculumOutcomeOptions) && empty($curriculumOutcomeDraftOptions))', $view);
         $this->assertStringNotContainsString('<select multiple', $view);
     }
 
