@@ -215,10 +215,10 @@ class QuestionDocxImportMappingValidationTest extends TestCase
 
         $this->assertStringContainsString('TenantLearningOutcome::withoutGlobalScopes()', $method);
         $this->assertStringContainsString("->whereNull('deleted_at')", $method);
-        $this->assertStringContainsString("->where('tenant_id', (string) $assignment->tenant_id)", $method);
-        $this->assertStringContainsString("->whereIn('parent_cp_id', $allCpIds)", $method);
-        $this->assertStringContainsString("->orWhereIn('parent_tp_id', $parentTpIds)", $method);
-        $this->assertStringContainsString("->whereIn('outcome_type', ['TP', 'ATP'])", $method);
+        $this->assertStringContainsString('->where(\'tenant_id\', (string) $assignment->tenant_id)', $method);
+        $this->assertStringContainsString('->whereIn(\'parent_cp_id\', $allCpIds)', $method);
+        $this->assertStringContainsString('->orWhereIn(\'parent_tp_id\', $parentTpIds)', $method);
+        $this->assertStringContainsString('->whereIn(\'outcome_type\', [\'TP\', \'ATP\'])', $method);
         $this->assertStringNotContainsString('TenantLearningOutcome::create(', $method);
         $this->assertStringNotContainsString('publisher', strtolower($method));
     }
