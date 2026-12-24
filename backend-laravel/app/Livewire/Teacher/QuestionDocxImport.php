@@ -612,6 +612,17 @@ class QuestionDocxImport extends Component
      * @param array<int, array<string, mixed>> $outcomes
      * @return array<string, mixed>|null
      */
+    /**
+     * Return a candidate only when exactly one strict, validated option exists.
+     *
+     * @param array<int, array<string, mixed>> $options
+     * @return array<string, mixed>|null
+     */
+    private function uniqueOption(array $options): ?array
+    {
+        return count($options) === 1 ? $options[0] : null;
+    }
+
     private function uniqueOutcomeForCp(array $outcomes, string $cpId): ?array
     {
         if ($cpId === '') {
@@ -637,38 +648,39 @@ class QuestionDocxImport extends Component
             $this->mappingOutcomeSelections = [];
             return;
         }
-        $resolver = app(CurriculumAutoMappingResolver::class);
+
         $choices = $this->curriculumChoicesForPreview();
         $draftChoices = $this->draftCurriculumChoicesForPreview();
         $this->curriculumCpOptions = $choices['cp_options'];
         $this->curriculumOutcomeOptions = $choices['outcome_options'];
         $this->curriculumCpDraftOptions = $draftChoices['cp_draft_options'] ?? [];
         $this->curriculumOutcomeDraftOptions = $draftChoices['outcome_draft_options'] ?? [];
-        $allowedCpIds = collect($this->curriculumCpOptions)->concat($this->curriculumCpDraftOptions)->pluck('id')->all();
-        $allowedOutcomeIds = collect($this->curriculumOutcomeOptions)->concat($this->curriculumOutcomeDraftOptions)->pluck('id')->all();
+        $allOutcomeOptions = collect($this->curriculumOutcomeOptions)
+            ->concat($this->curriculumOutcomeDraftOptions)
+            ->values()
+            ->all();
+        $allowedCpIds = collect($this->curriculumCpOptions)
+            ->concat($this->curriculumCpDraftOptions)
+            ->pluck('id')
+            ->map('strval')
+            ->all();
 
         foreach ($this->questions as $index => $question) {
             if (!empty($question['mapping_manual'])) {
-                // Manual selections are authoritative while they remain in
-                // the current assignment's validated option set.
+                // Explicit teacher choices remain authoritative. Keep the
+                // original request for fail-closed PENDING_TEACHER handling,
+                // while exposing only currently valid selections in the UI.
                 $requestedCpIds = $this->normalizeMappingIds($question['mapping_cp_ids'] ?? []);
                 $requestedOutcomeIds = $this->normalizeMappingIds($question['mapping_outcome_ids'] ?? []);
                 $validCpIds = $this->normalizeMappingIds(array_intersect($requestedCpIds, $allowedCpIds));
                 $validOutcomeIds = $this->normalizeMappingIds(array_filter(
                     $requestedOutcomeIds,
-                    fn (string $id): bool => collect($this->curriculumOutcomeOptions)->concat($this->curriculumOutcomeDraftOptions)->contains(
+                    fn (string $id): bool => collect($allOutcomeOptions)->contains(
                         fn (array $row): bool => (string) $row['id'] === $id
                             && in_array((string) ($row['parent_cp_id'] ?? ''), $validCpIds, true)
                     )
                 ));
 
-                // Keep the teacher's original request in the server-side import
-                // payload so an invalid/partial manual pair is recorded as
-                // PENDING_TEACHER by the importer, never silently downgraded to
-                // NOT_MAPPED. Dropdowns expose only currently validated choices.
-                // When a CP is present, discard TP/ATP values whose parent does
-                // not match a validated selected CP. With no CP, retain an
-                // outcome-only request as an unresolved partial pair.
                 $this->questions[$index]['mapping_cp_ids'] = $requestedCpIds;
                 $this->questions[$index]['mapping_outcome_ids'] = $requestedCpIds === []
                     ? $requestedOutcomeIds
@@ -678,42 +690,40 @@ class QuestionDocxImport extends Component
                 $this->questions[$index]['mapping_status'] = 'MANUAL_SELECTION';
                 continue;
             }
-            // The question row in the server-side batch cache is canonical.
-            // Keep an already-resolved pair when it is still present in the
-            // current assignment's validated options; a render/hydrate cycle
-            // must not erase it merely because a resolver query is transiently
-            // empty or the Livewire dropdown properties were reinitialized.
+
+            // Only strict, validated options may be auto-mapped. Draft/local
+            // options remain visible for teacher selection but are not silently
+            // promoted to MAPPED by a heuristic.
             $requestedCpIds = $this->normalizeMappingIds($question['mapping_cp_ids'] ?? []);
             $requestedOutcomeIds = $this->normalizeMappingIds($question['mapping_outcome_ids'] ?? []);
             $cpIds = $this->normalizeMappingIds(array_intersect($requestedCpIds, $allowedCpIds));
-            $outcomeIds = $this->normalizeMappingIds(array_filter(
+            $cpIds = count($cpIds) === 1 ? $cpIds : [];
+
+            $validOutcomeIds = $this->normalizeMappingIds(array_filter(
                 $requestedOutcomeIds,
-                fn (string $id): bool => collect($this->curriculumOutcomeOptions)->concat($this->curriculumOutcomeDraftOptions)->contains(
+                fn (string $id): bool => collect($this->curriculumOutcomeOptions)->contains(
                     fn (array $row): bool => (string) $row['id'] === $id
-                        && in_array((string) ($row['parent_cp_id'] ?? ''), $cpIds, true)
+                        && count($cpIds) === 1
+                        && (string) ($row['parent_cp_id'] ?? '') === $cpIds[0]
                 )
             ));
+            $outcomeIds = count($validOutcomeIds) === 1 ? $validOutcomeIds : [];
 
-            if ($cpIds === [] || $outcomeIds === []) {
-                $resolved = $resolver->resolveValidated($assignment,
-                    trim((string) ($question['stem'] ?? '') . ' ' . (string) data_get($question, 'stimulus.content', '')));
-                $resolvedCpIds = $this->normalizeMappingIds($resolved['cp_ids'] ?? []);
-                $resolvedOutcomeIds = $this->normalizeMappingIds($resolved['outcome_ids'] ?? []);
-                $resolvedCpIds = $this->normalizeMappingIds(array_intersect($resolvedCpIds, $allowedCpIds));
-                $resolvedOutcomeIds = $this->normalizeMappingIds(array_filter(
-                    $resolvedOutcomeIds,
-                    fn (string $id): bool => collect($this->curriculumOutcomeOptions)->contains(
-                        fn (array $row): bool => (string) $row['id'] === $id
-                            && in_array((string) ($row['parent_cp_id'] ?? ''), $resolvedCpIds, true)
-                    )
-                ));
-                if ($resolvedCpIds !== []) {
-                    // CP matching is independently useful when several
-                    // TP/ATP candidates remain ambiguous. Preserve the
-                    // validated CP in the preview while leaving the outcome
-                    // dropdown empty until a teacher resolves the ambiguity.
-                    $cpIds = $resolvedCpIds;
-                    $outcomeIds = $resolvedOutcomeIds;
+            // No text similarity/ranking is used here: when multiple CPs or
+            // TP/ATP rows remain, guessing would risk cross-curriculum mapping.
+            // A sole validated CP is selected deterministically; then a sole
+            // validated TP/ATP linked to that CP is selected deterministically.
+            if ($cpIds === []) {
+                $uniqueCp = $this->uniqueOption($this->curriculumCpOptions);
+                if ($uniqueCp) {
+                    $cpIds = [(string) $uniqueCp['id']];
+                }
+            }
+
+            if (count($cpIds) === 1 && $outcomeIds === []) {
+                $uniqueOutcome = $this->uniqueOutcomeForCp($this->curriculumOutcomeOptions, $cpIds[0]);
+                if ($uniqueOutcome) {
+                    $outcomeIds = [(string) $uniqueOutcome['id']];
                 }
             }
 
@@ -722,8 +732,10 @@ class QuestionDocxImport extends Component
             $this->mappingCpSelections[$index] = $cpIds[0] ?? '';
             $this->mappingOutcomeSelections[$index] = $outcomeIds[0] ?? '';
             $this->questions[$index]['mapping_status'] = $cpIds !== [] && $outcomeIds !== []
-                ? 'AUTO_MAPPED' : ($cpIds !== [] || $outcomeIds !== [] ? 'PENDING_TEACHER' : 'NOT_MAPPED');
+                ? 'AUTO_MAPPED'
+                : 'PENDING_TEACHER';
         }
+
         $this->persistQuestionCache();
     }
 
