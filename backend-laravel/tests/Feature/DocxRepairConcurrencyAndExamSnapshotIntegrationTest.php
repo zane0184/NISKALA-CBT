@@ -209,7 +209,7 @@ class DocxRepairConcurrencyAndExamSnapshotIntegrationTest extends TestCase
                 'multi_learning_outcome_id' => $mapping['cp']->id,
                 'mapping_role' => 'CP',
             ]);
-            $this->assertDatabaseHas('question_version_curriculum_mappings', [
+            $this->assertDatabaseHas('question_version_tenant_outcome_mappings', [
                 'question_version_id' => $publishedVersion->id,
                 'tenant_learning_outcome_id' => $mapping['tp']->id,
                 'mapping_role' => 'TP',
