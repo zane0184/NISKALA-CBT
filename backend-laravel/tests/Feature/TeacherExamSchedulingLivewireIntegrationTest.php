@@ -1025,6 +1025,222 @@ class TeacherExamSchedulingLivewireIntegrationTest extends TestCase
     }
 
 
+
+    public function test_reprovisioning_preserves_tp_atp_and_structure_mapping_sentinels(): void
+    {
+        $systemTenant = Tenant::create([
+            'id' => Tenant::SYSTEM_TENANT_ID,
+            'name' => 'System Global',
+            'code' => Tenant::SYSTEM_TENANT_CODE,
+        ]);
+        $tenant = Tenant::query()->whereKey(TenantContext::resolveDefaultTenantId())->firstOrFail();
+        $context = new TenantContext();
+        $context->setTenantId($tenant->id);
+        $this->app->instance(TenantContext::class, $context);
+
+        $this->seed(\Database\Seeders\DatabaseSeeder::class);
+        $this->seed(\Database\Seeders\MadrasahIbtidaiyahMasterCpSeeder::class);
+        $this->seed(\Database\Seeders\MadrasahIbtidaiyahKbcMasterSeeder::class);
+
+        $version = MultiCurriculumVersion::query()
+            ->where('version_code', 'KMA-1503-2025')
+            ->firstOrFail();
+        $registration = TenantCurriculumRegistration::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('multi_curriculum_version_id', $version->id)
+            ->where('status', 'ACTIVE')
+            ->firstOrFail();
+        $phaseNode = MultiCurriculumStructure::query()
+            ->where('multi_curriculum_version_id', $version->id)
+            ->where('node_type', 'PHASE')
+            ->where('code', 'FASE_C')
+            ->firstOrFail();
+        $subjectNode = MultiCurriculumStructure::query()
+            ->where('multi_curriculum_version_id', $version->id)
+            ->where('node_type', 'SUBJECT')
+            ->where('code', 'FASE_C_MATEMATIKA')
+            ->firstOrFail();
+        $candidateCp = MultiLearningOutcome::query()
+            ->where('multi_curriculum_structure_id', $subjectNode->id)
+            ->where('outcome_type', 'CP')
+            ->where('status', 'DRAFT')
+            ->firstOrFail();
+
+        $user = User::factory()->create(['is_active' => true]);
+        $profile = TeacherProfile::create([
+            'user_id' => $user->id,
+            'employment_status' => 'HONORER',
+            'nik' => (string) random_int(1000000000000000, 9999999999999999),
+            'employee_identifier' => (string) random_int(1000000000000000, 9999999999999999),
+            'full_name' => 'Guru Sentinel TP ATP',
+        ]);
+        $phase = Phase::factory()->create(['curriculum_id' => Curriculum::factory()->create()->id]);
+        $phase->forceFill(['code' => 'FASE_C'])->save();
+        $grade = GradeLevel::factory()->create(['phase_id' => $phase->id, 'name' => 'Kelas 5', 'level' => 5]);
+        $year = AcademicYear::factory()->create(['name' => '2026/2027']);
+        $semester = Semester::create([
+            'academic_year_id' => $year->id,
+            'term' => 'GANJIL',
+            'is_active' => true,
+        ]);
+        $subject = Subject::factory()->create(['name' => 'Matematika', 'code' => 'MATEMATIKA']);
+        $rombel = Rombel::factory()->create([
+            'academic_year_id' => $year->id,
+            'grade_level_id' => $grade->id,
+            'name' => 'V-SENTINEL-TP-ATP',
+        ]);
+        $assignment = TeacherSubjectAssignment::create([
+            'teacher_profile_id' => $profile->id,
+            'subject_id' => $subject->id,
+            'rombel_id' => $rombel->id,
+            'academic_year_id' => $year->id,
+            'semester_id' => $semester->id,
+            'status' => 'ACTIVE',
+            'starts_at' => now()->subDay()->toDateString(),
+            'ends_at' => now()->addMonth()->toDateString(),
+            'created_by' => $user->id,
+            'tenant_curriculum_registration_id' => $registration->id,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $systemTenant->id,
+            'curriculum_context_snapshot' => [
+                'status' => 'ACTIVE',
+                'phase' => ['code' => 'C'],
+                'grade' => ['level' => 5],
+                'curriculum_version_id' => $version->id,
+                'curriculum_owner_id' => $systemTenant->id,
+                'subject' => ['official_structure_id' => $subjectNode->id],
+            ],
+        ]);
+
+        $frameworkNodes = [];
+        foreach (['PANCA_CINTA', 'PM_PRINCIPLE', 'DIMENSI_PROFIL_LULUSAN'] as $roleName) {
+            $frameworkNodes[$roleName] = MultiCurriculumStructure::create([
+                'tenant_id' => $systemTenant->id,
+                'multi_curriculum_version_id' => $version->id,
+                'parent_id' => $phaseNode->id,
+                'node_type' => $roleName,
+                'code' => $roleName . '_SENTINEL_' . strtoupper(substr((string) $assignment->id, 0, 8)),
+                'title' => $roleName . ' sentinel structure',
+                'status' => 'ACTIVE',
+                'source_id' => $version->source_id,
+                'is_official' => true,
+                'is_editable' => false,
+                'metadata' => ['fixture_only' => true, 'sentinel' => true],
+            ]);
+        }
+
+        $tp = TenantLearningOutcome::create([
+            'tenant_id' => $tenant->id,
+            'tenant_curriculum_registration_id' => $registration->id,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $systemTenant->id,
+            'subject_id' => $subject->id,
+            'multi_curriculum_structure_id' => $subjectNode->id,
+            'teacher_subject_assignment_id' => $assignment->id,
+            'academic_year_id' => $year->id,
+            'semester_id' => $semester->id,
+            'parent_cp_id' => $candidateCp->id,
+            'outcome_type' => 'TP',
+            'code' => 'TP-SENTINEL-' . strtoupper(substr((string) $assignment->id, 0, 8)),
+            'title' => 'Sentinel tujuan pembelajaran',
+            'description' => 'Must survive idempotent provisioning.',
+            'sequence_number' => 901,
+            'is_current' => true,
+            'status' => 'PUBLISHED',
+            'author_user_id' => $user->id,
+            'metadata' => ['sentinel' => true, 'fixture_only' => true],
+        ]);
+        $atp = TenantLearningOutcome::create([
+            'tenant_id' => $tenant->id,
+            'tenant_curriculum_registration_id' => $registration->id,
+            'multi_curriculum_version_id' => $version->id,
+            'curriculum_owner_id' => $systemTenant->id,
+            'subject_id' => $subject->id,
+            'multi_curriculum_structure_id' => $subjectNode->id,
+            'teacher_subject_assignment_id' => $assignment->id,
+            'academic_year_id' => $year->id,
+            'semester_id' => $semester->id,
+            'parent_cp_id' => $candidateCp->id,
+            'parent_tp_id' => $tp->id,
+            'outcome_type' => 'ATP',
+            'code' => 'ATP-SENTINEL-' . strtoupper(substr((string) $assignment->id, 0, 8)),
+            'title' => 'Sentinel alur tujuan pembelajaran',
+            'description' => 'Must survive idempotent provisioning.',
+            'sequence_number' => 902,
+            'is_current' => true,
+            'status' => 'PUBLISHED',
+            'author_user_id' => $user->id,
+            'metadata' => ['sentinel' => true, 'fixture_only' => true],
+        ]);
+
+        $sentinelMappingIds = [];
+        foreach ([$tp, $atp] as $outcome) {
+            foreach ($frameworkNodes as $roleName => $node) {
+                $mapping = \App\Models\LearningOutcomeStructureMapping::create([
+                    'tenant_id' => $tenant->id,
+                    'tenant_learning_outcome_id' => $outcome->id,
+                    'teacher_subject_assignment_id' => $assignment->id,
+                    'tenant_curriculum_registration_id' => $registration->id,
+                    'multi_curriculum_version_id' => $version->id,
+                    'curriculum_owner_id' => $systemTenant->id,
+                    'multi_curriculum_structure_id' => $node->id,
+                    'mapping_role' => $roleName,
+                    'weight' => 1,
+                    'created_by' => $user->id,
+                    'metadata' => ['sentinel' => true, 'fixture_only' => true],
+                ]);
+                $sentinelMappingIds[] = (string) $mapping->id;
+            }
+        }
+
+        $sentinelOutcomeIds = [(string) $tp->id, (string) $atp->id];
+        $outcomeCountBefore = TenantLearningOutcome::withoutGlobalScopes()
+            ->where('tenant_id', $tenant->id)
+            ->count();
+        $mappingCountBefore = DB::table('tenant_learning_outcome_structure_mappings')
+            ->where('tenant_id', $tenant->id)
+            ->count();
+
+        // Re-run the complete local provisioning chain and both curriculum
+        // seeders. Existing teacher-authored TP/ATP projections are not disposable.
+        $this->seed(\Database\Seeders\DatabaseSeeder::class);
+        $this->seed(\Database\Seeders\MadrasahIbtidaiyahMasterCpSeeder::class);
+        $this->seed(\Database\Seeders\MadrasahIbtidaiyahKbcMasterSeeder::class);
+
+        $this->assertSame(
+            $outcomeCountBefore,
+            TenantLearningOutcome::withoutGlobalScopes()->where('tenant_id', $tenant->id)->count()
+        );
+        $this->assertSame(
+            $mappingCountBefore,
+            DB::table('tenant_learning_outcome_structure_mappings')->where('tenant_id', $tenant->id)->count()
+        );
+        foreach ([$tp, $atp] as $sentinel) {
+            $this->assertDatabaseHas('tenant_learning_outcomes', [
+                'id' => $sentinel->id,
+                'tenant_id' => $tenant->id,
+                'parent_cp_id' => $candidateCp->id,
+                'parent_tp_id' => $sentinel->outcome_type === 'ATP' ? $tp->id : null,
+                'status' => 'PUBLISHED',
+            ]);
+        }
+        $this->assertSame(
+            $sentinelMappingIds,
+            DB::table('tenant_learning_outcome_structure_mappings')
+                ->whereIn('tenant_learning_outcome_id', $sentinelOutcomeIds)
+                ->orderBy('id')
+                ->pluck('id')
+                ->map('strval')
+                ->all()
+        );
+        $this->assertSame(
+            6,
+            DB::table('tenant_learning_outcome_structure_mappings')
+                ->whereIn('tenant_learning_outcome_id', $sentinelOutcomeIds)
+                ->count()
+        );
+    }
+
     /**
      * Create an isolated, checksum-verified synthetic source for this test only.
      * The fixture is not a government artifact and never mutates generated DRAFT candidates.
