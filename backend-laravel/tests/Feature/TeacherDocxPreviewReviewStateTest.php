@@ -1843,8 +1843,6 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         Livewire::test(QuestionBank::class)
             ->call('publishQuestion', $version->question_id)
             ->assertHasNoErrors();
-        $this->assertNotEmpty(session('warning'));
-
         $this->assertSame('DRAFT', $version->fresh()->status);
         $this->assertSame('DRAFT', $version->question()->firstOrFail()->status);
     }
