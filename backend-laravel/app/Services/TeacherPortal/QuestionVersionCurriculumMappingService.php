@@ -231,54 +231,73 @@ class QuestionVersionCurriculumMappingService
             }
             $subjectStructureId = (string) $subjectStructure->id;
 
+            // Manual dropdown selections may reference any local CP row for
+            // this exact curriculum owner/version/subject node. Provenance and
+            // checksum remain audit metadata, never a save-time visibility gate.
             $cps = MultiLearningOutcome::query()
                 ->where('tenant_id', $registration->curriculum_owner_id)
                 ->where('multi_curriculum_version_id', $registration->multi_curriculum_version_id)
                 ->where('multi_curriculum_structure_id', $subjectStructureId)
                 ->whereIn('id', $cpIds)
                 ->where('outcome_type', 'CP')
-                ->where('status', 'ACTIVE')
-                ->where('is_official', true)
-                ->where('is_editable', false)
                 ->with('source')
                 ->get();
 
             if ($cps->count() !== count($cpIds)) {
                 throw ValidationException::withMessages([
-                    'selectedCpIds' => 'CP harus berasal dari registry resmi untuk mapel dan fase pada penugasan ini.',
+                    'selectedCpIds' => 'CP tidak tersedia pada tenant, mapel, dan fase penugasan aktif.',
                 ]);
             }
 
-            foreach ($cps as $cp) {
-                if (!$cp->source
-                    || $cp->source->verification_status !== 'ARTIFACT_CHECKSUM_VERIFIED'
-                    || !$cp->source->checksum_sha256
-                    || !$cp->source_checksum
-                    || !hash_equals((string) $cp->source->checksum_sha256, (string) $cp->source_checksum)) {
-                    throw ValidationException::withMessages([
-                        'selectedCpIds' => 'Sumber atau checksum CP belum terverifikasi. CP ini tidak dapat dipetakan ke soal.',
-                    ]);
-                }
-            }
+            $selectedCpIds = $cps->pluck('id')->map('strval')->all();
+            $assignment->loadMissing(['rombel.gradeLevel.phase']);
+            $gradeLevel = (int) ($assignment->rombel?->gradeLevel?->level ?? 0);
+            $phaseCode = strtoupper((string) ($assignment->rombel?->gradeLevel?->phase?->code ?? data_get($curriculumContext, 'phase.code', '')));
+            $phaseCode = preg_replace('/[^A-Z0-9]/', '', $phaseCode) ?? '';
+            $phaseCode = preg_replace('/^FASE/', '', $phaseCode) ?? '';
 
-            $outcomes = TenantLearningOutcome::query()
+            // Include existing local TP/ATP rows (including drafts and master
+            // rows not yet projected to an assignment). Their parent CP must
+            // be one of the CPs above; tenant, subject and nullable snapshot
+            // dimensions remain constrained to this active assignment.
+            $outcomes = TenantLearningOutcome::withoutGlobalScopes()
                 ->where('tenant_id', $tenantId)
-                ->where('teacher_subject_assignment_id', $assignment->id)
-                ->where(fn ($query) => $query
-                    ->where('tenant_curriculum_registration_id', $registration->id)
-                    ->orWhereNull('tenant_curriculum_registration_id'))
-                ->where('multi_curriculum_version_id', $registration->multi_curriculum_version_id)
-                ->where('curriculum_owner_id', $registration->curriculum_owner_id)
-                ->whereIn('id', $outcomeIds)
+                ->where('subject_id', (string) $assignment->subject_id)
+                ->whereIn('parent_cp_id', $selectedCpIds)
                 ->whereIn('outcome_type', ['TP', 'ATP'])
-                ->where('status', 'PUBLISHED')
-                ->where('is_current', true)
+                ->where(fn ($query) => $query->whereNull('teacher_subject_assignment_id')
+                    ->orWhere('teacher_subject_assignment_id', $assignment->id))
+                ->where(fn ($query) => $query->whereNull('tenant_curriculum_registration_id')
+                    ->orWhere('tenant_curriculum_registration_id', $registration->id))
+                ->where(fn ($query) => $query->whereNull('multi_curriculum_version_id')
+                    ->orWhere('multi_curriculum_version_id', $registration->multi_curriculum_version_id))
+                ->where(fn ($query) => $query->whereNull('curriculum_owner_id')
+                    ->orWhere('curriculum_owner_id', $registration->curriculum_owner_id))
+                ->where(fn ($query) => $query->whereNull('multi_curriculum_structure_id')
+                    ->orWhere('multi_curriculum_structure_id', $subjectStructureId))
+                ->whereIn('id', $outcomeIds)
                 ->with(['parentCp.source', 'structureMappings.structure.source'])
-                ->get();
+                ->get()
+                ->filter(function (TenantLearningOutcome $outcome) use ($gradeLevel, $phaseCode): bool {
+                    $metadataGrade = strtoupper((string) data_get($outcome->metadata, 'grade_level', ''));
+                    $metadataPhase = strtoupper((string) (data_get($outcome->metadata, 'phase_code') ?: data_get($outcome->metadata, 'phase', '')));
+                    $metadataPhase = preg_replace('/[^A-Z0-9]/', '', $metadataPhase) ?? '';
+                    $metadataPhase = preg_replace('/^FASE/', '', $metadataPhase) ?? '';
+
+                    if ($gradeLevel > 0 && $metadataGrade !== ''
+                        && !in_array($metadataGrade, [(string) $gradeLevel, 'MI_'.$gradeLevel], true)) {
+                        return false;
+                    }
+                    if ($phaseCode !== '' && $metadataPhase !== '' && $metadataPhase !== $phaseCode) {
+                        return false;
+                    }
+
+                    return true;
+                })->values();
 
             if ($outcomes->count() !== count($outcomeIds)) {
                 throw ValidationException::withMessages([
-                    'selectedOutcomeIds' => 'TP/ATP harus sudah dipublikasikan dan berasal dari penugasan aktif ini.',
+                    'selectedOutcomeIds' => 'TP/ATP tidak tersedia untuk tenant, mapel, fase, dan CP terpilih.',
                 ]);
             }
 
@@ -290,37 +309,9 @@ class QuestionVersionCurriculumMappingService
                     ]);
                 }
 
-                if ($outcome->structureMappings->isEmpty()) {
-                    throw ValidationException::withMessages([
-                        'selectedOutcomeIds' => 'TP/ATP terpilih belum memiliki pemetaan Panca Cinta, Pembelajaran Mendalam, dan dimensi profil lulusan.',
-                    ]);
-                }
+                // Framework mappings are optional metadata for local/draft
+                // curriculum rows. Their absence must not block saving a draft.
 
-                $verifiedFrameworkRoles = [];
-                foreach ($outcome->structureMappings as $frameworkMapping) {
-                    $node = $frameworkMapping->structure;
-                    if (!$node
-                        || (string) $node->tenant_id !== (string) $registration->curriculum_owner_id
-                        || (string) $node->multi_curriculum_version_id !== (string) $registration->multi_curriculum_version_id
-                        || !$node->is_official || $node->is_editable
-                        || (string) $frameworkMapping->mapping_role !== (string) $node->node_type
-                        || !$node->source
-                        || !in_array($node->source->verification_status, ['METADATA_VERIFIED', 'ARTIFACT_CHECKSUM_VERIFIED'], true)) {
-                        throw ValidationException::withMessages([
-                            'selectedOutcomeIds' => 'Pemetaan KBC/PM/profil lulusan pada TP/ATP tidak memiliki provenance resmi yang valid.',
-                        ]);
-                    }
-
-                    $verifiedFrameworkRoles[] = (string) $frameworkMapping->mapping_role;
-                }
-
-                foreach (['PANCA_CINTA', 'PM_PRINCIPLE', 'DIMENSI_PROFIL_LULUSAN'] as $requiredRole) {
-                    if (!in_array($requiredRole, $verifiedFrameworkRoles, true)) {
-                        throw ValidationException::withMessages([
-                            'selectedOutcomeIds' => 'Setiap TP/ATP terpilih wajib memiliki ketiga role framework resmi yang terverifikasi: PANCA_CINTA, PM_PRINCIPLE, dan DIMENSI_PROFIL_LULUSAN.',
-                        ]);
-                    }
-                }
             }
 
             $material = null;
@@ -430,17 +421,16 @@ class QuestionVersionCurriculumMappingService
 
             $frameworkNodes = $outcomes
                 ->flatMap(fn (TenantLearningOutcome $outcome) => $outcome->structureMappings)
+                ->filter(function ($mapping) use ($registration): bool {
+                    $node = $mapping->structure;
+
+                    return $node
+                        && (string) $node->tenant_id === (string) $registration->curriculum_owner_id
+                        && (string) $node->multi_curriculum_version_id === (string) $registration->multi_curriculum_version_id
+                        && (string) $mapping->mapping_role === (string) $node->node_type;
+                })
                 ->unique('multi_curriculum_structure_id')
                 ->values();
-
-            $frameworkRoles = $frameworkNodes->pluck('mapping_role')->unique()->all();
-            foreach (['PANCA_CINTA', 'PM_PRINCIPLE', 'DIMENSI_PROFIL_LULUSAN'] as $requiredRole) {
-                if (!in_array($requiredRole, $frameworkRoles, true)) {
-                    throw ValidationException::withMessages([
-                        'selectedOutcomeIds' => 'Pemetaan soal wajib membawa nilai Panca Cinta, prinsip Pembelajaran Mendalam, dan dimensi profil lulusan.',
-                    ]);
-                }
-            }
 
             foreach ($frameworkNodes as $mapping) {
                 QuestionVersionStructureMapping::query()->create([
