@@ -454,14 +454,17 @@
                             @else
                                 <p class="text-[11px] text-slate-500">Belum ada CP lokal yang cocok dengan tenant, mapel, dan fase penugasan aktif. Soal tetap dapat disimpan tanpa pemetaan.</p>
                             @endif
-                        @elseif(empty($curriculumOutcomeOptions))
-                            @if(!empty($curriculumOutcomeDraftOptions))
-                                <p class="text-[11px] text-amber-700">TP/ATP lokal tersedia untuk CP terpilih. Jika CP dan TP/ATP dipilih lengkap serta lolos validasi tenant, mapel, dan fase, pemetaan disimpan sebagai MAPPED; jika belum lengkap atau tidak valid, statusnya PENDING_TEACHER.</p>
+                        @elseif(filled($mappingCpSelections[$index] ?? ''))
+                            @php($selectedCpOutcomeCount = collect($curriculumOutcomeOptions)->concat($curriculumOutcomeDraftOptions)->filter(fn ($row) => (string) ($row['parent_cp_id'] ?? '') === (string) $mappingCpSelections[$index])->count())
+                            @if($selectedCpOutcomeCount === 0)
+                                <p class="text-[11px] text-amber-700">CP terpilih tersedia, tetapi belum ada TP/ATP lokal yang terhubung dengan CP ini untuk penugasan, mapel, dan fase aktif. Pemetaan tetap PENDING_TEACHER sampai Guru memilih pasangan lokal yang valid.</p>
                             @else
-                                <p class="text-[11px] text-slate-500">CP tersedia, tetapi belum ada TP/ATP lokal yang terhubung dengan CP terpilih pada penugasan aktif.</p>
+                                <p class="text-[11px] text-slate-500">{{ $selectedCpOutcomeCount }} kandidat TP/ATP lokal terhubung dengan CP terpilih. Satu kandidat akan dipilih otomatis; jika lebih dari satu, Guru menentukan pilihan. Pasangan yang tidak valid tetap PENDING_TEACHER.</p>
                             @endif
+                        @elseif(empty($curriculumOutcomeOptions) && empty($curriculumOutcomeDraftOptions))
+                            <p class="text-[11px] text-slate-500">CP tersedia, tetapi belum ada record TP/ATP lokal yang cocok dengan tenant, mapel, fase, dan relasi CP/parent penugasan aktif.</p>
                         @else
-                            <p class="text-[11px] text-slate-500">CP resmi dan TP/ATP tersedia untuk mapel/fase ini. Label TP/ATP menampilkan asal data dan status publikasinya; Guru dapat mengubah pilihan untuk setiap butir soal.</p>
+                            <p class="text-[11px] text-slate-500">Pilih CP untuk melihat kandidat TP/ATP yang terhubung. Label menampilkan asal data dan status publikasinya.</p>
                         @endif
                     </div>
 
