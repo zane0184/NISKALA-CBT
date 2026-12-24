@@ -562,8 +562,29 @@ class CurriculumAutoMappingResolver
         // snapshots are accepted only inside this tenant and assignment.
         $localOutcomes = TenantLearningOutcome::withoutGlobalScopes()
             ->where('tenant_id', (string) $assignment->tenant_id)
-            ->where('subject_id', (string) $assignment->subject_id)
-            ->whereIn('parent_cp_id', $allCpIds)
+            ->where(fn ($query) => $query->where('subject_id', (string) $assignment->subject_id)
+                ->orWhere(fn ($assignmentOwned) => $assignmentOwned
+                    ->whereNull('subject_id')
+                    ->where('teacher_subject_assignment_id', (string) $assignment->id)))
+            ->where(fn ($query) => $query->whereIn('parent_cp_id', $allCpIds)
+                // Some legacy ATP rows inherit their CP through parent_tp_id.
+                // Accept that relation only when the parent TP has this same
+                // tenant, subject, assignment, registration, version and node.
+                ->orWhereHas('parentTp', function ($parent) use ($assignment, $registrationId, $versionId, $ownerId, $subjectNode, $allCpIds): void {
+                    $parent->where('tenant_id', (string) $assignment->tenant_id)
+                        ->where('subject_id', (string) $assignment->subject_id)
+                        ->whereIn('parent_cp_id', $allCpIds)
+                        ->where(fn ($scope) => $scope->whereNull('teacher_subject_assignment_id')
+                            ->orWhere('teacher_subject_assignment_id', (string) $assignment->id))
+                        ->where(fn ($scope) => $scope->whereNull('tenant_curriculum_registration_id')
+                            ->orWhere('tenant_curriculum_registration_id', $registrationId))
+                        ->where(fn ($scope) => $scope->whereNull('multi_curriculum_version_id')
+                            ->orWhere('multi_curriculum_version_id', $versionId))
+                        ->where(fn ($scope) => $scope->whereNull('curriculum_owner_id')
+                            ->orWhere('curriculum_owner_id', $ownerId))
+                        ->where(fn ($scope) => $scope->whereNull('multi_curriculum_structure_id')
+                            ->orWhere('multi_curriculum_structure_id', $subjectNode->id));
+                }))
             ->whereIn('outcome_type', ['TP', 'ATP'])
             ->where(fn ($query) => $query->whereNull('teacher_subject_assignment_id')
                 ->orWhere('teacher_subject_assignment_id', (string) $assignment->id))
@@ -575,6 +596,7 @@ class CurriculumAutoMappingResolver
                 ->orWhere('curriculum_owner_id', $ownerId))
             ->where(fn ($query) => $query->whereNull('multi_curriculum_structure_id')
                 ->orWhere('multi_curriculum_structure_id', $subjectNode->id))
+            ->with('parentTp')
             ->orderBy('sequence_number')
             ->orderBy('code')
             ->get()
@@ -608,7 +630,7 @@ class CurriculumAutoMappingResolver
                 ->reject(fn (TenantLearningOutcome $outcome): bool => in_array((string) $outcome->id, $validatedOutcomeIds, true))
                 ->map(fn (TenantLearningOutcome $outcome): array => [
                     'id' => (string) $outcome->id,
-                    'parent_cp_id' => (string) $outcome->parent_cp_id,
+                    'parent_cp_id' => (string) ($outcome->parent_cp_id ?: $outcome->parentTp?->parent_cp_id),
                     'status' => (string) ($outcome->status ?? 'LOCAL'),
                     'label' => trim((string) $outcome->code.' — '.(string) ($outcome->title ?: $outcome->description)
                         .' ('.$outcome->outcome_type.')'),
