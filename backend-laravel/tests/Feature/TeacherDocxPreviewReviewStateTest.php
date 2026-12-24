@@ -770,67 +770,146 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
 
 
 
-    public function test_docx_preview_exposes_pending_local_master_as_separate_draft_candidates(): void
+    public function test_docx_import_persists_local_draft_cp_tp_and_atp_without_source_checksum(): void
     {
         $fixture = $this->createGuruAssignment();
-        $mapping = $this->seedDocxCurriculumMapping($fixture, false);
+        $mapping = $this->seedDocxCurriculumMapping($fixture, true);
 
         $mapping['cp']->forceFill([
+            'status' => 'DRAFT',
             'source_id' => null,
             'source_checksum' => null,
+            'is_official' => false,
+            'is_editable' => true,
         ])->save();
-
-        $master = TenantLearningOutcome::create([
-            'tenant_id' => $fixture['tenant']->id,
-            'tenant_curriculum_registration_id' => null,
-            'multi_curriculum_version_id' => $mapping['version']->id,
-            'curriculum_owner_id' => $fixture['tenant']->id,
-            'subject_id' => $fixture['subject']->id,
-            'multi_curriculum_structure_id' => $mapping['subjectNode']->id,
-            'teacher_subject_assignment_id' => null,
-            'academic_year_id' => $fixture['assignment']->academic_year_id,
-            'semester_id' => $fixture['assignment']->semester_id,
-            'parent_cp_id' => $mapping['cp']->id,
-            'parent_tp_id' => null,
-            'outcome_type' => 'TP',
-            'code' => 'TP-DRAFT-LOCAL',
-            'title' => 'Kandidat TP internal',
-            'description' => 'Belum diverifikasi',
-            'sequence_number' => 1,
-            'is_current' => true,
-            'status' => 'PUBLISHED',
-            'author_user_id' => $fixture['user']->id,
-            'metadata' => ['grade_level' => '4', 'phase_code' => 'B'],
-        ]);
+        foreach ([$mapping['tp'], $mapping['atp']] as $outcome) {
+            $outcome->forceFill([
+                'status' => 'DRAFT',
+                'is_current' => false,
+            ])->save();
+        }
 
         $resolver = app(\App\Services\Questions\CurriculumAutoMappingResolver::class);
         $official = $resolver->validatedOptionsForAssignment($fixture['assignment']->fresh());
-        $draft = $resolver->draftOptionsForAssignment($fixture['assignment']->fresh());
+        $local = $resolver->draftOptionsForAssignment($fixture['assignment']->fresh());
 
-        $this->assertNotContains((string) $mapping['cp']->id, array_column($official['cp_options'], 'id'));
+        $this->assertNotContains(
+            (string) $mapping['cp']->id,
+            array_column($official['cp_options'], 'id'),
+            'A local draft CP without checksum must not be promoted into the verified options.'
+        );
         $this->assertSame([], $official['outcome_options']);
-        $this->assertSame([(string) $mapping['cp']->id], array_column($draft['cp_draft_options'], 'id'));
-        $this->assertSame([(string) $master->id], array_column($draft['outcome_draft_options'], 'id'));
-        $this->assertSame('PENDING_TEACHER', $draft['cp_draft_options'][0]['status']);
-        $this->assertSame('PENDING_TEACHER', $draft['outcome_draft_options'][0]['status']);
-        $this->assertStringContainsString('BELUM TERVERIFIKASI', $draft['cp_draft_options'][0]['label']);
+        $this->assertSame([(string) $mapping['cp']->id], array_column($local['cp_draft_options'], 'id'));
+        $this->assertEqualsCanonicalizing(
+            [(string) $mapping['tp']->id, (string) $mapping['atp']->id],
+            array_column($local['outcome_draft_options'], 'id')
+        );
 
-        // Selecting a draft pair is persisted only as a teacher-review request.
-        // The official mapping service must reject it atomically.
         $this->actingAs($fixture['user']);
         $result = $this->importDocxRows($fixture, [
             $this->docxDraftRow([
                 'cp_ids' => [(string) $mapping['cp']->id],
-                'outcome_ids' => [(string) $master->id],
+                'outcome_ids' => [(string) $mapping['tp']->id, (string) $mapping['atp']->id],
             ]),
-        ], 'pending-internal-draft-pair');
+        ], 'persist-local-draft-cp-tp-atp');
         $version = $this->draftVersionFromImport($result);
 
         $this->assertSame('DRAFT', $version->status);
-        $this->assertSame('PENDING_TEACHER', data_get($version->metadata, 'curriculum_mapping.status'));
+        $this->assertSame('MAPPED', data_get($version->metadata, 'curriculum_mapping.status'));
+        $this->assertSame(
+            [(string) $mapping['cp']->id],
+            DB::table('question_version_curriculum_mappings')
+                ->where('question_version_id', $version->id)
+                ->pluck('multi_learning_outcome_id')->map('strval')->all()
+        );
+        $this->assertEqualsCanonicalizing(
+            [(string) $mapping['tp']->id, (string) $mapping['atp']->id],
+            DB::table('question_version_tenant_outcome_mappings')
+                ->where('question_version_id', $version->id)
+                ->pluck('tenant_learning_outcome_id')->map('strval')->all()
+        );
+        $this->assertGreaterThan(
+            0,
+            DB::table('question_version_structure_mappings')
+                ->where('question_version_id', $version->id)->count()
+        );
+    }
+
+    public function test_curriculum_mapping_rejects_cross_tenant_subject_and_phase_outcomes(): void
+    {
+        $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture, true);
+        $this->actingAs($fixture['user']);
+
+        $version = $this->draftVersionFromImport($this->importDocxRows(
+            $fixture,
+            [$this->docxDraftRow()],
+            'scope-rejection-base-version'
+        ));
+
+        $otherFixture = $this->createGuruAssignment();
+        $otherMapping = $this->seedDocxCurriculumMapping($otherFixture, true);
+
+        // createGuruAssignment() installs its tenant in the application context.
+        // Restore the primary fixture before asserting resolver isolation and
+        // creating deliberately cross-subject outcomes; otherwise model tenant
+        // scopes and composite registration FKs observe the secondary tenant.
+        $primaryTenantContext = new TenantContext();
+        $primaryTenantContext->setTenantId($fixture['tenant']->id);
+        $this->app->instance(TenantContext::class, $primaryTenantContext);
+
+        $makeScopedOutcome = function (string $code, array $overrides = []) use ($fixture, $mapping): TenantLearningOutcome {
+            return TenantLearningOutcome::create(array_merge([
+                'tenant_id' => $fixture['tenant']->id,
+                'tenant_curriculum_registration_id' => $mapping['registration']->id,
+                'multi_curriculum_version_id' => $mapping['version']->id,
+                'curriculum_owner_id' => $mapping['registration']->curriculum_owner_id,
+                'subject_id' => $fixture['subject']->id,
+                'multi_curriculum_structure_id' => $mapping['subjectNode']->id,
+                'teacher_subject_assignment_id' => $fixture['assignment']->id,
+                'academic_year_id' => $fixture['assignment']->academic_year_id,
+                'semester_id' => $fixture['assignment']->semester_id,
+                'parent_cp_id' => $mapping['cp']->id,
+                'parent_tp_id' => null,
+                'outcome_type' => 'TP',
+                'code' => $code,
+                'title' => $code,
+                'description' => $code,
+                'sequence_number' => 99,
+                'is_current' => false,
+                'status' => 'DRAFT',
+                'author_user_id' => $fixture['user']->id,
+                'metadata' => ['grade_level' => '4', 'phase_code' => 'B'],
+            ], $overrides));
+        };
+
+        $crossTenant = $otherMapping['tp'];
+        // A cross-subject outcome must still satisfy the tenant/subject
+        // composite FK; use a second subject owned by the primary tenant.
+        $otherSubject = Subject::factory()->create(['name' => 'IPAS Cross Scope', 'code' => 'IPAS-CS']);
+        $crossSubject = $makeScopedOutcome('TP-CROSS-SUBJECT', [
+            'subject_id' => $otherSubject->id,
+        ]);
+        $crossPhase = $makeScopedOutcome('TP-CROSS-PHASE', [
+            'metadata' => ['grade_level' => '4', 'phase_code' => 'C'],
+        ]);
+
+        foreach ([
+            'cross-tenant' => $crossTenant->id,
+            'cross-subject' => $crossSubject->id,
+            'cross-phase' => $crossPhase->id,
+        ] as $scope => $outcomeId) {
+            try {
+                app(\App\Services\TeacherPortal\QuestionVersionCurriculumMappingService::class)
+                    ->sync($version, (string) $fixture['assignment']->id, [(string) $mapping['cp']->id], [(string) $outcomeId]);
+                $this->fail("Mapping {$scope} outcome must be rejected.");
+            } catch (\Illuminate\Validation\ValidationException $exception) {
+                $this->assertArrayHasKey('selectedOutcomeIds', $exception->errors(), "{$scope} rejection must fail closed.");
+            }
+        }
+
         $this->assertSame(0, DB::table('question_version_curriculum_mappings')->where('question_version_id', $version->id)->count());
         $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')->where('question_version_id', $version->id)->count());
-        $this->assertSame(0, DB::table('question_version_structure_mappings')->where('question_version_id', $version->id)->count());
     }
 
     /**

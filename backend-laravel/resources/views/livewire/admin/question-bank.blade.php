@@ -146,7 +146,7 @@
                         </span>
                         @if($q->currentVersion)
                             @foreach($q->currentVersion->curriculumMappings->unique('multi_learning_outcome_id') as $mapping)
-                                <span class="text-xs font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200" title="CP resmi">
+                                <span class="text-xs font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200" title="Capaian Pembelajaran">
                                     CP: {{ $mapping->learningOutcome?->code ?? 'CP' }}
                                 </span>
                             @endforeach
@@ -573,7 +573,7 @@
                                     @if($selectedCpIds === [] && $canManageCurriculum)
                                         <p class="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-500">Pilih CP terlebih dahulu untuk melihat TP/ATP.</p>
                                     @elseif($outcomes->isEmpty())
-                                        <p class="mt-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800">Belum ada TP/ATP terpublikasi dan terverifikasi untuk CP terpilih.</p>
+                                        <p class="mt-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800">Belum ada TP/ATP lokal untuk CP terpilih.</p>
                                     @else
                                         <details data-testid="tp-dropdown" class="group relative mt-1">
                                             <summary id="question-tp-dropdown" class="flex cursor-pointer list-none items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-700 shadow-sm hover:border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">

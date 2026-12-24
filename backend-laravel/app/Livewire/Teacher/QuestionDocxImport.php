@@ -559,7 +559,7 @@ class QuestionDocxImport extends Component
         // with a validation response so Livewire does not turn a rejected mapping into 405.
         if (count(array_diff($ids, $allowedIds)) !== 0) {
             throw ValidationException::withMessages([
-                'curriculumMapping' => 'Pilihan CP/TP/ATP tidak tersedia sebagai opsi resmi atau kandidat draft lokal untuk penugasan aktif ini.',
+                'curriculumMapping' => 'Pilihan CP/TP/ATP tidak tersedia dalam data lokal untuk tenant, mapel, dan fase penugasan aktif.',
             ]);
         }
 

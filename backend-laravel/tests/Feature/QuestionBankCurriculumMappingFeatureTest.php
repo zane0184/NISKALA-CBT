@@ -97,7 +97,7 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
             ]],
         ];
         $resolver = Mockery::mock(CurriculumAutoMappingResolver::class);
-        $resolver->shouldReceive('validatedOptionsForAssignment')
+        $resolver->shouldReceive('availableOptionsForAssignment')
             ->times(3)
             ->with($second)
             ->andReturn($secondOptions);
@@ -115,6 +115,37 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         $this->assertSame(['tp-ipas'], $component->selectedOutcomeIds);
     }
 
+
+    public function test_bank_soal_accepts_local_draft_cp_and_tp_atp_options_for_the_active_assignment(): void
+    {
+        $this->actingTeacher(true);
+        $assignment = $this->assignment('assignment-local', 'subject-local');
+        $this->provideAssignments([['assignment' => $assignment]]);
+
+        $localOptions = [
+            'cp_options' => [['id' => 'cp-local', 'label' => 'CP Lokal tanpa checksum', 'status' => 'DRAFT']],
+            'outcome_options' => [[
+                'id' => 'atp-local',
+                'parent_cp_id' => 'cp-local',
+                'label' => 'ATP Lokal belum terpublikasi (ATP)',
+                'status' => 'DRAFT',
+            ]],
+        ];
+        $resolver = Mockery::mock(CurriculumAutoMappingResolver::class);
+        $resolver->shouldReceive('availableOptionsForAssignment')
+            ->times(2)
+            ->with($assignment)
+            ->andReturn($localOptions);
+        $this->app->instance(CurriculumAutoMappingResolver::class, $resolver);
+
+        $component = new QuestionBank();
+        $component->selectedAssignmentId = 'assignment-local';
+        $component->updatedSelectedCpIds(['cp-local']);
+        $component->updatedSelectedOutcomeIds(['atp-local']);
+
+        $this->assertSame(['cp-local'], $component->selectedCpIds);
+        $this->assertSame(['atp-local'], $component->selectedOutcomeIds);
+    }
 
     public function test_create_without_curriculum_master_keeps_mapping_empty_and_optional(): void
     {
@@ -198,7 +229,7 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         $this->provideAssignments([['assignment' => $assignment]]);
 
         $resolver = Mockery::mock(CurriculumAutoMappingResolver::class);
-        $resolver->shouldReceive('validatedOptionsForAssignment')
+        $resolver->shouldReceive('availableOptionsForAssignment')
             ->once()
             ->with($assignment)
             ->andReturn([
@@ -231,7 +262,7 @@ class QuestionBankCurriculumMappingFeatureTest extends TestCase
         $this->provideAssignments([['assignment' => $assignment]]);
 
         $resolver = Mockery::mock(CurriculumAutoMappingResolver::class);
-        $resolver->shouldReceive('validatedOptionsForAssignment')
+        $resolver->shouldReceive('availableOptionsForAssignment')
             ->once()
             ->with($assignment)
             ->andReturn([
