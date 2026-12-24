@@ -87,6 +87,62 @@ class QuestionDocxImportMappingValidationTest extends TestCase
         $this->assertStringNotContainsString('status pemetaan tetap PENDING_TEACHER sampai provenance diverifikasi', $view);
     }
 
+    public function test_selected_cp_auto_selects_only_one_scoped_tp_atp_candidate(): void
+    {
+        $selected = $this->invokePrivate('uniqueOutcomeForCp', [[
+            ['id' => 'tp-only', 'parent_cp_id' => 'cp-selected'],
+            ['id' => 'tp-other-cp', 'parent_cp_id' => 'cp-other'],
+        ], 'cp-selected']);
+
+        $this->assertSame('tp-only', $selected['id']);
+    }
+
+    public function test_selected_cp_does_not_auto_select_when_no_tp_atp_candidate_exists(): void
+    {
+        $selected = $this->invokePrivate('uniqueOutcomeForCp', [[
+            ['id' => 'tp-other-cp', 'parent_cp_id' => 'cp-other'],
+        ], 'cp-selected']);
+
+        $this->assertNull($selected);
+    }
+
+    public function test_selected_cp_does_not_auto_select_when_tp_atp_candidates_are_ambiguous(): void
+    {
+        $selected = $this->invokePrivate('uniqueOutcomeForCp', [[
+            ['id' => 'tp-one', 'parent_cp_id' => 'cp-selected'],
+            ['id' => 'atp-two', 'parent_cp_id' => 'cp-selected'],
+        ], 'cp-selected']);
+
+        $this->assertNull($selected);
+    }
+
+    public function test_auto_select_rejects_outcomes_linked_to_another_parent_cp(): void
+    {
+        $selected = $this->invokePrivate('uniqueOutcomeForCp', [[
+            ['id' => 'tp-foreign-parent', 'parent_cp_id' => 'cp-foreign'],
+        ], 'cp-selected']);
+
+        $this->assertNull($selected);
+    }
+
+    public function test_local_tp_atp_source_query_keeps_assignment_scope_dimensions(): void
+    {
+        $resolver = file_get_contents(app_path('Services/Questions/CurriculumAutoMappingResolver.php'));
+
+        foreach ([
+            "->where('tenant_id', (string) $assignment->tenant_id)",
+            "->where('subject_id', (string) $assignment->subject_id)",
+            "->whereIn('parent_cp_id', $allCpIds)",
+            "->orWhere('teacher_subject_assignment_id', (string) $assignment->id)",
+            "->orWhere('tenant_curriculum_registration_id', $registrationId)",
+            "->orWhere('multi_curriculum_version_id', $versionId)",
+            "->orWhere('curriculum_owner_id', $ownerId)",
+            "->orWhere('multi_curriculum_structure_id', $subjectNode->id)",
+        ] as $scopeClause) {
+            $this->assertStringContainsString($scopeClause, $resolver);
+        }
+    }
+
     public function test_resolver_mapping_ids_drop_empty_values_and_duplicates(): void
     {
         $normalized = $this->invokePrivate('normalizeMappingIds', [[
