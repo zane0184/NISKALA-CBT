@@ -998,6 +998,11 @@ class DocxImportLedgerIntegrityTest extends TestCase
         $assignment = $fixture['assignment'];
         $subject = $fixture['subject'];
         $fixtureKey = strtoupper(substr(hash('sha256', (string) $assignment->id), 0, 16));
+        $curriculumPermission = \App\Models\Permission::firstOrCreate(
+            ['name' => 'curriculum.manage'],
+            ['label' => 'Kelola Pemetaan Kurikulum']
+        );
+        $fixture['role']->permissions()->syncWithoutDetaching([$curriculumPermission->id]);
         $payload = json_encode([
             'fixture_only' => true,
             'not_government_artifact' => true,
