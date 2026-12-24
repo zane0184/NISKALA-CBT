@@ -18,6 +18,8 @@ class Kma1503CurriculumCandidateSeederContractTest extends TestCase
         $this->assertStringContainsString("'source_checksum' => null", $source);
         $this->assertStringContainsString('firstOrNew([', $source);
         $this->assertStringContainsString('ARTIFACT_CHECKSUM_VERIFIED', $source);
+        $this->assertStringContainsString('Do not overwrite a teacher-edited candidate on reseed.', $source);
+        $this->assertStringContainsString("['cp_candidate_templates_seeded_at'] ??=", $source);
         $this->assertStringContainsString('cp_candidate_templates_seeded', $source);
     }
 
@@ -44,6 +46,8 @@ class Kma1503CurriculumCandidateSeederContractTest extends TestCase
         $this->assertStringContainsString('->where(\'multi_curriculum_version_id\', $versionId)', $source);
         $this->assertStringContainsString('->where(\'subject_id\', $subjectId)', $source);
         $this->assertStringContainsString('TenantCurriculumSubjectMapping::query()', $source);
+        $this->assertStringContainsString('whereKey($subjectStructureId)', $source);
+        $this->assertStringContainsString('whereHas(\'curriculumStructure\'', $source);
     }
 
     public function test_official_cp_resolution_rejects_orphaned_subject_structure_ids(): void
