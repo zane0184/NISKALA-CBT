@@ -82,7 +82,8 @@ class QuestionDocxImportMappingValidationTest extends TestCase
         $this->assertStringContainsString('CP lokal madrasah (di luar registry terverifikasi)', $view);
         $this->assertStringContainsString('TP/ATP lokal madrasah (di luar registry terverifikasi)', $view);
         $this->assertStringContainsString('dapat disimpan sebagai MAPPED', $view);
-        $this->assertStringContainsString('statusnya PENDING_TEACHER', $view);
+        $this->assertStringContainsString('PENDING_TEACHER', $view);
+        $this->assertStringContainsString('Pemetaan tetap PENDING_TEACHER', $view);
         $this->assertStringNotContainsString('akan disimpan sebagai PENDING_TEACHER, bukan MAPPED', $view);
         $this->assertStringNotContainsString('status pemetaan tetap PENDING_TEACHER sampai provenance diverifikasi', $view);
     }
