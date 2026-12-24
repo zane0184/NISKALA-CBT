@@ -20,7 +20,49 @@ class Kma1503CurriculumCandidateSeederContractTest extends TestCase
         $this->assertStringContainsString('cp_candidate_templates_seeded', $source);
         $this->assertStringContainsString("cp_content_imported'] = false", $source);
         $this->assertStringContainsString('ARTIFACT_CHECKSUM_VERIFIED', $source);
+     
+    public function test_docx_import_audit_counts_are_taken_from_persisted_mapping_relations(): void
+    {
+        $source = file_get_contents(app_path('Services/Questions/DocxQuestionDraftImporter.php'));
+
+        $this->assertStringContainsString('$persistedCpMappingCount = $version->curriculumMappings()->count();', $source);
+        $this->assertStringContainsString('$persistedOutcomeMappingCount = $version->tenantOutcomeMappings()->count();', $source);
+        $this->assertStringContainsString("'cp_mapping_count' => $persistedCpMappingCount", $source);
+        $this->assertStringContainsString("'outcome_mapping_count' => $persistedOutcomeMappingCount", $source);
+        $this->assertStringContainsString("!empty($row['mapping_pending_teacher']) || !empty($row['mapping_manual'])", $source);
     }
+
+    public function test_bulk_save_preserves_pending_teacher_until_explicit_mapping_change(): void
+    {
+        $source = file_get_contents(app_path('Livewire/Admin/QuestionBank.php'));
+
+        $this->assertStringContainsString("$previousMappingStatus === 'PENDING_TEACHER'", $source);
+        $this->assertStringContainsString("&& !$this->curriculumSelectionManuallyChanged", $source);
+        $this->assertStringContainsString("($preservePendingMapping ? 'PENDING_TEACHER' : 'NOT_MAPPED')", $source);
+    }
+
+    public function test_question_publication_rejects_pending_teacher_mapping_before_publishing(): void
+    {
+        $source = file_get_contents(app_path('Livewire/Admin/QuestionBank.php'));
+        $guard = strpos($source, "=== 'PENDING_TEACHER'");
+        $publish = strpos($source, "$lockedQuestion->update(['status' => 'PUBLISHED'])");
+
+        $this->assertNotFalse($guard);
+        $this->assertNotFalse($publish);
+        $this->assertLessThan($publish, $guard);
+        $this->assertStringContainsString('abort(422,', substr($source, $guard - 200, 500));
+    }
+
+    public function test_bulk_save_and_docx_import_keep_mapping_writes_inside_database_transactions(): void
+    {
+        $importer = file_get_contents(app_path('Services/Questions/DocxQuestionDraftImporter.php'));
+        $bank = file_get_contents(app_path('Livewire/Admin/QuestionBank.php'));
+
+        $this->assertStringContainsString('DB::transaction(', $importer);
+        $this->assertStringContainsString('DB::transaction(', $bank);
+        $this->assertStringContainsString('QuestionVersionCurriculumMappingService::class', $bank);
+    }
+}
 
     public function test_phase_catalogue_contains_a_b_c_and_separates_plbj_under_mulok(): void
     {
