@@ -92,13 +92,13 @@ class QuestionDocxImportMappingValidationTest extends TestCase
         $context = file_get_contents(app_path('Services/TeacherPortal/TeacherCurriculumContextService.php'));
         $assignmentMethod = strpos($context, "public function forAssignment");
         $mappingLookup = strpos($context, "TenantCurriculumSubjectMapping::query()", $assignmentMethod);
-        $snapshotFallback = strpos($context, "data_get($snapshot, 'subject.official_structure_id')", $assignmentMethod);
+        $snapshotFallback = strpos($context, "data_get(\$snapshot, 'subject.official_structure_id')", $assignmentMethod);
 
         $this->assertNotFalse($mappingLookup);
         $this->assertNotFalse($snapshotFallback);
         $this->assertLessThan($snapshotFallback, $mappingLookup);
-        $this->assertStringContainsString("->where('tenant_id', (string) $assignment->tenant_id)", substr($context, $mappingLookup, 1200));
-        $this->assertStringContainsString("->where('subject_id', (string) $assignment->subject_id)", substr($context, $mappingLookup, 1200));
+        $this->assertStringContainsString("->where('tenant_id', (string) \$assignment->tenant_id)", substr($context, $mappingLookup, 1200));
+        $this->assertStringContainsString("->where('subject_id', (string) \$assignment->subject_id)", substr($context, $mappingLookup, 1200));
         $this->assertStringContainsString("subjectNodeBelongsToPhase", $context);
     }
 
