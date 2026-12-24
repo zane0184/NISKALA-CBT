@@ -119,6 +119,7 @@ class MadrasahIbtidaiyahMasterCpSeeder extends Seeder
             // catalogue. Never populate unrelated curriculum versions.
             $phaseNodesByVersion = MultiCurriculumStructure::query()
                 ->join('multi_curriculum_versions as versions', 'versions.id', '=', 'multi_curriculum_structures.multi_curriculum_version_id')
+                ->where('versions.tenant_id', Tenant::SYSTEM_TENANT_ID)
                 ->where('versions.version_code', 'KMA-1503-2025')
                 ->where('multi_curriculum_structures.node_type', 'PHASE')
                 ->whereIn('multi_curriculum_structures.code', ['FASE_A', 'FASE_B', 'FASE_C'])
