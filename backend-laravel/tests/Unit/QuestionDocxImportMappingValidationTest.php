@@ -198,6 +198,12 @@ class QuestionDocxImportMappingValidationTest extends TestCase
         $this->assertStringNotContainsString('resolveValidated(', $method);
         $this->assertStringContainsString("'AUTO_MAPPED'", $method);
         $this->assertStringContainsString("'PENDING_TEACHER'", $method);
+        $this->assertStringContainsString("'mapping_pending_teacher'", $method);
+        
+        $importer = file_get_contents(app_path('Services/Questions/DocxQuestionDraftImporter.php'));
+        $this->assertStringNotContainsString('resolveValidated(', $importer);
+        $this->assertStringContainsString("!empty($row['mapping_pending_teacher'])", $importer);
+        $this->assertStringContainsString("'Kandidat CP atau TP/ATP tidak tersedia secara unik", $importer);
     }
 
     public function test_tp_atp_candidates_are_read_only_existing_tenant_local_rows(): void
