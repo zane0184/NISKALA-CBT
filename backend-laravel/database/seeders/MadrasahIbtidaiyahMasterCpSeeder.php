@@ -328,8 +328,8 @@ class MadrasahIbtidaiyahMasterCpSeeder extends Seeder
                 $metadata = $version->metadata ?? [];
                 $metadata['cp_candidate_templates_seeded'] = true;
                 $metadata['cp_candidate_templates_seeded_at'] = now()->toIso8601String();
-                // Candidate templates are not an official CP artifact import.
-                $metadata['cp_content_imported'] = false;
+                // Do not alter the official artifact-import flag here. The registry
+                // bootstrap owns that field; these rows are only teacher candidates.
                 $version->metadata = $metadata;
                 $version->save();
             }
