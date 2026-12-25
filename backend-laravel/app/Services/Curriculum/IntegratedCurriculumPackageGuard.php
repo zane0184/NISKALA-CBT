@@ -1,10 +1,12 @@
 <?php
 
-namespace App\Services\Curriculum;
+namespace App\\Services\\Curriculum;
 
-use App\Models\MultiCurriculumStructure;
-use App\Models\TenantCurriculumRegistration;
-use Illuminate\Support\Collection;
+use App\\Models\\CurriculumReferenceSource;
+use App\\Models\\MultiCurriculumStructure;
+use App\\Models\\TenantCurriculumRegistration;
+use Illuminate\\Support\\Collection;
+use Throwable;
 
 class IntegratedCurriculumPackageGuard
 {
@@ -57,7 +59,7 @@ class IntegratedCurriculumPackageGuard
             || $version->is_editable
             || strtoupper((string) $curriculum?->code) !== 'KURIKULUM_MERDEKA'
             || !$versionSource
-            || !in_array($versionSource->verification_status, ['METADATA_VERIFIED', 'ARTIFACT_CHECKSUM_VERIFIED'], true)) {
+            || !$this->sourceIsUsable($versionSource)) {
             return false;
         }
 
@@ -76,7 +78,7 @@ class IntegratedCurriculumPackageGuard
             $actual = $nodes->get($nodeType, collect())
                 ->filter(fn (MultiCurriculumStructure $node): bool => $node->source
                     && (string) $node->source->tenant_id === (string) $registration->curriculum_owner_id
-                    && in_array($node->source->verification_status, ['METADATA_VERIFIED', 'ARTIFACT_CHECKSUM_VERIFIED'], true))
+                    && $this->sourceIsUsable($node->source))
                 ->pluck('code')
                 ->map(fn ($code): string => strtoupper((string) $code))
                 ->unique()
@@ -92,5 +94,24 @@ class IntegratedCurriculumPackageGuard
         }
 
         return true;
+    }
+
+    private function sourceIsUsable(CurriculumReferenceSource $source): bool
+    {
+        if ($source->verification_status === 'METADATA_VERIFIED') {
+            return true;
+        }
+
+        if ($source->verification_status !== 'ARTIFACT_CHECKSUM_VERIFIED') {
+            return false;
+        }
+
+        try {
+            app(OfficialCpArtifactVerifier::class)->verify($source);
+
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
     }
 }
