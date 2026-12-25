@@ -13,6 +13,10 @@ class TeacherLearning extends TeacherPortalComponent
 
     public array $localEditForms = [];
 
+    public ?string $editingLocalCpId = null;
+
+    public ?string $editingLocalOutcomeId = null;
+
     public array $tpForms = [];
 
     public array $atpForms = [];
@@ -58,6 +62,21 @@ class TeacherLearning extends TeacherPortalComponent
         $this->dispatch('notify', ['type' => 'success', 'message' => 'TP Mulok berhasil disimpan sebagai draft.']);
     }
 
+    public function startEditLocalCpAnchor(string $cpId, string $code, string $title, string $description): void
+    {
+        $this->localEditForms[$cpId] = compact('code', 'title', 'description');
+        $this->editingLocalCpId = $cpId;
+    }
+
+    public function startEditLocalOutcome(string $outcomeId, string $code, string $title, string $description, ?int $sequenceNumber = null): void
+    {
+        $this->localEditForms[$outcomeId] = [
+            'code' => $code, 'title' => $title, 'description' => $description,
+            'sequence_number' => $sequenceNumber,
+        ];
+        $this->editingLocalOutcomeId = $outcomeId;
+    }
+
     public function editLocalCpAnchor(string $assignmentId, string $cpId): void
     {
         $key = "localEditForms.{$cpId}";
@@ -71,6 +90,7 @@ class TeacherLearning extends TeacherPortalComponent
             $assignmentId, $cpId, $form['code'], $form['title'], $form['description']
         );
         unset($this->localEditForms[$cpId]);
+        $this->editingLocalCpId = null;
         $this->dispatch('notify', ['type' => 'success', 'message' => 'CP lokal berhasil diperbarui.']);
     }
 
@@ -89,6 +109,7 @@ class TeacherLearning extends TeacherPortalComponent
             isset($form['sequence_number']) && $form['sequence_number'] !== '' ? (int) $form['sequence_number'] : null
         );
         unset($this->localEditForms[$outcomeId]);
+        $this->editingLocalOutcomeId = null;
         $this->dispatch('notify', ['type' => 'success', 'message' => 'TP/ATP lokal berhasil diperbarui.']);
     }
 
