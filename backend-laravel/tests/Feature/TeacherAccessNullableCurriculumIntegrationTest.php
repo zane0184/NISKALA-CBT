@@ -194,7 +194,7 @@ class TeacherAccessNullableCurriculumIntegrationTest extends TestCase
 
         $curriculum = Curriculum::factory()->create();
         $phase = Phase::factory()->create(['curriculum_id' => $curriculum->id]);
-        $grade = GradeLevel::factory()->create(['phase_id' => $phase->id, 'level' => 5]);
+        $grade = GradeLevel::factory()->create(['phase_id' => $phase->id, 'level' => 4]);
         $year = AcademicYear::factory()->create(['name' => '2026/2027']);
         $semester = Semester::create(['academic_year_id' => $year->id, 'term' => 'GANJIL', 'is_active' => true]);
         $subject = Subject::factory()->create([
@@ -291,6 +291,14 @@ class TeacherAccessNullableCurriculumIntegrationTest extends TestCase
         $this->assertSame('CP-LOCAL-01', data_get($snapshot->curriculum_context_snapshot, 'cp_code'));
         $this->assertSame('TP-LOCAL-01', data_get($snapshot->curriculum_context_snapshot, 'tp_code'));
         $this->assertSame('ATP-LOCAL-01', data_get($snapshot->curriculum_context_snapshot, 'atp_code'));
+
+        // Align the assignment composite scope with the local outcome registration
+        // before creating its structure mapping.
+        $assignment->forceFill([
+            'tenant_curriculum_registration_id' => $tp->tenant_curriculum_registration_id,
+            'multi_curriculum_version_id' => $tp->multi_curriculum_version_id,
+            'curriculum_owner_id' => $tp->curriculum_owner_id,
+        ])->save();
 
         $mapping = \App\Models\LearningOutcomeStructureMapping::query()->create([
             'tenant_id' => $tenant->id,

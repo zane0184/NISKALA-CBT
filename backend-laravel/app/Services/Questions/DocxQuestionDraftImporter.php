@@ -144,16 +144,7 @@ class DocxQuestionDraftImporter
                 }
             }
 
-            $pendingPublishRows = array_filter($validRows, fn (array $row): bool =>
-                ($row['import_action'] ?? 'DRAFT') === 'PUBLISH'
-                && (!empty($row['mapping_pending_teacher']) || !empty($row['mapping_catalog_item_ids']))
-            );
-            if ($pendingPublishRows !== []) {
-                throw ValidationException::withMessages([
-                    'docx' => 'Soal dengan pemetaan CP/TP/ATP PENDING_TEACHER tidak dapat dipublikasikan. Simpan sebagai DRAFT dan lengkapi pasangan CP resmi serta TP/ATP tervalidasi terlebih dahulu.',
-                ]);
-            }
-
+            // PENDING_TEACHER is editable review metadata, not a publication blocker.
             $mediaSafeRows = array_values(array_filter(
                 $validRows,
                 fn (array $row): bool => empty($row['blocked_features'])
@@ -605,11 +596,8 @@ class DocxQuestionDraftImporter
                     $mappingMessage = 'Pemetaan CP dan TP/ATP harus dilengkapi berpasangan. Lengkapi keduanya melalui editor Bank Soal sebelum menerbitkan soal.';
                 }
 
-                if (($row['import_action'] ?? 'DRAFT') === 'PUBLISH' && $mappingStatus === 'PENDING_TEACHER') {
-                    throw ValidationException::withMessages([
-                        'docx' => 'Soal dengan pemetaan CP/TP/ATP PENDING_TEACHER tidak dapat dipublikasikan. Simpan sebagai DRAFT dan lengkapi pasangan CP resmi serta TP/ATP tervalidasi terlebih dahulu.',
-                    ]);
-                }
+                // Preserve PENDING_TEACHER in metadata; publication remains a teacher decision.
+
 
                 // Audit the rows actually persisted by sync(), not the requested IDs.
                 $persistedCpMappingCount = $version->curriculumMappings()->count();

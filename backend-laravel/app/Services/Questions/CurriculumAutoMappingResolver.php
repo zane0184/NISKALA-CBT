@@ -72,63 +72,93 @@ class CurriculumAutoMappingResolver
             $subjectNodeId = $mapping?->multi_curriculum_structure_id ?: $subjectNodeId;
         }
 
-        if (!$subjectNodeId) {
-            $phaseNode = $phaseCode === '' ? null : MultiCurriculumStructure::query()
-                ->where('node_type', 'PHASE')
-                ->where('status', 'ACTIVE')
-                ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
-                ->whereRaw("REPLACE(REPLACE(REPLACE(UPPER(code), '_', ''), '-', ''), ' ', '') IN (?, ?)", [$phaseCode, 'FASE'.$phaseCode])
-                ->first();
-            $subject = $assignment->subject;
-            $subjectQuery = MultiCurriculumStructure::query()
-                ->whereIn('node_type', ['SUBJECT', 'MATA_PELAJARAN'])
-                ->where('status', 'ACTIVE')
-                ->when($versionId, fn ($query) => $query->where('multi_curriculum_version_id', $versionId))
-                ->where(fn ($query) => $query->where('code', (string) ($subject?->code ?? ''))
-                    ->orWhere('title', (string) ($subject?->name ?? '')));
-            if ($phaseNode) {
-                $subjectNodeId = (clone $subjectQuery)->where('parent_id', $phaseNode->id)->value('id');
-            }
-            $subjectNodeId ??= $subjectQuery->value('id');
+        // No structure mapping means no trustworthy subject/phase context.
+        // Never fall back to a same-named subject or globally referenced CP.
+        if (!$subjectNodeId || $phaseCode === '' || (int) ($grade?->level ?? 0) < 1) {
+            return ['cp_options' => [], 'outcome_options' => []];
         }
 
-        $outcomesQuery = TenantLearningOutcome::withoutGlobalScopes()
+        $subjectNode = MultiCurriculumStructure::query()
+            ->whereKey($subjectNodeId)
+            ->where('multi_curriculum_version_id', $versionId)
+            ->where('status', 'ACTIVE')
+            ->whereIn('node_type', ['SUBJECT', 'MATA_PELAJARAN'])
+            ->first();
+        if (!$subjectNode) {
+            return ['cp_options' => [], 'outcome_options' => []];
+        }
+
+        $gradeNumber = (int) $grade->level;
+        $phaseNode = MultiCurriculumStructure::query()
+            ->where('multi_curriculum_version_id', $versionId)
+            ->where('node_type', 'PHASE')
+            ->where('status', 'ACTIVE')
+            ->whereRaw("REPLACE(REPLACE(REPLACE(UPPER(code), '_', ''), '-', ''), ' ', '') IN (?, ?)", [$phaseCode, 'FASE'.$phaseCode])
+            ->first();
+        $ancestorId = $subjectNode->parent_id;
+        $belongsToPhase = false;
+        while ($ancestorId) {
+            $ancestor = MultiCurriculumStructure::query()
+                ->whereKey($ancestorId)
+                ->where('multi_curriculum_version_id', $versionId)
+                ->where('status', 'ACTIVE')
+                ->first();
+            if (!$ancestor) {
+                break;
+            }
+            if ($ancestor->node_type === 'PHASE') {
+                $belongsToPhase = $phaseNode && (string) $ancestor->id === (string) $phaseNode->id;
+                break;
+            }
+            $ancestorId = $ancestor->parent_id;
+        }
+        if (!$belongsToPhase) {
+            return ['cp_options' => [], 'outcome_options' => []];
+        }
+
+        $outcomes = TenantLearningOutcome::withoutGlobalScopes()
             ->where('tenant_id', $tenantId)
             ->where('subject_id', $subjectId)
+            ->where('multi_curriculum_structure_id', (string) $subjectNodeId)
             ->whereIn('outcome_type', ['TP', 'ATP'])
             ->where('status', 'PUBLISHED')
             ->where('is_current', true)
             ->with('parentCp')
             ->orderBy('sequence_number')
-            ->orderBy('id');
-        if ($subjectNodeId) {
-            $scopedOutcomes = (clone $outcomesQuery)->where('multi_curriculum_structure_id', (string) $subjectNodeId)->get();
-            $outcomes = $scopedOutcomes->isNotEmpty() ? $scopedOutcomes : $outcomesQuery->get();
-        } else {
-            // Subject-owned outcomes are valid even when teacher_subject_assignment_id is NULL.
-            $outcomes = $outcomesQuery->get();
-        }
+            ->orderBy('id')
+            ->get()
+            ->filter(function (TenantLearningOutcome $outcome) use ($gradeNumber, $phaseCode): bool {
+                $grades = data_get($outcome->metadata, 'grade_levels', []);
+                $grade = strtoupper((string) data_get($outcome->metadata, 'grade_level', ''));
+                $phase = strtoupper((string) (data_get($outcome->metadata, 'phase_code') ?: data_get($outcome->metadata, 'phase', '')));
+                $phase = preg_replace('/[^A-Z0-9]/', '', $phase) ?? '';
+                $phase = preg_replace('/^FASE/', '', $phase) ?? '';
+                $gradeMatches = (is_array($grades) && (in_array((string) $gradeNumber, $grades, true) || in_array('MI_'.$gradeNumber, $grades, true)))
+                    || in_array($grade, [(string) $gradeNumber, 'MI_'.$gradeNumber], true);
 
-        $referencedCpIds = $outcomes->pluck('parent_cp_id')->filter()->map('strval')->unique()->values();
-        $cpQuery = MultiLearningOutcome::query()->where('outcome_type', 'CP')->where('status', 'ACTIVE');
-        if ($subjectNodeId) {
-            $cpQuery->where('multi_curriculum_structure_id', (string) $subjectNodeId);
-        }
-        $cps = $cpQuery->orderBy('code')->get(['id', 'code', 'description']);
-        if ($cps->isEmpty()) {
-            // Master CP is global across standalone madrasah installations.
-            $cps = MultiLearningOutcome::query()
-                ->where('outcome_type', 'CP')
-                ->where('status', 'ACTIVE')
-                ->when($referencedCpIds->isNotEmpty(), fn ($query) => $query->whereIn('id', $referencedCpIds->all()))
-                ->orderBy('code')
-                ->get(['id', 'code', 'description']);
-        }
-        if ($referencedCpIds->isNotEmpty()) {
-            $referenced = MultiLearningOutcome::query()->whereIn('id', $referencedCpIds->all())
-                ->where('outcome_type', 'CP')->where('status', 'ACTIVE')->get(['id', 'code', 'description']);
-            $cps = $cps->concat($referenced)->unique('id')->sortBy('code')->values();
-        }
+                return $gradeMatches && $phase === $phaseCode;
+            })
+            ->values();
+
+        $cps = MultiLearningOutcome::query()
+            ->where('tenant_id', $tenantId)
+            ->where('multi_curriculum_version_id', $versionId)
+            ->where('multi_curriculum_structure_id', (string) $subjectNodeId)
+            ->where('outcome_type', 'CP')
+            ->where('status', 'ACTIVE')
+            ->orderBy('code')
+            ->get(['id', 'code', 'description', 'metadata'])
+            ->filter(function (MultiLearningOutcome $cp) use ($gradeNumber, $phaseCode): bool {
+                $grades = data_get($cp->metadata, 'grade_levels', []);
+                $phase = strtoupper((string) data_get($cp->metadata, 'phase', ''));
+                $phase = preg_replace('/[^A-Z0-9]/', '', $phase) ?? '';
+                $phase = preg_replace('/^FASE/', '', $phase) ?? '';
+
+                return is_array($grades)
+                    && (in_array((string) $gradeNumber, $grades, true) || in_array('MI_'.$gradeNumber, $grades, true))
+                    && $phase === $phaseCode;
+            })
+            ->values();
 
         return [
             'cp_options' => $cps->map(fn (MultiLearningOutcome $cp): array => [
