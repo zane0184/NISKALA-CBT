@@ -173,8 +173,8 @@ class TeacherAccessNullableCurriculumIntegrationTest extends TestCase
     }
     public function test_runtime_curriculum_candidate_scope_requires_exact_subject_grade_and_phase(): void
     {
-        $resolver = app(\\App\\Services\\Questions\\CurriculumAutoMappingResolver::class);
-        $method = new \\ReflectionMethod($resolver, 'candidateMatchesAssignmentScope');
+        $resolver = app(\App\Services\Questions\CurriculumAutoMappingResolver::class);
+        $method = new \ReflectionMethod($resolver, 'candidateMatchesAssignmentScope');
 
         // Positive baseline: Matematika Kelas 4 belongs to Fase B.
         $matematikaKelas4 = ['grade_levels' => ['3', '4'], 'phase_code' => 'B'];
