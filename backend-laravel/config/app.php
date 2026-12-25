@@ -59,6 +59,9 @@ return [
 
     'frontend_url' => env('FRONTEND_URL', 'http://localhost:3000'),
 
+    // JSON manifest provisioned by the operator; cached by config:cache.
+    'curriculum_cp_trusted_manifest' => env('CURRICULUM_CP_TRUSTED_MANIFEST'),
+
     'asset_url' => env('ASSET_URL'),
 
     /*
