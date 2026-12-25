@@ -170,7 +170,7 @@ class TeacherAccessNullableCurriculumIntegrationTest extends TestCase
 
         $this->assertFalse(TeacherAccess::canManageAssessment($user, $assessment));
     }
-    public function test_teacher_can_create_local_mulok_cp_anchor_tp_and_atp_without_mutating_national_cp_registry(): void
+    public function test_teacher_can_create_and_edit_local_authored_cp_tp_atp_for_regular_subject_without_mutating_national_cp_registry(): void
     {
         $tenant = Tenant::factory()->create();
         $context = new TenantContext();
@@ -188,7 +188,7 @@ class TeacherAccessNullableCurriculumIntegrationTest extends TestCase
             'employment_status' => 'HONORER',
             'nik' => '3174010101900099',
             'employee_identifier' => '3174010101900099',
-            'full_name' => 'Guru Mulok Uji',
+            'full_name' => 'Guru Matematika Uji',
         ]);
 
         $curriculum = Curriculum::factory()->create();
@@ -197,14 +197,14 @@ class TeacherAccessNullableCurriculumIntegrationTest extends TestCase
         $year = AcademicYear::factory()->create(['name' => '2026/2027']);
         $semester = Semester::create(['academic_year_id' => $year->id, 'term' => 'GANJIL', 'is_active' => true]);
         $subject = Subject::factory()->create([
-            'code' => 'MULOK-BAHASA-DAERAH',
-            'name' => 'Bahasa Daerah',
-            'subject_category' => 'MULOK',
+            'code' => 'MATEMATIKA',
+            'name' => 'Matematika',
+            'subject_category' => 'WAJIB',
         ]);
         $rombel = Rombel::factory()->create([
             'academic_year_id' => $year->id,
             'grade_level_id' => $grade->id,
-            'name' => 'V-MULOK',
+            'name' => 'V-A',
         ]);
         $assignment = TeacherSubjectAssignment::create([
             'teacher_profile_id' => $profile->id,
@@ -220,9 +220,12 @@ class TeacherAccessNullableCurriculumIntegrationTest extends TestCase
 
         $this->actingAs($user);
         $service = app(\App\Services\TeacherPortal\LocalMulokCurriculumService::class);
-        $cp = $service->createCpAnchor($assignment->id, 'CP-MULOK-01', 'Kearifan Lokal', 'Peserta didik mengenal dan melestarikan kearifan lokal di lingkungan sekitar.');
-        $tp = $service->createTp($assignment->id, $cp->id, 'TP-MULOK-01', 'Mengenal Tradisi', 'Peserta didik mampu menjelaskan tradisi lokal secara runtut dan santun.');
-        $atp = $service->createAtp($assignment->id, $tp->id, 'ATP-MULOK-01', 'Mengamati Tradisi', 'Peserta didik mengamati satu tradisi lokal dan mencatat unsur budayanya.', 1);
+        $cp = $service->createCpAnchor($assignment->id, 'CP-LOCAL-01', 'Capaian Lokal', 'Peserta didik memahami konsep dasar sesuai karakteristik mata pelajaran dan kelas.');
+        $cp = $service->editCpAnchor($assignment->id, $cp->id, 'CP-LOCAL-01A', 'Capaian Lokal Diperbarui', 'Peserta didik menerapkan konsep dasar sesuai karakteristik mata pelajaran dan kelas.');
+        $tp = $service->createTp($assignment->id, $cp->id, 'TP-LOCAL-01', 'Tujuan Lokal', 'Peserta didik mampu menjelaskan konsep dasar secara runtut dan tepat.');
+        $tp = $service->editOutcome($assignment->id, $tp->id, 'TP-LOCAL-01A', 'Tujuan Lokal Diperbarui', 'Peserta didik mampu menerapkan konsep dasar secara runtut dan tepat.');
+        $atp = $service->createAtp($assignment->id, $tp->id, 'ATP-LOCAL-01', 'Alur Lokal', 'Peserta didik mengamati konsep dan menyusun catatan pembelajaran.', 1);
+        $atp = $service->editOutcome($assignment->id, $atp->id, 'ATP-LOCAL-01A', 'Alur Lokal Diperbarui', 'Peserta didik mengamati, mencatat, dan menjelaskan konsep pembelajaran.', 2);
 
         $service->publish($tp->id);
         $service->publish($atp->id);
@@ -250,6 +253,11 @@ class TeacherAccessNullableCurriculumIntegrationTest extends TestCase
             'status' => 'PUBLISHED',
         ]);
         $this->assertSame(0, \App\Models\MultiLearningOutcome::query()->where('is_official', true)->count());
+        $this->assertSame('Capaian Lokal Diperbarui', $cp->metadata['title']);
+        $this->assertSame('Tujuan Lokal Diperbarui', $tp->title);
+        $this->assertSame('Alur Lokal Diperbarui', $atp->title);
+        $this->assertFalse((bool) $cp->is_official);
+        $this->assertSame('LOCAL_AUTHORED', $cp->verification_status);
     }
 
 }
