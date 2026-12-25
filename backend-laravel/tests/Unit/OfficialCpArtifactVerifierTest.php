@@ -1,11 +1,11 @@
 <?php
 
-namespace Tests\\Unit;
+namespace Tests\Unit;
 
-use App\\Models\\CurriculumReferenceSource;
-use App\\Services\\Curriculum\\OfficialCpArtifactVerifier;
+use App\Models\CurriculumReferenceSource;
+use App\Services\Curriculum\OfficialCpArtifactVerifier;
 use RuntimeException;
-use Tests\\TestCase;
+use Tests\TestCase;
 
 class OfficialCpArtifactVerifierTest extends TestCase
 {

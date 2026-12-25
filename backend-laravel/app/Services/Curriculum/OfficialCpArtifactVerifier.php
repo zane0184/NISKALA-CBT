@@ -1,8 +1,8 @@
 <?php
 
-namespace App\\Services\\Curriculum;
+namespace App\Services\Curriculum;
 
-use App\\Models\\CurriculumReferenceSource;
+use App\Models\CurriculumReferenceSource;
 use RuntimeException;
 
 class OfficialCpArtifactVerifier
@@ -32,7 +32,7 @@ class OfficialCpArtifactVerifier
 
         try {
             $manifest = json_decode($manifestJson, true, 512, JSON_THROW_ON_ERROR);
-        } catch (\\JsonException $exception) {
+        } catch (\JsonException $exception) {
             throw new RuntimeException('Trusted CP artifact manifest tidak valid.', 0, $exception);
         }
 
@@ -69,15 +69,15 @@ class OfficialCpArtifactVerifier
         }
 
         $expected = strtolower(trim($trusted['sha256']));
-        if (preg_match('/\\A[a-f0-9]{64}\\z/', $expected) !== 1) {
+        if (preg_match('/\A[a-f0-9]{64}\z/', $expected) !== 1) {
             throw new RuntimeException('Checksum tepercaya harus berupa 64 karakter hexadecimal.');
         }
 
-        $archivePath = str_replace('\\\\', '/', trim((string) $source->archive_path));
+        $archivePath = str_replace('\\', '/', trim((string) $source->archive_path));
         if ($archivePath === '' || $archivePath !== $trusted['archive_path']
             || str_starts_with($archivePath, '/')
-            || preg_match('/\\A[A-Za-z]:\\//', $archivePath) === 1
-            || str_contains($archivePath, "\\0")) {
+            || preg_match('/\A[A-Za-z]:\//', $archivePath) === 1
+            || str_contains($archivePath, "\0")) {
             throw new RuntimeException('Lokasi artefak harus relatif dan cocok dengan provenance manifest.');
         }
 
