@@ -137,12 +137,19 @@ class OfficialCpArtifactVerifier
             throw new RuntimeException('Trusted CP artifact manifest tidak valid.');
         }
 
+        $normalizeDocumentNumber = static function (string $number): string {
+            $number = trim($number);
+            $number = preg_replace('/\\AKMA\\s+/i', '', $number) ?? $number;
+
+            return mb_strtolower(preg_replace('/\\s+/u', ' ', $number) ?? $number);
+        };
+        $sourceDocumentNumber = $normalizeDocumentNumber((string) $source->document_number);
         $matches = array_values(array_filter(
             $manifest['documents'],
             static fn ($document): bool => is_array($document)
                 && in_array($document['document_class'] ?? null, ['official_decision', 'official_regulation'], true)
                 && is_string($document['document_number'] ?? null)
-                && trim($document['document_number']) === trim((string) $source->document_number)
+                && $normalizeDocumentNumber($document['document_number']) === $sourceDocumentNumber
         ));
 
         if (count($matches) !== 1) {
