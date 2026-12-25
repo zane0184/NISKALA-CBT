@@ -1,11 +1,11 @@
 <?php
 
-namespace App\\Services\\Curriculum;
+namespace App\Services\Curriculum;
 
-use App\\Models\\CurriculumReferenceSource;
-use App\\Models\\MultiCurriculumStructure;
-use App\\Models\\TenantCurriculumRegistration;
-use Illuminate\\Support\\Collection;
+use App\Models\CurriculumReferenceSource;
+use App\Models\MultiCurriculumStructure;
+use App\Models\TenantCurriculumRegistration;
+use Illuminate\Support\Collection;
 use Throwable;
 
 class IntegratedCurriculumPackageGuard
