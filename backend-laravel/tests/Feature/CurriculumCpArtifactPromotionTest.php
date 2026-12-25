@@ -1,0 +1,216 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Contexts\TenantContext;
+use App\Data\Audit\AuditActor;
+use App\Livewire\Admin\CurriculumRegistryManagement;
+use App\Models\AuditLog;
+use App\Models\CurriculumReferenceSource;
+use App\Models\MultiCurriculumVersion;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\AuditService;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use RuntimeException;
+use Tests\TestCase;
+
+class CurriculumCpArtifactPromotionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+    private MultiCurriculumVersion $version;
+    private CurriculumReferenceSource $source;
+    private string $artifactPath;
+    private string $relativePath;
+    private string $tenantId;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(DatabaseSeeder::class);
+        $this->tenantId = TenantContext::resolveDefaultTenantId();
+        $context = new TenantContext();
+        $context->setTenantId($this->tenantId);
+        $this->app->instance(TenantContext::class, $context);
+
+        $role = Role::query()->where('name', 'ADMIN_MADRASAH')->firstOrFail();
+        $permission = Permission::query()->firstOrCreate(
+            ['name' => 'curriculum.registry.verify-artifact'],
+            ['label' => 'Verifikasi byte artefak CP resmi dan catat hasil audit']
+        );
+        $role->permissions()->syncWithoutDetaching([$permission->id]);
+
+        $this->admin = User::factory()->create([
+            'tenant_id' => $this->tenantId,
+            'is_active' => true,
+        ]);
+        $this->admin->roles()->attach($role->id);
+        $this->actingAs($this->admin);
+
+        $this->version = MultiCurriculumVersion::query()
+            ->where('tenant_id', Tenant::SYSTEM_TENANT_ID)
+            ->where('version_code', 'KMA-1503-2025')
+            ->firstOrFail();
+        $this->source = CurriculumReferenceSource::query()->findOrFail($this->version->source_id);
+
+        $this->relativePath = 'testing-cp-promotion/'.uniqid('artifact-', true).'.zip';
+        $this->artifactPath = storage_path('app/'.$this->relativePath);
+        if (!is_dir(dirname($this->artifactPath))) {
+            mkdir(dirname($this->artifactPath), 0770, true);
+        }
+        file_put_contents($this->artifactPath, 'trusted official KMA 1503 CP fixture');
+        $this->source->forceFill([
+            'archive_path' => $this->relativePath,
+            'verification_status' => 'METADATA_VERIFIED',
+            'checksum_sha256' => null,
+            'verified_at' => null,
+            'verified_by' => null,
+        ])->save();
+
+        $this->setTrustedManifest(hash_file('sha256', $this->artifactPath));
+    }
+
+    protected function tearDown(): void
+    {
+        if (isset($this->artifactPath) && is_file($this->artifactPath)) {
+            @unlink($this->artifactPath);
+        }
+        config(['app.curriculum_cp_trusted_manifest' => null]);
+
+        parent::tearDown();
+    }
+
+    public function test_admin_madrasah_must_type_confirmation_before_verification(): void
+    {
+        Livewire::test(CurriculumRegistryManagement::class)
+            ->call('verifyOfficialCpArtifact', (string) $this->version->id)
+            ->assertHasErrors('verificationConfirmation');
+
+        $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'CURRICULUM_CP_ARTIFACT_VERIFIED',
+            'entity_id' => $this->source->id,
+        ]);
+    }
+
+    public function test_verification_permission_is_required_even_for_admin_role(): void
+    {
+        $permission = Permission::query()->where('name', 'curriculum.registry.verify-artifact')->firstOrFail();
+        $this->admin->roles()->firstOrFail()->permissions()->detach($permission->id);
+
+        Livewire::test(CurriculumRegistryManagement::class)
+            ->set('verificationConfirmation', 'VERIFIKASI CP KMA 1503')
+            ->call('verifyOfficialCpArtifact', (string) $this->version->id)
+            ->assertForbidden();
+
+        $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
+    }
+
+    public function test_checksum_mismatch_fails_closed_and_writes_failure_audit(): void
+    {
+        $this->setTrustedManifest(str_repeat('a', 64));
+
+        Livewire::test(CurriculumRegistryManagement::class)
+            ->set('verificationConfirmation', 'VERIFIKASI CP KMA 1503')
+            ->call('verifyOfficialCpArtifact', (string) $this->version->id)
+            ->assertHasErrors('verificationConfirmation');
+
+        $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
+        $this->assertNull($this->source->fresh()->checksum_sha256);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'CURRICULUM_CP_ARTIFACT_VERIFICATION_FAILED',
+            'entity_type' => 'CurriculumReferenceSource',
+            'entity_id' => $this->source->id,
+            'user_id' => $this->admin->id,
+        ]);
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'CURRICULUM_CP_ARTIFACT_VERIFIED',
+            'entity_id' => $this->source->id,
+        ]);
+    }
+
+    public function test_success_promotes_checksum_actor_timestamp_and_audit_atomically(): void
+    {
+        $expectedDigest = hash_file('sha256', $this->artifactPath);
+
+        Livewire::test(CurriculumRegistryManagement::class)
+            ->set('verificationConfirmation', 'VERIFIKASI CP KMA 1503')
+            ->call('verifyOfficialCpArtifact', (string) $this->version->id)
+            ->assertHasNoErrors();
+
+        $source = $this->source->fresh();
+        $this->assertSame('ARTIFACT_CHECKSUM_VERIFIED', $source->verification_status);
+        $this->assertSame($expectedDigest, $source->checksum_sha256);
+        $this->assertNotNull($source->verified_at);
+        $this->assertSame((string) $this->admin->id, (string) $source->verified_by);
+
+        $audit = AuditLog::query()
+            ->where('action', 'CURRICULUM_CP_ARTIFACT_VERIFIED')
+            ->where('entity_id', $this->source->id)
+            ->firstOrFail();
+        $this->assertSame((string) $this->admin->id, (string) $audit->user_id);
+        $this->assertSame('USER', $audit->actor_type);
+        $this->assertSame($expectedDigest, data_get($audit->new_values, 'checksum_sha256'));
+        $this->assertSame('SUCCESS', data_get($audit->new_values, 'result'));
+    }
+
+    public function test_audit_write_failure_rolls_back_status_and_records_failed_attempt(): void
+    {
+        $this->app->instance(AuditService::class, new class extends AuditService {
+            public function log(
+                string $action,
+                string $entityType,
+                ?string $entityId = null,
+                ?array $oldValues = null,
+                ?array $newValues = null,
+                ?AuditActor $actor = null
+            ): void {
+                if ($action === 'CURRICULUM_CP_ARTIFACT_VERIFIED') {
+                    throw new RuntimeException('Simulated audit persistence failure.');
+                }
+
+                parent::log($action, $entityType, $entityId, $oldValues, $newValues, $actor);
+            }
+        });
+
+        Livewire::test(CurriculumRegistryManagement::class)
+            ->set('verificationConfirmation', 'VERIFIKASI CP KMA 1503')
+            ->call('verifyOfficialCpArtifact', (string) $this->version->id)
+            ->assertHasErrors('verificationConfirmation');
+
+        $source = $this->source->fresh();
+        $this->assertSame('METADATA_VERIFIED', $source->verification_status);
+        $this->assertNull($source->checksum_sha256);
+        $this->assertNull($source->verified_at);
+        $this->assertNull($source->verified_by);
+        $this->assertDatabaseMissing('audit_logs', [
+            'action' => 'CURRICULUM_CP_ARTIFACT_VERIFIED',
+            'entity_id' => $this->source->id,
+        ]);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'CURRICULUM_CP_ARTIFACT_VERIFICATION_FAILED',
+            'entity_id' => $this->source->id,
+            'user_id' => $this->admin->id,
+        ]);
+    }
+
+    private function setTrustedManifest(string $digest): void
+    {
+        config([
+            'app.curriculum_cp_trusted_manifest' => json_encode([
+                'Kementerian Agama Republik Indonesia|KMA 1503 Tahun 2025|2025-09-22' => [
+                    'sha256' => $digest,
+                    'archive_path' => $this->relativePath,
+                    'curriculum_components' => ['KURMER', 'KBC', 'PANCA_CINTA', 'PEMBELAJARAN_MENDALAM'],
+                ],
+            ], JSON_THROW_ON_ERROR),
+        ]);
+    }
+}

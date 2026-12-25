@@ -33,7 +33,22 @@
         <section class="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900" role="status">
             <p class="font-semibold">Batas verifikasi CP resmi</p>
             <p class="mt-1">Byte artefak CP KMA 1503 Tahun 2025 belum dapat diverifikasi dari manifest deployment dan file aktual. Metadata dan struktur fase/mata pelajaran tetap tercatat, tetapi konten CP per elemen belum boleh dianggap lengkap. Admin tidak dapat mengubah CP induk; Guru mengembangkan TP/ATP setelah CP yang sah tersedia.</p>
-            <p class="mt-2 text-xs">Pemeriksaan ini fail-closed dan tidak mengubah status verifikasi di database. Verifikasi eksplisit oleh Admin Madrasah dengan pencatatan audit merupakan tahap terpisah yang belum diaktifkan.</p>
+            <p class="mt-2 text-xs">Pemeriksaan ini fail-closed dan tidak mengubah status verifikasi di database. Admin Madrasah dengan izin khusus dapat menjalankan verifikasi eksplisit melalui aksi terpisah; hasil sukses akan dipromosikan dan dicatat dalam audit.</p>
+        </section>
+    @endif
+
+    @if($canVerifyCpArtifact && $kmaVersion?->source)
+        <section class="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950">
+            <h2 class="font-semibold">Verifikasi eksplisit artefak CP resmi</h2>
+            <p class="mt-1">Tindakan ini memeriksa trusted manifest dan byte aktual KMA 1503 Tahun 2025. Status, checksum, waktu, dan aktor hanya disimpan setelah verifikasi serta audit sukses.</p>
+            <form wire:submit.prevent="verifyOfficialCpArtifact('{{ $kmaVersion->id }}')" class="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start">
+                <div class="min-w-0 flex-1">
+                    <label for="verificationConfirmation" class="mb-1 block text-xs font-semibold">Ketik VERIFIKASI CP KMA 1503 untuk mengonfirmasi</label>
+                    <input id="verificationConfirmation" wire:model="verificationConfirmation" type="text" autocomplete="off" class="w-full rounded-lg border border-blue-300 bg-white px-3 py-2 text-sm" placeholder="VERIFIKASI CP KMA 1503">
+                    @error('verificationConfirmation') <p class="mt-1 text-xs text-red-700">{{ $message }}</p> @enderror
+                </div>
+                <button type="submit" wire:loading.attr="disabled" class="rounded-lg bg-blue-800 px-4 py-2.5 text-xs font-bold text-white hover:bg-blue-900 disabled:opacity-50">Verifikasi dan catat audit</button>
+            </form>
         </section>
     @endif
 
