@@ -27,7 +27,7 @@
     @if($runtimeCpVerification['verified'])
         <section class="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-900" role="status">
             <p class="font-semibold">Byte artefak CP KMA 1503 Tahun 2025 terverifikasi saat ini</p>
-            <p class="mt-1">Manifest deployment tepercaya cocok dengan file aktual (SHA-256: <code>{{ $runtimeCpVerification['sha256'] }}</code>). Ini hasil pemeriksaan runtime, bukan perubahan status tersimpan; status badge tetap mengikuti verification_status pada registry.</p>
+            <p class="mt-1">Manifest deployment tepercaya cocok dengan byte file aktual (SHA-256: <code>{{ $runtimeCpVerification['sha256'] }}</code>). Badge registry menunjukkan status verifikasi yang tersimpan; pemeriksaan runtime ini juga memastikan byte masih cocok saat halaman dibuka.</p>
         </section>
     @else
         <section class="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900" role="status">
