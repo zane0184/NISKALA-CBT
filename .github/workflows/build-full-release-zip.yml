@@ -26,8 +26,8 @@ jobs:
       - name: Download and verify draft regulatory catalog release assets
         env:
           GH_TOKEN: ${{ secrets.REGULATORY_RELEASE_TOKEN || github.token }}
-          RELEASE_ID: '497562702'
           RELEASE_TAG: cp-catalog-draft-1
+          RELEASE_NAME: Draft Katalog PDF Regulasi
         shell: bash
         run: |
           set -euo pipefail
@@ -37,12 +37,21 @@ jobs:
           api="https://api.github.com/repos/${GITHUB_REPOSITORY}"
           headers=(-H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
 
-          if ! curl --fail --silent --show-error "${headers[@]}" "$api/releases/$RELEASE_ID" -o "$tmp_dir/release.json"; then
-            echo "::error::Cannot read the draft regulatory release. Configure REGULATORY_RELEASE_TOKEN with Contents: read access if GITHUB_TOKEN cannot access draft releases."
+          # Draft releases may not resolve through public tag lookup. Enumerate with the
+          # repository-scoped token and select exactly one release by draft/name/tag.
+          if ! curl --fail --silent --show-error --retry 3 "${headers[@]}" "$api/releases?per_page=100" -o "$tmp_dir/releases.json"; then
+            echo "::error::Cannot list regulatory releases. Check REGULATORY_RELEASE_TOKEN repository access and Contents: read permission."
             exit 1
           fi
-          jq -e --arg tag "$RELEASE_TAG" '
-            .draft == true and .tag_name == $tag and
+          jq -e --arg tag "$RELEASE_TAG" --arg name "$RELEASE_NAME" '
+            [.[] | select(.draft == true and .tag_name == $tag and .name == $name)] | length == 1
+          ' "$tmp_dir/releases.json" >/dev/null
+          jq --arg tag "$RELEASE_TAG" --arg name "$RELEASE_NAME" '
+            [.[] | select(.draft == true and .tag_name == $tag and .name == $name)][0]
+          ' "$tmp_dir/releases.json" > "$tmp_dir/release.json"
+          release_id="$(jq -er '.id' "$tmp_dir/release.json")"
+
+          jq -e '
             ([.assets[].name] | sort) == ["NISKALA-CBT-regulatory-catalog-upload.zip", "SHA256SUMS.4.txt", "manifest.json"]
           ' "$tmp_dir/release.json" >/dev/null
 
@@ -71,14 +80,12 @@ jobs:
 
           cd "$tmp_dir"
           unzip -tq NISKALA-CBT-regulatory-catalog-upload.zip
-
           mkdir extracted
           unzip -q NISKALA-CBT-regulatory-catalog-upload.zip -d extracted
           catalog_root="extracted/NISKALA-CBT-regulatory-catalog"
 
-          # The checksum list may use paths relative to either the ZIP or catalog root.
           while read -r expected relative_path; do
-            relative_path="${relative_path#\*}"
+            relative_path="${relative_path#\\*}"
             case "$relative_path" in
               NISKALA-CBT-regulatory-catalog/*) candidate="extracted/$relative_path" ;;
               official/*|references/*) candidate="$catalog_root/$relative_path" ;;
@@ -94,6 +101,10 @@ jobs:
           (cd "$catalog_root" && sha256sum -c SHA256SUMS.txt)
 
           jq -e '
+            .schema_version == 1 and
+            .catalog_id == "niskala-cbt-regulatory-catalog" and
+            .verification.algorithm == "SHA-256" and
+            .verification.hash_scope == "Exact uploaded PDF bytes" and
             (.documents | length) == 9 and
             (.collections.official_instruments | length) == 7 and
             (.collections.references | length) == 2 and
@@ -109,7 +120,7 @@ jobs:
 
           mkdir -p backend-laravel/resources/regulatory-catalog
           cp -a "$catalog_root/." backend-laravel/resources/regulatory-catalog/
-          echo "Verified and staged 7 official instruments and 2 references."
+          echo "Verified and staged 7 official instruments and 2 references from draft release $release_id."
 
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
