@@ -261,12 +261,20 @@ class QuestionVersionCurriculumMappingService
                 ->with('source')
                 ->get()
                 ->filter(function (MultiLearningOutcome $cp) use ($gradeLevel, $phaseCode): bool {
-                    $grade = strtoupper(trim((string) (data_get($cp->metadata, 'grade_level') ?: data_get($cp->metadata, 'grade_levels.0', ''))));
+                    $grade = strtoupper(trim((string) data_get($cp->metadata, 'grade_level', '')));
+                    $grades = data_get($cp->metadata, 'grade_levels', []);
+                    $grades = is_array($grades) ? array_map(
+                        static fn ($value): string => strtoupper(trim((string) $value)),
+                        $grades
+                    ) : [];
+                    if ($grade !== '') {
+                        $grades[] = $grade;
+                    }
                     $phase = strtoupper((string) (data_get($cp->metadata, 'phase_code') ?: data_get($cp->metadata, 'phase', '')));
                     $phase = preg_replace('/[^A-Z0-9]/', '', $phase) ?? '';
                     $phase = preg_replace('/^FASE/', '', $phase) ?? '';
 
-                    return in_array($grade, [(string) $gradeLevel, 'MI_'.$gradeLevel], true) && $phase === $phaseCode;
+                    return array_intersect($grades, [(string) $gradeLevel, 'MI_'.$gradeLevel]) !== [] && $phase === $phaseCode;
                 })->values();
 
             if ($cps->count() !== count($cpIds)) {

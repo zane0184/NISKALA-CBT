@@ -177,7 +177,7 @@ class TeacherAccessNullableCurriculumIntegrationTest extends TestCase
         $method = new \\ReflectionMethod($resolver, 'candidateMatchesAssignmentScope');
 
         // Positive baseline: Matematika Kelas 4 belongs to Fase B.
-        $matematikaKelas4 = ['grade_level' => '4', 'phase_code' => 'B'];
+        $matematikaKelas4 = ['grade_levels' => ['3', '4'], 'phase_code' => 'B'];
         $this->assertTrue($method->invoke($resolver, $matematikaKelas4, 'MATEMATIKA', 'MATEMATIKA', 4, 'B'));
 
         // Cross-subject, cross-grade, cross-phase and legacy metadata gaps fail closed.
