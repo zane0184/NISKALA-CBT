@@ -171,6 +171,23 @@ class TeacherAccessNullableCurriculumIntegrationTest extends TestCase
 
         $this->assertFalse(TeacherAccess::canManageAssessment($user, $assessment));
     }
+    public function test_runtime_curriculum_candidate_scope_requires_exact_subject_grade_and_phase(): void
+    {
+        $resolver = app(\\App\\Services\\Questions\\CurriculumAutoMappingResolver::class);
+        $method = new \\ReflectionMethod($resolver, 'candidateMatchesAssignmentScope');
+
+        // Positive baseline: Matematika Kelas 4 belongs to Fase B.
+        $matematikaKelas4 = ['grade_level' => '4', 'phase_code' => 'B'];
+        $this->assertTrue($method->invoke($resolver, $matematikaKelas4, 'MATEMATIKA', 'MATEMATIKA', 4, 'B'));
+
+        // Cross-subject, cross-grade, cross-phase and legacy metadata gaps fail closed.
+        $this->assertFalse($method->invoke($resolver, $matematikaKelas4, 'BAHASA_INDONESIA', 'MATEMATIKA', 4, 'B'));
+        $this->assertFalse($method->invoke($resolver, ['grade_level' => '5', 'phase_code' => 'C'], 'MATEMATIKA', 'MATEMATIKA', 4, 'B'));
+        $this->assertFalse($method->invoke($resolver, ['grade_level' => '4', 'phase_code' => 'C'], 'MATEMATIKA', 'MATEMATIKA', 4, 'B'));
+        $this->assertFalse($method->invoke($resolver, ['phase_code' => 'B'], 'MATEMATIKA', 'MATEMATIKA', 4, 'B'));
+        $this->assertFalse($method->invoke($resolver, ['grade_level' => '4'], 'MATEMATIKA', 'MATEMATIKA', 4, 'B'));
+    }
+
     public function test_teacher_can_create_and_edit_local_authored_cp_tp_atp_for_regular_subject_without_mutating_national_cp_registry(): void
     {
         $tenant = Tenant::factory()->create();

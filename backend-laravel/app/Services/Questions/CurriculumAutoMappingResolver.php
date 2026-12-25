@@ -13,6 +13,31 @@ use App\Services\TeacherPortal\TeacherCurriculumContextService;
 class CurriculumAutoMappingResolver
 {
     /**
+     * A candidate is visible only when subject, grade and phase are explicit and exact.
+     * Legacy rows without either grade or phase metadata are deliberately hidden.
+     */
+    public function candidateMatchesAssignmentScope(
+        array $metadata,
+        string $candidateSubjectId,
+        string $assignmentSubjectId,
+        int $gradeLevel,
+        string $phaseCode
+    ): bool {
+        $grade = strtoupper(trim((string) (data_get($metadata, 'grade_level') ?: data_get($metadata, 'grade_levels.0', ''))));
+        $phase = strtoupper((string) (data_get($metadata, 'phase_code') ?: data_get($metadata, 'phase', '')));
+        $phase = preg_replace('/[^A-Z0-9]/', '', $phase) ?? '';
+        $phase = preg_replace('/^FASE/', '', $phase) ?? '';
+        $expectedPhase = preg_replace('/^FASE/', '', strtoupper(trim($phaseCode))) ?? '';
+
+        return $candidateSubjectId !== ''
+            && $candidateSubjectId === $assignmentSubjectId
+            && $gradeLevel > 0
+            && in_array($grade, [(string) $gradeLevel, 'MI_'.$gradeLevel], true)
+            && $expectedPhase !== ''
+            && $phase === $expectedPhase;
+    }
+
+    /**
      * @return array{cp_options: array<int, array{id: string, label: string}>, outcome_options: array<int, array{id: string, label: string}>}
      */
     public function optionsForAssignment(TeacherSubjectAssignment $assignment): array
@@ -127,17 +152,13 @@ class CurriculumAutoMappingResolver
             ->orderBy('sequence_number')
             ->orderBy('id')
             ->get()
-            ->filter(function (TenantLearningOutcome $outcome) use ($gradeNumber, $phaseCode): bool {
-                $grades = data_get($outcome->metadata, 'grade_levels', []);
-                $grade = strtoupper((string) data_get($outcome->metadata, 'grade_level', ''));
-                $phase = strtoupper((string) (data_get($outcome->metadata, 'phase_code') ?: data_get($outcome->metadata, 'phase', '')));
-                $phase = preg_replace('/[^A-Z0-9]/', '', $phase) ?? '';
-                $phase = preg_replace('/^FASE/', '', $phase) ?? '';
-                $gradeMatches = (is_array($grades) && (in_array((string) $gradeNumber, $grades, true) || in_array('MI_'.$gradeNumber, $grades, true)))
-                    || in_array($grade, [(string) $gradeNumber, 'MI_'.$gradeNumber], true);
-
-                return $gradeMatches && $phase === $phaseCode;
-            })
+            ->filter(fn (TenantLearningOutcome $outcome): bool => $this->candidateMatchesAssignmentScope(
+                (array) ($outcome->metadata ?? []),
+                (string) $outcome->subject_id,
+                $subjectId,
+                $gradeNumber,
+                $phaseCode
+            ))
             ->values();
 
         $cps = MultiLearningOutcome::query()
@@ -148,16 +169,13 @@ class CurriculumAutoMappingResolver
             ->where('status', 'ACTIVE')
             ->orderBy('code')
             ->get(['id', 'code', 'description', 'metadata'])
-            ->filter(function (MultiLearningOutcome $cp) use ($gradeNumber, $phaseCode): bool {
-                $grades = data_get($cp->metadata, 'grade_levels', []);
-                $phase = strtoupper((string) data_get($cp->metadata, 'phase', ''));
-                $phase = preg_replace('/[^A-Z0-9]/', '', $phase) ?? '';
-                $phase = preg_replace('/^FASE/', '', $phase) ?? '';
-
-                return is_array($grades)
-                    && (in_array((string) $gradeNumber, $grades, true) || in_array('MI_'.$gradeNumber, $grades, true))
-                    && $phase === $phaseCode;
-            })
+            ->filter(fn (MultiLearningOutcome $cp): bool => $this->candidateMatchesAssignmentScope(
+                (array) ($cp->metadata ?? []),
+                $subjectId,
+                $subjectId,
+                $gradeNumber,
+                $phaseCode
+            ))
             ->values();
 
         return [
