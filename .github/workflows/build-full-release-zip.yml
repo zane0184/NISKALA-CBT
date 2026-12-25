@@ -79,7 +79,7 @@ jobs:
                 expected: {tag_name: $tag, name: $name, draft: true},
                 match_count: ([.[] | select(.draft == true and .name == $name and
                   ((.tag_name // "") == "" or .tag_name == $tag))] | length),
-                candidates: [.[] | select(..name == $name or .tag_name == $tag) |
+                candidates: [.[] | select(.name == $name or .tag_name == $tag) |
                   {id, name, tag_name, draft, prerelease,
                    assets: [.assets[]? | {id, name, size, digest}]}]
               }
