@@ -1111,6 +1111,7 @@ class DocxImportLedgerIntegrityTest extends TestCase
             'source_checksum' => $checksum,
             'is_official' => true,
             'is_editable' => false,
+            'metadata' => ['grade_level' => '5', 'phase_code' => 'C', 'fixture_only' => true, 'not_government_artifact' => true],
         ]);
         $tp = \App\Models\TenantLearningOutcome::create([
             'tenant_id' => $tenant->id,
@@ -1131,7 +1132,7 @@ class DocxImportLedgerIntegrityTest extends TestCase
             'is_current' => true,
             'status' => 'PUBLISHED',
             'author_user_id' => $user->id,
-            'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
+            'metadata' => ['grade_level' => '5', 'phase_code' => 'C', 'fixture_only' => true, 'not_government_artifact' => true],
         ]);
         $atp = \App\Models\TenantLearningOutcome::create([
             'tenant_id' => $tenant->id,
@@ -1153,7 +1154,7 @@ class DocxImportLedgerIntegrityTest extends TestCase
             'is_current' => true,
             'status' => 'PUBLISHED',
             'author_user_id' => $user->id,
-            'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
+            'metadata' => ['grade_level' => '5', 'phase_code' => 'C', 'fixture_only' => true, 'not_government_artifact' => true],
         ]);
 
         foreach ([$tp, $atp] as $outcome) {

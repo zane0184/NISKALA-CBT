@@ -86,7 +86,7 @@ class Kma1503CurriculumCandidateSeederContractTest extends TestCase
         $source = file_get_contents(app_path('Services/Questions/DocxQuestionDraftImporter.php'));
 
         $this->assertStringContainsString("'PENDING_TEACHER'", $source);
-        $this->assertStringContainsString("'status' => $mappingStatus", $source);
+        $this->assertStringContainsString("'status' => \$mappingStatus", $source);
         $this->assertStringNotContainsString('PENDING_TEACHER tidak dapat dipublikasikan', $source);
         $this->assertStringContainsString('QuestionVersionCurriculumMappingService::class', $source);
     }
