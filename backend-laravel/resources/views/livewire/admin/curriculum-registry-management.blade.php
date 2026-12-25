@@ -24,10 +24,18 @@
         <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{{ session('message') }}</div>
     @endif
 
-    <section class="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900" role="status">
-        <p class="font-semibold">Batas verifikasi CP resmi</p>
-        <p class="mt-1">Registry sumber dan struktur fase/mata pelajaran telah dicatat beserta provenance. Konten CP per elemen belum boleh dianggap lengkap sampai artefak CP resmi, versi, dan checksum diverifikasi. Admin tidak dapat mengubah CP induk; Guru mengembangkan TP/ATP setelah CP yang sah tersedia.</p>
-    </section>
+    @if($runtimeCpVerification['verified'])
+        <section class="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-900" role="status">
+            <p class="font-semibold">Byte artefak CP KMA 1503 Tahun 2025 terverifikasi saat ini</p>
+            <p class="mt-1">Manifest deployment tepercaya cocok dengan file aktual (SHA-256: <code>{{ $runtimeCpVerification['sha256'] }}</code>). Ini hasil pemeriksaan runtime, bukan perubahan status tersimpan; status badge tetap mengikuti verification_status pada registry.</p>
+        </section>
+    @else
+        <section class="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900" role="status">
+            <p class="font-semibold">Batas verifikasi CP resmi</p>
+            <p class="mt-1">Byte artefak CP KMA 1503 Tahun 2025 belum dapat diverifikasi dari manifest deployment dan file aktual. Metadata dan struktur fase/mata pelajaran tetap tercatat, tetapi konten CP per elemen belum boleh dianggap lengkap. Admin tidak dapat mengubah CP induk; Guru mengembangkan TP/ATP setelah CP yang sah tersedia.</p>
+            <p class="mt-2 text-xs">Pemeriksaan ini fail-closed dan tidak mengubah status verifikasi di database. Verifikasi eksplisit oleh Admin Madrasah dengan pencatatan audit merupakan tahap terpisah yang belum diaktifkan.</p>
+        </section>
+    @endif
 
     <nav class="flex flex-wrap gap-2 rounded-xl border border-cardBorder bg-white p-2" aria-label="Bagian registry kurikulum">
         <button type="button" data-registry-tab-button="mulok" class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Mapel Muatan Lokal / Mulok</button>
