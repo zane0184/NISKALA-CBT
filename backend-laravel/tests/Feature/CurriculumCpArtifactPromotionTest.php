@@ -150,6 +150,26 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
     }
 
+    public function test_invalid_bundled_catalog_manifest_fails_closed(): void
+    {
+        config(['app.curriculum_cp_trusted_manifest' => null]);
+        $catalogRoot = resource_path('regulatory-catalog');
+        if (!is_dir($catalogRoot)) {
+            mkdir($catalogRoot, 0770, true);
+        }
+        $manifestPath = $catalogRoot.'/manifest.json';
+        file_put_contents($manifestPath, '{"schema_version":999}');
+
+        try {
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('Trusted CP artifact manifest tidak valid.');
+            app(\\App\\Services\\Curriculum\\OfficialCpArtifactVerifier::class)->verify($this->source);
+        } finally {
+            @unlink($manifestPath);
+            @rmdir($catalogRoot);
+        }
+    }
+
     public function test_missing_artifact_exposes_safe_diagnostic_and_does_not_promote_status(): void
     {
         @unlink($this->artifactPath);
