@@ -20,6 +20,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Support\Security\TeacherAccess;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class TeacherAccessNullableCurriculumIntegrationTest extends TestCase
@@ -227,6 +228,20 @@ class TeacherAccessNullableCurriculumIntegrationTest extends TestCase
         $atp = $service->createAtp($assignment->id, $tp->id, 'ATP-LOCAL-01', 'Alur Lokal', 'Peserta didik mengamati konsep dan menyusun catatan pembelajaran.', 1);
         $atp = $service->editOutcome($assignment->id, $atp->id, 'ATP-LOCAL-01A', 'Alur Lokal Diperbarui', 'Peserta didik mengamati, mencatat, dan menjelaskan konsep pembelajaran.', 2);
 
+        $mapping = \\App\\Models\\LearningOutcomeStructureMapping::query()->create([
+            'tenant_id' => $tenant->id,
+            'tenant_learning_outcome_id' => $tp->id,
+            'teacher_subject_assignment_id' => $assignment->id,
+            'tenant_curriculum_registration_id' => $tp->tenant_curriculum_registration_id,
+            'multi_curriculum_version_id' => $tp->multi_curriculum_version_id,
+            'curriculum_owner_id' => $tenant->id,
+            'multi_curriculum_structure_id' => $cp->multi_curriculum_structure_id,
+            'mapping_role' => 'LOCAL_TEST',
+            'weight' => 1,
+            'created_by' => $user->id,
+            'metadata' => ['test' => true],
+        ]);
+
         $service->publish($tp->id);
         $service->publish($atp->id);
 
@@ -258,6 +273,26 @@ class TeacherAccessNullableCurriculumIntegrationTest extends TestCase
         $this->assertSame('Alur Lokal Diperbarui', $atp->title);
         $this->assertFalse((bool) $cp->is_official);
         $this->assertSame('LOCAL_AUTHORED', $cp->verification_status);
+
+        $beforeCp = DB::table('multi_learning_outcomes')->where('id', $cp->id)->value('description');
+        $beforeStructure = DB::table('multi_curriculum_structures')->where('id', $cp->multi_curriculum_structure_id)->value('title');
+        $beforeTp = DB::table('tenant_learning_outcomes')->where('id', $tp->id)->value('title');
+        $beforeMapping = DB::table('tenant_learning_outcome_structure_mappings')->where('id', $mapping->id)->value('weight');
+        try {
+            DB::transaction(function () use ($cp, $tp, $mapping): void {
+                DB::table('multi_learning_outcomes')->where('id', $cp->id)->update(['description' => 'ROLLBACK']);
+                DB::table('multi_curriculum_structures')->where('id', $cp->multi_curriculum_structure_id)->update(['title' => 'ROLLBACK']);
+                DB::table('tenant_learning_outcomes')->where('id', $tp->id)->update(['title' => 'ROLLBACK']);
+                DB::table('tenant_learning_outcome_structure_mappings')->where('id', $mapping->id)->update(['weight' => 0.5]);
+                throw new \\RuntimeException('force rollback');
+            });
+        } catch (\\RuntimeException $exception) {
+            $this->assertSame('force rollback', $exception->getMessage());
+        }
+        $this->assertSame($beforeCp, DB::table('multi_learning_outcomes')->where('id', $cp->id)->value('description'));
+        $this->assertSame($beforeStructure, DB::table('multi_curriculum_structures')->where('id', $cp->multi_curriculum_structure_id)->value('title'));
+        $this->assertSame($beforeTp, DB::table('tenant_learning_outcomes')->where('id', $tp->id)->value('title'));
+        $this->assertEquals($beforeMapping, DB::table('tenant_learning_outcome_structure_mappings')->where('id', $mapping->id)->value('weight'));
     }
 
 }
