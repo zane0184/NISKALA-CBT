@@ -113,18 +113,18 @@
                                 <p class="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">CP untuk mata pelajaran dan fase penugasan ini belum tersedia. Hubungi Admin Madrasah jika referensi yang diperlukan belum tercantum.</p>
                             @endforelse
 
-                            @if(($assignment->subject?->subject_category ?? '') === 'MULOK')
+                            
                                 <div class="mt-4 space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
                                     <div>
-                                        <h5 class="font-bold text-navy-900">CP Induk Mulok · Kurikulum Lokal Madrasah</h5>
-                                        <p class="mt-1 text-xs text-textSecondary">CP lokal ini menjadi acuan untuk mapel Mulok dan kelas pada penugasan ini. Data CP nasional dan sumber resminya tetap terjaga.</p>
+                                        <h5 class="font-bold text-navy-900">CP Lokal · Kurikulum Madrasah</h5>
+                                        <p class="mt-1 text-xs text-textSecondary">CP lokal ini hanya berlaku untuk mapel, kelas, dan penugasan Guru yang sedang dipilih. Data CP nasional dan sumber resminya tetap terjaga.</p>
                                     </div>
-                                    <form wire:submit.prevent="createLocalMulokCpAnchor('{{ $assignment->id }}')" class="space-y-2 rounded-lg border border-indigo-100 bg-white p-3">
+                                    <form wire:submit.prevent="createLocalLokalCpAnchor('{{ $assignment->id }}')" class="space-y-2 rounded-lg border border-indigo-100 bg-white p-3">
                                         <p class="text-xs font-bold text-navy-900">Buat CP Induk lokal</p>
                                         <div class="grid gap-2 sm:grid-cols-2">
                                             <div>
                                                 <label class="mb-1 block text-xs font-semibold text-navy-900">Kode CP</label>
-                                                <input wire:model="localCpForms.{{ $assignment->id }}.code" maxlength="100" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-sm" placeholder="CP-MULOK-01">
+                                                <input wire:model="localCpForms.{{ $assignment->id }}.code" maxlength="100" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-sm" placeholder="CP-LOKAL-01">
                                                 @error('localCpForms.' . $assignment->id . '.code') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                                             </div>
                                             <div>
@@ -138,7 +138,7 @@
                                             <textarea wire:model="localCpForms.{{ $assignment->id }}.description" rows="3" maxlength="12000" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-sm" placeholder="Rumuskan capaian pembelajaran lokal yang sesuai karakteristik daerah..."></textarea>
                                             @error('localCpForms.' . $assignment->id . '.description') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                                         </div>
-                                        <button type="submit" wire:loading.attr="disabled" class="rounded-lg bg-indigo-700 px-4 py-2 text-xs font-bold text-white">Simpan CP Induk Mulok</button>
+                                        <button type="submit" wire:loading.attr="disabled" class="rounded-lg bg-indigo-700 px-4 py-2 text-xs font-bold text-white">Simpan CP Lokal</button>
                                     </form>
                                     @forelse(($context['local_cp_options'] ?? []) as $localCp)
                                         <div class="rounded-lg border border-indigo-100 bg-white p-3">
@@ -147,12 +147,21 @@
                                                 <span class="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-800">CP LOKAL</span>
                                             </div>
                                             <p class="mt-1 whitespace-pre-line text-xs text-textSecondary">{{ $localCp['description'] }}</p>
+                                            <button type="button" wire:click="startEditLocalCpAnchor('{{ $localCp['id'] }}', @js($localCp['code']), @js($localCp['title']), @js($localCp['description']))" class="mt-2 rounded-md border border-indigo-200 px-2.5 py-1 text-[10px] font-bold text-indigo-800">Edit CP Lokal</button>
+                                            @if($editingLocalCpId === $localCp['id'])
+                                                <form wire:submit.prevent="editLocalCpAnchor('{{ $assignment->id }}', '{{ $localCp['id'] }}')" class="mt-2 space-y-2">
+                                                    <input wire:model="localEditForms.{{ $localCp['id'] }}.code" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-xs" aria-label="Kode CP lokal">
+                                                    <input wire:model="localEditForms.{{ $localCp['id'] }}.title" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-xs" aria-label="Judul CP lokal">
+                                                    <textarea wire:model="localEditForms.{{ $localCp['id'] }}.description" rows="2" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-xs" aria-label="Deskripsi CP lokal"></textarea>
+                                                    <button type="submit" class="rounded-md bg-indigo-700 px-3 py-1.5 text-[10px] font-bold text-white">Simpan perubahan CP</button>
+                                                </form>
+                                            @endif
                                             <form wire:submit.prevent="createLocalMulokTp('{{ $assignment->id }}', '{{ $localCp['id'] }}')" class="mt-3 space-y-2 border-t border-cardBorder pt-3">
                                                 <p class="text-xs font-bold text-navy-900">Susun TP dari CP Induk Mulok</p>
                                                 <div class="grid gap-2 sm:grid-cols-2">
                                                     <div>
                                                         <label class="mb-1 block text-xs font-semibold text-navy-900">Kode TP</label>
-                                                        <input wire:model="localTpForms.{{ $localCp['id'] }}.code" maxlength="100" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-sm" placeholder="TP-MULOK-01">
+                                                        <input wire:model="localTpForms.{{ $localCp['id'] }}.code" maxlength="100" class="w-full rounded-lg border border-cardBorder px-3 py-2 text-sm" placeholder="TP-LOKAL-01">
                                                         @error('localTpForms.' . $localCp['id'] . '.code') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
                                                     </div>
                                                     <div>
@@ -173,7 +182,6 @@
                                         <p class="rounded-lg bg-white p-3 text-xs text-textSecondary">Belum ada CP Induk Mulok untuk mata pelajaran dan tingkat kelas ini.</p>
                                     @endforelse
                                 </div>
-                            @endif
 
                             @if($context['official_cp_verified'] ?? false)
                                 <form wire:submit.prevent="createTp('{{ $assignment->id }}')" class="mt-4 space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
@@ -303,6 +311,17 @@
                                         </div>
                                     </div>
                                     <p class="mt-1 whitespace-pre-line text-xs text-textSecondary">{{ $tp['description'] }}</p>
+                                    @if(data_get($tp['metadata'] ?? [], 'is_local_authored_outcome'))
+                                        <button type="button" wire:click="startEditLocalOutcome('{{ $tp['id'] }}', @js($tp['code']), @js($tp['title']), @js($tp['description']))" class="mt-2 rounded-md border border-indigo-200 px-2 py-1 text-[10px] font-bold text-indigo-800">Edit TP lokal</button>
+                                        @if($editingLocalOutcomeId === $tp['id'])
+                                            <form wire:submit.prevent="editLocalOutcome('{{ $assignment->id }}', '{{ $tp['id'] }}')" class="mt-2 space-y-2">
+                                                <input wire:model="localEditForms.{{ $tp['id'] }}.code" class="w-full rounded border px-2 py-1 text-xs" aria-label="Kode TP">
+                                                <input wire:model="localEditForms.{{ $tp['id'] }}.title" class="w-full rounded border px-2 py-1 text-xs" aria-label="Judul TP">
+                                                <textarea wire:model="localEditForms.{{ $tp['id'] }}.description" rows="2" class="w-full rounded border px-2 py-1 text-xs" aria-label="Deskripsi TP"></textarea>
+                                                <button type="submit" class="rounded bg-indigo-700 px-2 py-1 text-[10px] font-bold text-white">Simpan TP</button>
+                                            </form>
+                                        @endif
+                                    @endif
                                     <p class="mt-2 text-[11px] text-textSecondary">Induk CP: {{ $tp['parent_cp'] ?? '-' }}</p>
                                     <div class="mt-2 flex flex-wrap gap-1.5">
                                         @foreach($tp['mappings'] as $mapping)
@@ -349,6 +368,18 @@
                                                 </div>
                                             </div>
                                             <p class="mt-1 whitespace-pre-line text-xs text-textSecondary">{{ $atp['description'] }}</p>
+                                            @if(data_get($atp['metadata'] ?? [], 'is_local_authored_outcome'))
+                                                <button type="button" wire:click="startEditLocalOutcome('{{ $atp['id'] }}', @js($atp['code']), @js($atp['title']), @js($atp['description']), {{ (int) ($atp['sequence_number'] ?? 1) }})" class="mt-2 rounded-md border border-indigo-200 px-2 py-1 text-[10px] font-bold text-indigo-800">Edit ATP lokal</button>
+                                                @if($editingLocalOutcomeId === $atp['id'])
+                                                    <form wire:submit.prevent="editLocalOutcome('{{ $assignment->id }}', '{{ $atp['id'] }}')" class="mt-2 space-y-2">
+                                                        <input type="number" min="1" max="999" wire:model="localEditForms.{{ $atp['id'] }}.sequence_number" class="w-full rounded border px-2 py-1 text-xs" aria-label="Urutan ATP">
+                                                        <input wire:model="localEditForms.{{ $atp['id'] }}.code" class="w-full rounded border px-2 py-1 text-xs" aria-label="Kode ATP">
+                                                        <input wire:model="localEditForms.{{ $atp['id'] }}.title" class="w-full rounded border px-2 py-1 text-xs" aria-label="Judul ATP">
+                                                        <textarea wire:model="localEditForms.{{ $atp['id'] }}.description" rows="2" class="w-full rounded border px-2 py-1 text-xs" aria-label="Deskripsi ATP"></textarea>
+                                                        <button type="submit" class="rounded bg-indigo-700 px-2 py-1 text-[10px] font-bold text-white">Simpan ATP</button>
+                                                    </form>
+                                                @endif
+                                            @endif
                                         </div>
                                     @endforeach
                                 </div>
