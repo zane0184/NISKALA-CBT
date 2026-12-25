@@ -1,8 +1,8 @@
 <?php
 
-namespace App\\Services\\Curriculum;
+namespace App\Services\Curriculum;
 
-use App\\Models\\CurriculumReferenceSource;
+use App\Models\CurriculumReferenceSource;
 use RuntimeException;
 
 class OfficialCpArtifactVerifier
@@ -32,7 +32,7 @@ class OfficialCpArtifactVerifier
     {
         try {
             $manifest = json_decode($manifestJson, true, 512, JSON_THROW_ON_ERROR);
-        } catch (\\JsonException $exception) {
+        } catch (\JsonException $exception) {
             throw new RuntimeException('Trusted CP artifact manifest tidak valid.', 0, $exception);
         }
 
@@ -123,7 +123,7 @@ class OfficialCpArtifactVerifier
 
         try {
             $manifest = json_decode((string) file_get_contents($manifestPath), true, 512, JSON_THROW_ON_ERROR);
-        } catch (\\JsonException $exception) {
+        } catch (\JsonException $exception) {
             throw new RuntimeException('Trusted CP artifact manifest tidak valid.', 0, $exception);
         }
 

@@ -43,23 +43,44 @@ jobs:
             echo "::error::Cannot list regulatory releases. Check REGULATORY_RELEASE_TOKEN repository access and Contents: read permission."
             exit 1
           fi
-          jq -e --arg tag "$RELEASE_TAG" --arg name "$RELEASE_NAME" '
+          if ! jq -e --arg tag "$RELEASE_TAG" --arg name "$RELEASE_NAME" '
             [.[] | select(.draft == true and .tag_name == $tag and .name == $name)] | length == 1
-          ' "$tmp_dir/releases.json" >/dev/null
+          ' "$tmp_dir/releases.json" >/dev/null; then
+            echo "::error::Draft release identity preflight failed; expected exactly one draft release."
+            jq --arg tag "$RELEASE_TAG" --arg name "$RELEASE_NAME" '
+              {
+                expected: {tag_name: $tag, name: $name, draft: true},
+                match_count: ([.[] | select(.draft == true and .tag_name == $tag and .name == $name)] | length),
+                candidates: [.[] | select(.tag_name == $tag or .name == $name) | {id, name, tag_name, draft, prerelease}]
+              }
+            ' "$tmp_dir/releases.json" || true
+            exit 1
+          fi
           jq --arg tag "$RELEASE_TAG" --arg name "$RELEASE_NAME" '
             [.[] | select(.draft == true and .tag_name == $tag and .name == $name)][0]
           ' "$tmp_dir/releases.json" > "$tmp_dir/release.json"
           release_id="$(jq -er '.id' "$tmp_dir/release.json")"
 
-          jq -e '
+          if ! jq -e '
             ([.assets[].name] | sort) == ["NISKALA-CBT-regulatory-catalog-upload.zip", "SHA256SUMS.4.txt", "manifest.json"]
-          ' "$tmp_dir/release.json" >/dev/null
+          ' "$tmp_dir/release.json" >/dev/null; then
+            echo "::error::Draft release asset-name set preflight failed."
+            jq '{release_id: .id, assets: [.assets[] | {id, name, size, digest}]}' "$tmp_dir/release.json" || true
+            exit 1
+          fi
 
           verify_asset_metadata() {
             local name="$1" expected_id="$2" expected_size="$3" expected_digest="$4"
-            jq -e --arg name "$name" --argjson id "$expected_id" --argjson size "$expected_size" --arg digest "sha256:$expected_digest" '
+            if ! jq -e --arg name "$name" --argjson id "$expected_id" --argjson size "$expected_size" --arg digest "sha256:$expected_digest" '
               [.assets[] | select(.name == $name and .id == $id and .size == $size and .digest == $digest)] | length == 1
-            ' "$tmp_dir/release.json" >/dev/null
+            ' "$tmp_dir/release.json" >/dev/null; then
+              echo "::error::Draft release asset metadata preflight failed."
+              printf 'Expected asset: id=%s name=%s size=%s digest=%s\n' "$expected_id" "$name" "$expected_size" "sha256:$expected_digest"
+              jq --argjson id "$expected_id" --arg name "$name" '
+                [.assets[] | select(.id == $id or .name == $name) | {id, name, size, digest}]
+              ' "$tmp_dir/release.json" || true
+              exit 1
+            fi
           }
 
           verify_asset_metadata "NISKALA-CBT-regulatory-catalog-upload.zip" 941883886 40891410 "19088decf58dff33a3cd2cc4dc847ef9500fba7365d28afd6349c9167b1bf821"
