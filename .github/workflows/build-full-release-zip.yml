@@ -25,7 +25,7 @@ jobs:
 
       - name: Download and verify draft regulatory catalog release assets
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.REGULATORY_RELEASE_TOKEN || github.token }}
           RELEASE_ID: '497562702'
           RELEASE_TAG: cp-catalog-draft-1
         shell: bash
@@ -37,7 +37,10 @@ jobs:
           api="https://api.github.com/repos/${GITHUB_REPOSITORY}"
           headers=(-H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
 
-          curl --fail --silent --show-error "${headers[@]}" "$api/releases/$RELEASE_ID" -o "$tmp_dir/release.json"
+          if ! curl --fail --silent --show-error "${headers[@]}" "$api/releases/$RELEASE_ID" -o "$tmp_dir/release.json"; then
+            echo "::error::Cannot read the draft regulatory release. Configure REGULATORY_RELEASE_TOKEN with Contents: read access if GITHUB_TOKEN cannot access draft releases."
+            exit 1
+          fi
           jq -e --arg tag "$RELEASE_TAG" '
             .draft == true and .tag_name == $tag and
             ([.assets[].name] | sort) == ["NISKALA-CBT-regulatory-catalog-upload.zip", "SHA256SUMS.4.txt", "manifest.json"]
