@@ -24,6 +24,7 @@ class CurriculumRegistryManagement extends Component
     public string $localSubjectCode = '';
     public string $localSubjectName = '';
     public string $localSubjectShortName = '';
+    public string $verificationConfirmation = '';
 
     private function authorizeRegistry(): void
     {
@@ -337,6 +338,127 @@ class CurriculumRegistryManagement extends Component
         $this->dispatch('notify', ['type' => 'success', 'message' => 'Katalog mata pelajaran resmi berhasil disinkronkan ke instalasi madrasah ini.']);
     }
 
+    private function authorizeCpArtifactVerification(): void
+    {
+        $user = auth()->user();
+
+        abort_unless(
+            $user
+            && $user->tenant_id
+            && $user->roles()->count() === 1
+            && $user->roles()->where('name', 'ADMIN_MADRASAH')->exists()
+            && $user->hasPermission('curriculum.registry.manage')
+            && $user->hasPermission('curriculum.registry.verify-artifact'),
+            403,
+            'Akses ditolak. Verifikasi artefak CP hanya dapat dilakukan Admin Madrasah dengan izin khusus.'
+        );
+    }
+
+    public function verifyOfficialCpArtifact(string $versionId): void
+    {
+        $this->authorizeCpArtifactVerification();
+
+        if ($this->verificationConfirmation !== 'VERIFIKASI CP KMA 1503') {
+            throw ValidationException::withMessages([
+                'verificationConfirmation' => 'Ketik VERIFIKASI CP KMA 1503 untuk mengonfirmasi tindakan ini.',
+            ]);
+        }
+
+        $version = MultiCurriculumVersion::query()
+            ->where('tenant_id', Tenant::SYSTEM_TENANT_ID)
+            ->whereKey($versionId)
+            ->where('version_code', 'KMA-1503-2025')
+            ->where('status', 'ACTIVE')
+            ->where('is_official', true)
+            ->where('is_editable', false)
+            ->firstOrFail();
+        $sourceId = (string) $version->source_id;
+
+        try {
+            $digest = DB::transaction(function () use ($version, $sourceId): string {
+                $lockedVersion = MultiCurriculumVersion::query()
+                    ->where('tenant_id', Tenant::SYSTEM_TENANT_ID)
+                    ->whereKey($version->id)
+                    ->where('status', 'ACTIVE')
+                    ->where('is_official', true)
+                    ->where('is_editable', false)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $source = CurriculumReferenceSource::query()
+                    ->where('tenant_id', Tenant::SYSTEM_TENANT_ID)
+                    ->whereKey($sourceId)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $actualDigest = app(OfficialCpArtifactVerifier::class)->verify($source);
+                $verifiedAt = now();
+                $before = $source->only([
+                    'verification_status',
+                    'checksum_sha256',
+                    'verified_at',
+                    'verified_by',
+                ]);
+
+                $source->forceFill([
+                    'verification_status' => 'ARTIFACT_CHECKSUM_VERIFIED',
+                    'checksum_sha256' => $actualDigest,
+                    'verified_at' => $verifiedAt,
+                    'verified_by' => (string) auth()->id(),
+                ])->save();
+
+                app(AuditService::class)->log(
+                    'CURRICULUM_CP_ARTIFACT_VERIFIED',
+                    'CurriculumReferenceSource',
+                    (string) $source->id,
+                    $before,
+                    [
+                        'version_id' => (string) $lockedVersion->id,
+                        'verification_status' => 'ARTIFACT_CHECKSUM_VERIFIED',
+                        'checksum_sha256' => $actualDigest,
+                        'verified_at' => $verifiedAt->toISOString(),
+                        'verified_by' => (string) auth()->id(),
+                        'result' => 'SUCCESS',
+                    ]
+                );
+
+                return $actualDigest;
+            }, 3);
+        } catch (Throwable $exception) {
+            try {
+                app(AuditService::class)->log(
+                    'CURRICULUM_CP_ARTIFACT_VERIFICATION_FAILED',
+                    'CurriculumReferenceSource',
+                    $sourceId,
+                    null,
+                    [
+                        'version_id' => (string) $version->id,
+                        'result' => 'FAILED',
+                        'failure_code' => $exception instanceof \RuntimeException
+                            ? 'ARTIFACT_VERIFICATION_REJECTED'
+                            : 'PERSISTENCE_FAILED',
+                        'failure_reason' => $exception instanceof \RuntimeException
+                            ? $exception->getMessage()
+                            : 'Verifikasi tidak dapat disimpan; transaksi dibatalkan.',
+                        'attempted_at' => now()->toISOString(),
+                    ]
+                );
+            } catch (Throwable) {
+                // Never expose audit persistence details or verifier internals to the UI.
+            }
+
+            throw ValidationException::withMessages([
+                'verificationConfirmation' => 'Verifikasi artefak CP gagal. Status tersimpan tidak diubah; periksa trusted manifest dan arsip aktual.',
+            ]);
+        }
+
+        $this->verificationConfirmation = '';
+        $this->dispatch('notify', [
+            'type' => 'success',
+            'message' => 'Artefak CP berhasil diverifikasi. SHA-256: '.$digest,
+        ]);
+    }
+
     private function sourceIsUsable(CurriculumReferenceSource $source): bool
     {
         if ($source->verification_status === 'METADATA_VERIFIED') {
@@ -631,6 +753,13 @@ class CurriculumRegistryManagement extends Component
 
         // Runtime-only CP byte verification: never promote or mutate the persisted source status here.
         $kmaVersion = $versions->firstWhere('version_code', 'KMA-1503-2025');
+        $currentUser = auth()->user();
+        $canVerifyCpArtifact = $currentUser
+            && $currentUser->tenant_id
+            && $currentUser->roles()->count() === 1
+            && $currentUser->roles()->where('name', 'ADMIN_MADRASAH')->exists()
+            && $currentUser->hasPermission('curriculum.registry.manage')
+            && $currentUser->hasPermission('curriculum.registry.verify-artifact');
         $runtimeCpVerification = [
             'verified' => false,
             'sha256' => null,
@@ -654,7 +783,9 @@ class CurriculumRegistryManagement extends Component
             'subjectMappings',
             'availableSubjectNodes',
             'sources',
-            'runtimeCpVerification'
+            'runtimeCpVerification',
+            'kmaVersion',
+            'canVerifyCpArtifact'
         ))->layout('layouts.app');
     }
 }
