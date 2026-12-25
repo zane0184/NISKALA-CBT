@@ -99,6 +99,44 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
     }
 
+    public function test_bundled_catalog_manifest_verifies_official_pdf_when_configured_manifest_is_empty(): void
+    {
+        config(['app.curriculum_cp_trusted_manifest' => null]);
+        $catalogRoot = resource_path('regulatory-catalog');
+        $pdfDirectory = $catalogRoot.'/official';
+        if (!is_dir($pdfDirectory)) {
+            mkdir($pdfDirectory, 0770, true);
+        }
+        $pdfPath = $pdfDirectory.'/kma-1503-tahun-2025.pdf';
+        $manifestPath = $catalogRoot.'/manifest.json';
+        $bytes = 'bundled official KMA 1503 PDF fixture';
+        file_put_contents($pdfPath, $bytes);
+        file_put_contents($manifestPath, json_encode([
+            'schema_version' => 1,
+            'catalog_id' => 'niskala-cbt-regulatory-catalog',
+            'verification' => ['algorithm' => 'SHA-256', 'hash_scope' => 'Exact uploaded PDF bytes'],
+            'collections' => ['official_instruments' => ['kma-1503-tahun-2025'], 'references' => []],
+            'documents' => [[
+                'id' => 'kma-1503-tahun-2025',
+                'document_class' => 'official_decision',
+                'document_number' => $this->source->document_number,
+                'path' => 'official/kma-1503-tahun-2025.pdf',
+                'media_type' => 'application/pdf',
+                'size_bytes' => strlen($bytes),
+                'sha256' => hash('sha256', $bytes),
+            ]],
+        ], JSON_THROW_ON_ERROR));
+
+        try {
+            $this->assertSame(hash('sha256', $bytes), app(\\App\\Services\\Curriculum\\OfficialCpArtifactVerifier::class)->verify($this->source));
+        } finally {
+            @unlink($pdfPath);
+            @unlink($manifestPath);
+            @rmdir($pdfDirectory);
+            @rmdir($catalogRoot);
+        }
+    }
+
     public function test_malformed_manifest_exposes_safe_diagnostic_without_raw_exception(): void
     {
         config(['app.curriculum_cp_trusted_manifest' => '{malformed']);
