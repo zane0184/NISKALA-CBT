@@ -87,6 +87,54 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_empty_manifest_exposes_safe_diagnostic_and_keeps_admin_action_visible(): void
+    {
+        config(['app.curriculum_cp_trusted_manifest' => null]);
+
+        Livewire::test(CurriculumRegistryManagement::class)
+            ->assertSee('MANIFEST_MISSING')
+            ->assertSee('Trusted manifest belum dikonfigurasi')
+            ->assertSee('Verifikasi eksplisit artefak CP resmi');
+
+        $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
+    }
+
+    public function test_malformed_manifest_exposes_safe_diagnostic_without_raw_exception(): void
+    {
+        config(['app.curriculum_cp_trusted_manifest' => '{malformed']);
+
+        Livewire::test(CurriculumRegistryManagement::class)
+            ->assertSee('MANIFEST_INVALID')
+            ->assertDontSee('JsonException')
+            ->assertDontSee('Stack trace')
+            ->assertSee('Verifikasi eksplisit artefak CP resmi');
+
+        $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
+    }
+
+    public function test_missing_artifact_exposes_safe_diagnostic_and_does_not_promote_status(): void
+    {
+        @unlink($this->artifactPath);
+
+        Livewire::test(CurriculumRegistryManagement::class)
+            ->assertSee('ARTIFACT_MISSING')
+            ->assertSee('File artefak belum tersedia');
+
+        $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
+        $this->assertNull($this->source->fresh()->checksum_sha256);
+    }
+
+    public function test_admin_without_verification_permission_does_not_see_explicit_action(): void
+    {
+        $permission = Permission::query()->where('name', 'curriculum.registry.verify-artifact')->firstOrFail();
+        $this->admin->roles()->firstOrFail()->permissions()->detach($permission->id);
+
+        Livewire::test(CurriculumRegistryManagement::class)
+            ->assertDontSee('Verifikasi eksplisit artefak CP resmi');
+
+        $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
+    }
+
     public function test_admin_madrasah_must_type_confirmation_before_verification(): void
     {
         Livewire::test(CurriculumRegistryManagement::class)

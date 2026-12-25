@@ -697,6 +697,31 @@ class CurriculumRegistryManagement extends Component
         $this->dispatch('notify', ['type' => 'success', 'message' => 'Pemetaan dinonaktifkan. Histori pemetaan tetap dipertahankan.']);
     }
 
+    /**
+     * Translate verifier failures to safe UI reason codes. Verification itself
+     * remains exclusively owned by OfficialCpArtifactVerifier::verify().
+     */
+    private function cpVerificationReasonCode(Throwable $exception): string
+    {
+        $message = $exception->getMessage();
+
+        return match (true) {
+            str_contains($message, 'Trusted CP artifact manifest belum dikonfigurasi') => 'MANIFEST_MISSING',
+            str_contains($message, 'Trusted CP artifact manifest tidak valid'),
+            str_contains($message, 'Checksum tepercaya harus berupa 64 karakter hexadecimal') => 'MANIFEST_INVALID',
+            str_contains($message, 'Identitas, provenance, atau kesatuan kurikulum tidak memiliki entri manifest tepercaya') => 'TRUSTED_ENTRY_INVALID',
+            str_contains($message, 'Paket harus memuat kesatuan Kurmer') => 'PACKAGE_INVALID',
+            str_contains($message, 'Lokasi artefak harus relatif'),
+            str_contains($message, 'Path artefak mengandung traversal'),
+            str_contains($message, 'Symlink tidak diperbolehkan') => 'ARTIFACT_PATH_INVALID',
+            str_contains($message, 'Direktori storage artefak tidak tersedia') => 'STORAGE_UNAVAILABLE',
+            str_contains($message, 'Artefak CP harus berupa file reguler') => 'ARTIFACT_MISSING',
+            str_contains($message, 'SHA-256 byte aktual artefak CP tidak cocok') => 'ARTIFACT_MISMATCH',
+            str_contains($message, 'Sumber CP belum lolos verifikasi metadata') => 'SOURCE_NOT_ELIGIBLE',
+            default => 'VERIFICATION_FAILED',
+        };
+    }
+
     public function render()
     {
         $this->authorizeRegistry();
@@ -761,17 +786,23 @@ class CurriculumRegistryManagement extends Component
             && $currentUser->hasPermission('curriculum.registry.manage')
             && $currentUser->hasPermission('curriculum.registry.verify-artifact');
         $runtimeCpVerification = [
+            'status' => 'UNVERIFIED',
+            'reason_code' => $kmaVersion?->source ? 'VERIFICATION_FAILED' : 'SOURCE_UNAVAILABLE',
             'verified' => false,
             'sha256' => null,
         ];
         if ($kmaVersion?->source) {
             try {
+                $digest = app(OfficialCpArtifactVerifier::class)->verify($kmaVersion->source);
                 $runtimeCpVerification = [
+                    'status' => 'VERIFIED',
+                    'reason_code' => 'VERIFIED',
                     'verified' => true,
-                    'sha256' => app(OfficialCpArtifactVerifier::class)->verify($kmaVersion->source),
+                    'sha256' => $digest,
                 ];
-            } catch (Throwable) {
-                // Fail closed; the detailed verifier exception is intentionally not exposed in the UI.
+            } catch (Throwable $exception) {
+                // The verifier remains the sole authority; only a safe reason code is exposed.
+                $runtimeCpVerification['reason_code'] = $this->cpVerificationReasonCode($exception);
             }
         }
 
