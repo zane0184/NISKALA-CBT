@@ -113,6 +113,20 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
     }
 
+    public function test_admin_with_a_second_role_is_denied_by_exact_role_guard(): void
+    {
+        $guru = Role::query()->firstOrCreate(
+            ['name' => 'GURU'],
+            ['label' => 'Guru']
+        );
+        $this->admin->roles()->attach($guru->id);
+
+        Livewire::test(CurriculumRegistryManagement::class)
+            ->assertForbidden();
+
+        $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
+    }
+
     public function test_checksum_mismatch_fails_closed_and_writes_failure_audit(): void
     {
         $this->setTrustedManifest(str_repeat('a', 64));

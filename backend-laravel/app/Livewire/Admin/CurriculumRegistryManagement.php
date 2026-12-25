@@ -434,10 +434,10 @@ class CurriculumRegistryManagement extends Component
                     [
                         'version_id' => (string) $version->id,
                         'result' => 'FAILED',
-                        'failure_code' => $exception instanceof \\RuntimeException
+                        'failure_code' => $exception instanceof \RuntimeException
                             ? 'ARTIFACT_VERIFICATION_REJECTED'
                             : 'PERSISTENCE_FAILED',
-                        'failure_reason' => $exception instanceof \\RuntimeException
+                        'failure_reason' => $exception instanceof \RuntimeException
                             ? $exception->getMessage()
                             : 'Verifikasi tidak dapat disimpan; transaksi dibatalkan.',
                         'attempted_at' => now()->toISOString(),
