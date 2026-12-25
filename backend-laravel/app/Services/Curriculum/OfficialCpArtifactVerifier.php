@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Services\Curriculum;
+namespace App\\Services\\Curriculum;
 
-use App\Models\CurriculumReferenceSource;
+use App\\Models\\CurriculumReferenceSource;
 use RuntimeException;
 
 class OfficialCpArtifactVerifier
@@ -14,11 +14,6 @@ class OfficialCpArtifactVerifier
         'PEMBELAJARAN_MENDALAM',
     ];
 
-    /**
-     * Verify actual bytes against an independently provisioned deployment manifest.
-     * Each entry is keyed by issuer|document_number|document_version and contains
-     * sha256, archive_path, and curriculum_components.
-     */
     public function verify(CurriculumReferenceSource $source): string
     {
         if (!in_array($source->verification_status, ['METADATA_VERIFIED', 'ARTIFACT_CHECKSUM_VERIFIED'], true)) {
@@ -26,13 +21,18 @@ class OfficialCpArtifactVerifier
         }
 
         $manifestJson = config('app.curriculum_cp_trusted_manifest');
-        if (!is_string($manifestJson) || trim($manifestJson) === '') {
-            throw new RuntimeException('Trusted CP artifact manifest belum dikonfigurasi.');
+        if (is_string($manifestJson) && trim($manifestJson) !== '') {
+            return $this->verifyConfiguredManifest($source, $manifestJson);
         }
 
+        return $this->verifyBundledCatalog($source);
+    }
+
+    private function verifyConfiguredManifest(CurriculumReferenceSource $source, string $manifestJson): string
+    {
         try {
             $manifest = json_decode($manifestJson, true, 512, JSON_THROW_ON_ERROR);
-        } catch (\JsonException $exception) {
+        } catch (\\JsonException $exception) {
             throw new RuntimeException('Trusted CP artifact manifest tidak valid.', 0, $exception);
         }
 
@@ -63,28 +63,25 @@ class OfficialCpArtifactVerifier
         $requiredComponents = self::REQUIRED_CURRICULUM_COMPONENTS;
         sort($requiredComponents);
 
-        if (count($components) !== count(array_unique($components))
-            || $components !== $requiredComponents) {
+        if (count($components) !== count(array_unique($components)) || $components !== $requiredComponents) {
             throw new RuntimeException('Paket harus memuat kesatuan Kurmer, KBC, Panca Cinta, dan Pembelajaran Mendalam.');
         }
 
         $expected = strtolower(trim($trusted['sha256']));
-        if (preg_match('/\A[a-f0-9]{64}\z/', $expected) !== 1) {
+        if (preg_match('/\\A[a-f0-9]{64}\\z/', $expected) !== 1) {
             throw new RuntimeException('Checksum tepercaya harus berupa 64 karakter hexadecimal.');
         }
 
-        $archivePath = str_replace('\\', '/', trim((string) $source->archive_path));
+        $archivePath = str_replace('\\\\', '/', trim((string) $source->archive_path));
         if ($archivePath === '' || $archivePath !== $trusted['archive_path']
             || str_starts_with($archivePath, '/')
-            || preg_match('/\A[A-Za-z]:\//', $archivePath) === 1
-            || str_contains($archivePath, "\0")) {
+            || preg_match('/\\A[A-Za-z]:\\//', $archivePath) === 1
+            || str_contains($archivePath, "\\0")) {
             throw new RuntimeException('Lokasi artefak harus relatif dan cocok dengan provenance manifest.');
         }
 
         $segments = explode('/', $archivePath);
-        if (in_array('', $segments, true)
-            || in_array('.', $segments, true)
-            || in_array('..', $segments, true)) {
+        if (in_array('', $segments, true) || in_array('.', $segments, true) || in_array('..', $segments, true)) {
             throw new RuntimeException('Path artefak mengandung traversal atau segmen tidak valid.');
         }
 
@@ -107,6 +104,88 @@ class OfficialCpArtifactVerifier
             || !is_file($resolvedPath)
             || !is_readable($resolvedPath)) {
             throw new RuntimeException('Artefak CP harus berupa file reguler yang dapat dibaca di dalam storage/app.');
+        }
+
+        $actual = hash_file('sha256', $resolvedPath);
+        if (!is_string($actual) || !hash_equals($expected, strtolower($actual))) {
+            throw new RuntimeException('SHA-256 byte aktual artefak CP tidak cocok dengan checksum tepercaya.');
+        }
+
+        return strtolower($actual);
+    }
+
+    private function verifyBundledCatalog(CurriculumReferenceSource $source): string
+    {
+        $manifestPath = resource_path('regulatory-catalog/manifest.json');
+        if (!is_file($manifestPath) || !is_readable($manifestPath) || filesize($manifestPath) === 0) {
+            throw new RuntimeException('Trusted CP artifact manifest belum dikonfigurasi.');
+        }
+
+        try {
+            $manifest = json_decode((string) file_get_contents($manifestPath), true, 512, JSON_THROW_ON_ERROR);
+        } catch (\\JsonException $exception) {
+            throw new RuntimeException('Trusted CP artifact manifest tidak valid.', 0, $exception);
+        }
+
+        if (!is_array($manifest)
+            || ($manifest['schema_version'] ?? null) !== 1
+            || ($manifest['catalog_id'] ?? null) !== 'niskala-cbt-regulatory-catalog'
+            || ($manifest['verification']['algorithm'] ?? null) !== 'SHA-256'
+            || ($manifest['verification']['hash_scope'] ?? null) !== 'Exact uploaded PDF bytes'
+            || !is_array($manifest['collections']['official_instruments'] ?? null)
+            || !is_array($manifest['documents'] ?? null)) {
+            throw new RuntimeException('Trusted CP artifact manifest tidak valid.');
+        }
+
+        $matches = array_values(array_filter(
+            $manifest['documents'],
+            static fn ($document): bool => is_array($document)
+                && in_array($document['document_class'] ?? null, ['official_decision', 'official_regulation'], true)
+                && is_string($document['document_number'] ?? null)
+                && trim($document['document_number']) === trim((string) $source->document_number)
+        ));
+
+        if (count($matches) !== 1) {
+            throw new RuntimeException('Trusted CP artifact manifest tidak valid.');
+        }
+
+        $document = $matches[0];
+        $documentId = $document['id'] ?? null;
+        $relativePath = $document['path'] ?? null;
+        $expected = strtolower((string) ($document['sha256'] ?? ''));
+        $expectedSize = $document['size_bytes'] ?? null;
+
+        if (!is_string($documentId) || !in_array($documentId, $manifest['collections']['official_instruments'], true)
+            || !is_string($relativePath) || !is_int($expectedSize) || $expectedSize <= 0
+            || preg_match('/\\A[a-f0-9]{64}\\z/', $expected) !== 1
+            || ($document['media_type'] ?? null) !== 'application/pdf') {
+            throw new RuntimeException('Trusted CP artifact manifest tidak valid.');
+        }
+
+        $segments = explode('/', str_replace('\\\\', '/', $relativePath));
+        if (count($segments) < 2 || $segments[0] !== 'official'
+            || in_array('', $segments, true) || in_array('.', $segments, true) || in_array('..', $segments, true)) {
+            throw new RuntimeException('Trusted CP artifact manifest tidak valid.');
+        }
+
+        $catalogRoot = realpath(resource_path('regulatory-catalog'));
+        if ($catalogRoot === false || !is_dir($catalogRoot)) {
+            throw new RuntimeException('Trusted CP artifact manifest tidak valid.');
+        }
+
+        $candidate = $catalogRoot;
+        foreach ($segments as $segment) {
+            $candidate .= DIRECTORY_SEPARATOR . $segment;
+            if (is_link($candidate)) {
+                throw new RuntimeException('Trusted CP artifact manifest tidak valid.');
+            }
+        }
+
+        $resolvedPath = realpath($candidate);
+        if ($resolvedPath === false || !str_starts_with($resolvedPath, $catalogRoot . DIRECTORY_SEPARATOR)
+            || !is_file($resolvedPath) || !is_readable($resolvedPath)
+            || filesize($resolvedPath) !== $expectedSize) {
+            throw new RuntimeException('Trusted CP artifact manifest tidak valid.');
         }
 
         $actual = hash_file('sha256', $resolvedPath);
