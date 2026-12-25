@@ -21,8 +21,8 @@ class OfficialCpArtifactVerifier
      */
     public function verify(CurriculumReferenceSource $source): string
     {
-        if ($source->verification_status !== 'ARTIFACT_CHECKSUM_VERIFIED') {
-            throw new RuntimeException('Sumber CP belum berstatus ARTIFACT_CHECKSUM_VERIFIED.');
+        if (!in_array($source->verification_status, ['METADATA_VERIFIED', 'ARTIFACT_CHECKSUM_VERIFIED'], true)) {
+            throw new RuntimeException('Sumber CP belum lolos verifikasi metadata atau sedang ditahan.');
         }
 
         $manifestJson = config('app.curriculum_cp_trusted_manifest');

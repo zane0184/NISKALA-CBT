@@ -45,6 +45,16 @@ class OfficialCpArtifactVerifierTest extends TestCase
         $this->assertSame(hash_file('sha256', $this->artifactPath), $actual);
     }
 
+    public function test_metadata_verified_source_can_be_byte_verified_before_import_promotion(): void
+    {
+        $source = $this->source();
+        $source->verification_status = 'METADATA_VERIFIED';
+        $this->setTrustedManifest(hash_file('sha256', $this->artifactPath));
+
+        $this->assertSame(hash_file('sha256', $this->artifactPath), app(OfficialCpArtifactVerifier::class)->verify($source));
+        $this->assertSame('METADATA_VERIFIED', $source->verification_status);
+    }
+
     public function test_sha256_mismatch_is_rejected(): void
     {
         $this->setTrustedManifest(str_repeat('a', 64));
