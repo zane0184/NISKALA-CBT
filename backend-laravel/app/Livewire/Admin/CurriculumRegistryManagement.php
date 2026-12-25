@@ -629,6 +629,23 @@ class CurriculumRegistryManagement extends Component
             ->orderBy('document_number')
             ->get();
 
+        // Runtime-only CP byte verification: never promote or mutate the persisted source status here.
+        $kmaVersion = $versions->firstWhere('version_code', 'KMA-1503-2025');
+        $runtimeCpVerification = [
+            'verified' => false,
+            'sha256' => null,
+        ];
+        if ($kmaVersion?->source) {
+            try {
+                $runtimeCpVerification = [
+                    'verified' => true,
+                    'sha256' => app(OfficialCpArtifactVerifier::class)->verify($kmaVersion->source),
+                ];
+            } catch (Throwable) {
+                // Fail closed; the detailed verifier exception is intentionally not exposed in the UI.
+            }
+        }
+
         return view('livewire.admin.curriculum-registry-management', compact(
             'versions',
             'registrations',
@@ -636,7 +653,8 @@ class CurriculumRegistryManagement extends Component
             'subjects',
             'subjectMappings',
             'availableSubjectNodes',
-            'sources'
+            'sources',
+            'runtimeCpVerification'
         ))->layout('layouts.app');
     }
 }
