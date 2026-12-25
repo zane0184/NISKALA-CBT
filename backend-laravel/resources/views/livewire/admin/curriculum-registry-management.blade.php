@@ -8,6 +8,19 @@
                 default => 'Perlu Pemeriksaan',
             };
         };
+        $runtimeCpReasonLabel = static fn (string $code): string => match ($code) {
+            'SOURCE_UNAVAILABLE' => 'Sumber dokumen resmi belum tersedia pada registry.',
+            'SOURCE_NOT_ELIGIBLE' => 'Status metadata sumber belum memenuhi prasyarat verifikasi.',
+            'MANIFEST_MISSING' => 'Trusted manifest belum dikonfigurasi pada instalasi ini.',
+            'MANIFEST_INVALID' => 'Konfigurasi trusted manifest tidak valid.',
+            'TRUSTED_ENTRY_INVALID' => 'Identitas atau provenance dokumen belum cocok dengan manifest tepercaya.',
+            'PACKAGE_INVALID' => 'Komponen paket kurikulum wajib tidak lengkap atau tidak valid.',
+            'ARTIFACT_PATH_INVALID' => 'Lokasi artefak tidak memenuhi aturan keamanan penyimpanan.',
+            'STORAGE_UNAVAILABLE' => 'Penyimpanan artefak belum tersedia.',
+            'ARTIFACT_MISSING' => 'File artefak belum tersedia atau tidak dapat dibaca.',
+            'ARTIFACT_MISMATCH' => 'Checksum byte aktual tidak cocok dengan checksum tepercaya.',
+            default => 'Verifikasi belum berhasil. Periksa konfigurasi deployment dan sumber artefak.',
+        };
     @endphp
 
     <section class="rounded-2xl border border-cardBorder bg-white p-6 shadow-sm">
@@ -32,8 +45,9 @@
     @else
         <section class="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900" role="status">
             <p class="font-semibold">Batas verifikasi CP resmi</p>
-            <p class="mt-1">Byte artefak CP KMA 1503 Tahun 2025 belum dapat diverifikasi dari manifest deployment dan file aktual. Metadata dan struktur fase/mata pelajaran tetap tercatat, tetapi konten CP per elemen belum boleh dianggap lengkap. Admin tidak dapat mengubah CP induk; Guru mengembangkan TP/ATP setelah CP yang sah tersedia.</p>
-            <p class="mt-2 text-xs">Pemeriksaan ini fail-closed dan tidak mengubah status verifikasi di database. Admin Madrasah dengan izin khusus dapat menjalankan verifikasi eksplisit melalui aksi terpisah; hasil sukses akan dipromosikan dan dicatat dalam audit.</p>
+            <p class="mt-1">Byte artefak CP KMA 1503 Tahun 2025 belum dapat diverifikasi. Metadata dan struktur fase/mata pelajaran tetap tercatat, tetapi konten CP per elemen belum boleh dianggap lengkap. Admin tidak dapat mengubah CP induk; Guru mengembangkan TP/ATP setelah CP yang sah tersedia.</p>
+            <p class="mt-2"><span class="font-semibold">Kode diagnostik:</span> <code>{{ $runtimeCpVerification['reason_code'] }}</code> — {{ $runtimeCpReasonLabel($runtimeCpVerification['reason_code']) }}</p>
+            <p class="mt-2 text-xs">Pemeriksaan ini fail-closed dan tidak mengubah status verifikasi di database. Admin Madrasah dengan izin khusus dapat menjalankan verifikasi eksplisit meskipun trusted manifest belum tersedia; percobaan gagal tidak mempromosikan status dan dicatat sebagai audit kegagalan.</p>
         </section>
     @endif
 
