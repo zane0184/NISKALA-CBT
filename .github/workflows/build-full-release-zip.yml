@@ -67,12 +67,24 @@ jobs:
           download_asset 941887160 "manifest.json"
 
           cd "$tmp_dir"
-          sha256sum -c SHA256SUMS.4.txt
           unzip -tq NISKALA-CBT-regulatory-catalog-upload.zip
 
           mkdir extracted
           unzip -q NISKALA-CBT-regulatory-catalog-upload.zip -d extracted
           catalog_root="extracted/NISKALA-CBT-regulatory-catalog"
+
+          # The checksum list may use paths relative to either the ZIP or catalog root.
+          while read -r expected relative_path; do
+            relative_path="${relative_path#\*}"
+            case "$relative_path" in
+              NISKALA-CBT-regulatory-catalog/*) candidate="extracted/$relative_path" ;;
+              official/*|references/*) candidate="$catalog_root/$relative_path" ;;
+              *) echo "::error::Unexpected path in SHA256SUMS.4.txt."; exit 1 ;;
+            esac
+            test -s "$candidate"
+            actual="$(sha256sum "$candidate" | cut -d ' ' -f 1)"
+            [[ "$actual" == "$expected" ]] || { echo "::error::Regulatory catalog checksum mismatch."; exit 1; }
+          done < SHA256SUMS.4.txt
           test -s "$catalog_root/manifest.json"
           test -s "$catalog_root/SHA256SUMS.txt"
           cmp manifest.json "$catalog_root/manifest.json"
@@ -171,7 +183,7 @@ jobs:
           Options -Indexes
           <IfModule mod_rewrite.c>
               RewriteEngine On
-              RewriteRule "((^|/)\.(?!well-known(?:/|$)))" - [F,L,NC]
+              RewriteRule "(^|/)\.(?!well-known(?:/|$))" - [F,L,NC]
           </IfModule>
           <IfModule mod_authz_core.c>
               <FilesMatch "^\.env(?:\..*)?$">
