@@ -225,7 +225,7 @@ class TeacherAccessNullableCurriculumIntegrationTest extends TestCase
         $tp = $service->createTp($assignment->id, $cp->id, 'TP-LOCAL-01', 'Tujuan Lokal', 'Peserta didik mampu menjelaskan konsep dasar secara runtut dan tepat.');
         $atp = $service->createAtp($assignment->id, $tp->id, 'ATP-LOCAL-01', 'Alur Lokal', 'Peserta didik mengamati konsep dan menyusun catatan pembelajaran.', 1);
 
-        $assessment = \\App\\Models\\Assessment::create([
+        $assessment = \App\Models\Assessment::create([
             'teacher_subject_assignment_id' => $assignment->id,
             'subject_id' => $subject->id,
             'academic_year_id' => $year->id,
@@ -239,14 +239,14 @@ class TeacherAccessNullableCurriculumIntegrationTest extends TestCase
             'curriculum_owner_id' => null,
             'assessment_taxonomy_owner_id' => null,
         ]);
-        $exam = \\App\\Models\\Exam::create([
+        $exam = \App\Models\Exam::create([
             'assessment_id' => $assessment->id,
             'title' => 'Uji Snapshot Kurikulum Lokal',
             'status' => 'DRAFT',
             'duration_seconds' => 3600,
             'created_by' => $user->id,
         ]);
-        $question = \\App\\Models\\Question::create([
+        $question = \App\Models\Question::create([
             'owner_type' => 'PERSONAL',
             'owner_user_id' => $user->id,
             'status' => 'PUBLISHED',
@@ -254,7 +254,7 @@ class TeacherAccessNullableCurriculumIntegrationTest extends TestCase
             'subject_id' => $subject->id,
             'created_by' => $user->id,
         ]);
-        $questionVersion = \\App\\Models\\QuestionVersion::create([
+        $questionVersion = \App\Models\QuestionVersion::create([
             'question_id' => $question->id,
             'major_version' => 1,
             'minor_version' => 0,
@@ -266,7 +266,7 @@ class TeacherAccessNullableCurriculumIntegrationTest extends TestCase
             'is_current' => true,
             'created_by' => $user->id,
         ]);
-        $snapshot = \\App\\Models\\ExamQuestionSnapshot::query()->create([
+        $snapshot = \App\Models\ExamQuestionSnapshot::query()->create([
             'exam_id' => $exam->id,
             'source_question_id' => $question->id,
             'source_question_version_id' => $questionVersion->id,
@@ -292,7 +292,7 @@ class TeacherAccessNullableCurriculumIntegrationTest extends TestCase
         $this->assertSame('TP-LOCAL-01', data_get($snapshot->curriculum_context_snapshot, 'tp_code'));
         $this->assertSame('ATP-LOCAL-01', data_get($snapshot->curriculum_context_snapshot, 'atp_code'));
 
-        $mapping = \\App\\Models\\LearningOutcomeStructureMapping::query()->create([
+        $mapping = \App\Models\LearningOutcomeStructureMapping::query()->create([
             'tenant_id' => $tenant->id,
             'tenant_learning_outcome_id' => $tp->id,
             'teacher_subject_assignment_id' => $assignment->id,
@@ -348,9 +348,9 @@ class TeacherAccessNullableCurriculumIntegrationTest extends TestCase
                 DB::table('multi_curriculum_structures')->where('id', $cp->multi_curriculum_structure_id)->update(['title' => 'ROLLBACK']);
                 DB::table('tenant_learning_outcomes')->where('id', $tp->id)->update(['title' => 'ROLLBACK']);
                 DB::table('tenant_learning_outcome_structure_mappings')->where('id', $mapping->id)->update(['weight' => 0.5]);
-                throw new \\RuntimeException('force rollback');
+                throw new \RuntimeException('force rollback');
             });
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertSame('force rollback', $exception->getMessage());
         }
         $this->assertSame($beforeCp, DB::table('multi_learning_outcomes')->where('id', $cp->id)->value('description'));
