@@ -7,6 +7,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\UserPasskey;
 use App\Services\ActiveExamLoginGuard;
+use App\Services\WebAuthnVerificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Mockery;
@@ -45,6 +46,8 @@ class WebAuthnPasskeyFlowTest extends TestCase
             $this->actingAs($user);
             $options = $this->postJson($this->url('/passkeys/register/options'))->assertOk()->json();
             $credential = $this->registrationCredential($options['publicKey']['challenge']);
+            $diagnosticVerifier = new WebAuthnRegistrationDiagnosticVerifier();
+            $this->app->instance(WebAuthnVerificationService::class, $diagnosticVerifier);
             $created = $this->postJson($this->url('/passkeys/register'), [
                 'credential' => $credential, 'device_name' => '<b>HP Uji</b>',
             ]);
@@ -52,7 +55,7 @@ class WebAuthnPasskeyFlowTest extends TestCase
             $this->assertSame(
                 201,
                 $created->status(),
-                sprintf('Registrasi passkey untuk role %s gagal: %s', $role, $created->getContent())
+                sprintf('Registrasi passkey untuk role %s gagal: %s; verifier exception: %s', $role, $created->getContent(), $diagnosticVerifier->failureMessage ?? 'none')
             );
             $created->assertJsonPath('passkey.device_name', 'HP Uji');
 
@@ -198,5 +201,26 @@ class WebAuthnPasskeyFlowTest extends TestCase
         $result = self::cborHead(5, count($pairs));
         foreach ($pairs as [$key, $value]) $result .= $key.$value;
         return $result;
+    }
+}
+
+
+/** Test-only observer: preserves the production verifier and captures its exact failure stage. */
+class WebAuthnRegistrationDiagnosticVerifier extends WebAuthnVerificationService
+{
+    public ?string $failureMessage = null;
+
+    public function verifyRegistration(
+        string $challengeId,
+        array $credentialPayload,
+        string $expectedOrigin,
+        string $expectedRpId
+    ): array {
+        try {
+            return parent::verifyRegistration($challengeId, $credentialPayload, $expectedOrigin, $expectedRpId);
+        } catch (\\RuntimeException $exception) {
+            $this->failureMessage = $exception->getMessage();
+            throw $exception;
+        }
     }
 }
