@@ -10,6 +10,8 @@ use App\Models\Tenant;
 use App\Models\TenantCurriculumRegistration;
 use App\Models\TenantCurriculumSubjectMapping;
 use App\Services\AuditService;
+use App\Services\Curriculum\OfficialCpArtifactVerifier;
+use Throwable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
@@ -59,7 +61,7 @@ class CurriculumRegistryManagement extends Component
             ->firstOrFail();
 
         if (!$version->source
-            || !in_array($version->source->verification_status, ['METADATA_VERIFIED', 'ARTIFACT_CHECKSUM_VERIFIED'], true)) {
+            || !$this->sourceIsUsable($version->source)) {
             throw ValidationException::withMessages([
                 'selectedRegistrationId' => 'Sumber versi kurikulum belum melewati verifikasi metadata.',
             ]);
@@ -152,7 +154,7 @@ class CurriculumRegistryManagement extends Component
                 || !$version->is_official
                 || $version->is_editable
                 || !$version->source
-                || !in_array($version->source->verification_status, ['METADATA_VERIFIED', 'ARTIFACT_CHECKSUM_VERIFIED'], true)) {
+                || !$this->sourceIsUsable($version->source)) {
                 throw ValidationException::withMessages([
                     'selectedRegistrationId' => 'Sinkronisasi hanya menerima versi kurikulum resmi dengan sumber yang sudah diverifikasi.',
                 ]);
@@ -182,7 +184,7 @@ class CurriculumRegistryManagement extends Component
 
             foreach ($nodes as $node) {
                 if (!$node->source
-                    || !in_array($node->source->verification_status, ['METADATA_VERIFIED', 'ARTIFACT_CHECKSUM_VERIFIED'], true)) {
+                    || !$this->sourceIsUsable($node->source)) {
                     throw ValidationException::withMessages([
                         'selectedRegistrationId' => 'Ada node mata pelajaran yang sumber resminya belum diverifikasi. Sinkronisasi dibatalkan tanpa perubahan parsial.',
                     ]);
@@ -335,6 +337,25 @@ class CurriculumRegistryManagement extends Component
         $this->dispatch('notify', ['type' => 'success', 'message' => 'Katalog mata pelajaran resmi berhasil disinkronkan ke instalasi madrasah ini.']);
     }
 
+    private function sourceIsUsable(CurriculumReferenceSource $source): bool
+    {
+        if ($source->verification_status === 'METADATA_VERIFIED') {
+            return true;
+        }
+
+        if ($source->verification_status !== 'ARTIFACT_CHECKSUM_VERIFIED') {
+            return false;
+        }
+
+        try {
+            app(OfficialCpArtifactVerifier::class)->verify($source);
+
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
     private function normalizeSubjectName(string $name): string
     {
         $normalized = mb_strtolower(trim($name));
@@ -473,7 +494,7 @@ class CurriculumRegistryManagement extends Component
                 ->firstOrFail();
 
             if (!$structure->source
-                || !in_array($structure->source->verification_status, ['METADATA_VERIFIED', 'ARTIFACT_CHECKSUM_VERIFIED'], true)) {
+                || !$this->sourceIsUsable($structure->source)) {
                 throw ValidationException::withMessages([
                     'selectedStructureId' => 'Sumber struktur mata pelajaran belum diverifikasi.',
                 ]);
