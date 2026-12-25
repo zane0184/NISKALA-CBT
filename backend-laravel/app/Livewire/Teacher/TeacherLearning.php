@@ -11,6 +11,8 @@ class TeacherLearning extends TeacherPortalComponent
 
     public array $localTpForms = [];
 
+    public array $localEditForms = [];
+
     public array $tpForms = [];
 
     public array $atpForms = [];
@@ -54,6 +56,40 @@ class TeacherLearning extends TeacherPortalComponent
 
         unset($this->localTpForms[$parentCpId]);
         $this->dispatch('notify', ['type' => 'success', 'message' => 'TP Mulok berhasil disimpan sebagai draft.']);
+    }
+
+    public function editLocalCpAnchor(string $assignmentId, string $cpId): void
+    {
+        $key = "localEditForms.{$cpId}";
+        $this->validate([
+            "{$key}.code" => ['required', 'string', 'max:100', 'regex:/^[A-Za-z0-9._-]+$/'],
+            "{$key}.title" => ['required', 'string', 'max:255'],
+            "{$key}.description" => ['required', 'string', 'min:20', 'max:12000'],
+        ]);
+        $form = $this->localEditForms[$cpId];
+        app(\\App\\Services\\TeacherPortal\\LocalMulokCurriculumService::class)->editCpAnchor(
+            $assignmentId, $cpId, $form['code'], $form['title'], $form['description']
+        );
+        unset($this->localEditForms[$cpId]);
+        $this->dispatch('notify', ['type' => 'success', 'message' => 'CP lokal berhasil diperbarui.']);
+    }
+
+    public function editLocalOutcome(string $assignmentId, string $outcomeId): void
+    {
+        $key = "localEditForms.{$outcomeId}";
+        $this->validate([
+            "{$key}.code" => ['required', 'string', 'max:100', 'regex:/^[A-Za-z0-9._-]+$/'],
+            "{$key}.title" => ['required', 'string', 'max:255'],
+            "{$key}.description" => ['required', 'string', 'min:20', 'max:12000'],
+            "{$key}.sequence_number" => ['nullable', 'integer', 'min:1', 'max:999'],
+        ]);
+        $form = $this->localEditForms[$outcomeId];
+        app(\\App\\Services\\TeacherPortal\\LocalMulokCurriculumService::class)->editOutcome(
+            $assignmentId, $outcomeId, $form['code'], $form['title'], $form['description'],
+            isset($form['sequence_number']) && $form['sequence_number'] !== '' ? (int) $form['sequence_number'] : null
+        );
+        unset($this->localEditForms[$outcomeId]);
+        $this->dispatch('notify', ['type' => 'success', 'message' => 'TP/ATP lokal berhasil diperbarui.']);
     }
 
     public function createTp(string $assignmentId): void
