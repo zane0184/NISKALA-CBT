@@ -180,6 +180,10 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         $this->setTrustedManifest(str_repeat('a', 64));
 
         Livewire::test(CurriculumRegistryManagement::class)
+            ->assertSee('ARTIFACT_MISMATCH')
+            ->assertSee('Checksum byte aktual tidak cocok');
+
+        Livewire::test(CurriculumRegistryManagement::class)
             ->set('verificationConfirmation', 'VERIFIKASI CP KMA 1503')
             ->call('verifyOfficialCpArtifact', (string) $this->version->id)
             ->assertHasErrors('verificationConfirmation');
