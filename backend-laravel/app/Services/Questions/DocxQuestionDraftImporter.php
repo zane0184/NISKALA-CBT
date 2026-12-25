@@ -144,16 +144,7 @@ class DocxQuestionDraftImporter
                 }
             }
 
-            $pendingPublishRows = array_filter($validRows, fn (array $row): bool =>
-                ($row['import_action'] ?? 'DRAFT') === 'PUBLISH'
-                && (!empty($row['mapping_pending_teacher']) || !empty($row['mapping_catalog_item_ids']))
-            );
-            if ($pendingPublishRows !== []) {
-                throw ValidationException::withMessages([
-                    'docx' => 'Soal dengan pemetaan CP/TP/ATP PENDING_TEACHER tidak dapat dipublikasikan. Simpan sebagai DRAFT dan lengkapi pasangan CP resmi serta TP/ATP tervalidasi terlebih dahulu.',
-                ]);
-            }
-
+            // PENDING_TEACHER is editable review metadata, not a publication blocker.
             $mediaSafeRows = array_values(array_filter(
                 $validRows,
                 fn (array $row): bool => empty($row['blocked_features'])
@@ -587,12 +578,10 @@ class DocxQuestionDraftImporter
                         $mappingStatus = 'MAPPED';
                         $mappingMessage = null;
                     } catch (ValidationException $exception) {
-                        // A semantically invalid or unverifiable mapping is an
-                        // expected repair state. Keep the question as DRAFT and
-                        // retain an explicit PENDING_TEACHER reason in this batch.
-                        $mappingErrors = collect($exception->errors())->flatten()->filter()->values();
-                        $mappingMessage = (string) ($mappingErrors->first()
-                            ?? 'Pemetaan belum memenuhi validasi kurikulum resmi. Lengkapi kembali melalui editor Bank Soal.');
+                        // Invalid UUIDs, broken CP-parent relations and cross-scope
+                        // selections are integrity failures, not teacher-review drafts.
+                        // Rethrow so the enclosing import transaction rolls back all rows.
+                        throw $exception;
                     } catch (AuthorizationException $exception) {
                         // Import remains available without curriculum.manage, but
                         // mapping writes remain fail-closed and pending for review.
@@ -601,15 +590,13 @@ class DocxQuestionDraftImporter
                             ?: 'Pemetaan menunggu pengguna dengan izin curriculum.manage.';
                     }
                 } else {
-                    $mappingStatus = 'PENDING_TEACHER';
-                    $mappingMessage = 'Pemetaan CP dan TP/ATP harus dilengkapi berpasangan. Lengkapi keduanya melalui editor Bank Soal sebelum menerbitkan soal.';
-                }
-
-                if (($row['import_action'] ?? 'DRAFT') === 'PUBLISH' && $mappingStatus === 'PENDING_TEACHER') {
                     throw ValidationException::withMessages([
-                        'docx' => 'Soal dengan pemetaan CP/TP/ATP PENDING_TEACHER tidak dapat dipublikasikan. Simpan sebagai DRAFT dan lengkapi pasangan CP resmi serta TP/ATP tervalidasi terlebih dahulu.',
+                        'curriculumMapping' => 'Pemetaan CP dan TP/ATP yang dikirim harus lengkap berpasangan. Hapus kedua pilihan untuk menyimpan kandidat sebagai PENDING_TEACHER.',
                     ]);
                 }
+
+                // Preserve PENDING_TEACHER in metadata; publication remains a teacher decision.
+
 
                 // Audit the rows actually persisted by sync(), not the requested IDs.
                 $persistedCpMappingCount = $version->curriculumMappings()->count();

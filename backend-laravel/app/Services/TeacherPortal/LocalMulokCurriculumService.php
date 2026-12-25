@@ -46,6 +46,7 @@ class LocalMulokCurriculumService
                 'is_editable' => true,
                 'metadata' => [
                     'is_local_mulok_anchor' => true,
+                    'is_local_authored_anchor' => true,
                     'title' => trim($title),
                     'subject_id' => $subject->id,
                     'subject_code' => $subject->code,
@@ -64,6 +65,90 @@ class LocalMulokCurriculumService
             ]);
 
             return $cp;
+        }, 3);
+    }
+
+    public function editCpAnchor(string $assignmentId, string $cpId, string $code, string $title, string $description): MultiLearningOutcome
+    {
+        [$user, $profile] = $this->actor();
+
+        return DB::transaction(function () use ($assignmentId, $cpId, $code, $title, $description, $user, $profile): MultiLearningOutcome {
+            $assignment = $this->assignment($assignmentId, $profile);
+            $cp = $this->localCp($cpId, $assignment, (string) $user->tenant_id);
+            if ((string) data_get($cp->metadata, 'created_by') !== (string) $user->id) {
+                throw ValidationException::withMessages(['cp' => 'Hanya Guru pembuat CP lokal pada penugasan ini yang dapat mengubahnya.']);
+            }
+
+            $code = strtoupper(trim($code));
+            if (MultiLearningOutcome::query()->where('tenant_id', $user->tenant_id)
+                ->where('multi_curriculum_structure_id', $cp->multi_curriculum_structure_id)
+                ->where('outcome_type', 'CP')->where('code', $code)->whereKeyNot($cp->id)->exists()) {
+                throw ValidationException::withMessages(['code' => 'Kode CP sudah digunakan pada mata pelajaran ini.']);
+            }
+
+            $metadata = $cp->metadata ?? [];
+            $metadata['title'] = trim($title);
+            $metadata['updated_by'] = $user->id;
+            $cp->update(['code' => $code, 'description' => trim($description), 'metadata' => $metadata]);
+
+            app(AuditService::class)->log('LOCAL_AUTHORED_CP_UPDATED', 'MultiLearningOutcome', $cp->id, null, [
+                'teacher_subject_assignment_id' => $assignment->id,
+                'subject_id' => $assignment->subject_id,
+                'grade_level' => $assignment->rombel?->gradeLevel?->level,
+            ]);
+
+            return $cp->fresh();
+        }, 3);
+    }
+
+    public function editOutcome(string $assignmentId, string $outcomeId, string $code, string $title, string $description, ?int $sequenceNumber = null): TenantLearningOutcome
+    {
+        [$user, $profile] = $this->actor();
+
+        return DB::transaction(function () use ($assignmentId, $outcomeId, $code, $title, $description, $sequenceNumber, $user, $profile): TenantLearningOutcome {
+            $assignment = $this->assignment($assignmentId, $profile);
+            $outcome = TenantLearningOutcome::query()->withoutGlobalScope('tenant')
+                ->where('tenant_id', $user->tenant_id)
+                ->where('teacher_subject_assignment_id', $assignment->id)
+                ->whereKey($outcomeId)
+                ->whereIn('outcome_type', ['TP', 'ATP'])
+                ->where('metadata->is_local_authored_outcome', true)
+                ->where('author_user_id', $user->id)
+                ->where('status', 'DRAFT')
+                ->where('is_current', true)
+                ->lockForUpdate()->firstOrFail();
+
+            $cp = $this->localCp((string) $outcome->parent_cp_id, $assignment, (string) $user->tenant_id);
+            if ($outcome->outcome_type === 'ATP') {
+                TenantLearningOutcome::query()->withoutGlobalScope('tenant')
+                    ->where('tenant_id', $user->tenant_id)->whereKey($outcome->parent_tp_id)
+                    ->where('teacher_subject_assignment_id', $assignment->id)
+                    ->where('parent_cp_id', $cp->id)->where('outcome_type', 'TP')
+                    ->where('metadata->is_local_authored_outcome', true)->firstOrFail();
+            }
+
+            $code = strtoupper(trim($code));
+            if (TenantLearningOutcome::query()->withoutGlobalScope('tenant')
+                ->where('tenant_id', $user->tenant_id)->where('teacher_subject_assignment_id', $assignment->id)
+                ->where('parent_cp_id', $cp->id)->where('outcome_type', $outcome->outcome_type)
+                ->where('code', $code)->where('version_code', '1')->whereKeyNot($outcome->id)->exists()) {
+                throw ValidationException::withMessages(['code' => 'Kode tujuan pembelajaran sudah digunakan pada penugasan ini.']);
+            }
+
+            $outcome->update([
+                'code' => $code,
+                'title' => trim($title),
+                'description' => trim($description),
+                'sequence_number' => $outcome->outcome_type === 'ATP' ? $sequenceNumber : null,
+            ]);
+
+            app(AuditService::class)->log('LOCAL_AUTHORED_OUTCOME_UPDATED', 'TenantLearningOutcome', $outcome->id, null, [
+                'teacher_subject_assignment_id' => $assignment->id,
+                'parent_cp_id' => $cp->id,
+                'outcome_type' => $outcome->outcome_type,
+            ]);
+
+            return $outcome->fresh(['parentCp', 'parentTp']);
         }, 3);
     }
 
@@ -160,6 +245,7 @@ class LocalMulokCurriculumService
     private function assignment(string $assignmentId, $profile): TeacherSubjectAssignment
     {
         $assignment = TeacherSubjectAssignment::query()->withoutGlobalScope('tenant')
+            ->where('tenant_id', (string) auth()->user()->tenant_id)
             ->where('teacher_profile_id', $profile->id)
             ->whereKey($assignmentId)
             ->where('status', 'ACTIVE')
@@ -168,10 +254,6 @@ class LocalMulokCurriculumService
             ->with(['subject', 'rombel.gradeLevel'])
             ->lockForUpdate()
             ->firstOrFail();
-
-        if (strtoupper((string) $assignment->subject?->subject_category) !== 'MULOK') {
-            throw ValidationException::withMessages(['assignment' => 'CP Induk lokal hanya tersedia untuk mata pelajaran kategori Muatan Lokal (MULOK).']);
-        }
 
         if (!$assignment->rombel?->gradeLevel || (int) $assignment->rombel->gradeLevel->level < 1 || (int) $assignment->rombel->gradeLevel->level > 6) {
             throw ValidationException::withMessages(['assignment' => 'Rombel Muatan Lokal harus memiliki tingkat kelas MI 1–6 yang valid.']);
@@ -182,7 +264,7 @@ class LocalMulokCurriculumService
 
     private function localStructure(TeacherSubjectAssignment $assignment, string $tenantId): array
     {
-        $curricula = MultiCurriculum::query()->where('code', 'LOCAL_MULOK')->limit(2)->get();
+        $curricula = MultiCurriculum::query()->where('tenant_id', $tenantId)->where('code', 'LOCAL_MULOK')->limit(2)->get();
         if ($curricula->count() > 1) {
             throw ValidationException::withMessages(['assignment' => 'Konteks kurikulum lokal Muatan Lokal ambigu.']);
         }
@@ -243,6 +325,7 @@ class LocalMulokCurriculumService
         $subjectCode = strtoupper((string) ($assignment->subject?->code ?: substr((string) $assignment->subject_id, 0, 8)));
         $structureCode = 'MULOK_' . substr(preg_replace('/[^A-Z0-9_]/', '_', $subjectCode), 0, 40);
         $structures = MultiCurriculumStructure::query()
+            ->where('tenant_id', $tenantId)
             ->where('multi_curriculum_version_id', $version->id)
             ->where('code', $structureCode)
             ->limit(2)->get();
@@ -327,6 +410,7 @@ class LocalMulokCurriculumService
             'author_user_id' => $user->id,
             'metadata' => [
                 'is_local_mulok_outcome' => true,
+                'is_local_authored_outcome' => true,
                 'local_cp_code' => $cp->code,
                 'provenance' => 'MADRASAH_LOCAL_MULOK',
             ],

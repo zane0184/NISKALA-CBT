@@ -59,10 +59,6 @@
                 <div class="text-xs text-textSecondary">Sumber: {{ $cp->source?->document_number ?? 'Tidak tersedia' }} · Status sumber: {{ in_array($cp->source?->verification_status ?? $cp->verification_status, ['ARTIFACT_CHECKSUM_VERIFIED', 'METADATA_VERIFIED']) ? 'Terverifikasi' : 'Menunggu Verifikasi' }}</div>
             </article>
         @empty
-            <div class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-                <p class="font-semibold">Konten CP resmi belum tersedia pada versi terdaftar.</p>
-                <p class="mt-1">Registry sumber dokumen tidak sama dengan impor isi CP. CP tidak boleh direkayasa atau diisi dengan data contoh. Impor CP baru dapat dilakukan setelah artefak resmi dan checksum SHA-256 terverifikasi.</p>
-            </div>
         @endforelse
         {{ $officialCps->links() }}
     </section>

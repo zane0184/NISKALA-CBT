@@ -81,16 +81,14 @@ class Kma1503CurriculumCandidateSeederContractTest extends TestCase
         $this->assertStringContainsString('DB::transaction(', $source);
     }
 
-    public function test_publication_guard_rejects_pending_teacher_before_status_is_changed(): void
+    public function test_docx_pending_teacher_is_review_metadata_not_a_publication_blocker(): void
     {
-        $source = file_get_contents(app_path('Livewire/Admin/QuestionBank.php'));
-        $guard = strpos($source, "if (strtoupper((string) data_get(\$mappingMetadata, 'status', '')) === 'PENDING_TEACHER')");
-        $publish = strpos($source, "\$lockedQuestion->update(['status' => 'PUBLISHED'])");
+        $source = file_get_contents(app_path('Services/Questions/DocxQuestionDraftImporter.php'));
 
-        $this->assertNotFalse($guard);
-        $this->assertNotFalse($publish);
-        $this->assertLessThan($publish, $guard);
-        $this->assertStringContainsString('abort(422,', substr($source, $guard - 200, 500));
+        $this->assertStringContainsString("'PENDING_TEACHER'", $source);
+        $this->assertStringContainsString("'status' => \$mappingStatus", $source);
+        $this->assertStringNotContainsString('PENDING_TEACHER tidak dapat dipublikasikan', $source);
+        $this->assertStringContainsString('QuestionVersionCurriculumMappingService::class', $source);
     }
 
     public function test_docx_import_mapping_writes_remain_inside_a_database_transaction(): void

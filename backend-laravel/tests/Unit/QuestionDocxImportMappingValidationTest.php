@@ -260,19 +260,21 @@ class QuestionDocxImportMappingValidationTest extends TestCase
         $this->assertStringNotContainsString('\'catalog:\'.$itemId', substr($resolver, $validatedMethodStart));
     }
 
-    public function test_catalog_selection_stays_pending_through_hydrate_and_bulk_payload_and_blocks_publish(): void
+    public function test_internal_catalog_candidates_remain_pending_and_invalid_persisted_mappings_fail_closed(): void
     {
         $component = file_get_contents(app_path('Livewire/Teacher/QuestionDocxImport.php'));
         $importer = file_get_contents(app_path('Services/Questions/DocxQuestionDraftImporter.php'));
+        $mappingService = file_get_contents(app_path('Services/TeacherPortal/QuestionVersionCurriculumMappingService.php'));
 
         $this->assertStringContainsString("\$this->questions[\$questionIndex]['mapping_catalog_item_ids'] = \$ids", $component);
         $this->assertStringContainsString("\$this->questions[\$index]['mapping_catalog_item_ids'] = \$validCatalogIds", $component);
         $this->assertStringContainsString("\$questionRow['mapping_catalog_item_ids'] = array_values(\$previewRow['mapping_catalog_item_ids'] ?? [])", $component);
         $this->assertStringContainsString("'mapping_pending_teacher'] = true", $component);
         $this->assertStringContainsString("'mapping_status'] = 'PENDING_TEACHER'", $component);
-        $this->assertStringContainsString('$pendingPublishRows', $importer);
-        $this->assertStringContainsString('tidak dapat dipublikasikan', $importer);
-        $this->assertStringContainsString("\$mappingStatus === 'PENDING_TEACHER'", $importer);
+        $this->assertStringContainsString('throw $exception;', $importer);
+        $this->assertStringContainsString('Str::isUuid($mappingId)', $mappingService);
+        $this->assertStringContainsString('metadata kelas/fase tidak cocok', $mappingService);
+        $this->assertStringNotContainsString('$pendingPublishRows', $importer);
     }
 
     public function test_resolver_mapping_ids_drop_empty_values_and_duplicates(): void

@@ -19,6 +19,7 @@ use App\Services\TeacherPortal\TeacherCurriculumContextService;
 use App\Support\Security\TeacherPortalAccess;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class QuestionVersionCurriculumMappingService
@@ -39,6 +40,13 @@ class QuestionVersionCurriculumMappingService
         $tenantId = (string) $user->tenant_id;
         $cpIds = array_values(array_unique($cpIds));
         $outcomeIds = array_values(array_unique($outcomeIds));
+        foreach (array_merge($cpIds, $outcomeIds) as $mappingId) {
+            if (!is_string($mappingId) || !Str::isUuid($mappingId)) {
+                throw ValidationException::withMessages([
+                    'curriculumMapping' => 'ID CP dan TP/ATP harus berupa UUID valid; kandidat katalog internal tidak boleh dikirim sebagai ID tersimpan.',
+                ]);
+            }
+        }
         $isMapped = $cpIds !== [] && $outcomeIds !== [];
 
         if ($isMapped && !$user->hasPermission('curriculum.manage')) {
@@ -231,9 +239,19 @@ class QuestionVersionCurriculumMappingService
             }
             $subjectStructureId = (string) $subjectStructure->id;
 
-            // Manual dropdown selections may reference any local CP row for
-            // this exact curriculum owner/version/subject node. Provenance and
-            // checksum remain audit metadata, never a save-time visibility gate.
+            $assignment->loadMissing(['rombel.gradeLevel.phase']);
+            $gradeLevel = (int) ($assignment->rombel?->gradeLevel?->level ?? 0);
+            $phaseCode = strtoupper((string) ($assignment->rombel?->gradeLevel?->phase?->code ?? data_get($curriculumContext, 'phase.code', '')));
+            $phaseCode = preg_replace('/[^A-Z0-9]/', '', $phaseCode) ?? '';
+            $phaseCode = preg_replace('/^FASE/', '', $phaseCode) ?? '';
+            if ($gradeLevel < 1 || $phaseCode === '') {
+                throw ValidationException::withMessages([
+                    'selectedAssignmentId' => 'Kelas dan fase penugasan wajib tersedia sebelum pemetaan CP/TP/ATP disimpan.',
+                ]);
+            }
+
+            // CP must carry explicit matching grade and phase metadata. Legacy
+            // rows without either dimension are not eligible for this assignment.
             $cps = MultiLearningOutcome::query()
                 ->where('tenant_id', $registration->curriculum_owner_id)
                 ->where('multi_curriculum_version_id', $registration->multi_curriculum_version_id)
@@ -241,20 +259,31 @@ class QuestionVersionCurriculumMappingService
                 ->whereIn('id', $cpIds)
                 ->where('outcome_type', 'CP')
                 ->with('source')
-                ->get();
+                ->get()
+                ->filter(function (MultiLearningOutcome $cp) use ($gradeLevel, $phaseCode): bool {
+                    $grade = strtoupper(trim((string) data_get($cp->metadata, 'grade_level', '')));
+                    $grades = data_get($cp->metadata, 'grade_levels', []);
+                    $grades = is_array($grades) ? array_map(
+                        static fn ($value): string => strtoupper(trim((string) $value)),
+                        $grades
+                    ) : [];
+                    if ($grade !== '') {
+                        $grades[] = $grade;
+                    }
+                    $phase = strtoupper((string) (data_get($cp->metadata, 'phase_code') ?: data_get($cp->metadata, 'phase', '')));
+                    $phase = preg_replace('/[^A-Z0-9]/', '', $phase) ?? '';
+                    $phase = preg_replace('/^FASE/', '', $phase) ?? '';
+
+                    return array_intersect($grades, [(string) $gradeLevel, 'MI_'.$gradeLevel]) !== [] && $phase === $phaseCode;
+                })->values();
 
             if ($cps->count() !== count($cpIds)) {
                 throw ValidationException::withMessages([
-                    'selectedCpIds' => 'CP tidak tersedia pada tenant, mapel, dan fase penugasan aktif.',
+                    'selectedCpIds' => 'CP tidak tersedia atau metadata kelas/fase tidak cocok dengan penugasan aktif.',
                 ]);
             }
 
             $selectedCpIds = $cps->pluck('id')->map('strval')->all();
-            $assignment->loadMissing(['rombel.gradeLevel.phase']);
-            $gradeLevel = (int) ($assignment->rombel?->gradeLevel?->level ?? 0);
-            $phaseCode = strtoupper((string) ($assignment->rombel?->gradeLevel?->phase?->code ?? data_get($curriculumContext, 'phase.code', '')));
-            $phaseCode = preg_replace('/[^A-Z0-9]/', '', $phaseCode) ?? '';
-            $phaseCode = preg_replace('/^FASE/', '', $phaseCode) ?? '';
 
             // Include existing local TP/ATP rows (including drafts and master
             // rows not yet projected to an assignment). Their parent CP must
@@ -284,15 +313,10 @@ class QuestionVersionCurriculumMappingService
                     $metadataPhase = preg_replace('/[^A-Z0-9]/', '', $metadataPhase) ?? '';
                     $metadataPhase = preg_replace('/^FASE/', '', $metadataPhase) ?? '';
 
-                    if ($gradeLevel > 0 && $metadataGrade !== ''
-                        && !in_array($metadataGrade, [(string) $gradeLevel, 'MI_'.$gradeLevel], true)) {
-                        return false;
-                    }
-                    if ($phaseCode !== '' && $metadataPhase !== '' && $metadataPhase !== $phaseCode) {
-                        return false;
-                    }
-
-                    return true;
+                    return $gradeLevel > 0
+                        && $phaseCode !== ''
+                        && in_array($metadataGrade, [(string) $gradeLevel, 'MI_'.$gradeLevel], true)
+                        && $metadataPhase === $phaseCode;
                 })->values();
 
             if ($outcomes->count() !== count($outcomeIds)) {

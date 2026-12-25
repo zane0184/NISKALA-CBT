@@ -622,7 +622,8 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $batchToken = $component->instance()->batchToken;
         $cacheKey = 'teacher-docx-import:' . (string) $fixture['user']->id . ':' . $batchToken;
         $cachedQuestions = \Illuminate\Support\Facades\Cache::get($cacheKey);
-        $cachedQuestions[0]['mapping_cp_ids'] = [(string) \Illuminate\Support\Str::uuid()];
+        $cachedQuestions[0]['mapping_cp_ids'] = [];
+        $cachedQuestions[0]['mapping_outcome_ids'] = [];
         $cachedQuestions[0]['mapping_manual'] = true;
         \Illuminate\Support\Facades\Cache::put($cacheKey, $cachedQuestions, now()->addMinutes(60));
 
@@ -664,7 +665,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         $this->assertSame(0, DB::table('question_version_curriculum_mappings')->where('question_version_id', $pendingVersion->id)->count());
         $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')->where('question_version_id', $pendingVersion->id)->count());
         $this->assertSame(0, DB::table('question_version_structure_mappings')->where('question_version_id', $pendingVersion->id)->count());
-        $this->assertStringContainsString('harus dilengkapi berpasangan', (string) data_get($pendingVersion->metadata, 'curriculum_mapping.message'));
+        $this->assertStringContainsString('Kandidat CP atau TP/ATP tidak tersedia secara unik', (string) data_get($pendingVersion->metadata, 'curriculum_mapping.message'));
         $this->assertSame(0, DB::table('question_version_curriculum_mappings')
             ->whereIn('question_version_id', $versions->pluck('id'))->count());
         $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')
@@ -1050,7 +1051,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             ],
         ])->save();
 
-        $makeCp = function (string $code) use ($tenant, $version, $subjectNode, $source, $checksum): MultiLearningOutcome {
+        $makeCp = function (string $code) use ($tenant, $version, $subjectNode, $source, $checksum, $fixtureGradeLevel, $phaseCode): MultiLearningOutcome {
             return MultiLearningOutcome::create([
                 'tenant_id' => $tenant->id,
                 'multi_curriculum_version_id' => $version->id,
@@ -1063,6 +1064,12 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                 'source_checksum' => $checksum,
                 'is_official' => true,
                 'is_editable' => false,
+                'metadata' => [
+                    'grade_level' => (string) $fixtureGradeLevel,
+                    'phase_code' => strtoupper($phaseCode),
+                    'fixture_only' => true,
+                    'not_government_artifact' => true,
+                ],
             ]);
         };
         $cp = $makeCp('CP-DOCX-VALID');
@@ -1073,7 +1080,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             string $code,
             string $parentCpId,
             ?string $parentTpId = null
-) use ($tenant, $user, $assignment, $registration, $version, $subjectNode, $frameworkNodes, $deferredAssignment): TenantLearningOutcome {
+) use ($tenant, $user, $assignment, $registration, $version, $subjectNode, $frameworkNodes, $deferredAssignment, $fixtureGradeLevel, $phaseCode): TenantLearningOutcome {
             $outcome = TenantLearningOutcome::create([
                 'tenant_id' => $tenant->id,
                 'tenant_curriculum_registration_id' => $deferredAssignment ? null : $registration->id,
@@ -1094,7 +1101,12 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
                 'is_current' => true,
                 'status' => 'PUBLISHED',
                 'author_user_id' => $user->id,
-                'metadata' => ['fixture_only' => true, 'not_government_artifact' => true],
+                'metadata' => [
+                    'grade_level' => (string) $fixtureGradeLevel,
+                    'phase_code' => strtoupper($phaseCode),
+                    'fixture_only' => true,
+                    'not_government_artifact' => true,
+                ],
             ]);
 
             // The canonical structure-mapping table requires a non-null
@@ -1767,22 +1779,23 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
             ->delete();
 
         $this->actingAs($fixture['user']);
-        $result = $this->importDocxRows($fixture, [
-            $this->docxDraftRow([
-                'cp_ids' => [$mapping['cp']->id],
-                'outcome_ids' => [$mapping['tp']->id, $mapping['atp']->id],
-            ]),
-        ], 'one-outcome-missing-framework-role');
-        $version = $this->draftVersionFromImport($result);
 
-        $this->assertSame('DRAFT', $version->status);
-        $this->assertSame('PENDING_TEACHER', data_get($version->metadata, 'curriculum_mapping.status'));
-        $this->assertStringContainsString('Setiap TP/ATP', (string) data_get($version->metadata, 'curriculum_mapping.message'));
-        $this->assertSame(0, DB::table('question_version_curriculum_mappings')->where('question_version_id', $version->id)->count());
-        $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')->where('question_version_id', $version->id)->count());
-        $this->assertSame(0, DB::table('question_version_structure_mappings')->where('question_version_id', $version->id)->count());
-        $this->assertSame(1, DB::table('question_docx_import_batches')->count());
-        $this->assertSame(1, DB::table('question_docx_import_items')->where('question_id', $version->question_id)->count());
+        try {
+            $this->importDocxRows($fixture, [
+                $this->docxDraftRow([
+                    'cp_ids' => [$mapping['cp']->id],
+                    'outcome_ids' => [$mapping['tp']->id, $mapping['atp']->id],
+                ]),
+            ], 'one-outcome-missing-framework-role');
+            $this->fail('A TP/ATP without every verified framework role must reject the entire DOCX batch.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->assertArrayHasKey('selectedOutcomeIds', $exception->errors());
+        }
+
+        $this->assertSame(0, Question::query()->count());
+        $this->assertSame(0, QuestionVersion::query()->count());
+        $this->assertSame(0, DB::table('question_docx_import_batches')->count());
+        $this->assertSame(0, DB::table('question_docx_import_items')->count());
     }
 
     public function test_docx_mulok_question_without_official_mapping_is_saved_as_pending_teacher(): void
@@ -1825,13 +1838,30 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
     public function test_question_bank_publication_returns_422_for_pending_teacher_mapping(): void
     {
         $fixture = $this->createGuruAssignment();
+        $mapping = $this->seedDocxCurriculumMapping($fixture);
         $this->actingAs($fixture['user']);
 
+        // A partial CP-only pair is an integrity error and rolls back the import.
+        try {
+            $this->importDocxRows($fixture, [
+                $this->docxDraftRow([
+                    'cp_ids' => [(string) $mapping['cp']->id],
+                    'outcome_ids' => [],
+                ]),
+            ], 'partial-cp-only-pair');
+            $this->fail('A partial CP/TP mapping must be rejected before any import rows persist.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->assertArrayHasKey('curriculumMapping', $exception->errors());
+        }
+
+        $this->assertSame(0, Question::query()->count());
+        $this->assertSame(0, QuestionVersion::query()->count());
+        $this->assertSame(0, DB::table('question_docx_import_batches')->count());
+        $this->assertSame(0, DB::table('question_docx_import_items')->count());
+
+        // An entirely unmapped row remains a valid teacher-review draft.
         $result = $this->importDocxRows($fixture, [
-            $this->docxDraftRow([
-                'cp_ids' => [(string) \Illuminate\Support\Str::uuid()],
-                'outcome_ids' => [],
-            ]),
+            $this->docxDraftRow(),
         ], 'pending-teacher-publication-blocked');
         $version = $this->draftVersionFromImport($result);
 
@@ -1918,7 +1948,7 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         );
     }
 
-    public function test_docx_import_with_registration_version_mismatch_is_pending_and_keeps_batch_ledger(): void
+    public function test_docx_import_with_registration_version_mismatch_is_rejected_and_rolls_back_batch_ledger(): void
     {
         $fixture = $this->createGuruAssignment();
         $mapping = $this->seedDocxCurriculumMapping($fixture, false);
@@ -1954,48 +1984,49 @@ class TeacherDocxPreviewReviewStateTest extends TestCase
         ])->save();
         $this->actingAs($fixture['user']);
 
-        $result = $this->importDocxRows($fixture, [
-            $this->docxDraftRow([
-                'cp_ids' => [$mapping['cp']->id],
-                // Registration validation runs before any outcome lookup; a UUID
-                // sentinel avoids creating assignment-bound children whose FK
-                // correctly prevents changing the assignment's registration.
-                'outcome_ids' => [(string) \Illuminate\Support\Str::uuid()],
-            ]),
-        ], 'registration-version-mismatch');
-        $version = $this->draftVersionFromImport($result);
+        try {
+            $this->importDocxRows($fixture, [
+                $this->docxDraftRow([
+                    'cp_ids' => [$mapping['cp']->id],
+                    // Registration validation runs before any outcome lookup; a UUID
+                    // sentinel avoids creating assignment-bound children whose FK
+                    // correctly prevents changing the assignment's registration.
+                    'outcome_ids' => [(string) \Illuminate\Support\Str::uuid()],
+                ]),
+            ], 'registration-version-mismatch');
+            $this->fail('A registration/version mismatch must be rejected, not persisted as PENDING_TEACHER.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->assertArrayHasKey('curriculumMapping', $exception->errors());
+        }
 
-        $this->assertSame('DRAFT', $version->status);
-        $this->assertSame('PENDING_TEACHER', data_get($version->metadata, 'curriculum_mapping.status'));
-        $this->assertStringContainsString('Registrasi kurikulum', (string) data_get($version->metadata, 'curriculum_mapping.message'));
-        $this->assertSame(0, DB::table('question_version_curriculum_mappings')->where('question_version_id', $version->id)->count());
-        $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')->where('question_version_id', $version->id)->count());
-        $this->assertSame(0, DB::table('question_version_structure_mappings')->where('question_version_id', $version->id)->count());
-        $this->assertSame(1, DB::table('question_docx_import_batches')->count());
-        $this->assertSame(1, DB::table('question_docx_import_items')->where('question_id', $version->question_id)->count());
+        $this->assertSame(0, Question::query()->count());
+        $this->assertSame(0, QuestionVersion::query()->count());
+        $this->assertSame(0, DB::table('question_docx_import_batches')->count());
+        $this->assertSame(0, DB::table('question_docx_import_items')->count());
     }
 
-    public function test_docx_import_rejects_outcome_with_unselected_parent_cp_without_losing_batch(): void
+    public function test_docx_import_rejects_outcome_with_unselected_parent_cp_and_rolls_back_batch(): void
     {
         $fixture = $this->createGuruAssignment();
         $mapping = $this->seedDocxCurriculumMapping($fixture);
         $this->actingAs($fixture['user']);
 
-        $result = $this->importDocxRows($fixture, [
-            $this->docxDraftRow([
-                'cp_ids' => [$mapping['otherCp']->id],
-                'outcome_ids' => [$mapping['tp']->id],
-            ]),
-        ], 'wrong-parent-cp');
-        $version = $this->draftVersionFromImport($result);
+        try {
+            $this->importDocxRows($fixture, [
+                $this->docxDraftRow([
+                    'cp_ids' => [$mapping['otherCp']->id],
+                    'outcome_ids' => [$mapping['tp']->id],
+                ]),
+            ], 'wrong-parent-cp');
+            $this->fail('An outcome whose parent CP is not selected must be rejected.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->assertArrayHasKey('selectedOutcomeIds', $exception->errors());
+        }
 
-        $this->assertSame('DRAFT', $version->status);
-        $this->assertSame('PENDING_TEACHER', data_get($version->metadata, 'curriculum_mapping.status'));
-        $this->assertStringContainsString('terhubung', (string) data_get($version->metadata, 'curriculum_mapping.message'));
-        $this->assertSame(0, DB::table('question_version_curriculum_mappings')->where('question_version_id', $version->id)->count());
-        $this->assertSame(0, DB::table('question_version_tenant_outcome_mappings')->where('question_version_id', $version->id)->count());
-        $this->assertSame(1, DB::table('question_docx_import_batches')->count());
-        $this->assertSame(1, DB::table('question_docx_import_items')->where('question_id', $version->question_id)->count());
+        $this->assertSame(0, Question::query()->count());
+        $this->assertSame(0, QuestionVersion::query()->count());
+        $this->assertSame(0, DB::table('question_docx_import_batches')->count());
+        $this->assertSame(0, DB::table('question_docx_import_items')->count());
     }
 
     public function test_docx_import_without_curriculum_manage_keeps_valid_pair_pending_without_mapping_writes(): void

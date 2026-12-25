@@ -428,11 +428,12 @@ class TeacherCurriculumContextService
         ])->all();
 
         $localCpOptions = MultiLearningOutcome::query()
+            ->where('tenant_id', $assignment->tenant_id)
             ->where('outcome_type', 'CP')
             ->where('status', 'ACTIVE')
             ->where('is_official', false)
             ->where('is_editable', true)
-            ->where('metadata->is_local_mulok_anchor', true)
+            ->where(fn ($local) => $local->where('metadata->is_local_mulok_anchor', true)->orWhere('metadata->is_local_authored_anchor', true))
             ->where('metadata->subject_id', $assignment->subject_id)
             ->where('metadata->grade_level', $gradeNumber)
             ->orderBy('code')
@@ -444,6 +445,7 @@ class TeacherCurriculumContextService
                 'description' => $outcome->description,
                 'selectable' => true,
                 'is_local_mulok' => true,
+                'is_local_authored' => true,
                 'source_document' => 'Dokumen lokal madrasah',
                 'source_verification_status' => 'LOCAL_AUTHORED',
             ])->values()->all();
@@ -460,7 +462,7 @@ class TeacherCurriculumContextService
             })
             ->when($subjectNode, fn ($query) => $query->where(function ($scope) use ($subjectNode, $assignment): void {
                 $scope->where('multi_curriculum_structure_id', $subjectNode->id)
-                    ->orWhere(fn ($local) => $local->where('teacher_subject_assignment_id', $assignment->id)->where('metadata->is_local_mulok_outcome', true));
+                    ->orWhere(fn ($local) => $local->where('teacher_subject_assignment_id', $assignment->id)->where(fn ($local) => $local->where('metadata->is_local_mulok_outcome', true)->orWhere('metadata->is_local_authored_outcome', true)));
             }))
             ->when($versionId, fn ($query) => $query->where(function ($scope) use ($versionId, $assignment): void {
                 $scope->where('multi_curriculum_version_id', $versionId)
