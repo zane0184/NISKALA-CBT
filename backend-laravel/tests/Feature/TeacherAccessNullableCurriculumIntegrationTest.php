@@ -222,11 +222,75 @@ class TeacherAccessNullableCurriculumIntegrationTest extends TestCase
         $this->actingAs($user);
         $service = app(\App\Services\TeacherPortal\LocalMulokCurriculumService::class);
         $cp = $service->createCpAnchor($assignment->id, 'CP-LOCAL-01', 'Capaian Lokal', 'Peserta didik memahami konsep dasar sesuai karakteristik mata pelajaran dan kelas.');
-        $cp = $service->editCpAnchor($assignment->id, $cp->id, 'CP-LOCAL-01A', 'Capaian Lokal Diperbarui', 'Peserta didik menerapkan konsep dasar sesuai karakteristik mata pelajaran dan kelas.');
         $tp = $service->createTp($assignment->id, $cp->id, 'TP-LOCAL-01', 'Tujuan Lokal', 'Peserta didik mampu menjelaskan konsep dasar secara runtut dan tepat.');
-        $tp = $service->editOutcome($assignment->id, $tp->id, 'TP-LOCAL-01A', 'Tujuan Lokal Diperbarui', 'Peserta didik mampu menerapkan konsep dasar secara runtut dan tepat.');
         $atp = $service->createAtp($assignment->id, $tp->id, 'ATP-LOCAL-01', 'Alur Lokal', 'Peserta didik mengamati konsep dan menyusun catatan pembelajaran.', 1);
+
+        $assessment = \\App\\Models\\Assessment::create([
+            'teacher_subject_assignment_id' => $assignment->id,
+            'subject_id' => $subject->id,
+            'academic_year_id' => $year->id,
+            'semester_id' => $semester->id,
+            'assessment_type' => 'SUMATIF',
+            'title' => 'Uji Snapshot Kurikulum Lokal',
+            'status' => 'ACTIVE',
+            'created_by' => $user->id,
+            'tenant_curriculum_registration_id' => null,
+            'curriculum_version_id' => null,
+            'curriculum_owner_id' => null,
+            'assessment_taxonomy_owner_id' => null,
+        ]);
+        $exam = \\App\\Models\\Exam::create([
+            'assessment_id' => $assessment->id,
+            'title' => 'Uji Snapshot Kurikulum Lokal',
+            'status' => 'DRAFT',
+            'duration_seconds' => 3600,
+            'created_by' => $user->id,
+        ]);
+        $question = \\App\\Models\\Question::create([
+            'owner_type' => 'PERSONAL',
+            'owner_user_id' => $user->id,
+            'status' => 'PUBLISHED',
+            'visibility' => 'PRIVATE',
+            'subject_id' => $subject->id,
+            'created_by' => $user->id,
+        ]);
+        $questionVersion = \\App\\Models\\QuestionVersion::create([
+            'question_id' => $question->id,
+            'major_version' => 1,
+            'minor_version' => 0,
+            'question_type' => 'ESSAY',
+            'stem' => 'Jelaskan konsep yang dipelajari.',
+            'explanation' => 'Rubrik penilaian.',
+            'default_points' => 1,
+            'status' => 'PUBLISHED',
+            'is_current' => true,
+            'created_by' => $user->id,
+        ]);
+        $snapshot = \\App\\Models\\ExamQuestionSnapshot::query()->create([
+            'exam_id' => $exam->id,
+            'source_question_id' => $question->id,
+            'source_question_version_id' => $questionVersion->id,
+            'sequence' => 0,
+            'points' => 1,
+            'snapshot_stem' => 'Jelaskan konsep yang dipelajari.',
+            'snapshot_explanation' => 'Rubrik penilaian.',
+            'snapshot_options' => [],
+            'snapshot_media' => [],
+            'metadata' => ['question_type' => 'ESSAY'],
+            'curriculum_context_snapshot' => [
+                'cp_code' => $cp->code, 'cp_title' => $cp->metadata['title'],
+                'tp_code' => $tp->code, 'tp_title' => $tp->title,
+                'atp_code' => $atp->code, 'atp_title' => $atp->title,
+            ],
+        ]);
+
+        $cp = $service->editCpAnchor($assignment->id, $cp->id, 'CP-LOCAL-01A', 'Capaian Lokal Diperbarui', 'Peserta didik menerapkan konsep dasar sesuai karakteristik mata pelajaran dan kelas.');
+        $tp = $service->editOutcome($assignment->id, $tp->id, 'TP-LOCAL-01A', 'Tujuan Lokal Diperbarui', 'Peserta didik mampu menerapkan konsep dasar secara runtut dan tepat.');
         $atp = $service->editOutcome($assignment->id, $atp->id, 'ATP-LOCAL-01A', 'Alur Lokal Diperbarui', 'Peserta didik mengamati, mencatat, dan menjelaskan konsep pembelajaran.', 2);
+        $snapshot->refresh();
+        $this->assertSame('CP-LOCAL-01', data_get($snapshot->curriculum_context_snapshot, 'cp_code'));
+        $this->assertSame('TP-LOCAL-01', data_get($snapshot->curriculum_context_snapshot, 'tp_code'));
+        $this->assertSame('ATP-LOCAL-01', data_get($snapshot->curriculum_context_snapshot, 'atp_code'));
 
         $mapping = \\App\\Models\\LearningOutcomeStructureMapping::query()->create([
             'tenant_id' => $tenant->id,
