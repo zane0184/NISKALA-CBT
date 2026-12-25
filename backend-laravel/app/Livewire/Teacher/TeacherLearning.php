@@ -86,7 +86,7 @@ class TeacherLearning extends TeacherPortalComponent
             "{$key}.description" => ['required', 'string', 'min:20', 'max:12000'],
         ]);
         $form = $this->localEditForms[$cpId];
-        app(\\App\\Services\\TeacherPortal\\LocalMulokCurriculumService::class)->editCpAnchor(
+        app(\App\Services\TeacherPortal\LocalMulokCurriculumService::class)->editCpAnchor(
             $assignmentId, $cpId, $form['code'], $form['title'], $form['description']
         );
         unset($this->localEditForms[$cpId]);
@@ -104,7 +104,7 @@ class TeacherLearning extends TeacherPortalComponent
             "{$key}.sequence_number" => ['nullable', 'integer', 'min:1', 'max:999'],
         ]);
         $form = $this->localEditForms[$outcomeId];
-        app(\\App\\Services\\TeacherPortal\\LocalMulokCurriculumService::class)->editOutcome(
+        app(\App\Services\TeacherPortal\LocalMulokCurriculumService::class)->editOutcome(
             $assignmentId, $outcomeId, $form['code'], $form['title'], $form['description'],
             isset($form['sequence_number']) && $form['sequence_number'] !== '' ? (int) $form['sequence_number'] : null
         );
