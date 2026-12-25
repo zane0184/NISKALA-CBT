@@ -218,7 +218,7 @@ class WebAuthnRegistrationDiagnosticVerifier extends WebAuthnVerificationService
     ): array {
         try {
             return parent::verifyRegistration($challengeId, $credentialPayload, $expectedOrigin, $expectedRpId);
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->failureMessage = $exception->getMessage();
             throw $exception;
         }
