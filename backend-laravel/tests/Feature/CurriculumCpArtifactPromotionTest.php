@@ -128,7 +128,7 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         ], JSON_THROW_ON_ERROR));
 
         try {
-            $this->assertSame(hash('sha256', $bytes), app(\\App\\Services\\Curriculum\\OfficialCpArtifactVerifier::class)->verify($this->source));
+            $this->assertSame(hash('sha256', $bytes), app(\App\Services\Curriculum\OfficialCpArtifactVerifier::class)->verify($this->source));
         } finally {
             @unlink($pdfPath);
             @unlink($manifestPath);
@@ -163,7 +163,7 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         try {
             $this->expectException(RuntimeException::class);
             $this->expectExceptionMessage('Trusted CP artifact manifest tidak valid.');
-            app(\\App\\Services\\Curriculum\\OfficialCpArtifactVerifier::class)->verify($this->source);
+            app(\App\Services\Curriculum\OfficialCpArtifactVerifier::class)->verify($this->source);
         } finally {
             @unlink($manifestPath);
             @rmdir($catalogRoot);

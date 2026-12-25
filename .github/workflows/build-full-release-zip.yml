@@ -84,16 +84,41 @@ jobs:
           unzip -q NISKALA-CBT-regulatory-catalog-upload.zip -d extracted
           catalog_root="extracted/NISKALA-CBT-regulatory-catalog"
 
+          echo "Extracted regulatory catalog tree:"
+          find extracted -maxdepth 4 -printf '%y %p (%s bytes)\\n' | sort
+          if [[ ! -d "$catalog_root" ]]; then
+            echo "::error::Expected catalog root is missing: $catalog_root"
+            exit 1
+          fi
+
+          report_missing_catalog_file() {
+            local candidate="$1" relative_path="$2" source="$3"
+            if [[ ! -s "$candidate" ]]; then
+              echo "::error::Catalog file validation failed ($source)."
+              echo "Manifest/checksum relative path: $relative_path"
+              echo "Resolved candidate: $candidate"
+              if [[ -e "$candidate" ]]; then
+                stat "$candidate" || true
+                echo "File exists but is empty or unreadable."
+              else
+                echo "File status: MISSING"
+              fi
+              echo "Catalog directory contents:"
+              find "$catalog_root" -maxdepth 5 -printf '%y %p (%s bytes)\\n' | sort || true
+              return 1
+            fi
+          }
+
           while read -r expected relative_path; do
-            relative_path="${relative_path#\\*}"
+            relative_path="${relative_path#\\\\*}"
             case "$relative_path" in
               NISKALA-CBT-regulatory-catalog/*) candidate="extracted/$relative_path" ;;
               official/*|references/*) candidate="$catalog_root/$relative_path" ;;
-              *) echo "::error::Unexpected path in SHA256SUMS.4.txt."; exit 1 ;;
+              *) echo "::error::Unexpected path in SHA256SUMS.4.txt: $relative_path"; exit 1 ;;
             esac
-            test -s "$candidate"
+            report_missing_catalog_file "$candidate" "$relative_path" "SHA256SUMS.4.txt"
             actual="$(sha256sum "$candidate" | cut -d ' ' -f 1)"
-            [[ "$actual" == "$expected" ]] || { echo "::error::Regulatory catalog checksum mismatch."; exit 1; }
+            [[ "$actual" == "$expected" ]] || { echo "::error::Regulatory catalog checksum mismatch: $relative_path"; exit 1; }
           done < SHA256SUMS.4.txt
           test -s "$catalog_root/manifest.json"
           test -s "$catalog_root/SHA256SUMS.txt"
@@ -113,9 +138,10 @@ jobs:
 
           while IFS= read -r relative_path; do
             case "$relative_path" in
-              official/*|references/*) test -s "$catalog_root/$relative_path" ;;
-              *) echo "::error::Unexpected catalog path in manifest."; exit 1 ;;
+              official/*|references/*) candidate="$catalog_root/$relative_path" ;;
+              *) echo "::error::Unexpected catalog path in manifest: $relative_path"; exit 1 ;;
             esac
+            report_missing_catalog_file "$candidate" "$relative_path" "manifest.json"
           done < <(jq -r '.documents[].path' "$catalog_root/manifest.json")
 
           mkdir -p backend-laravel/resources/regulatory-catalog
