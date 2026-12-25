@@ -63,6 +63,18 @@ class OfficialCpArtifactVerifierTest extends TestCase
         app(OfficialCpArtifactVerifier::class)->verify($this->source());
     }
 
+    public function test_explicit_runtime_verification_does_not_promote_persisted_metadata_status(): void
+    {
+        $source = $this->source();
+        $source->verification_status = 'METADATA_VERIFIED';
+        $this->setTrustedManifest(hash_file('sha256', $this->artifactPath));
+
+        $verifiedDigest = app(OfficialCpArtifactVerifier::class)->verify($source);
+
+        $this->assertSame(hash_file('sha256', $this->artifactPath), $verifiedDigest);
+        $this->assertSame('METADATA_VERIFIED', $source->verification_status);
+    }
+
     public function test_empty_and_malformed_trusted_digests_are_rejected(): void
     {
         foreach (['', 'not-a-sha256', str_repeat('a', 63), str_repeat('g', 64)] as $digest) {
