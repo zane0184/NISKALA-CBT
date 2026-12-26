@@ -80,7 +80,7 @@ final class ReleaseArchiveVerifierTest extends TestCase
     public function test_rejects_path_traversal_entry(): void
     {
         $archive = $this->makeArchive([], ['../outside.txt' => 'unsafe']);
-        $this->expectException(RuntimeException::class);
+        $this->expectException(\RuntimeException::class);
         (new \ReleaseArchiveVerifier($this->catalog))->verify($archive);
     }
 
@@ -93,7 +93,7 @@ final class ReleaseArchiveVerifierTest extends TestCase
         self::assertTrue($zip->setExternalAttributesName('unsafe-link', ZipArchive::OPSYS_UNIX, 0120777 << 16));
         $zip->close();
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(\RuntimeException::class);
         (new \ReleaseArchiveVerifier($this->catalog))->verify($archive);
     }
 
@@ -106,7 +106,7 @@ final class ReleaseArchiveVerifierTest extends TestCase
         self::assertTrue($zip->addFromString('duplicate.txt', 'one'));
         $zip->close();
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(\RuntimeException::class);
         (new \ReleaseArchiveVerifier($this->catalog))->verify($archive);
     }
 
@@ -119,13 +119,13 @@ final class ReleaseArchiveVerifierTest extends TestCase
         self::assertTrue($zip->setExternalAttributesName('special-entry', ZipArchive::OPSYS_UNIX, 0060000 << 16));
         $zip->close();
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(\RuntimeException::class);
         (new \ReleaseArchiveVerifier($this->catalog))->verify($archive);
     }
 
     public function test_rejects_catalog_checksum_mismatch(): void
     {
-        $this->expectException(RuntimeException::class);
+        $this->expectException(\RuntimeException::class);
         (new \ReleaseArchiveVerifier($this->catalog))->verify($this->makeArchive([], [], true));
     }
 
