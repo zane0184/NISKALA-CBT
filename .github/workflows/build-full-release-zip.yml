@@ -1,10 +1,19 @@
 name: Build Full Release ZIP
 
 on:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      target_sha:
+        description: "Exact 40-character commit SHA to build (must be reachable in this repository)"
+        required: true
+        type: string
+        default: "8f81dcf314a11a1c65868fbb9809337093798c03"
 
 permissions:
   contents: read
@@ -14,10 +23,238 @@ jobs:
     name: Build full Laravel release ZIP
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout main
+      - name: Validate workflow_dispatch target SHA
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TARGET_SHA: ${{ inputs.target_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "${TARGET_SHA}" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            echo "::error::workflow_dispatch target_sha must be exactly 40 hexadecimal characters."
+            exit 1
+          fi
+          echo "Validated immutable workflow_dispatch target SHA: ${TARGET_SHA}"
+
+      - name: Checkout exact PR, dispatch, or push commit
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.event.pull_request.head.sha || inputs.target_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Diagnose draft release visibility (read-only)
+        env:
+          REGULATORY_RELEASE_TOKEN: ${{ secrets.REGULATORY_RELEASE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          if [[ -z "${REGULATORY_RELEASE_TOKEN:-}" ]]; then
+            echo "Draft release diagnostic: token unavailable; HTTP checks skipped."
+            exit 0
+          fi
+
+          api="https://api.github.com/repos/zane0184/NISKALA-CBT"
+          headers=(-H "Authorization: Bearer ${REGULATORY_RELEASE_TOKEN}" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
+          tmp_dir="$(mktemp -d)"
+          trap 'rm -rf "$tmp_dir"' EXIT
+
+          detail_status="$(curl --silent --show-error --retry 2 "${headers[@]}" -o "$tmp_dir/detail.json" -w '%{http_code}' "$api/releases/497562702")"
+          echo "Draft release detail HTTP status: $detail_status"
+          if [[ "$detail_status" == "200" ]] && jq -e 'type == "object"' "$tmp_dir/detail.json" >/dev/null; then
+            jq -c '{id, name, tag_name, draft}' "$tmp_dir/detail.json"
+          fi
+
+          list_status="$(curl --silent --show-error --retry 2 "${headers[@]}" -o "$tmp_dir/releases.json" -w '%{http_code}' "$api/releases?per_page=100")"
+          echo "Draft release list HTTP status: $list_status"
+          if [[ "$list_status" == "200" ]] && jq -e 'type == "array"' "$tmp_dir/releases.json" >/dev/null; then
+            jq -c '{
+              releases_returned: length,
+              matching_release: ([.[] | select(.id == 497562702)] | map({id, name, tag_name, draft}))
+            }' "$tmp_dir/releases.json"
+          else
+            echo "Draft release list array count: unavailable (non-200 or non-array response)."
+          fi
+
+      - name: Download and verify draft regulatory catalog release assets
+        env:
+          GH_TOKEN: ${{ secrets.REGULATORY_RELEASE_TOKEN }}
+          RELEASE_TAG: cp-catalog-draft-1
+          RELEASE_NAME: Draft Katalog PDF Regulasi
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          tmp_dir="$(mktemp -d)"
+          trap 'rm -rf "$tmp_dir"' EXIT
+          api="https://api.github.com/repos/${GITHUB_REPOSITORY}"
+          headers=(-H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
+
+          # Never silently fall back to GITHUB_TOKEN: this release is accessed with
+          # the explicitly configured repository-scoped REGULATORY_RELEASE_TOKEN.
+          if [[ -z "${GH_TOKEN:-}" ]]; then
+            echo "::error::REGULATORY_RELEASE_TOKEN secret is empty or unavailable to this workflow."
+            exit 1
+          fi
+          token_length="${#GH_TOKEN}"
+          echo "REGULATORY_RELEASE_TOKEN configured: yes (length=${token_length}; value intentionally not logged)."
+
+          # Capture HTTP status separately so an empty/filtered response is distinguishable
+          # from authentication, permission, rate-limit, or API failures.
+          http_status="$(curl --silent --show-error --retry 3 "${headers[@]}" \
+            -o "$tmp_dir/releases.json" -w '%{http_code}' "$api/releases?per_page=100")" || {
+            echo "::error::GitHub /releases request failed at transport level."
+            exit 1
+          }
+          echo "GitHub GET /releases?per_page=100 HTTP status: $http_status"
+          if [[ "$http_status" != "200" ]]; then
+            echo "::error::Cannot list regulatory releases; inspect token repository access and Contents: read permission."
+            head -c 1000 "$tmp_dir/releases.json" || true
+            exit 1
+          fi
+
+          if ! jq -e 'type == "array"' "$tmp_dir/releases.json" >/dev/null; then
+            echo "::error::GitHub /releases response is not a JSON array."
+            head -c 1000 "$tmp_dir/releases.json" || true
+            exit 1
+          fi
+
+          # Some draft releases can expose an empty tag_name before publication.
+          # Select by draft/name; allow tag_name only when absent or equal to the expected tag.
+          if ! jq -e --arg tag "$RELEASE_TAG" --arg name "$RELEASE_NAME" '
+            [.[] | select(.draft == true and .name == $name and
+              ((.tag_name // "") == "" or .tag_name == $tag))] | length == 1
+          ' "$tmp_dir/releases.json" >/dev/null; then
+            echo "::error::Draft release identity preflight failed; expected exactly one draft/name candidate with absent or expected tag."
+            jq --arg tag "$RELEASE_TAG" --arg name "$RELEASE_NAME" '
+              {
+                releases_returned: length,
+                expected: {tag_name: $tag, name: $name, draft: true},
+                match_count: ([.[] | select(.draft == true and .name == $name and
+                  ((.tag_name // "") == "" or .tag_name == $tag))] | length),
+                candidates: [.[] | select(.name == $name or .tag_name == $tag) |
+                  {id, name, tag_name, draft, prerelease,
+                   assets: [.assets[]? | {id, name, size, digest}]}]
+              }
+            ' "$tmp_dir/releases.json" || true
+            exit 1
+          fi
+          jq --arg tag "$RELEASE_TAG" --arg name "$RELEASE_NAME" '
+            [.[] | select(.draft == true and .name == $name and
+              ((.tag_name // "") == "" or .tag_name == $tag))][0]
+          ' "$tmp_dir/releases.json" > "$tmp_dir/release.json"
+          release_id="$(jq -er '.id' "$tmp_dir/release.json")"
+
+          if ! jq -e '
+            ([.assets[].name] | sort) == ["NISKALA-CBT-regulatory-catalog-upload.zip", "SHA256SUMS.4.txt", "manifest.json"]
+          ' "$tmp_dir/release.json" >/dev/null; then
+            echo "::error::Draft release asset-name set preflight failed."
+            jq '{release_id: .id, assets: [.assets[] | {id, name, size, digest}]}' "$tmp_dir/release.json" || true
+            exit 1
+          fi
+
+          verify_asset_metadata() {
+            local name="$1" expected_id="$2" expected_size="$3" expected_digest="$4"
+            if ! jq -e --arg name "$name" --argjson id "$expected_id" --argjson size "$expected_size" --arg digest "sha256:$expected_digest" '
+              [.assets[] | select(.name == $name and .id == $id and .size == $size and .digest == $digest)] | length == 1
+            ' "$tmp_dir/release.json" >/dev/null; then
+              echo "::error::Draft release asset metadata preflight failed."
+              printf 'Expected asset: id=%s name=%s size=%s digest=%s\n' "$expected_id" "$name" "$expected_size" "sha256:$expected_digest"
+              jq --argjson id "$expected_id" --arg name "$name" '
+                [.assets[] | select(.id == $id or .name == $name) | {id, name, size, digest}]
+              ' "$tmp_dir/release.json" || true
+              exit 1
+            fi
+          }
+
+          verify_asset_metadata "NISKALA-CBT-regulatory-catalog-upload.zip" 941883886 40891410 "19088decf58dff33a3cd2cc4dc847ef9500fba7365d28afd6349c9167b1bf821"
+          verify_asset_metadata "SHA256SUMS.4.txt" 941885647 1032 "289d0115af2fc5811af8ede3b46c33b3ce20a3f169cd14204f6406cd9655f04a"
+          verify_asset_metadata "manifest.json" 941887160 7402 "04db3b1e9bd8d981afe96b244acdbe45283cdf9f96c34d29a2b6329cfb6829e2"
+
+          download_asset() {
+            local id="$1" output="$2"
+            curl --fail --location --silent --show-error --retry 3 \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/octet-stream" \
+              "$api/releases/assets/$id" -o "$tmp_dir/$output"
+          }
+
+          download_asset 941883886 "NISKALA-CBT-regulatory-catalog-upload.zip"
+          download_asset 941885647 "SHA256SUMS.4.txt"
+          download_asset 941887160 "manifest.json"
+
+          cd "$tmp_dir"
+          unzip -tq NISKALA-CBT-regulatory-catalog-upload.zip
+          mkdir extracted
+          unzip -q NISKALA-CBT-regulatory-catalog-upload.zip -d extracted
+          catalog_root="extracted/NISKALA-CBT-regulatory-catalog"
+
+          echo "Extracted regulatory catalog tree:"
+          find extracted -maxdepth 4 -printf '%y %p (%s bytes)\\n' | sort
+          if [[ ! -d "$catalog_root" ]]; then
+            echo "::error::Expected catalog root is missing: $catalog_root"
+            exit 1
+          fi
+
+          report_missing_catalog_file() {
+            local candidate="$1" relative_path="$2" source="$3"
+            if [[ ! -s "$candidate" ]]; then
+              echo "::error::Catalog file validation failed ($source)."
+              echo "Manifest/checksum relative path: $relative_path"
+              echo "Resolved candidate: $candidate"
+              if [[ -e "$candidate" ]]; then
+                stat "$candidate" || true
+                echo "File exists but is empty or unreadable."
+              else
+                echo "File status: MISSING"
+              fi
+              echo "Catalog directory contents:"
+              find "$catalog_root" -maxdepth 5 -printf '%y %p (%s bytes)\\n' | sort || true
+              return 1
+            fi
+          }
+
+          while read -r expected relative_path; do
+            relative_path="${relative_path#\\\\*}"
+            case "$relative_path" in
+              NISKALA-CBT-regulatory-catalog/*) candidate="extracted/$relative_path" ;;
+              official/*|references/*) candidate="$catalog_root/$relative_path" ;;
+              *) echo "::error::Unexpected path in SHA256SUMS.4.txt: $relative_path"; exit 1 ;;
+            esac
+            report_missing_catalog_file "$candidate" "$relative_path" "SHA256SUMS.4.txt"
+            actual="$(sha256sum "$candidate" | cut -d ' ' -f 1)"
+            [[ "$actual" == "$expected" ]] || { echo "::error::Regulatory catalog checksum mismatch: $relative_path"; exit 1; }
+          done < SHA256SUMS.4.txt
+          test -s "$catalog_root/manifest.json"
+          test -s "$catalog_root/SHA256SUMS.txt"
+          cmp manifest.json "$catalog_root/manifest.json"
+          (cd "$catalog_root" && sha256sum -c SHA256SUMS.txt)
+
+          jq -e '
+            .schema_version == 1 and
+            .catalog_id == "niskala-cbt-regulatory-catalog" and
+            .verification.algorithm == "SHA-256" and
+            .verification.hash_scope == "Exact uploaded PDF bytes" and
+            (.documents | length) == 9 and
+            (.collections.official_instruments | length) == 7 and
+            (.collections.references | length) == 2 and
+            ([.documents[].document_class] | sort | . == ["official_decision","official_decision","official_decision","official_decision","official_decision","official_decision","official_regulation","press_release","reference_guidance"])
+          ' "$catalog_root/manifest.json" >/dev/null
+
+          while IFS= read -r relative_path; do
+            case "$relative_path" in
+              official/*|references/*) candidate="$catalog_root/$relative_path" ;;
+              *) echo "::error::Unexpected catalog path in manifest: $relative_path"; exit 1 ;;
+            esac
+            report_missing_catalog_file "$candidate" "$relative_path" "manifest.json"
+          done < <(jq -r '.documents[].path' "$catalog_root/manifest.json")
+
+          catalog_destination="$GITHUB_WORKSPACE/backend-laravel/resources/regulatory-catalog"
+          mkdir -p "$catalog_destination"
+          cp -a "$catalog_root/." "$catalog_destination/"
+          test -s "$catalog_destination/manifest.json"
+          test -s "$catalog_destination/SHA256SUMS.txt"
+          echo "Verified and staged 7 official instruments and 2 references from draft release $release_id."
 
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
@@ -143,6 +380,8 @@ jobs:
           test -d storage/framework/views
           test -f public/index.php
           test -f .htaccess
+          test -s resources/regulatory-catalog/manifest.json
+          test -s resources/regulatory-catalog/SHA256SUMS.txt
           grep -Fq 'RewriteRule' .htaccess
           grep -Fq 'FilesMatch "^\.env' .htaccess
 
@@ -153,13 +392,13 @@ jobs:
 
           forbidden_dir=$(find . -type d \( -name node_modules -o -name .git \) -print -quit)
           if [[ -n "$forbidden_dir" ]]; then
-            echo "::error::Release staging contains forbidden directory: $forbidden_dir"
+            echo "::error::Release staging contains forbidden directory."
             exit 1
           fi
 
           migration_count=$(find database/migrations -maxdepth 1 -type f -name '*.php' | wc -l)
-          if (( migration_count < 95 )); then
-            echo "::error::Expected at least 95 migration files in release staging; found ${migration_count}."
+          if (( migration_count != 95 )); then
+            echo "::error::Expected exactly 95 migration files in release staging; found ${migration_count}."
             exit 1
           fi
 
