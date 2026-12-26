@@ -48,7 +48,7 @@ final class ReleaseArchiveVerifierTest extends TestCase
 
     public function test_accepts_legacy_archive_without_root_release_manifest(): void
     {
-        $result = (new ReleaseArchiveVerifier($this->catalog))->verify($this->makeArchive());
+        $result = (new \ReleaseArchiveVerifier($this->catalog))->verify($this->makeArchive());
 
         self::assertSame('absent-compatible', $result['root_manifest']);
         self::assertSame(9, $result['catalog_documents']);
@@ -73,7 +73,7 @@ final class ReleaseArchiveVerifierTest extends TestCase
         $zip->close();
         file_put_contents($manifestPath, json_encode(['files' => $files], JSON_THROW_ON_ERROR));
 
-        $result = (new ReleaseArchiveVerifier($this->catalog))->verify($archive, $manifestPath);
+        $result = (new \ReleaseArchiveVerifier($this->catalog))->verify($archive, $manifestPath);
         self::assertSame('verified-external', $result['root_manifest']);
     }
 
@@ -81,7 +81,7 @@ final class ReleaseArchiveVerifierTest extends TestCase
     {
         $archive = $this->makeArchive([], ['../outside.txt' => 'unsafe']);
         $this->expectException(RuntimeException::class);
-        (new ReleaseArchiveVerifier($this->catalog))->verify($archive);
+        (new \ReleaseArchiveVerifier($this->catalog))->verify($archive);
     }
 
     public function test_rejects_symlink_entry(): void
@@ -94,7 +94,7 @@ final class ReleaseArchiveVerifierTest extends TestCase
         $zip->close();
 
         $this->expectException(RuntimeException::class);
-        (new ReleaseArchiveVerifier($this->catalog))->verify($archive);
+        (new \ReleaseArchiveVerifier($this->catalog))->verify($archive);
     }
 
     public function test_rejects_duplicate_normalized_entry_names(): void
@@ -107,7 +107,7 @@ final class ReleaseArchiveVerifierTest extends TestCase
         $zip->close();
 
         $this->expectException(RuntimeException::class);
-        (new ReleaseArchiveVerifier($this->catalog))->verify($archive);
+        (new \ReleaseArchiveVerifier($this->catalog))->verify($archive);
     }
 
     public function test_rejects_special_file_entry_used_for_hardlink_like_payload(): void
@@ -120,13 +120,13 @@ final class ReleaseArchiveVerifierTest extends TestCase
         $zip->close();
 
         $this->expectException(RuntimeException::class);
-        (new ReleaseArchiveVerifier($this->catalog))->verify($archive);
+        (new \ReleaseArchiveVerifier($this->catalog))->verify($archive);
     }
 
     public function test_rejects_catalog_checksum_mismatch(): void
     {
         $this->expectException(RuntimeException::class);
-        (new ReleaseArchiveVerifier($this->catalog))->verify($this->makeArchive([], [], true));
+        (new \ReleaseArchiveVerifier($this->catalog))->verify($this->makeArchive([], [], true));
     }
 
     /** @return list<string> */
