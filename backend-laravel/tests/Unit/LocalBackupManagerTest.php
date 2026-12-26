@@ -83,7 +83,7 @@ final class LocalBackupManagerTest extends TestCase
         $storage = $this->root.'/storage';
         mkdir($storage, 0700);
         file_put_contents($storage.'/fixture.txt', 'storage fixture');
-        $this->run(['tar', '-czf', $directory.'/storage.tar.gz', '-C', $this->root, 'storage']);
+        $this->runCommand(['tar', '-czf', $directory.'/storage.tar.gz', '-C', $this->root, 'storage']);
         chmod($directory.'/storage.tar.gz', 0600);
 
         $files = [];
