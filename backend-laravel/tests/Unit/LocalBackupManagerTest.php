@@ -73,7 +73,7 @@ final class LocalBackupManagerTest extends TestCase
         mkdir($directory, 0700);
         file_put_contents($directory.'/database.sql', "-- MySQL dump fixture\nCREATE DATABASE cbt_test;\n");
         chmod($directory.'/database.sql', 0600);
-        $this->run([
+        $this->runCommand([
             'openssl', 'enc', '-aes-256-cbc', '-pbkdf2', '-iter', '600000', '-salt',
             '-in', $this->env, '-out', $directory.'/env.enc', '-pass', 'file:'.$this->key,
         ]);
@@ -113,7 +113,7 @@ final class LocalBackupManagerTest extends TestCase
     }
 
     /** @param list<string> $command */
-    private function run(array $command): void
+    private function runCommand(array $command): void
     {
         $process = proc_open($command, [
             0 => ['file', '/dev/null', 'r'],
