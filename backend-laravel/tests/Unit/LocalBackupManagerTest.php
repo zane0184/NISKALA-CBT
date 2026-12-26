@@ -1,0 +1,147 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit;
+
+use LocalBackupManager;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+
+require_once __DIR__.'/../../../scripts/lib/LocalBackupManager.php';
+
+final class LocalBackupManagerTest extends TestCase
+{
+    private string $root;
+    private string $backup;
+    private string $key;
+    private string $env;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->root = sys_get_temp_dir().'/niskala-backup-test-'.bin2hex(random_bytes(6));
+        mkdir($this->root, 0700, true);
+        $this->backup = $this->root.'/backup';
+        mkdir($this->backup, 0700);
+        $this->key = $this->root.'/external.key';
+        file_put_contents($this->key, 'test-only-external-key');
+        chmod($this->key, 0600);
+        $this->env = $this->root.'/source.env';
+        file_put_contents($this->env, "APP_ENV=testing\nDB_DATABASE=cbt_test\n");
+    }
+
+    protected function tearDown(): void
+    {
+        $this->removeTree($this->root);
+        parent::tearDown();
+    }
+
+    public function test_verifies_complete_private_backup_and_env_decryption(): void
+    {
+        $directory = $this->makeFixture();
+
+        (new LocalBackupManager())->verifyDirectory($directory, $this->key, $this->env);
+
+        self::assertSame(0700, fileperms($directory) & 0777);
+        foreach (['database.sql', 'env.enc', 'storage.tar.gz', 'SHA256SUMS.txt', 'backup-manifest.json'] as $file) {
+            self::assertSame(0600, fileperms($directory.'/'.$file) & 0777);
+        }
+    }
+
+    public function test_rejects_component_checksum_mismatch(): void
+    {
+        $directory = $this->makeFixture();
+        file_put_contents($directory.'/database.sql', 'tampered', FILE_APPEND);
+
+        $this->expectException(RuntimeException::class);
+        (new LocalBackupManager())->verifyDirectory($directory, $this->key, $this->env);
+    }
+
+    public function test_rejects_backup_directory_with_permissive_mode(): void
+    {
+        $directory = $this->makeFixture();
+        chmod($directory, 0750);
+
+        $this->expectException(RuntimeException::class);
+        (new LocalBackupManager())->verifyDirectory($directory, $this->key, $this->env);
+    }
+
+    private function makeFixture(): string
+    {
+        $directory = $this->backup.'/fixture';
+        mkdir($directory, 0700);
+        file_put_contents($directory.'/database.sql', "-- MySQL dump fixture\nCREATE DATABASE cbt_test;\n");
+        chmod($directory.'/database.sql', 0600);
+        $this->run([
+            'openssl', 'enc', '-aes-256-cbc', '-pbkdf2', '-iter', '600000', '-salt',
+            '-in', $this->env, '-out', $directory.'/env.enc', '-pass', 'file:'.$this->key,
+        ]);
+        chmod($directory.'/env.enc', 0600);
+
+        $storage = $this->root.'/storage';
+        mkdir($storage, 0700);
+        file_put_contents($storage.'/fixture.txt', 'storage fixture');
+        $this->run(['tar', '-czf', $directory.'/storage.tar.gz', '-C', $this->root, 'storage']);
+        chmod($directory.'/storage.tar.gz', 0600);
+
+        $files = [];
+        $sumLines = [];
+        foreach (['database.sql', 'env.enc', 'storage.tar.gz'] as $name) {
+            $files[$name] = [
+                'sha256' => hash_file('sha256', $directory.'/'.$name),
+                'size_bytes' => filesize($directory.'/'.$name),
+            ];
+            $sumLines[] = $files[$name]['sha256'].'  '.$name;
+        }
+        file_put_contents($directory.'/SHA256SUMS.txt', implode("\n", $sumLines)."\n");
+        chmod($directory.'/SHA256SUMS.txt', 0600);
+        $manifest = [
+            'schema_version' => 1,
+            'backup_id' => 'fixture',
+            'created_at_utc' => gmdate('c'),
+            'backup_scope' => 'single_standalone_installation',
+            'database_dump' => 'database.sql',
+            'environment_encryption' => 'AES-256-CBC + PBKDF2-HMAC-SHA256 (600000 iterations); key external',
+            'storage_archive' => 'storage.tar.gz',
+            'files' => $files,
+        ];
+        file_put_contents($directory.'/backup-manifest.json', json_encode($manifest, JSON_THROW_ON_ERROR));
+        chmod($directory.'/backup-manifest.json', 0600);
+
+        return $directory;
+    }
+
+    /** @param list<string> $command */
+    private function run(array $command): void
+    {
+        $process = proc_open($command, [
+            0 => ['file', '/dev/null', 'r'],
+            1 => ['file', '/dev/null', 'w'],
+            2 => ['pipe', 'w'],
+        ], $pipes);
+        self::assertIsResource($process);
+        $error = stream_get_contents($pipes[2]);
+        fclose($pipes[2]);
+        self::assertSame(0, proc_close($process), (string) $error);
+    }
+
+    private function removeTree(string $directory): void
+    {
+        if (!is_dir($directory)) {
+            return;
+        }
+        foreach (new \DirectoryIterator($directory) as $item) {
+            if ($item->isDot()) {
+                continue;
+            }
+            $path = $item->getPathname();
+            if ($item->isDir() && !$item->isLink()) {
+                $this->removeTree($path);
+            } else {
+                unlink($path);
+            }
+        }
+        rmdir($directory);
+    }
+}
