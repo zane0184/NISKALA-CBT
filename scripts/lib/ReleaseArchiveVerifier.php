@@ -35,7 +35,7 @@ final class ReleaseArchiveVerifier
             throw new RuntimeException('Release archive is missing or unreadable.');
         }
         $zip = new ZipArchive();
-        if ($zip->open($archivePath) !== true) {
+        if ($zip->open($archivePath, ZipArchive::CHECKCONS) !== true) {
             throw new RuntimeException('Release archive is not a readable ZIP file.');
         }
 
