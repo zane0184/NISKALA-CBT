@@ -79,7 +79,8 @@ final class LocalBackupManagerTest extends TestCase
         ]);
         chmod($directory.'/env.enc', 0600);
 
-        fwrite(STDERR, "[LocalBackupManagerTest] fixture: create storage archive\\n");\n        $storage = $this->root.'/storage';
+        fwrite(STDERR, "[LocalBackupManagerTest] fixture: create storage archive\\n");
+        $storage = $this->root.'/storage';
         mkdir($storage, 0700);
         file_put_contents($storage.'/fixture.txt', 'storage fixture');
         $this->run(['tar', '-czf', $directory.'/storage.tar.gz', '-C', $this->root, 'storage']);
