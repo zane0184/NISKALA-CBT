@@ -201,6 +201,9 @@ final class ReleaseArchiveVerifier
             }
         }
         $manifest = $this->decodeJson($zip->getFromIndex($entries[self::CATALOG_MANIFEST]['index']), 'regulatory catalog manifest');
+        if (($manifest['schema_version'] ?? null) !== 1 || ($manifest['catalog_id'] ?? null) !== 'niskala-cbt-regulatory-catalog') {
+            throw new RuntimeException('Regulatory catalog manifest identity or schema version is invalid.');
+        }
         $expected = $this->expectedCatalog ?? self::PINNED_CATALOG;
         $documents = $manifest['documents'] ?? null;
         $collections = $manifest['collections'] ?? null;
@@ -223,9 +226,15 @@ final class ReleaseArchiveVerifier
             $path = $document['path'];
             $this->assertSafePath($path);
             if (str_starts_with($path, 'official/')) {
+                if (!in_array($document['document_class'], ['official_decision', 'official_regulation'], true)) {
+                    throw new RuntimeException("Invalid official catalog document class: {$path}");
+                }
                 $official++;
                 $officialIds[] = (string) $document['id'];
             } elseif (str_starts_with($path, 'references/')) {
+                if (!in_array($document['document_class'], ['reference_guidance', 'press_release'], true)) {
+                    throw new RuntimeException("Invalid reference catalog document class: {$path}");
+                }
                 $references++;
                 $referenceIds[] = (string) $document['id'];
             } else {
