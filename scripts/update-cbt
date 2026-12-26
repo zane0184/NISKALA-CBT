@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# NISKALA-CBT per-installation updater preflight (PR 1).
+# This phase intentionally does not back up, extract, migrate, activate, or deploy.
+set -Eeuo pipefail
+umask 077
+
+usage() {
+  cat <<'USAGE'
+Usage:
+  update-cbt --webroot PATH --package FILE.zip --expected-sha256 HEX64 --backup-dir PATH [--dry-run]
+
+PR 1 supports read-only preflight and dry-run only. A non-dry-run invocation
+fails closed until backup, archive verification, guarded activation, and rollback
+are implemented in subsequent phases.
+USAGE
+}
+
+die() { printf 'ERROR: %s\n' "$*" >&2; exit 2; }
+
+webroot=''
+package=''
+expected_sha256=''
+backup_dir=''
+dry_run=0
+
+while (($#)); do
+  case "$1" in
+    --webroot|--package|--expected-sha256|--backup-dir)
+      (($# >= 2)) || die "Missing value for $1"
+      value="$2"
+      [[ -n "$value" && "$value" != --* ]] || die "Invalid value for $1"
+      case "$1" in
+        --webroot) [[ -z "$webroot" ]] || die "Duplicate --webroot"; webroot="$value" ;;
+        --package) [[ -z "$package" ]] || die "Duplicate --package"; package="$value" ;;
+        --expected-sha256) [[ -z "$expected_sha256" ]] || die "Duplicate --expected-sha256"; expected_sha256="$value" ;;
+        --backup-dir) [[ -z "$backup_dir" ]] || die "Duplicate --backup-dir"; backup_dir="$value" ;;
+      esac
+      shift 2
+      ;;
+    --dry-run)
+      ((dry_run == 0)) || die "Duplicate --dry-run"
+      dry_run=1
+      shift
+      ;;
+    -h|--help) usage; exit 0 ;;
+    *) die "Unknown argument: $1" ;;
+  esac
+done
+
+[[ -n "$webroot" && -n "$package" && -n "$expected_sha256" && -n "$backup_dir" ]] || {
+  usage >&2
+  die "All four path/hash arguments are required"
+}
+[[ "$expected_sha256" =~ ^[a-fA-F0-9]{64}$ ]] || die "--expected-sha256 must be exactly 64 hexadecimal characters"
+[[ "$webroot" = /* && "$package" = /* && "$backup_dir" = /* ]] || die "All paths must be absolute"
+
+command -v realpath >/dev/null 2>&1 || die "realpath is required"
+command -v sha256sum >/dev/null 2>&1 || die "sha256sum is required"
+command -v flock >/dev/null 2>&1 || die "flock is required"
+[[ -d "$webroot" ]] || die "Webroot does not exist or is not a directory"
+[[ -f "$package" && -r "$package" ]] || die "Package does not exist or is not readable"
+[[ -d "$backup_dir" && -w "$backup_dir" ]] || die "Backup directory must already exist and be writable"
+
+webroot_real="$(realpath -e -- "$webroot")"
+package_real="$(realpath -e -- "$package")"
+backup_real="$(realpath -e -- "$backup_dir")"
+[[ -d "$webroot_real" && -f "$package_real" && -d "$backup_real" ]] || die "Path canonicalization failed"
+
+case "$backup_real/" in
+  "$webroot_real/"*) die "Backup directory must be outside the webroot" ;;
+esac
+
+if [[ ! -d /run/lock || ! -w /run/lock ]]; then
+  die "/run/lock is unavailable or not writable; refusing an unsafe lock fallback"
+fi
+lock_key="$(printf '%s' "$webroot_real" | sha256sum | awk '{print $1}')"
+lock_file="/run/lock/niskala-cbt-update-${lock_key}.lock"
+exec 9>"$lock_file" || die "Cannot open per-webroot lock"
+chmod 0600 "$lock_file"
+if ! flock -n 9; then
+  die "Another updater process holds the lock for this webroot"
+fi
+cleanup_lock() {
+  flock -u 9 || true
+  exec 9>&-
+}
+trap cleanup_lock EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+actual_sha256="$(sha256sum "$package_real" | awk '{print tolower($1)}')"
+expected_lower="$(printf '%s' "$expected_sha256" | tr '[:upper:]' '[:lower:]')"
+[[ "$actual_sha256" == "$expected_lower" ]] || die "Package SHA-256 mismatch"
+
+legacy=0
+current=0
+if [[ -f "$webroot_real/artisan" && -f "$webroot_real/public/index.php" && -f "$webroot_real/.env" && -d "$webroot_real/storage" ]]; then
+  legacy=1
+fi
+
+if [[ -e "$webroot_real/current" || -L "$webroot_real/current" ]]; then
+  [[ -d "$webroot_real/releases" && -d "$webroot_real/shared" ]] || die "Partial current layout: releases/ and shared/ are both required"
+  [[ -f "$webroot_real/shared/.env" && -d "$webroot_real/shared/storage" ]] || die "Current layout requires shared/.env and shared/storage"
+  [[ -L "$webroot_real/current" ]] || die "Current layout requires current to be a symlink; refusing implicit conversion"
+  current_real="$(realpath -e -- "$webroot_real/current")" || die "current symlink is broken"
+  releases_real="$(realpath -e -- "$webroot_real/releases")"
+  case "$current_real/" in
+    "$releases_real/"*) ;;
+    *) die "current symlink target is outside releases/" ;;
+  esac
+  [[ -f "$current_real/artisan" && -f "$current_real/public/index.php" ]] || die "Current release is not a valid Laravel application root"
+  current=1
+fi
+
+if ((legacy + current != 1)); then
+  die "Cannot identify exactly one supported layout (legacy or current/releases/shared)"
+fi
+
+if ((legacy)); then
+  layout='legacy'
+else
+  layout='current/releases/shared'
+fi
+
+printf 'NISKALA-CBT updater preflight: PASS\n'
+printf 'Webroot: %s\n' "$webroot_real"
+printf 'Layout: %s\n' "$layout"
+printf 'Package: %s\n' "$package_real"
+printf 'Package SHA-256: %s\n' "$actual_sha256"
+printf 'Backup directory (validated only): %s\n' "$backup_real"
+printf 'Filesystem lock: acquired (%s)\n' "$lock_file"
+
+if ((dry_run)); then
+  printf 'DRY-RUN: no backup, extraction, database access, migration, activation, or deployment performed.\n'
+  exit 0
+fi
+
+printf 'BLOCKED: PR 1 is preflight-only. No update was performed. Backup/restore, full archive manifest verification, protected-schema/snapshot guards, activation, and rollback are not implemented yet.\n' >&2
+exit 78
