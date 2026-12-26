@@ -27,8 +27,11 @@ final class LocalBackupManager
         if (!is_file($keyFile) || !is_readable($keyFile) || ((fileperms($keyFile) ?: 0) & 0077) !== 0) {
             throw new RuntimeException('External encryption key must be readable and have no group/other permissions.');
         }
-        if ($this->isWithin($keyFile, $backupRoot)) {
-            throw new RuntimeException('Encryption key must remain outside the backup directory.');
+        if ($this->isWithin($backupRoot, $webroot)) {
+            throw new RuntimeException('Backup root must be outside the installation webroot.');
+        }
+        if ($this->isWithin($keyFile, $backupRoot) || $this->isWithin($keyFile, $webroot)) {
+            throw new RuntimeException('Encryption key must remain outside the backup directory and installation webroot.');
         }
 
         $env = $this->readEnv($envFile);
@@ -165,6 +168,12 @@ final class LocalBackupManager
 
         $manifestPath = $directory.'/backup-manifest.json';
         $sumsPath = $directory.'/SHA256SUMS.txt';
+        foreach ([$manifestPath, $sumsPath] as $metadataPath) {
+            if (!is_file($metadataPath) || !is_readable($metadataPath)
+                || ((fileperms($metadataPath) ?: 0) & 0777) !== 0600) {
+                throw new RuntimeException('Backup manifest and checksum file must be readable mode-0600 files.');
+            }
+        }
         $manifest = json_decode((string) @file_get_contents($manifestPath), true, 512, JSON_THROW_ON_ERROR);
         if (!is_array($manifest) || ($manifest['schema_version'] ?? null) !== 1
             || ($manifest['backup_scope'] ?? null) !== 'single_standalone_installation'
