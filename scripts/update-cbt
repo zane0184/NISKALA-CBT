@@ -7,11 +7,12 @@ umask 077
 usage() {
   cat <<'USAGE'
 Usage:
-  update-cbt --webroot PATH --package FILE.zip --expected-sha256 HEX64 --backup-dir PATH [--dry-run]
+  update-cbt --webroot PATH --package FILE.zip --expected-sha256 HEX64 --backup-dir PATH [--external-manifest FILE] [--dry-run]
 
-PR 1 supports read-only preflight and dry-run only. A non-dry-run invocation
-fails closed until backup, archive verification, guarded activation, and rollback
-are implemented in subsequent phases.
+Archive structure and regulatory catalog checks run before any update action.
+A root release-manifest.json is optional for legacy ZIP compatibility; an
+external manifest may be supplied with --external-manifest. Non-dry-run remains
+blocked until backup/restore, protected-data guards, activation, and rollback exist.
 USAGE
 }
 
@@ -21,11 +22,12 @@ webroot=''
 package=''
 expected_sha256=''
 backup_dir=''
+external_manifest=''
 dry_run=0
 
 while (($#)); do
   case "$1" in
-    --webroot|--package|--expected-sha256|--backup-dir)
+    --webroot|--package|--expected-sha256|--backup-dir|--external-manifest)
       (($# >= 2)) || die "Missing value for $1"
       value="$2"
       [[ -n "$value" && "$value" != --* ]] || die "Invalid value for $1"
@@ -34,6 +36,7 @@ while (($#)); do
         --package) [[ -z "$package" ]] || die "Duplicate --package"; package="$value" ;;
         --expected-sha256) [[ -z "$expected_sha256" ]] || die "Duplicate --expected-sha256"; expected_sha256="$value" ;;
         --backup-dir) [[ -z "$backup_dir" ]] || die "Duplicate --backup-dir"; backup_dir="$value" ;;
+        --external-manifest) [[ -z "$external_manifest" ]] || die "Duplicate --external-manifest"; external_manifest="$value" ;;
       esac
       shift 2
       ;;
@@ -53,6 +56,7 @@ done
 }
 [[ "$expected_sha256" =~ ^[a-fA-F0-9]{64}$ ]] || die "--expected-sha256 must be exactly 64 hexadecimal characters"
 [[ "$webroot" = /* && "$package" = /* && "$backup_dir" = /* ]] || die "All paths must be absolute"
+[[ -z "$external_manifest" || "$external_manifest" = /* ]] || die "--external-manifest must be an absolute path"
 
 command -v realpath >/dev/null 2>&1 || die "realpath is required"
 command -v sha256sum >/dev/null 2>&1 || die "sha256sum is required"
@@ -65,6 +69,11 @@ webroot_real="$(realpath -e -- "$webroot")"
 package_real="$(realpath -e -- "$package")"
 backup_real="$(realpath -e -- "$backup_dir")"
 [[ -d "$webroot_real" && -f "$package_real" && -d "$backup_real" ]] || die "Path canonicalization failed"
+external_manifest_real=''
+if [[ -n "$external_manifest" ]]; then
+  [[ -f "$external_manifest" && -r "$external_manifest" ]] || die "External release manifest must exist and be readable"
+  external_manifest_real="$(realpath -e -- "$external_manifest")"
+fi
 
 case "$backup_real/" in
   "$webroot_real/"*) die "Backup directory must be outside the webroot" ;;
@@ -92,6 +101,16 @@ trap 'exit 143' TERM
 actual_sha256="$(sha256sum "$package_real" | awk '{print tolower($1)}')"
 expected_lower="$(printf '%s' "$expected_sha256" | tr '[:upper:]' '[:lower:]')"
 [[ "$actual_sha256" == "$expected_lower" ]] || die "Package SHA-256 mismatch"
+
+command -v php >/dev/null 2>&1 || die "PHP CLI is required for release archive verification"
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+verifier="$script_dir/lib/ReleaseArchiveVerifier.php"
+[[ -f "$verifier" && -r "$verifier" ]] || die "Release archive verifier is missing or unreadable"
+if [[ -n "$external_manifest_real" ]]; then
+  php "$verifier" "$package_real" "$external_manifest_real" || die "Release archive verification failed"
+else
+  php "$verifier" "$package_real" || die "Release archive verification failed"
+fi
 
 legacy=0
 current=0
@@ -129,6 +148,7 @@ printf 'Layout: %s\n' "$layout"
 printf 'Package: %s\n' "$package_real"
 printf 'Package SHA-256: %s\n' "$actual_sha256"
 printf 'Backup directory (validated only): %s\n' "$backup_real"
+printf 'Archive verifier: PASS (root manifest optional; external manifest supported)\n'
 printf 'Filesystem lock: acquired (%s)\n' "$lock_file"
 
 if ((dry_run)); then
@@ -136,5 +156,5 @@ if ((dry_run)); then
   exit 0
 fi
 
-printf 'BLOCKED: PR 1 is preflight-only. No update was performed. Backup/restore, full archive manifest verification, protected-schema/snapshot guards, activation, and rollback are not implemented yet.\n' >&2
+printf 'BLOCKED: updater remains preflight-only. No update was performed. Backup/restore, protected-schema/snapshot guards, activation, and rollback are not implemented yet.\n' >&2
 exit 78

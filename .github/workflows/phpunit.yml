@@ -98,7 +98,11 @@ jobs:
                 fwrite(STDERR, "Missing PHP extensions: " . implode(", ", $missing) . PHP_EOL);
                 exit(1);
             }
-            echo "Required PHP extensions are available." . PHP_EOL;
+            if (!class_exists(ZipArchive::class)) {
+                fwrite(STDERR, "PHP zip extension is loaded but ZipArchive is unavailable." . PHP_EOL);
+                exit(1);
+            }
+            echo "Required PHP extensions and ZipArchive class are available." . PHP_EOL;
           '
 
       - name: Install Composer dependencies
@@ -295,6 +299,9 @@ jobs:
       - name: Run focused DOCX mapping validation regression
         if: always()
         run: ./vendor/bin/phpunit tests/Unit/QuestionDocxImportMappingValidationTest.php
+
+      - name: Run ReleaseArchiveVerifier unit tests explicitly
+        run: ./vendor/bin/phpunit --testdox tests/Unit/ReleaseArchiveVerifierTest.php
 
       - name: Run PHPUnit suite
         run: ./vendor/bin/phpunit
