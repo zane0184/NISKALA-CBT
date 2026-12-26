@@ -70,11 +70,12 @@ case "$backup_real/" in
   "$webroot_real/"*) die "Backup directory must be outside the webroot" ;;
 esac
 
-if [[ ! -d /run/lock || ! -w /run/lock ]]; then
-  die "/run/lock is unavailable or not writable; refusing an unsafe lock fallback"
-fi
+[[ "$EUID" -eq 0 ]] || die "Updater preflight must run as root"
+install -d -m 0700 -o root -g root /run/lock/niskala-cbt
+[[ "$(stat -c '%u:%a' /run/lock/niskala-cbt)" == "0:700" ]] || die "Updater lock directory must be root-owned mode 0700"
 lock_key="$(printf '%s' "$webroot_real" | sha256sum | awk '{print $1}')"
-lock_file="/run/lock/niskala-cbt-update-${lock_key}.lock"
+lock_file="/run/lock/niskala-cbt/webroot-${lock_key}.lock"
+[[ ! -L "$lock_file" ]] || die "Refusing symlink lock file"
 exec 9>"$lock_file" || die "Cannot open per-webroot lock"
 chmod 0600 "$lock_file"
 if ! flock -n 9; then
