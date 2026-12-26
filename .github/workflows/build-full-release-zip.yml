@@ -249,8 +249,11 @@ jobs:
             report_missing_catalog_file "$candidate" "$relative_path" "manifest.json"
           done < <(jq -r '.documents[].path' "$catalog_root/manifest.json")
 
-          mkdir -p backend-laravel/resources/regulatory-catalog
-          cp -a "$catalog_root/." backend-laravel/resources/regulatory-catalog/
+          catalog_destination="$GITHUB_WORKSPACE/backend-laravel/resources/regulatory-catalog"
+          mkdir -p "$catalog_destination"
+          cp -a "$catalog_root/." "$catalog_destination/"
+          test -s "$catalog_destination/manifest.json"
+          test -s "$catalog_destination/SHA256SUMS.txt"
           echo "Verified and staged 7 official instruments and 2 references from draft release $release_id."
 
       - name: Set up PHP 8.3
