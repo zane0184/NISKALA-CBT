@@ -167,6 +167,7 @@ final class ReleaseArchiveVerifierTest extends TestCase
         }
         $manifest = [
             'schema_version' => 1,
+            'catalog_id' => 'niskala-cbt-regulatory-catalog',
             'collections' => [
                 'official_instruments' => array_slice(array_column($documents, 'id'), 0, 7),
                 'references' => array_slice(array_column($documents, 'id'), 7, 2),
