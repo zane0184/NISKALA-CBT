@@ -271,20 +271,82 @@ final class LocalBackupManager
     /** @param list<string> $command */
     private function run(array $command, ?string $stdoutFile = null): void
     {
-        $descriptors = [
-            0 => ['file', '/dev/null', 'r'],
-            1 => ['file', $stdoutFile ?? '/dev/null', 'w'],
-            2 => ['pipe', 'w'],
-        ];
-        $process = proc_open($command, $descriptors, $pipes);
-        if (!is_resource($process)) {
-            throw new RuntimeException('Unable to start required backup utility: '.basename($command[0]));
+        $stderrFile = tempnam(sys_get_temp_dir(), 'niskala-process-stderr-');
+        if ($stderrFile === false) {
+            throw new RuntimeException('Unable to allocate private process diagnostics file.');
         }
-        $error = stream_get_contents($pipes[2]);
-        fclose($pipes[2]);
-        $status = proc_close($process);
-        if ($status !== 0) {
-            throw new RuntimeException('Backup utility failed ('.basename($command[0]).'): '.trim((string) $error));
+        chmod($stderrFile, 0600);
+
+        $process = null;
+        $startedAt = hrtime(true);
+        $exitCode = null;
+        $timedOut = false;
+
+        try {
+            $process = proc_open($command, [
+                0 => ['file', '/dev/null', 'r'],
+                1 => ['file', $stdoutFile ?? '/dev/null', 'w'],
+                2 => ['file', $stderrFile, 'a'],
+            ], $pipes);
+
+            if (!is_resource($process)) {
+                throw new RuntimeException('Unable to start required backup utility: '.basename($command[0]));
+            }
+
+            while (true) {
+                $status = proc_get_status($process);
+                if (!$status['running']) {
+                    $exitCode = $status['exitcode'];
+                    break;
+                }
+
+                if ((hrtime(true) - $startedAt) / 1_000_000_000 >= 1800) {
+                    $timedOut = true;
+                    proc_terminate($process);
+                    $graceDeadline = hrtime(true) + 2_000_000_000;
+                    do {
+                        usleep(100_000);
+                        $status = proc_get_status($process);
+                    } while ($status['running'] && hrtime(true) < $graceDeadline);
+
+                    if ($status['running']) {
+                        proc_terminate($process, 9);
+                        $status = proc_get_status($process);
+                    }
+                    if (!$status['running']) {
+                        $exitCode = $status['exitcode'];
+                    }
+                    break;
+                }
+
+                usleep(100_000);
+            }
+
+            $closeCode = proc_close($process);
+            $process = null;
+            if ($exitCode === null || $exitCode < 0) {
+                $exitCode = $closeCode;
+            }
+
+            $error = trim((string) file_get_contents($stderrFile));
+            $elapsed = (hrtime(true) - $startedAt) / 1_000_000_000;
+            if ($timedOut) {
+                throw new RuntimeException(sprintf(
+                    'Backup utility timed out after %.1f seconds (%s): %s',
+                    $elapsed,
+                    basename($command[0]),
+                    $error
+                ));
+            }
+            if ($exitCode !== 0) {
+                throw new RuntimeException('Backup utility failed ('.basename($command[0]).'): '.$error);
+            }
+        } finally {
+            if (is_resource($process)) {
+                proc_terminate($process, 9);
+                proc_close($process);
+            }
+            @unlink($stderrFile);
         }
     }
 
