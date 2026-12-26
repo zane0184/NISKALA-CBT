@@ -79,7 +79,7 @@ final class LocalBackupManagerTest extends TestCase
         ]);
         chmod($directory.'/env.enc', 0600);
 
-        $storage = $this->root.'/storage';
+        fwrite(STDERR, "[LocalBackupManagerTest] fixture: create storage archive\\n");\n        $storage = $this->root.'/storage';
         mkdir($storage, 0700);
         file_put_contents($storage.'/fixture.txt', 'storage fixture');
         $this->run(['tar', '-czf', $directory.'/storage.tar.gz', '-C', $this->root, 'storage']);
@@ -113,17 +113,74 @@ final class LocalBackupManagerTest extends TestCase
     }
 
     /** @param list<string> $command */
-    private function runCommand(array $command): void
+    private function runCommand(array $command, int $timeoutSeconds = 60): void
     {
-        $process = proc_open($command, [
-            0 => ['file', '/dev/null', 'r'],
-            1 => ['file', '/dev/null', 'w'],
-            2 => ['pipe', 'w'],
-        ], $pipes);
-        self::assertIsResource($process);
-        $error = stream_get_contents($pipes[2]);
-        fclose($pipes[2]);
-        self::assertSame(0, proc_close($process), (string) $error);
+        $stderrFile = tempnam(sys_get_temp_dir(), 'niskala-test-stderr-');
+        self::assertNotFalse($stderrFile);
+        chmod($stderrFile, 0600);
+
+        $process = null;
+        $startedAt = hrtime(true);
+        $exitCode = null;
+        $timedOut = false;
+
+        try {
+            $process = proc_open($command, [
+                0 => ['file', '/dev/null', 'r'],
+                1 => ['file', '/dev/null', 'w'],
+                2 => ['file', $stderrFile, 'a'],
+            ], $pipes);
+            self::assertIsResource($process);
+
+            while (true) {
+                $status = proc_get_status($process);
+                if (!$status['running']) {
+                    $exitCode = $status['exitcode'];
+                    break;
+                }
+
+                if ((hrtime(true) - $startedAt) / 1_000_000_000 >= $timeoutSeconds) {
+                    $timedOut = true;
+                    proc_terminate($process);
+                    $graceDeadline = hrtime(true) + 2_000_000_000;
+                    do {
+                        usleep(100_000);
+                        $status = proc_get_status($process);
+                    } while ($status['running'] && hrtime(true) < $graceDeadline);
+
+                    if ($status['running']) {
+                        proc_terminate($process, 9);
+                        $status = proc_get_status($process);
+                    }
+                    if (!$status['running']) {
+                        $exitCode = $status['exitcode'];
+                    }
+                    break;
+                }
+
+                usleep(100_000);
+            }
+
+            $closeCode = proc_close($process);
+            $process = null;
+            if ($exitCode === null || $exitCode < 0) {
+                $exitCode = $closeCode;
+            }
+
+            $error = trim((string) file_get_contents($stderrFile));
+            $elapsed = (hrtime(true) - $startedAt) / 1_000_000_000;
+            self::assertFalse(
+                $timedOut,
+                sprintf('Command timed out after %.1f seconds (%s): %s', $elapsed, basename($command[0]), $error)
+            );
+            self::assertSame(0, $exitCode, basename($command[0]).': '.$error);
+        } finally {
+            if (is_resource($process)) {
+                proc_terminate($process, 9);
+                proc_close($process);
+            }
+            @unlink($stderrFile);
+        }
     }
 
     private function removeTree(string $directory): void
