@@ -1,0 +1,55 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__.'/lib/LocalBackupManager.php';
+
+function usage(): void
+{
+    fwrite(STDOUT, "Usage: php scripts/backup-cbt --webroot PATH --backup-dir PATH --key-file EXTERNAL_KEY_FILE\n");
+    fwrite(STDOUT, "Creates and verifies a private local backup for exactly one standalone installation.\n");
+}
+
+$options = [];
+while ($argc > 1 && $argv[1] !== '') {
+    $argument = array_shift($argv);
+    $argc--;
+    if ($argument === '--help' || $argument === '-h') {
+        usage();
+        exit(0);
+    }
+    if (!in_array($argument, ['--webroot', '--backup-dir', '--key-file'], true) || $argc < 2) {
+        usage();
+        fwrite(STDERR, "ERROR: unknown option or missing option value.\n");
+        exit(2);
+    }
+    $value = array_shift($argv);
+    $argc--;
+    if ($value === '' || str_starts_with($value, '--') || isset($options[$argument])) {
+        fwrite(STDERR, "ERROR: invalid or duplicate option value.\n");
+        exit(2);
+    }
+    $options[$argument] = $value;
+}
+
+foreach (['--webroot', '--backup-dir', '--key-file'] as $required) {
+    if (!isset($options[$required]) || !str_starts_with($options[$required], '/')) {
+        usage();
+        fwrite(STDERR, "ERROR: {$required} must be supplied as an absolute path.\n");
+        exit(2);
+    }
+}
+
+try {
+    $manager = new LocalBackupManager();
+    $directory = $manager->create($options['--webroot'], $options['--backup-dir'], $options['--key-file']);
+    fwrite(STDOUT, "Local backup verification: PASS\n");
+    fwrite(STDOUT, "Backup directory: {$directory}\n");
+    fwrite(STDOUT, "Components: database.sql, env.enc, storage.tar.gz, SHA256SUMS.txt, backup-manifest.json\n");
+    fwrite(STDOUT, "Permissions: directory 0700; files 0600\n");
+    exit(0);
+} catch (Throwable $exception) {
+    fwrite(STDERR, 'Local backup: FAIL '.$exception->getMessage()."\n");
+    exit(1);
+}

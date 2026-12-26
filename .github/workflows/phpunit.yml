@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: phpunit-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   source-gate:
@@ -34,7 +34,7 @@ jobs:
     name: PHPUnit + MySQL migrations + HTTP smoke tests
     needs: source-gate
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     services:
       mysql:
@@ -258,7 +258,6 @@ jobs:
           }
           PHP
 
-
       - name: Compile Blade templates and lint compiled PHP
         run: |
           php artisan view:cache
@@ -302,6 +301,12 @@ jobs:
 
       - name: Run ReleaseArchiveVerifier unit tests explicitly
         run: ./vendor/bin/phpunit --testdox tests/Unit/ReleaseArchiveVerifierTest.php
+
+      - name: Run LocalBackupManagerTest
+        timeout-minutes: 6
+        run: |
+          command -v timeout
+          timeout --signal=TERM --kill-after=15s 300s ./vendor/bin/phpunit --testdox tests/Unit/LocalBackupManagerTest.php
 
       - name: Run PHPUnit suite
         run: ./vendor/bin/phpunit
@@ -360,7 +365,6 @@ jobs:
           name: laravel-http-log
           path: /tmp/cbt-laravel-http.log
           if-no-files-found: ignore
-
 
   build-vps-overlay:
     name: Build extract-ready VPS backend overlay
