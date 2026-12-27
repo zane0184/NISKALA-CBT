@@ -12,24 +12,44 @@ function usage(): void
 }
 
 $options = [];
-while ($argc > 1 && $argv[1] !== '') {
-    $argument = array_shift($argv);
-    $argc--;
+$arguments = array_slice($argv, 1);
+
+while ($arguments !== []) {
+    $argument = array_shift($arguments);
+
     if ($argument === '--help' || $argument === '-h') {
+        if ($arguments !== []) {
+            usage();
+            fwrite(STDERR, "ERROR: --help cannot be combined with other arguments.\n");
+            exit(1);
+        }
         usage();
         exit(0);
     }
-    if (!in_array($argument, ['--webroot', '--backup-dir', '--key-file'], true) || $argc < 2) {
+
+    if (!in_array($argument, ['--webroot', '--backup-dir', '--key-file'], true)) {
         usage();
-        fwrite(STDERR, "ERROR: unknown option or missing option value.\n");
-        exit(2);
+        fwrite(STDERR, "ERROR: unknown option.\n");
+        exit(1);
     }
-    $value = array_shift($argv);
-    $argc--;
-    if ($value === '' || str_starts_with($value, '--') || isset($options[$argument])) {
-        fwrite(STDERR, "ERROR: invalid or duplicate option value.\n");
-        exit(2);
+
+    if (isset($options[$argument])) {
+        fwrite(STDERR, "ERROR: duplicate option {$argument}.\n");
+        exit(1);
     }
+
+    if ($arguments === []) {
+        usage();
+        fwrite(STDERR, "ERROR: missing value for {$argument}.\n");
+        exit(1);
+    }
+
+    $value = array_shift($arguments);
+    if ($value === '' || str_starts_with($value, '-')) {
+        fwrite(STDERR, "ERROR: invalid value for {$argument}.\n");
+        exit(1);
+    }
+
     $options[$argument] = $value;
 }
 
@@ -37,7 +57,7 @@ foreach (['--webroot', '--backup-dir', '--key-file'] as $required) {
     if (!isset($options[$required]) || !str_starts_with($options[$required], '/')) {
         usage();
         fwrite(STDERR, "ERROR: {$required} must be supplied as an absolute path.\n");
-        exit(2);
+        exit(1);
     }
 }
 
