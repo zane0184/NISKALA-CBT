@@ -248,11 +248,19 @@ jobs:
               return strtoupper((string) ($metadata['subject_code'] ?? '')) === 'MUATAN_LOKAL';
           })->pluck('id')->map(fn ($id) => (string) $id)->all();
           $mulokOutcomes = $db->table('tenant_learning_outcomes')->whereIn('parent_cp_id', $mulokCpIds)->count();
-          $partialMappings = $db->table('learning_outcome_structure_mappings')->count();
+          $mappingTable = \Illuminate\Support\Facades\Schema::hasTable('tenant_learning_outcome_structure_mappings')
+              ? 'tenant_learning_outcome_structure_mappings'
+              : (\Illuminate\Support\Facades\Schema::hasTable('learning_outcome_structure_mappings')
+                  ? 'learning_outcome_structure_mappings'
+                  : null);
+          if ($mappingTable === null) {
+              throw new RuntimeException('Neither canonical nor legacy curriculum structure mapping table exists.');
+          }
+          $partialMappings = $db->table($mappingTable)->count();
           echo "TOTAL\tCP_raw=".$cpRows->count()."\tCP_resolver_source_gate=".count($verifiedCpIds)
               ."\tTP_seeded=".$outcomes->where('outcome_type', 'TP')->count()
               ."\tATP_seeded=".$outcomes->where('outcome_type', 'ATP')->count()
-              ."\tMULOK_outcomes=".$mulokOutcomes."\tstructure_mappings=".$partialMappings.PHP_EOL;
+              ."\tMULOK_outcomes=".$mulokOutcomes."\tstructure_mapping_table=".$mappingTable."\tstructure_mappings=".$partialMappings.PHP_EOL;
           if ($mulokOutcomes !== 0 || $partialMappings !== 0) {
               throw new RuntimeException('Fresh-install seeding produced MULOK outcomes or partial structure mappings.');
           }
@@ -311,6 +319,33 @@ jobs:
       - name: Run PHPUnit suite
         run: ./vendor/bin/phpunit
 
+      - name: Verify Sanctum stateful domains before and after config cache
+        run: |
+          verify_sanctum_stateful_domains() {
+            php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(\\Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();
+          $url = (string) config('app.url');
+          $parts = parse_url($url);
+          $expected = strtolower(($parts['host'] ?? '').(isset($parts['port']) ? ':'.$parts['port'] : ''));
+          $stateful = array_map('strtolower', (array) config('sanctum.stateful', []));
+          if ($expected === '' || !in_array($expected, $stateful, true)) {
+              fwrite(STDERR, 'Sanctum stateful domains missing APP_URL host: '.$expected.PHP_EOL);
+              fwrite(STDERR, 'Configured stateful domains: '.implode(', ', $stateful).PHP_EOL);
+              exit(1);
+          }
+          echo 'Sanctum stateful APP_URL host verified: '.$expected.PHP_EOL;
+          PHP
+          }
+          php artisan config:clear
+          echo "Checking uncached Sanctum configuration..."
+          verify_sanctum_stateful_domains
+          php artisan config:cache
+          echo "Checking cached Sanctum configuration..."
+          verify_sanctum_stateful_domains
+
       - name: Run real HTTP smoke checks
         run: |
           # The authenticated browser flow needs a persistent session between requests.
@@ -345,7 +380,15 @@ jobs:
             echo "Preview guest request did not redirect to the login route."
             exit 1
           fi
-          echo "Health endpoint HTTP 200 and guest Preview redirect HTTP 302: PASS."
+          api_health_status=$(curl --silent --show-error --output /tmp/cbt-api-health-body.json --write-out "%{http_code}" http://127.0.0.1:8080/api/v1/health)
+          if [ "$api_health_status" != "200" ]; then
+            cat /tmp/cbt-api-health-body.json
+            cat /tmp/cbt-laravel-http.log
+            echo "Expected /api/v1/health HTTP 200; received HTTP $api_health_status."
+            exit 1
+          fi
+          python -c 'import json, pathlib; payload=json.loads(pathlib.Path("/tmp/cbt-api-health-body.json").read_text()); assert isinstance(payload, dict), "health response must be a JSON object"'
+          echo "/up HTTP 200, /api/v1/health HTTP 200 JSON, and guest Preview redirect HTTP 302: PASS."
           login_status=$(curl --silent --show-error --output /tmp/cbt-login-body.txt --write-out "%{http_code}" http://127.0.0.1:8080/login)
           if [ "$login_status" != "200" ]; then
             cat /tmp/cbt-laravel-http.log
