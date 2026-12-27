@@ -66,8 +66,9 @@ final class LocalBackupManager
             throw new RuntimeException('Unable to allocate private temporary files.');
         }
 
-        $lockHandle = $this->acquireInstallationLock($webroot, $backupRoot);
+        $lockHandle = null;
         try {
+            $lockHandle = $this->acquireInstallationLock($webroot, $backupRoot);
             $config = "[client]\n";
             $config .= 'host="'.$this->mysqlOption($env['DB_HOST'] ?? '127.0.0.1')."\"\n";
             $config .= 'port="'.$this->mysqlOption($env['DB_PORT'] ?? '3306')."\"\n";
