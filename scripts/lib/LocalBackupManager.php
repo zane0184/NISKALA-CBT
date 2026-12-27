@@ -255,20 +255,20 @@ final class LocalBackupManager
         $values = [];
         $connectionKeys = ['DB_DATABASE', 'DB_HOST', 'DB_PORT', 'DB_SOCKET', 'DB_USERNAME', 'DB_PASSWORD'];
         foreach (file($path, FILE_IGNORE_NEW_LINES) ?: [] as $line) {
-            if (!preg_match('/^\\s*([A-Z0-9_]+)\\s*=\\s*(.*?)\\s*$/', $line, $matches)) {
+            if (!preg_match('/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/', $line, $matches)) {
                 continue;
             }
             $key = $matches[1];
             $rawValue = trim($matches[2]);
 
-            // Remove inline comments only when # occurs outside a quoted value.
+            // Strip comments outside quotes before validating DB values.
             $valueWithoutComment = '';
             $quote = null;
             $length = strlen($rawValue);
             for ($i = 0; $i < $length; $i++) {
                 $char = $rawValue[$i];
                 $slashes = 0;
-                for ($j = $i - 1; $j >= 0 && $rawValue[$j] === '\\\\'; $j--) {
+                for ($j = $i - 1; $j >= 0 && $rawValue[$j] === '\\'; $j--) {
                     $slashes++;
                 }
                 $escaped = ($slashes % 2) === 1;
@@ -284,10 +284,8 @@ final class LocalBackupManager
                 }
                 $valueWithoutComment .= $char;
             }
-            if ($quote !== null) {
-                if (in_array($key, $connectionKeys, true)) {
-                    throw new RuntimeException(".env contains unbalanced quotes for {$key}.");
-                }
+            if ($quote !== null && in_array($key, $connectionKeys, true)) {
+                throw new RuntimeException(".env contains unbalanced quotes for {$key}.");
             }
             $rawValue = trim($valueWithoutComment);
 
@@ -298,11 +296,10 @@ final class LocalBackupManager
                     if (strlen($rawValue) < 2 || !str_ends_with($rawValue, $delimiter)) {
                         throw new RuntimeException(".env contains unbalanced quotes for {$key}.");
                     }
-                    // The only unescaped quote delimiters allowed are the outer pair.
                     for ($i = 1, $last = strlen($rawValue) - 1; $i < $last; $i++) {
                         if ($rawValue[$i] === '"' || $rawValue[$i] === "'") {
                             $slashes = 0;
-                            for ($j = $i - 1; $j >= 0 && $rawValue[$j] === '\\\\'; $j--) {
+                            for ($j = $i - 1; $j >= 0 && $rawValue[$j] === '\\'; $j--) {
                                 $slashes++;
                             }
                             if (($slashes % 2) === 0) {
@@ -314,11 +311,35 @@ final class LocalBackupManager
                     throw new RuntimeException(".env contains invalid quotes for {$key}.");
                 }
 
-                // Count consecutive backslashes before each dollar: odd means escaped;
-                // even means dotenv interpolation syntax and must fail closed.
+                // Odd backslash count escapes a dollar; even count does not.
+                $dollar = chr(36);
                 $valueLength = strlen($rawValue);
                 for ($i = 0; $i < $valueLength; $i++) {
-                    if ($rawValue[$i] !== '
+                    if ($rawValue[$i] !== $dollar) {
+                        continue;
+                    }
+                    $slashes = 0;
+                    for ($j = $i - 1; $j >= 0 && $rawValue[$j] === '\\'; $j--) {
+                        $slashes++;
+                    }
+                    $next = substr($rawValue, $i);
+                    if (($slashes % 2) === 0
+                        && preg_match('/^'.preg_quote($dollar, '/').'(?:\{[^}]*\}|[A-Za-z_][A-Za-z0-9_]*)/', $next)) {
+                        throw new RuntimeException(".env interpolation is not supported for {$key}.");
+                    }
+                }
+            }
+
+            $value = $rawValue;
+            if (strlen($value) >= 2 && (($value[0] === '"' && str_ends_with($value, '"'))
+                || ($value[0] === "'" && str_ends_with($value, "'")))) {
+                $value = substr($value, 1, -1);
+            }
+            $values[$key] = stripcslashes($value);
+        }
+        return $values;
+    }
+
     private function mysqlOption(string $value): string
     {
         if (str_contains($value, "\0") || str_contains($value, "\n") || str_contains($value, "\r")) {
