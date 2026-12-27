@@ -134,13 +134,11 @@ final class LocalBackupManagerTest extends TestCase
             self::markTestSkipped('Symlinks are not available in this environment.');
         }
 
-        $method = new \\ReflectionMethod($manager, 'acquireInstallationLock');
+        $method = new \ReflectionMethod($manager, 'acquireInstallationLock');
         try {
             $method->invoke($manager, $this->root, $this->backup);
             self::fail('A symlinked lock file was accepted.');
-        } catch (\\ReflectionException $exception) {
-            throw $exception;
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             self::assertInstanceOf(RuntimeException::class, $exception);
         }
         self::assertSame('untouched', file_get_contents($target));
@@ -149,8 +147,11 @@ final class LocalBackupManagerTest extends TestCase
     public function test_ignores_dollar_interpolation_text_in_inline_db_comment(): void
     {
         $manager = new LocalBackupManager();
-        $method = new \\ReflectionMethod($manager, 'readEnv');
-        file_put_contents($this->env, "DB_DATABASE=cbt_test # comment with $VARIABLE and \${DB_NAME}\\nDB_USERNAME=test\\n");
+        $method = new \ReflectionMethod($manager, 'readEnv');
+        file_put_contents(
+            $this->env,
+            'DB_DATABASE=cbt_test # comment with $VARIABLE and '.chr(36).'{DB_NAME}'."\nDB_USERNAME=test\n"
+        );
 
         $values = $method->invoke($manager, $this->env);
 
@@ -161,17 +162,17 @@ final class LocalBackupManagerTest extends TestCase
     public function test_distinguishes_odd_and_even_backslash_escaping_before_dollar(): void
     {
         $manager = new LocalBackupManager();
-        $method = new \\ReflectionMethod($manager, 'readEnv');
+        $method = new \ReflectionMethod($manager, 'readEnv');
 
-        file_put_contents($this->env, 'DB_PASSWORD=one\\$LITERAL'. "\\n");
+        file_put_contents($this->env, 'DB_PASSWORD=one\\'.chr(36).'LITERAL'."\n");
         $values = $method->invoke($manager, $this->env);
-        self::assertSame('one$LITERAL', $values['DB_PASSWORD']);
+        self::assertSame('one'.chr(36).'LITERAL', $values['DB_PASSWORD']);
 
-        file_put_contents($this->env, 'DB_PASSWORD=two\\\\$VARIABLE'. "\\n");
+        file_put_contents($this->env, 'DB_PASSWORD=two\\\\'.chr(36).'VARIABLE'."\n");
         try {
             $method->invoke($manager, $this->env);
             self::fail('Two backslashes before a variable must not suppress interpolation detection.');
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             self::assertInstanceOf(RuntimeException::class, $exception);
         }
     }
@@ -179,8 +180,8 @@ final class LocalBackupManagerTest extends TestCase
     public function test_rejects_unescaped_internal_quotes_in_database_value(): void
     {
         $manager = new LocalBackupManager();
-        $method = new \\ReflectionMethod($manager, 'readEnv');
-        file_put_contents($this->env, 'DB_PASSWORD="value"unexpected"'. "\\n");
+        $method = new \ReflectionMethod($manager, 'readEnv');
+        file_put_contents($this->env, 'DB_PASSWORD="value"unexpected"'."\n");
 
         $this->expectException(RuntimeException::class);
         $method->invoke($manager, $this->env);
