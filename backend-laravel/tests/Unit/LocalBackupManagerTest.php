@@ -122,6 +122,70 @@ final class LocalBackupManagerTest extends TestCase
         }
     }
 
+    public function test_rejects_symlinked_installation_lock_file(): void
+    {
+        $manager = new LocalBackupManager();
+        $lockDirectory = $this->backup.'/.niskala-locks';
+        mkdir($lockDirectory, 0700);
+        $lockPath = $lockDirectory.'/'.hash('sha256', $this->root).'.lock';
+        $target = $this->root.'/lock-target';
+        file_put_contents($target, 'untouched');
+        if (!symlink($target, $lockPath)) {
+            self::markTestSkipped('Symlinks are not available in this environment.');
+        }
+
+        $method = new \\ReflectionMethod($manager, 'acquireInstallationLock');
+        try {
+            $method->invoke($manager, $this->root, $this->backup);
+            self::fail('A symlinked lock file was accepted.');
+        } catch (\\ReflectionException $exception) {
+            throw $exception;
+        } catch (\\Throwable $exception) {
+            self::assertInstanceOf(RuntimeException::class, $exception);
+        }
+        self::assertSame('untouched', file_get_contents($target));
+    }
+
+    public function test_ignores_dollar_interpolation_text_in_inline_db_comment(): void
+    {
+        $manager = new LocalBackupManager();
+        $method = new \\ReflectionMethod($manager, 'readEnv');
+        file_put_contents($this->env, "DB_DATABASE=cbt_test # comment with $VARIABLE and \${DB_NAME}\\nDB_USERNAME=test\\n");
+
+        $values = $method->invoke($manager, $this->env);
+
+        self::assertSame('cbt_test', $values['DB_DATABASE']);
+        self::assertSame('test', $values['DB_USERNAME']);
+    }
+
+    public function test_distinguishes_odd_and_even_backslash_escaping_before_dollar(): void
+    {
+        $manager = new LocalBackupManager();
+        $method = new \\ReflectionMethod($manager, 'readEnv');
+
+        file_put_contents($this->env, 'DB_PASSWORD=one\\$LITERAL'. "\\n");
+        $values = $method->invoke($manager, $this->env);
+        self::assertSame('one$LITERAL', $values['DB_PASSWORD']);
+
+        file_put_contents($this->env, 'DB_PASSWORD=two\\\\$VARIABLE'. "\\n");
+        try {
+            $method->invoke($manager, $this->env);
+            self::fail('Two backslashes before a variable must not suppress interpolation detection.');
+        } catch (\\Throwable $exception) {
+            self::assertInstanceOf(RuntimeException::class, $exception);
+        }
+    }
+
+    public function test_rejects_unescaped_internal_quotes_in_database_value(): void
+    {
+        $manager = new LocalBackupManager();
+        $method = new \\ReflectionMethod($manager, 'readEnv');
+        file_put_contents($this->env, 'DB_PASSWORD="value"unexpected"'. "\\n");
+
+        $this->expectException(RuntimeException::class);
+        $method->invoke($manager, $this->env);
+    }
+
     public function test_rejects_database_env_interpolation_and_unbalanced_quotes(): void
     {
         $manager = new LocalBackupManager();
