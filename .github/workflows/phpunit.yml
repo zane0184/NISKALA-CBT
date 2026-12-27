@@ -179,7 +179,7 @@ jobs:
               }
               $subjectPairs[$phase.'|'.$subject] = true;
               foreach ($grades as $grade) {
-                  $grade = (int) preg_replace('/\\D+/', '', (string) $grade);
+                  $grade = (int) preg_replace('/\D+/', '', (string) $grade);
                   if ($grade < 1 || $grade > 6) {
                       continue;
                   }
@@ -209,7 +209,7 @@ jobs:
               $phase = strtoupper((string) ($metadata['phase_code'] ?? $metadata['phase'] ?? ''));
               $phase = preg_replace('/[^A-Z0-9]/', '', $phase);
               $phase = preg_replace('/^FASE/', '', $phase);
-              $grade = (int) preg_replace('/\\D+/', '', (string) ($metadata['grade_level'] ?? ''));
+              $grade = (int) preg_replace('/\D+/', '', (string) ($metadata['grade_level'] ?? ''));
               $subject = strtoupper((string) ($metadata['subject_code'] ?? ''));
               $seededByGradeSubject[$phase][$grade][$subject][$outcome->outcome_type] =
                   ($seededByGradeSubject[$phase][$grade][$subject][$outcome->outcome_type] ?? 0) + 1;
@@ -233,7 +233,7 @@ jobs:
                           $cpPhase = preg_replace('/[^A-Z0-9]/', '', $cpPhase);
                           $cpPhase = preg_replace('/^FASE/', '', $cpPhase);
                           $cpSubject = strtoupper((string) ($metadata['subject_code'] ?? ''));
-                          $grades = array_map(fn ($g) => (int) preg_replace('/\\D+/', '', (string) $g), (array) ($metadata['grade_levels'] ?? []));
+                          $grades = array_map(fn ($g) => (int) preg_replace('/\D+/', '', (string) $g), (array) ($metadata['grade_levels'] ?? []));
                           if ($cpPhase === $phase && $cpSubject === $subject && in_array($grade, $grades, true) && in_array((string) $cp->id, $verifiedCpIds, true)) {
                               $cpVerified++;
                           }
@@ -326,7 +326,7 @@ jobs:
           <?php
           require 'vendor/autoload.php';
           $app = require 'bootstrap/app.php';
-          $app->make(\\Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();
+          $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
           $url = (string) config('app.url');
           $parts = parse_url($url);
           $expected = strtolower(($parts['host'] ?? '').(isset($parts['port']) ? ':'.$parts['port'] : ''));
@@ -423,7 +423,7 @@ jobs:
           cp backend-laravel/app/Policies/ExamPolicy.php package/backend-laravel/app/Policies/
           cp backend-laravel/app/Services/AttemptDeviceLeaseService.php package/backend-laravel/app/Services/
           cp backend-laravel/app/Services/ExamAttemptControlService.php package/backend-laravel/app/Services/
-          printf '%s\\n' 'CBT MADRASAH - BACKEND OVERLAY (BELUM PRODUKSI)' 'Ekstrak isi ZIP ke direktori induk proyek Laravel yang sudah berjalan. Prefix backend-laravel/ dipertahankan.' 'Sebelum ekstrak: backup empat file tujuan; pastikan source VPS cocok dengan branch feat/attempt-control-recovery-2026-11-30; lakukan pada maintenance window dan jangan saat ujian aktif.' 'Jangan menimpa .env, vendor, storage, database, atau menjalankan migration.' 'Sesudah ekstrak: periksa empat file dan validasi di staging.' 'Rollback: pulihkan empat file dari backup.' 'PENTING: Endpoint/UI dan pengujian perilaku khusus takeover, force submit, reset, extend time, scoring recovery, otorisasi, dan multi-device masih harus diselesaikan. Jangan aktifkan pada ujian riil.' > package/README-INSTALASI-VPS.txt
+          printf '%s\n' 'CBT MADRASAH - BACKEND OVERLAY (BELUM PRODUKSI)' 'Ekstrak isi ZIP ke direktori induk proyek Laravel yang sudah berjalan. Prefix backend-laravel/ dipertahankan.' 'Sebelum ekstrak: backup empat file tujuan; pastikan source VPS cocok dengan branch feat/attempt-control-recovery-2026-11-30; lakukan pada maintenance window dan jangan saat ujian aktif.' 'Jangan menimpa .env, vendor, storage, database, atau menjalankan migration.' 'Sesudah ekstrak: periksa empat file dan validasi di staging.' 'Rollback: pulihkan empat file dari backup.' 'PENTING: Endpoint/UI dan pengujian perilaku khusus takeover, force submit, reset, extend time, scoring recovery, otorisasi, dan multi-device masih harus diselesaikan. Jangan aktifkan pada ujian riil.' > package/README-INSTALASI-VPS.txt
       - name: Upload overlay ZIP
         uses: actions/upload-artifact@v4
         with:
