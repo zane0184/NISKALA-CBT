@@ -1,15 +1,15 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Models\\LearningOutcomeStructureMapping;
-use App\\Models\\MultiLearningOutcome;
-use App\\Models\\TenantLearningOutcome;
-use Illuminate\\Database\\Eloquent\\Relations\\BelongsTo;
-use Illuminate\\Database\\Eloquent\\Relations\\HasMany;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Schema;
-use Tests\\TestCase;
+use App\Models\LearningOutcomeStructureMapping;
+use App\Models\MultiLearningOutcome;
+use App\Models\TenantLearningOutcome;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
 
 class CurriculumOutcomeRelationshipSchemaTest extends TestCase
 {
