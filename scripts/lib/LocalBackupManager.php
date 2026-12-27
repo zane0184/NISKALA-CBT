@@ -255,31 +255,237 @@ final class LocalBackupManager
         $values = [];
         $connectionKeys = ['DB_DATABASE', 'DB_HOST', 'DB_PORT', 'DB_SOCKET', 'DB_USERNAME', 'DB_PASSWORD'];
         foreach (file($path, FILE_IGNORE_NEW_LINES) ?: [] as $line) {
-            if (!preg_match('/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/', $line, $matches)) {
+            if (!preg_match('/^\\s*([A-Z0-9_]+)\\s*=\\s*(.*?)\\s*$/', $line, $matches)) {
                 continue;
             }
             $key = $matches[1];
             $rawValue = trim($matches[2]);
-            if (in_array($key, $connectionKeys, true)) {
-                $startsQuoted = str_starts_with($rawValue, '"') || str_starts_with($rawValue, "'");
-                if ($startsQuoted) {
-                    $quote = $rawValue[0];
-                    if (strlen($rawValue) < 2 || !str_ends_with($rawValue, $quote)) {
-                        throw new RuntimeException(".env contains unbalanced quotes for {$key}.");
+
+            // Remove inline comments only when # occurs outside a quoted value.
+            $valueWithoutComment = '';
+            $quote = null;
+            $length = strlen($rawValue);
+            for ($i = 0; $i < $length; $i++) {
+                $char = $rawValue[$i];
+                $slashes = 0;
+                for ($j = $i - 1; $j >= 0 && $rawValue[$j] === '\\\\'; $j--) {
+                    $slashes++;
+                }
+                $escaped = ($slashes % 2) === 1;
+                if ($quote === null && $char === '#' && !$escaped) {
+                    break;
+                }
+                if (($char === '"' || $char === "'") && !$escaped) {
+                    if ($quote === null) {
+                        $quote = $char;
+                    } elseif ($quote === $char) {
+                        $quote = null;
                     }
-                } elseif (str_contains($rawValue, '"') || str_contains($rawValue, "'")) {
+                }
+                $valueWithoutComment .= $char;
+            }
+            if ($quote !== null) {
+                if (in_array($key, $connectionKeys, true)) {
                     throw new RuntimeException(".env contains unbalanced quotes for {$key}.");
                 }
-                if (preg_match('/(?<!\\\\)\$(?:\{[^}]*\}|[A-Za-z_][A-Za-z0-9_]*)/', $rawValue)) {
-                    throw new RuntimeException(".env interpolation is not supported for {$key}.");
+            }
+            $rawValue = trim($valueWithoutComment);
+
+            if (in_array($key, $connectionKeys, true)) {
+                $quoted = str_starts_with($rawValue, '"') || str_starts_with($rawValue, "'");
+                if ($quoted) {
+                    $delimiter = $rawValue[0];
+                    if (strlen($rawValue) < 2 || !str_ends_with($rawValue, $delimiter)) {
+                        throw new RuntimeException(".env contains unbalanced quotes for {$key}.");
+                    }
+                    // The only unescaped quote delimiters allowed are the outer pair.
+                    for ($i = 1, $last = strlen($rawValue) - 1; $i < $last; $i++) {
+                        if ($rawValue[$i] === '"' || $rawValue[$i] === "'") {
+                            $slashes = 0;
+                            for ($j = $i - 1; $j >= 0 && $rawValue[$j] === '\\\\'; $j--) {
+                                $slashes++;
+                            }
+                            if (($slashes % 2) === 0) {
+                                throw new RuntimeException(".env contains invalid internal quotes for {$key}.");
+                            }
+                        }
+                    }
+                } elseif (str_contains($rawValue, '"') || str_contains($rawValue, "'")) {
+                    throw new RuntimeException(".env contains invalid quotes for {$key}.");
+                }
+
+                // Count consecutive backslashes before each dollar: odd means escaped;
+                // even means dotenv interpolation syntax and must fail closed.
+                $valueLength = strlen($rawValue);
+                for ($i = 0; $i < $valueLength; $i++) {
+                    if ($rawValue[$i] !== '
+    private function mysqlOption(string $value): string
+    {
+        if (str_contains($value, "\0") || str_contains($value, "\n") || str_contains($value, "\r")) {
+            throw new RuntimeException('MySQL connection option contains a line break.');
+        }
+        return str_replace(['\\', '"'], ['\\\\', '\\"'], $value);
+    }
+
+    private function isWithin(string $path, string $directory): bool
+    {
+        $directory = rtrim($directory, DIRECTORY_SEPARATOR);
+        return $path === $directory
+            || str_starts_with($path, $directory.DIRECTORY_SEPARATOR);
+    }
+
+    /** @return resource */
+    private function acquireInstallationLock(string $webroot, string $backupRoot)
+    {
+        $lockDirectory = $backupRoot.'/.niskala-locks';
+        // Reject a pre-existing symlink before any directory check can follow it.
+        if (is_link($lockDirectory)) {
+            throw new RuntimeException('Backup lock directory must not be a symbolic link.');
+        }
+        if (!file_exists($lockDirectory) && !mkdir($lockDirectory, 0700) && !is_dir($lockDirectory)) {
+            throw new RuntimeException('Unable to create private backup lock directory.');
+        }
+        if (is_link($lockDirectory) || !is_dir($lockDirectory)) {
+            throw new RuntimeException('Backup lock directory must be a real directory.');
+        }
+        chmod($lockDirectory, 0700);
+        $lockPath = $lockDirectory.'/'.hash('sha256', $webroot).'.lock';
+        // fopen('c') follows symlinks, so fail closed before opening the lock file.
+        if (is_link($lockPath)) {
+            throw new RuntimeException('Installation backup lock must not be a symbolic link.');
+        }
+        $handle = fopen($lockPath, 'c');
+        if ($handle === false) {
+            throw new RuntimeException('Unable to open installation backup lock.');
+        }
+        chmod($lockPath, 0600);
+        if (!flock($handle, LOCK_EX | LOCK_NB)) {
+            fclose($handle);
+            throw new RuntimeException('A backup is already running for this installation.');
+        }
+        return $handle;
+    }
+
+    /** @param list<string> $command */
+    private function run(array $command, ?string $stdoutFile = null): void
+    {
+        $stderrFile = tempnam(sys_get_temp_dir(), 'niskala-process-stderr-');
+        if ($stderrFile === false) {
+            throw new RuntimeException('Unable to allocate private process diagnostics file.');
+        }
+        chmod($stderrFile, 0600);
+
+        $process = null;
+        $startedAt = hrtime(true);
+        $exitCode = null;
+        $timedOut = false;
+
+        try {
+            $process = proc_open($command, [
+                0 => ['file', '/dev/null', 'r'],
+                1 => ['file', $stdoutFile ?? '/dev/null', 'w'],
+                2 => ['file', $stderrFile, 'a'],
+            ], $pipes);
+
+            if (!is_resource($process)) {
+                throw new RuntimeException('Unable to start required backup utility: '.basename($command[0]));
+            }
+
+            while (true) {
+                $status = proc_get_status($process);
+                if (!$status['running']) {
+                    $exitCode = $status['exitcode'];
+                    break;
+                }
+
+                if ((hrtime(true) - $startedAt) / 1_000_000_000 >= 1800) {
+                    $timedOut = true;
+                    proc_terminate($process);
+                    $graceDeadline = hrtime(true) + 2_000_000_000;
+                    do {
+                        usleep(100_000);
+                        $status = proc_get_status($process);
+                    } while ($status['running'] && hrtime(true) < $graceDeadline);
+
+                    if ($status['running']) {
+                        proc_terminate($process, 9);
+                        $status = proc_get_status($process);
+                    }
+                    if (!$status['running']) {
+                        $exitCode = $status['exitcode'];
+                    }
+                    break;
+                }
+
+                usleep(100_000);
+            }
+
+            $closeCode = proc_close($process);
+            $process = null;
+            if ($exitCode === null || $exitCode < 0) {
+                $exitCode = $closeCode;
+            }
+
+            $error = trim((string) file_get_contents($stderrFile));
+            $elapsed = (hrtime(true) - $startedAt) / 1_000_000_000;
+            if ($timedOut) {
+                throw new RuntimeException(sprintf(
+                    'Backup utility timed out after %.1f seconds (%s): %s',
+                    $elapsed,
+                    basename($command[0]),
+                    $error
+                ));
+            }
+            if ($exitCode !== 0) {
+                throw new RuntimeException('Backup utility failed ('.basename($command[0]).'): '.$error);
+            }
+        } finally {
+            if (is_resource($process)) {
+                proc_terminate($process, 9);
+                proc_close($process);
+            }
+            @unlink($stderrFile);
+        }
+    }
+
+    private function removeTree(string $directory): void
+    {
+        if (!is_dir($directory) || is_link($directory)) {
+            return;
+        }
+        foreach (new DirectoryIterator($directory) as $item) {
+            if ($item->isDot()) {
+                continue;
+            }
+            $path = $item->getPathname();
+            if ($item->isDir() && !$item->isLink()) {
+                $this->removeTree($path);
+            } else {
+                @unlink($path);
+            }
+        }
+        @rmdir($directory);
+    }
+}
+) {
+                        continue;
+                    }
+                    $slashes = 0;
+                    for ($j = $i - 1; $j >= 0 && $rawValue[$j] === '\\\\'; $j--) {
+                        $slashes++;
+                    }
+                    $next = substr($rawValue, $i);
+                    if (($slashes % 2) === 0
+                        && preg_match('/^\\$(?:\\{[^}]*\\}|[A-Za-z_][A-Za-z0-9_]*)/', $next)) {
+                        throw new RuntimeException(".env interpolation is not supported for {$key}.");
+                    }
                 }
             }
+
             $value = $rawValue;
             if (strlen($value) >= 2 && (($value[0] === '"' && str_ends_with($value, '"'))
                 || ($value[0] === "'" && str_ends_with($value, "'")))) {
                 $value = substr($value, 1, -1);
-            } else {
-                $value = preg_replace('/\s+#.*$/', '', $value) ?? $value;
             }
             $values[$key] = stripcslashes($value);
         }
