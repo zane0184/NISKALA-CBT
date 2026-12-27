@@ -12,6 +12,9 @@ final class LocalBackupManager
 
     public function create(string $webroot, string $backupRoot, string $keyFile): string
     {
+        if (is_link($backupRoot)) {
+            throw new RuntimeException('Backup root must not be a symbolic link.');
+        }
         $webroot = realpath($webroot) ?: throw new RuntimeException('Webroot is missing.');
         $backupRoot = realpath($backupRoot) ?: throw new RuntimeException('Backup root must already exist.');
         $keyFile = realpath($keyFile) ?: throw new RuntimeException('External encryption key is missing.');
@@ -20,8 +23,12 @@ final class LocalBackupManager
             throw new RuntimeException('Webroot and backup root must be real directories.');
         }
         $envFile = $webroot.'/.env';
-        $storage = $webroot.'/storage';
-        if (!is_file($envFile) || !is_readable($envFile) || !is_dir($storage)) {
+        $storageInput = $webroot.'/storage';
+        if (is_link($storageInput)) {
+            throw new RuntimeException('Installation storage directory must not be a symbolic link.');
+        }
+        $storage = realpath($storageInput) ?: '';
+        if (!is_file($envFile) || !is_readable($envFile) || $storage === '' || !is_dir($storage)) {
             throw new RuntimeException('Installation requires a readable .env and storage directory.');
         }
         if (!is_file($keyFile) || !is_readable($keyFile) || ((fileperms($keyFile) ?: 0) & 0077) !== 0) {
@@ -59,7 +66,9 @@ final class LocalBackupManager
             throw new RuntimeException('Unable to allocate private temporary files.');
         }
 
+        $lockHandle = null;
         try {
+            $lockHandle = $this->acquireInstallationLock($webroot, $backupRoot);
             $config = "[client]\n";
             $config .= 'host="'.$this->mysqlOption($env['DB_HOST'] ?? '127.0.0.1')."\"\n";
             $config .= 'port="'.$this->mysqlOption($env['DB_PORT'] ?? '3306')."\"\n";
@@ -151,6 +160,10 @@ final class LocalBackupManager
         } finally {
             @unlink($mysqlConfig);
             @unlink($envCheck);
+            if (is_resource($lockHandle)) {
+                flock($lockHandle, LOCK_UN);
+                fclose($lockHandle);
+            }
         }
     }
 
@@ -240,17 +253,89 @@ final class LocalBackupManager
     private function readEnv(string $path): array
     {
         $values = [];
+        $connectionKeys = ['DB_DATABASE', 'DB_HOST', 'DB_PORT', 'DB_SOCKET', 'DB_USERNAME', 'DB_PASSWORD'];
         foreach (file($path, FILE_IGNORE_NEW_LINES) ?: [] as $line) {
-            if (preg_match('/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/', $line, $matches)) {
-                $value = trim($matches[2]);
-                if (strlen($value) >= 2 && (($value[0] === '"' && str_ends_with($value, '"'))
-                    || ($value[0] === "'" && str_ends_with($value, "'")))) {
-                    $value = substr($value, 1, -1);
-                } else {
-                    $value = preg_replace('/\s+#.*$/', '', $value) ?? $value;
-                }
-                $values[$matches[1]] = stripcslashes($value);
+            if (!preg_match('/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/', $line, $matches)) {
+                continue;
             }
+            $key = $matches[1];
+            $rawValue = trim($matches[2]);
+
+            // Strip comments outside quotes before validating DB values.
+            $valueWithoutComment = '';
+            $quote = null;
+            $length = strlen($rawValue);
+            for ($i = 0; $i < $length; $i++) {
+                $char = $rawValue[$i];
+                $slashes = 0;
+                for ($j = $i - 1; $j >= 0 && $rawValue[$j] === '\\'; $j--) {
+                    $slashes++;
+                }
+                $escaped = ($slashes % 2) === 1;
+                if ($quote === null && $char === '#' && !$escaped) {
+                    break;
+                }
+                if (($char === '"' || $char === "'") && !$escaped) {
+                    if ($quote === null) {
+                        $quote = $char;
+                    } elseif ($quote === $char) {
+                        $quote = null;
+                    }
+                }
+                $valueWithoutComment .= $char;
+            }
+            if ($quote !== null && in_array($key, $connectionKeys, true)) {
+                throw new RuntimeException(".env contains unbalanced quotes for {$key}.");
+            }
+            $rawValue = trim($valueWithoutComment);
+
+            if (in_array($key, $connectionKeys, true)) {
+                $quoted = str_starts_with($rawValue, '"') || str_starts_with($rawValue, "'");
+                if ($quoted) {
+                    $delimiter = $rawValue[0];
+                    if (strlen($rawValue) < 2 || !str_ends_with($rawValue, $delimiter)) {
+                        throw new RuntimeException(".env contains unbalanced quotes for {$key}.");
+                    }
+                    for ($i = 1, $last = strlen($rawValue) - 1; $i < $last; $i++) {
+                        if ($rawValue[$i] === '"' || $rawValue[$i] === "'") {
+                            $slashes = 0;
+                            for ($j = $i - 1; $j >= 0 && $rawValue[$j] === '\\'; $j--) {
+                                $slashes++;
+                            }
+                            if (($slashes % 2) === 0) {
+                                throw new RuntimeException(".env contains invalid internal quotes for {$key}.");
+                            }
+                        }
+                    }
+                } elseif (str_contains($rawValue, '"') || str_contains($rawValue, "'")) {
+                    throw new RuntimeException(".env contains invalid quotes for {$key}.");
+                }
+
+                // Odd backslash count escapes a dollar; even count does not.
+                $dollar = chr(36);
+                $valueLength = strlen($rawValue);
+                for ($i = 0; $i < $valueLength; $i++) {
+                    if ($rawValue[$i] !== $dollar) {
+                        continue;
+                    }
+                    $slashes = 0;
+                    for ($j = $i - 1; $j >= 0 && $rawValue[$j] === '\\'; $j--) {
+                        $slashes++;
+                    }
+                    $next = substr($rawValue, $i);
+                    if (($slashes % 2) === 0
+                        && preg_match('/^'.preg_quote($dollar, '/').'(?:\{[^}]*\}|[A-Za-z_][A-Za-z0-9_]*)/', $next)) {
+                        throw new RuntimeException(".env interpolation is not supported for {$key}.");
+                    }
+                }
+            }
+
+            $value = $rawValue;
+            if (strlen($value) >= 2 && (($value[0] === '"' && str_ends_with($value, '"'))
+                || ($value[0] === "'" && str_ends_with($value, "'")))) {
+                $value = substr($value, 1, -1);
+            }
+            $values[$key] = stripcslashes($value);
         }
         return $values;
     }
@@ -265,7 +350,41 @@ final class LocalBackupManager
 
     private function isWithin(string $path, string $directory): bool
     {
-        return str_starts_with($path, rtrim($directory, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR);
+        $directory = rtrim($directory, DIRECTORY_SEPARATOR);
+        return $path === $directory
+            || str_starts_with($path, $directory.DIRECTORY_SEPARATOR);
+    }
+
+    /** @return resource */
+    private function acquireInstallationLock(string $webroot, string $backupRoot)
+    {
+        $lockDirectory = $backupRoot.'/.niskala-locks';
+        // Reject a pre-existing symlink before any directory check can follow it.
+        if (is_link($lockDirectory)) {
+            throw new RuntimeException('Backup lock directory must not be a symbolic link.');
+        }
+        if (!file_exists($lockDirectory) && !mkdir($lockDirectory, 0700) && !is_dir($lockDirectory)) {
+            throw new RuntimeException('Unable to create private backup lock directory.');
+        }
+        if (is_link($lockDirectory) || !is_dir($lockDirectory)) {
+            throw new RuntimeException('Backup lock directory must be a real directory.');
+        }
+        chmod($lockDirectory, 0700);
+        $lockPath = $lockDirectory.'/'.hash('sha256', $webroot).'.lock';
+        // fopen('c') follows symlinks, so fail closed before opening the lock file.
+        if (is_link($lockPath)) {
+            throw new RuntimeException('Installation backup lock must not be a symbolic link.');
+        }
+        $handle = fopen($lockPath, 'c');
+        if ($handle === false) {
+            throw new RuntimeException('Unable to open installation backup lock.');
+        }
+        chmod($lockPath, 0600);
+        if (!flock($handle, LOCK_EX | LOCK_NB)) {
+            fclose($handle);
+            throw new RuntimeException('A backup is already running for this installation.');
+        }
+        return $handle;
     }
 
     /** @param list<string> $command */

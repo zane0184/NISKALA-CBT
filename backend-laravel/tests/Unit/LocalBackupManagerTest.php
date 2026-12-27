@@ -67,6 +67,145 @@ final class LocalBackupManagerTest extends TestCase
         (new LocalBackupManager())->verifyDirectory($directory, $this->key, $this->env);
     }
 
+    public function test_rejects_backup_root_equal_to_webroot(): void
+    {
+        $webroot = $this->root.'/webroot';
+        mkdir($webroot, 0700);
+        file_put_contents($webroot.'/.env', "DB_DATABASE=cbt_test\nDB_USERNAME=test\n");
+        mkdir($webroot.'/storage', 0700);
+
+        $this->expectException(RuntimeException::class);
+        (new LocalBackupManager())->create($webroot, $webroot, $this->key);
+    }
+
+    public function test_rejects_backup_root_symlink_before_realpath(): void
+    {
+        $webroot = $this->root.'/webroot';
+        mkdir($webroot, 0700);
+        $target = $this->root.'/backup-target';
+        mkdir($target, 0700);
+        $link = $this->root.'/backup-link';
+        if (!symlink($target, $link)) {
+            self::markTestSkipped('Symlinks are not available in this environment.');
+        }
+
+        $this->expectException(RuntimeException::class);
+        (new LocalBackupManager())->create($webroot, $link, $this->key);
+    }
+
+    public function test_rejects_storage_symlink(): void
+    {
+        $webroot = $this->root.'/webroot';
+        mkdir($webroot, 0700);
+        file_put_contents($webroot.'/.env', "DB_DATABASE=cbt_test\nDB_USERNAME=test\n");
+        $storageTarget = $this->root.'/storage-target';
+        mkdir($storageTarget, 0700);
+        if (!symlink($storageTarget, $webroot.'/storage')) {
+            self::markTestSkipped('Symlinks are not available in this environment.');
+        }
+
+        $this->expectException(RuntimeException::class);
+        (new LocalBackupManager())->create($webroot, $this->backup, $this->key);
+    }
+
+    public function test_installation_lock_is_exclusive_and_non_blocking(): void
+    {
+        $manager = new LocalBackupManager();
+        $method = new \ReflectionMethod($manager, 'acquireInstallationLock');
+        $first = $method->invoke($manager, $this->root, $this->backup);
+        try {
+            $this->expectException(RuntimeException::class);
+            $method->invoke($manager, $this->root, $this->backup);
+        } finally {
+            flock($first, LOCK_UN);
+            fclose($first);
+        }
+    }
+
+    public function test_rejects_symlinked_installation_lock_file(): void
+    {
+        $manager = new LocalBackupManager();
+        $lockDirectory = $this->backup.'/.niskala-locks';
+        mkdir($lockDirectory, 0700);
+        $lockPath = $lockDirectory.'/'.hash('sha256', $this->root).'.lock';
+        $target = $this->root.'/lock-target';
+        file_put_contents($target, 'untouched');
+        if (!symlink($target, $lockPath)) {
+            self::markTestSkipped('Symlinks are not available in this environment.');
+        }
+
+        $method = new \ReflectionMethod($manager, 'acquireInstallationLock');
+        try {
+            $method->invoke($manager, $this->root, $this->backup);
+            self::fail('A symlinked lock file was accepted.');
+        } catch (\Throwable $exception) {
+            self::assertInstanceOf(RuntimeException::class, $exception);
+        }
+        self::assertSame('untouched', file_get_contents($target));
+    }
+
+    public function test_ignores_dollar_interpolation_text_in_inline_db_comment(): void
+    {
+        $manager = new LocalBackupManager();
+        $method = new \ReflectionMethod($manager, 'readEnv');
+        file_put_contents(
+            $this->env,
+            'DB_DATABASE=cbt_test # comment with $VARIABLE and '.chr(36).'{DB_NAME}'."\nDB_USERNAME=test\n"
+        );
+
+        $values = $method->invoke($manager, $this->env);
+
+        self::assertSame('cbt_test', $values['DB_DATABASE']);
+        self::assertSame('test', $values['DB_USERNAME']);
+    }
+
+    public function test_distinguishes_odd_and_even_backslash_escaping_before_dollar(): void
+    {
+        $manager = new LocalBackupManager();
+        $method = new \ReflectionMethod($manager, 'readEnv');
+
+        file_put_contents($this->env, 'DB_PASSWORD=one\\'.chr(36).'LITERAL'."\n");
+        $values = $method->invoke($manager, $this->env);
+        self::assertSame('one'.chr(36).'LITERAL', $values['DB_PASSWORD']);
+
+        file_put_contents($this->env, 'DB_PASSWORD=two\\\\'.chr(36).'VARIABLE'."\n");
+        try {
+            $method->invoke($manager, $this->env);
+            self::fail('Two backslashes before a variable must not suppress interpolation detection.');
+        } catch (\Throwable $exception) {
+            self::assertInstanceOf(RuntimeException::class, $exception);
+        }
+    }
+
+    public function test_rejects_unescaped_internal_quotes_in_database_value(): void
+    {
+        $manager = new LocalBackupManager();
+        $method = new \ReflectionMethod($manager, 'readEnv');
+        file_put_contents($this->env, 'DB_PASSWORD="value"unexpected"'."\n");
+
+        $this->expectException(RuntimeException::class);
+        $method->invoke($manager, $this->env);
+    }
+
+    public function test_rejects_database_env_interpolation_and_unbalanced_quotes(): void
+    {
+        $manager = new LocalBackupManager();
+        $method = new \ReflectionMethod($manager, 'readEnv');
+        foreach ([
+            "DB_DATABASE=\${DB_NAME}\n",
+            "DB_USERNAME=\$DB_USER\n",
+            "DB_PASSWORD=\"unterminated\n",
+        ] as $invalidEnv) {
+            file_put_contents($this->env, $invalidEnv);
+            try {
+                $method->invoke($manager, $this->env);
+                self::fail('Unsafe database environment value was accepted.');
+            } catch (\Throwable $exception) {
+                self::assertInstanceOf(RuntimeException::class, $exception);
+            }
+        }
+    }
+
     private function makeFixture(): string
     {
         $directory = $this->backup.'/fixture';
