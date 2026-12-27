@@ -23,11 +23,11 @@ class CurriculumOutcomeRelationshipSchemaTest extends TestCase
         $tpChildren = $tp->children();
 
         $this->assertInstanceOf(BelongsTo::class, $tpToCp);
-        $this->assertSame(MultiLearningOutcome::class, $tpToCp->getRelated()::class);
+        $this->assertSame(MultiLearningOutcome::class, get_class($tpToCp->getRelated()));
         $this->assertSame('parent_cp_id', $tpToCp->getForeignKeyName());
 
         $this->assertInstanceOf(BelongsTo::class, $atpToTp);
-        $this->assertSame(TenantLearningOutcome::class, $atpToTp->getRelated()::class);
+        $this->assertSame(TenantLearningOutcome::class, get_class($atpToTp->getRelated()));
         $this->assertSame('parent_tp_id', $atpToTp->getForeignKeyName());
 
         $this->assertInstanceOf(HasMany::class, $tpChildren);
