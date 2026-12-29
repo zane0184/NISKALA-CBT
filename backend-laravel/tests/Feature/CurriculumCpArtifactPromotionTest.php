@@ -188,8 +188,11 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         $permission = Permission::query()->where('name', 'curriculum.registry.verify-artifact')->firstOrFail();
         $this->admin->roles()->firstOrFail()->permissions()->detach($permission->id);
 
+        $this->setTrustedManifest(str_repeat('a', 64));
+
         Livewire::test(CurriculumRegistryManagement::class)
-            ->assertDontSee('Verifikasi eksplisit artefak CP resmi');
+            ->assertDontSee('Verifikasi manual artefak CP (pemulihan)')
+            ->assertDontSee('Jalankan verifikasi ulang dan catat audit');
 
         $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
     }
@@ -240,7 +243,9 @@ class CurriculumCpArtifactPromotionTest extends TestCase
 
         Livewire::test(CurriculumRegistryManagement::class)
             ->assertSee('ARTIFACT_MISMATCH')
-            ->assertSee('Checksum byte aktual tidak cocok');
+            ->assertSee('Checksum byte aktual tidak cocok')
+            ->assertSee('Verifikasi manual artefak CP (pemulihan)')
+            ->assertSee('Jalankan verifikasi ulang dan catat audit');
 
         Livewire::test(CurriculumRegistryManagement::class)
             ->call('verifyOfficialCpArtifact', (string) $this->version->id)
