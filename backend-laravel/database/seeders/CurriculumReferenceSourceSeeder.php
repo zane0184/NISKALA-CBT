@@ -102,13 +102,13 @@ class CurriculumReferenceSourceSeeder extends Seeder
                     'document_version' => '2026-06-23',
                     'published_at' => '2026-06-11',
                     'effective_from' => '2026-06-11',
-                    'source_uri' => 'https://cdn.schoolpro.id/documents/1782087907907-48baee9c9a6c43c280955078b534442c.pdf',
+                    'source_uri' => '',
                     'verification_status' => 'PENDING',
                     'metadata' => [
-                        'source_kind' => 'unverified_decision_pdf_copy',
+                        'source_kind' => 'official_artifact_pending_release_bundle',
                         'verified_scope' => [],
                         'artifact_checksum_verified' => false,
-                        'notes' => 'Salinan PDF keputusan dapat dibaca, tetapi host bukan domain resmi penerbit dan byte asli/tanda tangan digital belum diverifikasi. Siaran pers resmi Kemendikdasmen mengonfirmasi keputusan dan ruang lingkup perubahan, bukan menggantikan artefak keputusan. Jangan aktifkan CP atau checksum sampai artefak resmi terverifikasi.',
+                        'notes' => 'Artefak PDF resmi dan checksum belum ditemukan pada tree repository baseline. Sumber salinan pihak ketiga sebelumnya sengaja dihapus; status tetap PENDING sampai paket rilis menyediakan PDF resmi dan manifest yang cocok.',
                     ],
                 ],
                 [
@@ -134,13 +134,13 @@ class CurriculumReferenceSourceSeeder extends Seeder
                     'document_version' => '2025',
                     'published_at' => '2025-11-28',
                     'effective_from' => '2025-11-28',
-                    'source_uri' => 'https://min2sbb.sch.id/wp-content/uploads/2025/12/SK-Dirjen-Pendis-9941-2025-CP-PAI-dan-Bahasa-Arab.pdf',
+                    'source_uri' => '',
                     'verification_status' => 'PENDING',
                     'metadata' => [
-                        'source_kind' => 'unverified_kemenag_decision_pdf_copy',
+                        'source_kind' => 'official_artifact_pending_release_bundle',
                         'verified_scope' => [],
                         'artifact_checksum_verified' => false,
-                        'notes' => 'Salinan PDF keputusan dan lampiran PAI/Bahasa Arab madrasah dapat dibaca pada situs madrasah pihak ketiga. Dokumen mengidentifikasi Kepdirjen Pendis 9941 Tahun 2025 tanggal 28 November 2025, tetapi byte asli, tanda tangan elektronik/QR, dan checksum independen belum diverifikasi. Tetap PENDING; jangan aktifkan CP atau mengklaim artefak resmi terverifikasi.',
+                        'notes' => 'Artefak PDF resmi dan checksum belum ditemukan pada tree repository baseline. Sumber salinan pihak ketiga sebelumnya sengaja dihapus; status tetap PENDING sampai paket rilis menyediakan PDF resmi dan manifest yang cocok.',
                     ],
                 ],
                 [
