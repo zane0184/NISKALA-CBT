@@ -2,8 +2,8 @@
     @php
         $verificationLabel = static function ($status): string {
             return match ($status) {
-                'ARTIFACT_CHECKSUM_VERIFIED' => 'Terverifikasi',
-                'METADATA_VERIFIED' => 'Metadata Tercatat',
+                'ARTIFACT_CHECKSUM_VERIFIED' => 'Artefak SHA-256 Terverifikasi',
+                'METADATA_VERIFIED' => 'Metadata Terverifikasi',
                 'PENDING', 'SOURCE MISSING' => 'Menunggu Verifikasi',
                 default => 'Perlu Pemeriksaan',
             };
@@ -51,17 +51,13 @@
         </section>
     @endif
 
-    @if($canVerifyCpArtifact && $kmaVersion?->source)
+    @if($canVerifyCpArtifact && $kmaVersion?->source && !$runtimeCpVerification['verified'])
         <section class="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950">
-            <h2 class="font-semibold">Verifikasi eksplisit artefak CP resmi</h2>
-            <p class="mt-1">Tindakan ini memeriksa trusted manifest dan byte aktual KMA 1503 Tahun 2025. Status, checksum, waktu, dan aktor hanya disimpan setelah verifikasi serta audit sukses.</p>
+            <h2 class="font-semibold">Verifikasi manual artefak CP (pemulihan)</h2>
+            <p class="mt-1">Jalur pemulihan ini memeriksa ulang trusted manifest dan byte aktual KMA 1503 Tahun 2025. Status hanya dipromosikan setelah SHA-256, empat komponen kurikulum, dan pencatatan audit berhasil.</p>
             <form wire:submit.prevent="verifyOfficialCpArtifact('{{ $kmaVersion->id }}')" class="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start">
-                <div class="min-w-0 flex-1">
-                    <label for="verificationConfirmation" class="mb-1 block text-xs font-semibold">Ketik VERIFIKASI CP KMA 1503 untuk mengonfirmasi</label>
-                    <input id="verificationConfirmation" wire:model="verificationConfirmation" type="text" autocomplete="off" class="w-full rounded-lg border border-blue-300 bg-white px-3 py-2 text-sm" placeholder="VERIFIKASI CP KMA 1503">
-                    @error('verificationConfirmation') <p class="mt-1 text-xs text-red-700">{{ $message }}</p> @enderror
-                </div>
-                <button type="submit" wire:loading.attr="disabled" class="rounded-lg bg-blue-800 px-4 py-2.5 text-xs font-bold text-white hover:bg-blue-900 disabled:opacity-50">Verifikasi dan catat audit</button>
+                @error('verificationAction') <p class="text-xs text-red-700">{{ $message }}</p> @enderror
+                <button type="submit" wire:loading.attr="disabled" class="rounded-lg bg-blue-800 px-4 py-2.5 text-xs font-bold text-white hover:bg-blue-900 disabled:opacity-50">Jalankan verifikasi ulang dan catat audit</button>
             </form>
         </section>
     @endif

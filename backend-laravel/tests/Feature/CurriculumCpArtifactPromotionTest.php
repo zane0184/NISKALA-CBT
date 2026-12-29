@@ -122,6 +122,7 @@ class CurriculumCpArtifactPromotionTest extends TestCase
                 'document_number' => $this->source->document_number,
                 'path' => 'official/kma-1503-tahun-2025.pdf',
                 'media_type' => 'application/pdf',
+                'curriculum_components' => ['KURMER', 'KBC', 'PANCA_CINTA', 'PEMBELAJARAN_MENDALAM'],
                 'size_bytes' => strlen($bytes),
                 'sha256' => hash('sha256', $bytes),
             ]],
@@ -193,16 +194,17 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
     }
 
-    public function test_admin_madrasah_must_type_confirmation_before_verification(): void
+    public function test_manual_recovery_verification_does_not_require_phrase_confirmation(): void
     {
         Livewire::test(CurriculumRegistryManagement::class)
             ->call('verifyOfficialCpArtifact', (string) $this->version->id)
-            ->assertHasErrors('verificationConfirmation');
+            ->assertHasNoErrors();
 
-        $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
-        $this->assertDatabaseMissing('audit_logs', [
+        $this->assertSame('ARTIFACT_CHECKSUM_VERIFIED', $this->source->fresh()->verification_status);
+        $this->assertDatabaseHas('audit_logs', [
             'action' => 'CURRICULUM_CP_ARTIFACT_VERIFIED',
             'entity_id' => $this->source->id,
+            'user_id' => $this->admin->id,
         ]);
     }
 
@@ -212,7 +214,6 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         $this->admin->roles()->firstOrFail()->permissions()->detach($permission->id);
 
         Livewire::test(CurriculumRegistryManagement::class)
-            ->set('verificationConfirmation', 'VERIFIKASI CP KMA 1503')
             ->call('verifyOfficialCpArtifact', (string) $this->version->id)
             ->assertForbidden();
 
@@ -242,9 +243,8 @@ class CurriculumCpArtifactPromotionTest extends TestCase
             ->assertSee('Checksum byte aktual tidak cocok');
 
         Livewire::test(CurriculumRegistryManagement::class)
-            ->set('verificationConfirmation', 'VERIFIKASI CP KMA 1503')
             ->call('verifyOfficialCpArtifact', (string) $this->version->id)
-            ->assertHasErrors('verificationConfirmation');
+            ->assertHasErrors('verificationAction');
 
         $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
         $this->assertNull($this->source->fresh()->checksum_sha256);
@@ -265,7 +265,6 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         $expectedDigest = hash_file('sha256', $this->artifactPath);
 
         Livewire::test(CurriculumRegistryManagement::class)
-            ->set('verificationConfirmation', 'VERIFIKASI CP KMA 1503')
             ->call('verifyOfficialCpArtifact', (string) $this->version->id)
             ->assertHasNoErrors();
 
@@ -305,9 +304,8 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         });
 
         Livewire::test(CurriculumRegistryManagement::class)
-            ->set('verificationConfirmation', 'VERIFIKASI CP KMA 1503')
             ->call('verifyOfficialCpArtifact', (string) $this->version->id)
-            ->assertHasErrors('verificationConfirmation');
+            ->assertHasErrors('verificationAction');
 
         $source = $this->source->fresh();
         $this->assertSame('METADATA_VERIFIED', $source->verification_status);
@@ -323,6 +321,31 @@ class CurriculumCpArtifactPromotionTest extends TestCase
             'entity_id' => $this->source->id,
             'user_id' => $this->admin->id,
         ]);
+    }
+
+    public function test_clean_install_bootstrap_promotes_only_verified_artifact_and_records_system_actor(): void
+    {
+        $promoted = app(\App\Services\Curriculum\CurriculumArtifactBootstrapVerifier::class)
+            ->verifyAndPromote($this->source);
+
+        $this->assertTrue($promoted);
+        $source = $this->source->fresh();
+        $this->assertSame('ARTIFACT_CHECKSUM_VERIFIED', $source->verification_status);
+        $this->assertSame(hash_file('sha256', $this->artifactPath), $source->checksum_sha256);
+        $this->assertNull($source->verified_by);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'CURRICULUM_CP_ARTIFACT_BOOTSTRAP_VERIFIED',
+            'entity_id' => $this->source->id,
+            'actor_type' => 'SYSTEM',
+            'actor_name_snapshot' => 'NISKALA curriculum clean-install bootstrap',
+        ]);
+
+        $this->assertFalse(app(\App\Services\Curriculum\CurriculumArtifactBootstrapVerifier::class)
+            ->verifyAndPromote($source->fresh()), 'Repeated clean-install seeding must not duplicate successful audit events.');
+        $this->assertSame(1, AuditLog::query()
+            ->where('action', 'CURRICULUM_CP_ARTIFACT_BOOTSTRAP_VERIFIED')
+            ->where('entity_id', $this->source->id)
+            ->count());
     }
 
     private function setTrustedManifest(string $digest): void

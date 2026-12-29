@@ -56,7 +56,7 @@
                     <span class="text-xs text-textSecondary">{{ $cp->structure?->title ?? 'Struktur belum ditautkan' }}</span>
                 </div>
                 <p class="text-sm text-navy-900 whitespace-pre-line">{{ $cp->description }}</p>
-                <div class="text-xs text-textSecondary">Sumber: {{ $cp->source?->document_number ?? 'Tidak tersedia' }} · Status sumber: {{ in_array($cp->source?->verification_status ?? $cp->verification_status, ['ARTIFACT_CHECKSUM_VERIFIED', 'METADATA_VERIFIED']) ? 'Terverifikasi' : 'Menunggu Verifikasi' }}</div>
+                <div class="text-xs text-textSecondary">Sumber: {{ $cp->source?->document_number ?? 'Tidak tersedia' }} · Status sumber: {{ ($cp->source?->verification_status ?? $cp->verification_status) === 'ARTIFACT_CHECKSUM_VERIFIED' ? 'Artefak SHA-256 Terverifikasi' : ((($cp->source?->verification_status ?? $cp->verification_status) === 'METADATA_VERIFIED') ? 'Metadata Terverifikasi' : 'Menunggu Verifikasi') }}</div>
             </article>
         @empty
         @endforelse
@@ -134,7 +134,7 @@
                     <p class="text-sm font-semibold">{{ $source->document_number }}</p>
                     <p class="text-xs text-textSecondary">{{ $source->title }}</p>
                 </div>
-                <span class="text-xs font-semibold px-2.5 py-1 rounded-full {{ $source->verification_status === 'ARTIFACT_CHECKSUM_VERIFIED' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800' }}">{{ in_array($source->verification_status, ['ARTIFACT_CHECKSUM_VERIFIED', 'METADATA_VERIFIED']) ? 'Terverifikasi' : 'Menunggu Verifikasi' }}</span>
+                <span class="text-xs font-semibold px-2.5 py-1 rounded-full {{ $source->verification_status === 'ARTIFACT_CHECKSUM_VERIFIED' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800' }}">{{ $source->verification_status === 'ARTIFACT_CHECKSUM_VERIFIED' ? 'Artefak SHA-256 Terverifikasi' : ($source->verification_status === 'METADATA_VERIFIED' ? 'Metadata Terverifikasi' : 'Menunggu Verifikasi') }}</span>
             </div>
         @endforeach
     </section>
