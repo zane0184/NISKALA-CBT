@@ -1,9 +1,9 @@
 <?php
 
-use Illuminate\Cookie\Middleware\EncryptCookies;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
-use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
-use Laravel\Sanctum\Sanctum;
+use Illuminate\\Cookie\\Middleware\\EncryptCookies;
+use Illuminate\\Foundation\\Http\\Middleware\\ValidateCsrfToken;
+use Laravel\\Sanctum\\Http\\Middleware\\AuthenticateSession;
+use Laravel\\Sanctum\\Sanctum;
 
 $appUrl = trim((string) env('APP_URL', ''));
 $appUrlHost = $appUrl !== '' ? parse_url($appUrl, PHP_URL_HOST) : null;
@@ -22,7 +22,7 @@ return [
     */
 
     'stateful' => array_values(array_unique(array_filter(array_map(
-        'trim',
+        static fn ($domain): string => trim((string) $domain),
         array_merge(
             explode(',', (string) env('SANCTUM_STATEFUL_DOMAINS', '')),
             [
