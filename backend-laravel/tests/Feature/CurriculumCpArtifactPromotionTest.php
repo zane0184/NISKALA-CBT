@@ -94,7 +94,7 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         Livewire::test(CurriculumRegistryManagement::class)
             ->assertSee('MANIFEST_MISSING')
             ->assertSee('Trusted manifest belum dikonfigurasi')
-            ->assertSee('Verifikasi eksplisit artefak CP resmi');
+            ->assertSee('Verifikasi manual artefak CP (pemulihan)');
 
         $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
     }
@@ -146,7 +146,7 @@ class CurriculumCpArtifactPromotionTest extends TestCase
             ->assertSee('MANIFEST_INVALID')
             ->assertDontSee('JsonException')
             ->assertDontSee('Stack trace')
-            ->assertSee('Verifikasi eksplisit artefak CP resmi');
+            ->assertSee('Verifikasi manual artefak CP (pemulihan)');
 
         $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
     }
