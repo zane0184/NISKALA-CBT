@@ -1,9 +1,9 @@
 <?php
 
-use Illuminate\\Cookie\\Middleware\\EncryptCookies;
-use Illuminate\\Foundation\\Http\\Middleware\\ValidateCsrfToken;
-use Laravel\\Sanctum\\Http\\Middleware\\AuthenticateSession;
-use Laravel\\Sanctum\\Sanctum;
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
+use Laravel\Sanctum\Sanctum;
 
 $appUrl = trim((string) env('APP_URL', ''));
 $appUrlHost = $appUrl !== '' ? parse_url($appUrl, PHP_URL_HOST) : null;
