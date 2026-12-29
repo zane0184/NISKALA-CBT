@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "catalog_id": "niskala-regulatory-catalog",
+  "status": "PENDING",
+  "documents": [
+    {
+      "id": "kepdirjen-pendis-9941-2025",
+      "issuer": "Direktorat Jenderal Pendidikan Islam",
+      "instrument": "Kepdirjen Pendis",
+      "number": "9941",
+      "year": 2025,
+      "status": "PENDING",
+      "path": null,
+      "byte_size": null,
+      "sha256": null,
+      "provenance": {
+        "source_url": null,
+        "retrieved_at": null,
+        "verified_by": null,
+        "notes": "Menunggu PDF resmi yang dapat diverifikasi dan dimasukkan ke repository."
+      }
+    },
+    {
+      "id": "keputusan-kepala-bkpdm-020-2026",
+      "issuer": "Badan Pengembangan Kompetensi dan Diklat Madrasah",
+      "instrument": "Keputusan Kepala BKPDM",
+      "number": "020",
+      "year": 2026,
+      "status": "PENDING",
+      "path": null,
+      "byte_size": null,
+      "sha256": null,
+      "provenance": {
+        "source_url": null,
+        "retrieved_at": null,
+        "verified_by": null,
+        "notes": "Menunggu PDF resmi yang dapat diverifikasi dan dimasukkan ke repository."
+      }
+    }
+  ]
+}
