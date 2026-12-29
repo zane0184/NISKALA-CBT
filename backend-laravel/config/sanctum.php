@@ -22,7 +22,7 @@ return [
     */
 
     'stateful' => array_values(array_unique(array_filter(array_map(
-        'trim',
+        static fn ($domain): string => trim((string) $domain),
         array_merge(
             explode(',', (string) env('SANCTUM_STATEFUL_DOMAINS', '')),
             [
