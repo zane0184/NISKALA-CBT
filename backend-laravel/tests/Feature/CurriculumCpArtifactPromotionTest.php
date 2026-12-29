@@ -94,7 +94,7 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         Livewire::test(CurriculumRegistryManagement::class)
             ->assertSee('MANIFEST_MISSING')
             ->assertSee('Trusted manifest belum dikonfigurasi')
-            ->assertSee('Verifikasi eksplisit artefak CP resmi');
+            ->assertSee('Verifikasi manual artefak CP (pemulihan)');
 
         $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
     }
@@ -122,6 +122,7 @@ class CurriculumCpArtifactPromotionTest extends TestCase
                 'document_number' => $this->source->document_number,
                 'path' => 'official/kma-1503-tahun-2025.pdf',
                 'media_type' => 'application/pdf',
+                'curriculum_components' => ['KURMER', 'KBC', 'PANCA_CINTA', 'PEMBELAJARAN_MENDALAM'],
                 'size_bytes' => strlen($bytes),
                 'sha256' => hash('sha256', $bytes),
             ]],
@@ -145,7 +146,7 @@ class CurriculumCpArtifactPromotionTest extends TestCase
             ->assertSee('MANIFEST_INVALID')
             ->assertDontSee('JsonException')
             ->assertDontSee('Stack trace')
-            ->assertSee('Verifikasi eksplisit artefak CP resmi');
+            ->assertSee('Verifikasi manual artefak CP (pemulihan)');
 
         $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
     }
@@ -187,22 +188,26 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         $permission = Permission::query()->where('name', 'curriculum.registry.verify-artifact')->firstOrFail();
         $this->admin->roles()->firstOrFail()->permissions()->detach($permission->id);
 
+        $this->setTrustedManifest(str_repeat('a', 64));
+
         Livewire::test(CurriculumRegistryManagement::class)
-            ->assertDontSee('Verifikasi eksplisit artefak CP resmi');
+            ->assertDontSee('Verifikasi manual artefak CP (pemulihan)')
+            ->assertDontSee('Jalankan verifikasi ulang dan catat audit');
 
         $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
     }
 
-    public function test_admin_madrasah_must_type_confirmation_before_verification(): void
+    public function test_manual_recovery_verification_does_not_require_phrase_confirmation(): void
     {
         Livewire::test(CurriculumRegistryManagement::class)
             ->call('verifyOfficialCpArtifact', (string) $this->version->id)
-            ->assertHasErrors('verificationConfirmation');
+            ->assertHasNoErrors();
 
-        $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
-        $this->assertDatabaseMissing('audit_logs', [
+        $this->assertSame('ARTIFACT_CHECKSUM_VERIFIED', $this->source->fresh()->verification_status);
+        $this->assertDatabaseHas('audit_logs', [
             'action' => 'CURRICULUM_CP_ARTIFACT_VERIFIED',
             'entity_id' => $this->source->id,
+            'user_id' => $this->admin->id,
         ]);
     }
 
@@ -212,7 +217,6 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         $this->admin->roles()->firstOrFail()->permissions()->detach($permission->id);
 
         Livewire::test(CurriculumRegistryManagement::class)
-            ->set('verificationConfirmation', 'VERIFIKASI CP KMA 1503')
             ->call('verifyOfficialCpArtifact', (string) $this->version->id)
             ->assertForbidden();
 
@@ -239,12 +243,13 @@ class CurriculumCpArtifactPromotionTest extends TestCase
 
         Livewire::test(CurriculumRegistryManagement::class)
             ->assertSee('ARTIFACT_MISMATCH')
-            ->assertSee('Checksum byte aktual tidak cocok');
+            ->assertSee('Checksum byte aktual tidak cocok')
+            ->assertSee('Verifikasi manual artefak CP (pemulihan)')
+            ->assertSee('Jalankan verifikasi ulang dan catat audit');
 
         Livewire::test(CurriculumRegistryManagement::class)
-            ->set('verificationConfirmation', 'VERIFIKASI CP KMA 1503')
             ->call('verifyOfficialCpArtifact', (string) $this->version->id)
-            ->assertHasErrors('verificationConfirmation');
+            ->assertHasErrors('verificationAction');
 
         $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
         $this->assertNull($this->source->fresh()->checksum_sha256);
@@ -265,7 +270,6 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         $expectedDigest = hash_file('sha256', $this->artifactPath);
 
         Livewire::test(CurriculumRegistryManagement::class)
-            ->set('verificationConfirmation', 'VERIFIKASI CP KMA 1503')
             ->call('verifyOfficialCpArtifact', (string) $this->version->id)
             ->assertHasNoErrors();
 
@@ -305,9 +309,8 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         });
 
         Livewire::test(CurriculumRegistryManagement::class)
-            ->set('verificationConfirmation', 'VERIFIKASI CP KMA 1503')
             ->call('verifyOfficialCpArtifact', (string) $this->version->id)
-            ->assertHasErrors('verificationConfirmation');
+            ->assertHasErrors('verificationAction');
 
         $source = $this->source->fresh();
         $this->assertSame('METADATA_VERIFIED', $source->verification_status);
@@ -323,6 +326,93 @@ class CurriculumCpArtifactPromotionTest extends TestCase
             'entity_id' => $this->source->id,
             'user_id' => $this->admin->id,
         ]);
+    }
+
+    public function test_missing_official_regulatory_artifacts_remain_pending_without_legacy_urls(): void
+    {
+        foreach ([
+            'Kepdirjen Pendis 9941 Tahun 2025',
+            'Keputusan Kepala BKPDM 020 Tahun 2026',
+        ] as $documentNumber) {
+            $source = CurriculumReferenceSource::query()
+                ->where('document_number', $documentNumber)
+                ->firstOrFail();
+
+            $this->assertSame('PENDING', $source->verification_status);
+            $this->assertSame('', $source->source_uri);
+            $this->assertFalse((bool) data_get($source->metadata, 'artifact_checksum_verified'));
+            $this->assertSame([], data_get($source->metadata, 'verified_scope'));
+            $this->assertStringContainsString('belum ditemukan', mb_strtolower((string) data_get($source->metadata, 'notes')));
+        }
+    }
+
+    public function test_bundled_manifest_without_four_curriculum_components_fails_closed(): void
+    {
+        config(['app.curriculum_cp_trusted_manifest' => null]);
+        $catalogRoot = resource_path('regulatory-catalog');
+        $pdfDirectory = $catalogRoot.'/official';
+        if (!is_dir($pdfDirectory)) {
+            mkdir($pdfDirectory, 0770, true);
+        }
+        $pdfPath = $pdfDirectory.'/kma-1503-tahun-2025.pdf';
+        $manifestPath = $catalogRoot.'/manifest.json';
+        $bytes = 'bundled KMA fixture without curriculum component declaration';
+        file_put_contents($pdfPath, $bytes);
+        file_put_contents($manifestPath, json_encode([
+            'schema_version' => 1,
+            'catalog_id' => 'niskala-cbt-regulatory-catalog',
+            'verification' => ['algorithm' => 'SHA-256', 'hash_scope' => 'Exact uploaded PDF bytes'],
+            'collections' => ['official_instruments' => ['kma-1503-tahun-2025'], 'references' => []],
+            'documents' => [[
+                'id' => 'kma-1503-tahun-2025',
+                'document_class' => 'official_decision',
+                'document_number' => $this->source->document_number,
+                'path' => 'official/kma-1503-tahun-2025.pdf',
+                'media_type' => 'application/pdf',
+                'size_bytes' => strlen($bytes),
+                'sha256' => hash('sha256', $bytes),
+            ]],
+        ], JSON_THROW_ON_ERROR));
+
+        try {
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('Manifest artefak CP belum memuat empat komponen kurikulum wajib.');
+            app(\App\Services\Curriculum\OfficialCpArtifactVerifier::class)->verify($this->source);
+        } finally {
+            @unlink($pdfPath);
+            @unlink($manifestPath);
+            @rmdir($pdfDirectory);
+            @rmdir($catalogRoot);
+        }
+    }
+
+    public function test_clean_install_bootstrap_promotes_only_verified_artifact_and_records_system_actor(): void
+    {
+        $promoted = app(\App\Services\Curriculum\CurriculumArtifactBootstrapVerifier::class)
+            ->verifyAndPromote($this->source);
+
+        $this->assertTrue($promoted);
+        $source = $this->source->fresh();
+        $this->assertSame('ARTIFACT_CHECKSUM_VERIFIED', $source->verification_status);
+        $this->assertSame(hash_file('sha256', $this->artifactPath), $source->checksum_sha256);
+        $this->assertNull($source->verified_by);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'CURRICULUM_CP_ARTIFACT_BOOTSTRAP_VERIFIED',
+            'entity_id' => $this->source->id,
+            'actor_type' => 'SYSTEM',
+            'actor_name_snapshot' => 'NISKALA curriculum clean-install bootstrap',
+        ]);
+
+        $this->assertFalse(app(\App\Services\Curriculum\CurriculumArtifactBootstrapVerifier::class)
+            ->verifyAndPromote($source->fresh()), 'Repeated clean-install seeding must not duplicate successful audit events.');
+        $this->assertSame(1, AuditLog::query()
+            ->where('action', 'CURRICULUM_CP_ARTIFACT_BOOTSTRAP_VERIFIED')
+            ->where('entity_id', $this->source->id)
+            ->count());
+
+        Livewire::test(CurriculumRegistryManagement::class)
+            ->assertDontSee('Verifikasi manual artefak CP (pemulihan)')
+            ->assertDontSee('Jalankan verifikasi ulang dan catat audit');
     }
 
     private function setTrustedManifest(string $digest): void

@@ -24,7 +24,6 @@ class CurriculumRegistryManagement extends Component
     public string $localSubjectCode = '';
     public string $localSubjectName = '';
     public string $localSubjectShortName = '';
-    public string $verificationConfirmation = '';
 
     private function authorizeRegistry(): void
     {
@@ -358,12 +357,6 @@ class CurriculumRegistryManagement extends Component
     {
         $this->authorizeCpArtifactVerification();
 
-        if ($this->verificationConfirmation !== 'VERIFIKASI CP KMA 1503') {
-            throw ValidationException::withMessages([
-                'verificationConfirmation' => 'Ketik VERIFIKASI CP KMA 1503 untuk mengonfirmasi tindakan ini.',
-            ]);
-        }
-
         $version = MultiCurriculumVersion::query()
             ->where('tenant_id', Tenant::SYSTEM_TENANT_ID)
             ->whereKey($versionId)
@@ -448,11 +441,10 @@ class CurriculumRegistryManagement extends Component
             }
 
             throw ValidationException::withMessages([
-                'verificationConfirmation' => 'Verifikasi artefak CP gagal. Status tersimpan tidak diubah; periksa trusted manifest dan arsip aktual.',
+                'verificationAction' => 'Verifikasi artefak CP gagal. Status tersimpan tidak diubah; periksa trusted manifest dan arsip aktual.',
             ]);
         }
 
-        $this->verificationConfirmation = '';
         $this->dispatch('notify', [
             'type' => 'success',
             'message' => 'Artefak CP berhasil diverifikasi. SHA-256: '.$digest,

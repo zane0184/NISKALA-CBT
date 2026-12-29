@@ -7,6 +7,7 @@ use App\Models\MultiCurriculum;
 use App\Models\MultiCurriculumStructure;
 use App\Models\MultiCurriculumVersion;
 use App\Models\Tenant;
+use App\Services\Curriculum\CurriculumArtifactBootstrapVerifier;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -70,6 +71,20 @@ class CurriculumRegistryBootstrapSeeder extends Seeder
                     ],
                 ]
             );
+
+            // Promote KMA only when trusted manifest, exact bytes, SHA-256,
+            // and all four curriculum components pass. Failure stays fail-closed.
+            if (app(CurriculumArtifactBootstrapVerifier::class)->verifyAndPromote($kma)) {
+                $kma->refresh();
+                $version->forceFill([
+                    'verification_status' => 'ARTIFACT_CHECKSUM_VERIFIED',
+                    'verified_at' => $kma->verified_at,
+                    'metadata' => array_replace($version->metadata ?? [], [
+                        'artifact_checksum_verified' => true,
+                        'source_checksum' => $kma->checksum_sha256,
+                    ]),
+                ])->save();
+            }
 
             $upsertNode = function (
                 string $nodeType,

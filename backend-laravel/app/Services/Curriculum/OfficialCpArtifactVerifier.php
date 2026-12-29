@@ -157,6 +157,21 @@ class OfficialCpArtifactVerifier
         }
 
         $document = $matches[0];
+        $components = $document['curriculum_components'] ?? null;
+        if (!is_array($components)) {
+            throw new RuntimeException('Manifest artefak CP belum memuat empat komponen kurikulum wajib.');
+        }
+        $components = array_map(
+            static fn ($component): string => strtoupper(trim((string) $component)),
+            $components
+        );
+        sort($components);
+        $requiredComponents = self::REQUIRED_CURRICULUM_COMPONENTS;
+        sort($requiredComponents);
+        if (count($components) !== count(array_unique($components)) || $components !== $requiredComponents) {
+            throw new RuntimeException('Paket harus memuat kesatuan Kurmer, KBC, Panca Cinta, dan Pembelajaran Mendalam.');
+        }
+
         $documentId = $document['id'] ?? null;
         $relativePath = $document['path'] ?? null;
         $expected = strtolower((string) ($document['sha256'] ?? ''));
