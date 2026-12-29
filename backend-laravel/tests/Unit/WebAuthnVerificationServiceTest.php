@@ -158,12 +158,24 @@ class WebAuthnVerificationServiceTest extends TestCase
     private function coseEcPublicKey(): string
     {
         $details = openssl_pkey_get_details($this->privateKey);
+        $x = $details['ec']['x'];
+        $y = $details['ec']['y'];
+
+        $this->assertLessThanOrEqual(32, strlen($x), 'P-256 X coordinate must fit in 32 bytes.');
+        $this->assertLessThanOrEqual(32, strlen($y), 'P-256 Y coordinate must fit in 32 bytes.');
+
+        $x = str_pad($x, 32, "\x00", STR_PAD_LEFT);
+        $y = str_pad($y, 32, "\x00", STR_PAD_LEFT);
+
+        $this->assertSame(32, strlen($x));
+        $this->assertSame(32, strlen($y));
+
         return self::cborMap([
             [self::cborInt(1), self::cborInt(2)],
             [self::cborInt(3), self::cborInt(-7)],
             [self::cborInt(-1), self::cborInt(1)],
-            [self::cborInt(-2), self::cborBytes($details['ec']['x'])],
-            [self::cborInt(-3), self::cborBytes($details['ec']['y'])],
+            [self::cborInt(-2), self::cborBytes($x)],
+            [self::cborInt(-3), self::cborBytes($y)],
         ]);
     }
 
