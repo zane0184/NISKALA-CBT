@@ -323,6 +323,64 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         ]);
     }
 
+    public function test_missing_official_regulatory_artifacts_remain_pending_without_legacy_urls(): void
+    {
+        foreach ([
+            'Kepdirjen Pendis 9941 Tahun 2025',
+            'Keputusan Kepala BKPDM 020 Tahun 2026',
+        ] as $documentNumber) {
+            $source = CurriculumReferenceSource::query()
+                ->where('document_number', $documentNumber)
+                ->firstOrFail();
+
+            $this->assertSame('PENDING', $source->verification_status);
+            $this->assertNull($source->source_uri);
+            $this->assertFalse((bool) data_get($source->metadata, 'artifact_checksum_verified'));
+            $this->assertSame([], data_get($source->metadata, 'verified_scope'));
+            $this->assertStringContainsString('belum ditemukan', mb_strtolower((string) data_get($source->metadata, 'notes')));
+        }
+    }
+
+    public function test_bundled_manifest_without_four_curriculum_components_fails_closed(): void
+    {
+        config(['app.curriculum_cp_trusted_manifest' => null]);
+        $catalogRoot = resource_path('regulatory-catalog');
+        $pdfDirectory = $catalogRoot.'/official';
+        if (!is_dir($pdfDirectory)) {
+            mkdir($pdfDirectory, 0770, true);
+        }
+        $pdfPath = $pdfDirectory.'/kma-1503-tahun-2025.pdf';
+        $manifestPath = $catalogRoot.'/manifest.json';
+        $bytes = 'bundled KMA fixture without curriculum component declaration';
+        file_put_contents($pdfPath, $bytes);
+        file_put_contents($manifestPath, json_encode([
+            'schema_version' => 1,
+            'catalog_id' => 'niskala-cbt-regulatory-catalog',
+            'verification' => ['algorithm' => 'SHA-256', 'hash_scope' => 'Exact uploaded PDF bytes'],
+            'collections' => ['official_instruments' => ['kma-1503-tahun-2025'], 'references' => []],
+            'documents' => [[
+                'id' => 'kma-1503-tahun-2025',
+                'document_class' => 'official_decision',
+                'document_number' => $this->source->document_number,
+                'path' => 'official/kma-1503-tahun-2025.pdf',
+                'media_type' => 'application/pdf',
+                'size_bytes' => strlen($bytes),
+                'sha256' => hash('sha256', $bytes),
+            ]],
+        ], JSON_THROW_ON_ERROR));
+
+        try {
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('Manifest artefak CP belum memuat empat komponen kurikulum wajib.');
+            app(\App\Services\Curriculum\OfficialCpArtifactVerifier::class)->verify($this->source);
+        } finally {
+            @unlink($pdfPath);
+            @unlink($manifestPath);
+            @rmdir($pdfDirectory);
+            @rmdir($catalogRoot);
+        }
+    }
+
     public function test_clean_install_bootstrap_promotes_only_verified_artifact_and_records_system_actor(): void
     {
         $promoted = app(\App\Services\Curriculum\CurriculumArtifactBootstrapVerifier::class)
