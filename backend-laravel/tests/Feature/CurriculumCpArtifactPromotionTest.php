@@ -404,6 +404,10 @@ class CurriculumCpArtifactPromotionTest extends TestCase
             ->where('action', 'CURRICULUM_CP_ARTIFACT_BOOTSTRAP_VERIFIED')
             ->where('entity_id', $this->source->id)
             ->count());
+
+        Livewire::test(CurriculumRegistryManagement::class)
+            ->assertDontSee('Verifikasi manual artefak CP (pemulihan)')
+            ->assertDontSee('Jalankan verifikasi ulang dan catat audit');
     }
 
     private function setTrustedManifest(string $digest): void

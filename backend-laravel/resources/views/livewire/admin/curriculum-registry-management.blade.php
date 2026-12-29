@@ -51,7 +51,7 @@
         </section>
     @endif
 
-    @if($canVerifyCpArtifact && $kmaVersion?->source && !$runtimeCpVerification['verified'])
+    @if($canVerifyCpArtifact && $kmaVersion?->source && (!$runtimeCpVerification['verified'] || $kmaVersion->source->verification_status !== 'ARTIFACT_CHECKSUM_VERIFIED'))
         <section class="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950">
             <h2 class="font-semibold">Verifikasi manual artefak CP (pemulihan)</h2>
             <p class="mt-1">Jalur pemulihan ini memeriksa ulang trusted manifest dan byte aktual KMA 1503 Tahun 2025. Status hanya dipromosikan setelah SHA-256, empat komponen kurikulum, dan pencatatan audit berhasil.</p>
