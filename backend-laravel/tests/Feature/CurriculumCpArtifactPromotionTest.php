@@ -334,7 +334,7 @@ class CurriculumCpArtifactPromotionTest extends TestCase
                 ->firstOrFail();
 
             $this->assertSame('PENDING', $source->verification_status);
-            $this->assertNull($source->source_uri);
+            $this->assertSame('', $source->source_uri);
             $this->assertFalse((bool) data_get($source->metadata, 'artifact_checksum_verified'));
             $this->assertSame([], data_get($source->metadata, 'verified_scope'));
             $this->assertStringContainsString('belum ditemukan', mb_strtolower((string) data_get($source->metadata, 'notes')));

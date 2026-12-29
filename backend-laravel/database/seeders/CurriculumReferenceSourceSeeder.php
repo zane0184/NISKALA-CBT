@@ -102,7 +102,7 @@ class CurriculumReferenceSourceSeeder extends Seeder
                     'document_version' => '2026-06-23',
                     'published_at' => '2026-06-11',
                     'effective_from' => '2026-06-11',
-                    'source_uri' => null,
+                    'source_uri' => '',
                     'verification_status' => 'PENDING',
                     'metadata' => [
                         'source_kind' => 'official_artifact_pending_release_bundle',
@@ -134,7 +134,7 @@ class CurriculumReferenceSourceSeeder extends Seeder
                     'document_version' => '2025',
                     'published_at' => '2025-11-28',
                     'effective_from' => '2025-11-28',
-                    'source_uri' => null,
+                    'source_uri' => '',
                     'verification_status' => 'PENDING',
                     'metadata' => [
                         'source_kind' => 'official_artifact_pending_release_bundle',
