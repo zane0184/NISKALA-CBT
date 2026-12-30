@@ -31,7 +31,7 @@ final class RegulatoryCatalogManifest
                 || !is_int($document['byte_size'] ?? null)
                 || $document['byte_size'] <= 0
                 || !is_string($document['sha256'] ?? null)
-                || !preg_match('/\\A[a-f0-9]{64}\\z/', $document['sha256'])) {
+                || !preg_match('/\A[a-f0-9]{64}\z/', $document['sha256'])) {
                 throw new RuntimeException('Regulatory document metadata is incomplete or pending.');
             }
 
@@ -54,10 +54,10 @@ final class RegulatoryCatalogManifest
 
             $relativePath = $document['path'];
             if ($relativePath === ''
-                || str_contains($relativePath, "\\0")
+                || str_contains($relativePath, "\0")
                 || str_starts_with($relativePath, '/')
-                || str_contains($relativePath, '\\\\')
-                || preg_match('/\\A[A-Za-z]:/', $relativePath)) {
+                || str_contains($relativePath, '\\')
+                || preg_match('/\A[A-Za-z]:/', $relativePath)) {
                 throw new RuntimeException('Regulatory document path is unsafe.');
             }
 
