@@ -46,6 +46,46 @@ final class RegulatoryCatalogManifestTest extends TestCase
         }
     }
 
+    public function test_repository_catalog_pins_release_metadata_but_remains_pending_until_pdf_bytes_are_committed(): void
+    {
+        $repositoryRoot = dirname(__DIR__, 3);
+        $manifestPath = $repositoryRoot.'/resources/regulatory-catalog/manifest.json';
+        $contents = file_get_contents($manifestPath);
+
+        self::assertNotFalse($contents, 'Repository regulatory catalog manifest must be readable.');
+        $manifest = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
+
+        self::assertSame(1, $manifest['schema_version'] ?? null);
+        self::assertSame('PENDING', $manifest['status'] ?? null);
+
+        $expectedDocuments = [
+            'kepdirjen-pendis-9941-2025' => [
+                'path' => 'resources/regulatory-catalog/documents/kepdirjen-pendis-9941-tahun-2025.pdf',
+                'byte_size' => 867593,
+                'sha256' => '81f64e3fc80f50ceb0128b3a2747bdffcb880650a1a437e0bcc88cb715e4708b',
+            ],
+            'keputusan-kepala-bkpdm-020-2026' => [
+                'path' => 'resources/regulatory-catalog/documents/keputusan-kepala-bkpdm-020-tahun-2026.pdf',
+                'byte_size' => 3524781,
+                'sha256' => '6f7e34d737080c8df0a2be5cd496da9a905c845b00f935210e62f95b217dc8c2',
+            ],
+        ];
+
+        self::assertCount(2, $manifest['documents'] ?? []);
+        foreach ($manifest['documents'] as $document) {
+            $id = $document['id'] ?? '';
+            self::assertArrayHasKey($id, $expectedDocuments);
+            self::assertSame('PENDING', $document['status'] ?? null);
+            self::assertSame($expectedDocuments[$id]['path'], $document['path'] ?? null);
+            self::assertSame($expectedDocuments[$id]['byte_size'], $document['byte_size'] ?? null);
+            self::assertSame($expectedDocuments[$id]['sha256'], $document['sha256'] ?? null);
+            self::assertNull($document['provenance']['source_url'] ?? null);
+            self::assertNull($document['provenance']['retrieved_at'] ?? null);
+            self::assertNull($document['provenance']['verified_by'] ?? null);
+            self::assertFileDoesNotExist($repositoryRoot.'/'.$expectedDocuments[$id]['path']);
+        }
+    }
+
     public function test_valid_bytes_and_sha256_are_accepted_idempotently(): void
     {
         $manifest = $this->verifiedManifest('official.pdf', 'official-pdf-bytes');
