@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Support\\RegulatoryCatalogManifest;
-use PHPUnit\\Framework\\TestCase;
+use App\Support\RegulatoryCatalogManifest;
+use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
 final class RegulatoryCatalogManifestTest extends TestCase
