@@ -101,8 +101,9 @@ jobs:
             awk -v hash="$expected_hash" -v path="$relative_path" '
               {
                 actual_path = $2
-                sub(/^\\*/, "", actual_path)
-                sub(/^NISKALA-CBT-regulatory-catalog\\//, "", actual_path)
+                if (substr(actual_path, 1, 1) == "*") actual_path = substr(actual_path, 2)
+                prefix = "NISKALA-CBT-regulatory-catalog/"
+                if (index(actual_path, prefix) == 1) actual_path = substr(actual_path, length(prefix) + 1)
                 if ($1 == hash && actual_path == path) found++
               }
               END { exit(found == 1 ? 0 : 1) }
