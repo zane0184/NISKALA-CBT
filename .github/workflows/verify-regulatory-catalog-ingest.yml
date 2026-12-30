@@ -114,7 +114,7 @@ jobs:
 
             expected="${BASH_REMATCH[1],,}"
             relative_path="${BASH_REMATCH[2]}"
-            relative_path="${relative_path%"\${relative_path##*[![:space:]]}"}"
+            relative_path="$(printf '%s' "$relative_path" | tr -d '[:space:]')"
             relative_path="${relative_path#NISKALA-CBT-regulatory-catalog/}"
 
             case "$relative_path" in
