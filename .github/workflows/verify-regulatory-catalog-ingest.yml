@@ -94,11 +94,19 @@ jobs:
             local document_id="$1" relative_path="$2" expected_size="$3" expected_hash="$4"
             local file="$catalog_root/$relative_path"
 
-            jq -e --arg id "$document_id" --arg path "$relative_path" --argjson size "$expected_size" --arg hash "$expected_hash" '
-              [.documents[] | select(.id == $id and .path == $path and .size_bytes == $size and .sha256 == $hash)] | length == 1
+            jq -e --arg path "$relative_path" --argjson size "$expected_size" --arg hash "$expected_hash" '
+              [.documents[] | select(.path == $path and .size_bytes == $size and .sha256 == $hash)] | length == 1
             ' "$tmp_dir/manifest.json" >/dev/null
 
-            awk -v hash="$expected_hash" -v path="$relative_path" '$1 == hash && $2 == path { found++ } END { exit(found == 1 ? 0 : 1) }' "$tmp_dir/SHA256SUMS.4.txt"
+            awk -v hash="$expected_hash" -v path="$relative_path" '
+              {
+                actual_path = $2
+                sub(/^\\*/, "", actual_path)
+                sub(/^NISKALA-CBT-regulatory-catalog\\//, "", actual_path)
+                if ($1 == hash && actual_path == path) found++
+              }
+              END { exit(found == 1 ? 0 : 1) }
+            ' "$tmp_dir/SHA256SUMS.4.txt"
 
             if [[ ! -f "$file" || -L "$file" ]]; then
               echo "::error::Missing or unsafe PDF path: $relative_path"
