@@ -26,6 +26,7 @@ class CurriculumReferenceSourceSeeder extends Seeder
                     'verification_status' => 'METADATA_VERIFIED',
                     'metadata' => [
                         'source_kind' => 'official_government_pdf',
+                        'regulatory_catalog_document_id' => 'kma-1503-tahun-2025',
                         'verified_scope' => ['madrasah_implementation', 'phase_mi', 'panca_cinta', 'deep_learning'],
                         'artifact_checksum_verified' => false,
                         'notes' => 'KMA 1503/2025 mengintegrasikan Pembelajaran Mendalam dan Kurikulum Berbasis Cinta. Fase A MI kelas I-II, B kelas III-IV, C kelas V-VI.',
@@ -42,6 +43,7 @@ class CurriculumReferenceSourceSeeder extends Seeder
                     'verification_status' => 'METADATA_VERIFIED',
                     'metadata' => [
                         'source_kind' => 'official_kemenag_pdf',
+                        'regulatory_catalog_document_id' => 'kepdirjen-pendis-6077-tahun-2025',
                         'verified_scope' => ['panca_cinta', 'cp_kbc_crosswalk_madrasah'],
                         'artifact_checksum_verified' => false,
                         'notes' => 'Lima topik: Cinta Allah dan Rasul-Nya; Cinta Ilmu; Cinta Lingkungan; Cinta Diri dan Sesama Manusia; Cinta Tanah Air.',
@@ -58,6 +60,7 @@ class CurriculumReferenceSourceSeeder extends Seeder
                     'verification_status' => 'METADATA_VERIFIED',
                     'metadata' => [
                         'source_kind' => 'official_regulation_registry',
+                        'regulatory_catalog_document_id' => 'permendikdasmen-10-tahun-2025',
                         'verified_scope' => ['eight_graduate_profile_dimensions'],
                         'artifact_checksum_verified' => false,
                         'notes' => 'Pasal 4 menetapkan delapan dimensi profil lulusan.',
@@ -74,6 +77,7 @@ class CurriculumReferenceSourceSeeder extends Seeder
                     'verification_status' => 'METADATA_VERIFIED',
                     'metadata' => [
                         'source_kind' => 'official_government_pdf',
+                        'regulatory_catalog_document_id' => 'kepmendikdasmen-126-p-2025-pembelajaran-mendalam',
                         'verified_scope' => ['deep_learning_principles', 'learning_experiences', 'learning_framework'],
                         'artifact_checksum_verified' => false,
                         'notes' => 'Pendekatan Pembelajaran Mendalam; prinsip memuliakan, berkesadaran, bermakna, menggembirakan; olah pikir, hati, rasa, raga.',
@@ -90,6 +94,7 @@ class CurriculumReferenceSourceSeeder extends Seeder
                     'verification_status' => 'METADATA_VERIFIED',
                     'metadata' => [
                         'source_kind' => 'official_government_pdf',
+                        'regulatory_catalog_document_id' => 'keputusan-kepala-bskap-046-h-kr-2025',
                         'verified_scope' => ['general_subject_cp'],
                         'artifact_checksum_verified' => false,
                         'notes' => 'Untuk Pendidikan Agama dan Budi Pekerti, catat perubahan terbatas Keputusan Kepala BKPDM 020 Tahun 2026.',
@@ -106,6 +111,7 @@ class CurriculumReferenceSourceSeeder extends Seeder
                     'verification_status' => 'PENDING',
                     'metadata' => [
                         'source_kind' => 'official_artifact_pending_release_bundle',
+                        'regulatory_catalog_document_id' => 'keputusan-kepala-bkpdm-020-tahun-2026',
                         'verified_scope' => [],
                         'artifact_checksum_verified' => false,
                         'notes' => 'Artefak PDF resmi dan checksum belum ditemukan pada tree repository baseline. Sumber salinan pihak ketiga sebelumnya sengaja dihapus; status tetap PENDING sampai paket rilis menyediakan PDF resmi dan manifest yang cocok.',
@@ -138,6 +144,7 @@ class CurriculumReferenceSourceSeeder extends Seeder
                     'verification_status' => 'PENDING',
                     'metadata' => [
                         'source_kind' => 'official_artifact_pending_release_bundle',
+                        'regulatory_catalog_document_id' => 'kepdirjen-pendis-9941-tahun-2025',
                         'verified_scope' => [],
                         'artifact_checksum_verified' => false,
                         'notes' => 'Artefak PDF resmi dan checksum belum ditemukan pada tree repository baseline. Sumber salinan pihak ketiga sebelumnya sengaja dihapus; status tetap PENDING sampai paket rilis menyediakan PDF resmi dan manifest yang cocok.',
