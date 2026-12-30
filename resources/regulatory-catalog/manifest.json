@@ -10,14 +10,14 @@
       "number": "9941",
       "year": 2025,
       "status": "PENDING",
-      "path": null,
-      "byte_size": null,
-      "sha256": null,
+      "path": "resources/regulatory-catalog/documents/kepdirjen-pendis-9941-tahun-2025.pdf",
+      "byte_size": 867593,
+      "sha256": "81f64e3fc80f50ceb0128b3a2747bdffcb880650a1a437e0bcc88cb715e4708b",
       "provenance": {
         "source_url": null,
         "retrieved_at": null,
         "verified_by": null,
-        "notes": "Menunggu PDF resmi yang dapat diverifikasi dan dimasukkan ke repository."
+        "notes": "Byte size dan SHA-256 referensi Draft Release; status tetap PENDING sampai PDF aktual tersedia di repository dan lolos validator."
       }
     },
     {
@@ -27,14 +27,14 @@
       "number": "020",
       "year": 2026,
       "status": "PENDING",
-      "path": null,
-      "byte_size": null,
-      "sha256": null,
+      "path": "resources/regulatory-catalog/documents/keputusan-kepala-bkpdm-020-tahun-2026.pdf",
+      "byte_size": 3524781,
+      "sha256": "6f7e34d737080c8df0a2be5cd496da9a905c845b00f935210e62f95b217dc8c2",
       "provenance": {
         "source_url": null,
         "retrieved_at": null,
         "verified_by": null,
-        "notes": "Menunggu PDF resmi yang dapat diverifikasi dan dimasukkan ke repository."
+        "notes": "Byte size dan SHA-256 referensi Draft Release; status tetap PENDING sampai PDF aktual tersedia di repository dan lolos validator."
       }
     }
   ]
