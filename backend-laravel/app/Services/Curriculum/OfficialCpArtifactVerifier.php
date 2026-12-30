@@ -7,13 +7,6 @@ use RuntimeException;
 
 class OfficialCpArtifactVerifier
 {
-    private const REQUIRED_CURRICULUM_COMPONENTS = [
-        'KURMER',
-        'KBC',
-        'PANCA_CINTA',
-        'PEMBELAJARAN_MENDALAM',
-    ];
-
     public function verify(CurriculumReferenceSource $source): string
     {
         if (!in_array($source->verification_status, ['METADATA_VERIFIED', 'ARTIFACT_CHECKSUM_VERIFIED'], true)) {
@@ -48,23 +41,13 @@ class OfficialCpArtifactVerifier
         $trusted = $manifest[$identity] ?? null;
 
         if (!is_array($trusted)
-            || !isset($trusted['sha256'], $trusted['archive_path'], $trusted['curriculum_components'])
+            || !isset($trusted['sha256'], $trusted['archive_path'], $trusted['byte_size'], $trusted['curriculum_components'])
             || !is_string($trusted['sha256'])
             || !is_string($trusted['archive_path'])
+            || !is_int($trusted['byte_size'])
+            || $trusted['byte_size'] <= 0
             || !is_array($trusted['curriculum_components'])) {
             throw new RuntimeException('Identitas, provenance, atau kesatuan kurikulum tidak memiliki entri manifest tepercaya.');
-        }
-
-        $components = array_map(
-            static fn ($component): string => strtoupper(trim((string) $component)),
-            $trusted['curriculum_components']
-        );
-        sort($components);
-        $requiredComponents = self::REQUIRED_CURRICULUM_COMPONENTS;
-        sort($requiredComponents);
-
-        if (count($components) !== count(array_unique($components)) || $components !== $requiredComponents) {
-            throw new RuntimeException('Paket harus memuat kesatuan Kurmer, KBC, Panca Cinta, dan Pembelajaran Mendalam.');
         }
 
         $expected = strtolower(trim($trusted['sha256']));
@@ -102,7 +85,8 @@ class OfficialCpArtifactVerifier
         if ($resolvedPath === false
             || !str_starts_with($resolvedPath, $storageRoot . DIRECTORY_SEPARATOR)
             || !is_file($resolvedPath)
-            || !is_readable($resolvedPath)) {
+            || !is_readable($resolvedPath)
+            || filesize($resolvedPath) !== $trusted['byte_size']) {
             throw new RuntimeException('Artefak CP harus berupa file reguler yang dapat dibaca di dalam storage/app.');
         }
 
@@ -137,42 +121,22 @@ class OfficialCpArtifactVerifier
             throw new RuntimeException('Trusted CP artifact manifest tidak valid.');
         }
 
-        $normalizeDocumentNumber = static function (string $number): string {
-            $number = trim($number);
-            $number = preg_replace('/\\AKMA\\s+/i', '', $number) ?? $number;
+        $documentId = $source->metadata['regulatory_catalog_document_id'] ?? null;
+        if (!is_string($documentId) || trim($documentId) === '') {
+            throw new RuntimeException('Sumber CP belum memiliki pemetaan ID dokumen katalog resmi.');
+        }
 
-            return mb_strtolower(preg_replace('/\\s+/u', ' ', $number) ?? $number);
-        };
-        $sourceDocumentNumber = $normalizeDocumentNumber((string) $source->document_number);
         $matches = array_values(array_filter(
             $manifest['documents'],
             static fn ($document): bool => is_array($document)
-                && in_array($document['document_class'] ?? null, ['official_decision', 'official_regulation'], true)
-                && is_string($document['document_number'] ?? null)
-                && $normalizeDocumentNumber($document['document_number']) === $sourceDocumentNumber
+                && ($document['id'] ?? null) === $documentId
         ));
 
         if (count($matches) !== 1) {
-            throw new RuntimeException('Trusted CP artifact manifest tidak valid.');
+            throw new RuntimeException('ID dokumen sumber tidak ditemukan secara unik dalam katalog resmi.');
         }
 
         $document = $matches[0];
-        $components = $document['curriculum_components'] ?? null;
-        if (!is_array($components)) {
-            throw new RuntimeException('Manifest artefak CP belum memuat empat komponen kurikulum wajib.');
-        }
-        $components = array_map(
-            static fn ($component): string => strtoupper(trim((string) $component)),
-            $components
-        );
-        sort($components);
-        $requiredComponents = self::REQUIRED_CURRICULUM_COMPONENTS;
-        sort($requiredComponents);
-        if (count($components) !== count(array_unique($components)) || $components !== $requiredComponents) {
-            throw new RuntimeException('Paket harus memuat kesatuan Kurmer, KBC, Panca Cinta, dan Pembelajaran Mendalam.');
-        }
-
-        $documentId = $document['id'] ?? null;
         $relativePath = $document['path'] ?? null;
         $expected = strtolower((string) ($document['sha256'] ?? ''));
         $expectedSize = $document['size_bytes'] ?? null;
