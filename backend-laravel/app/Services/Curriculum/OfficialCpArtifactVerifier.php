@@ -50,6 +50,17 @@ class OfficialCpArtifactVerifier
             throw new RuntimeException('Identitas, provenance, atau kesatuan kurikulum tidak memiliki entri manifest tepercaya.');
         }
 
+        $components = array_map(
+            static fn ($component): string => strtoupper(trim((string) $component)),
+            $trusted['curriculum_components']
+        );
+        sort($components);
+        $requiredComponents = ['KBC', 'KURMER', 'PANCA_CINTA', 'PEMBELAJARAN_MENDALAM'];
+        sort($requiredComponents);
+        if (count($components) !== count(array_unique($components)) || $components !== $requiredComponents) {
+            throw new RuntimeException('Paket harus memuat kesatuan Kurmer, KBC, Panca Cinta, dan Pembelajaran Mendalam.');
+        }
+
         $expected = strtolower(trim($trusted['sha256']));
         if (preg_match('/\\A[a-f0-9]{64}\\z/', $expected) !== 1) {
             throw new RuntimeException('Checksum tepercaya harus berupa 64 karakter hexadecimal.');
