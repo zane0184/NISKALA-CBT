@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
-namespace App\Support;
+namespace App\\Support;
 
+use DateTimeImmutable;
 use RuntimeException;
+use Throwable;
 
 final class RegulatoryCatalogManifest
 {
@@ -29,16 +31,33 @@ final class RegulatoryCatalogManifest
                 || !is_int($document['byte_size'] ?? null)
                 || $document['byte_size'] <= 0
                 || !is_string($document['sha256'] ?? null)
-                || !preg_match('/\A[a-f0-9]{64}\z/', $document['sha256'])) {
+                || !preg_match('/\\A[a-f0-9]{64}\\z/', $document['sha256'])) {
                 throw new RuntimeException('Regulatory document metadata is incomplete or pending.');
+            }
+
+            $provenance = $document['provenance'] ?? null;
+            if (!is_array($provenance)
+                || !is_string($provenance['source_url'] ?? null)
+                || filter_var($provenance['source_url'], FILTER_VALIDATE_URL) === false
+                || strtolower((string) parse_url($provenance['source_url'], PHP_URL_SCHEME)) !== 'https'
+                || !is_string($provenance['retrieved_at'] ?? null)
+                || !is_string($provenance['verified_by'] ?? null)
+                || trim($provenance['verified_by']) === '') {
+                throw new RuntimeException('Regulatory document provenance is incomplete or invalid.');
+            }
+
+            try {
+                new DateTimeImmutable($provenance['retrieved_at']);
+            } catch (Throwable) {
+                throw new RuntimeException('Regulatory document retrieval timestamp is invalid.');
             }
 
             $relativePath = $document['path'];
             if ($relativePath === ''
-                || str_contains($relativePath, "\0")
+                || str_contains($relativePath, "\\0")
                 || str_starts_with($relativePath, '/')
-                || str_contains($relativePath, '\\')
-                || preg_match('/\A[A-Za-z]:/', $relativePath)) {
+                || str_contains($relativePath, '\\\\')
+                || preg_match('/\\A[A-Za-z]:/', $relativePath)) {
                 throw new RuntimeException('Regulatory document path is unsafe.');
             }
 
