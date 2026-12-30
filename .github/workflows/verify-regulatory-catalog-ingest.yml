@@ -1,0 +1,118 @@
+name: Verify Draft Regulatory Catalog Ingest
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-regulatory-pdfs:
+    name: Verify exact bytes from Draft Release 497562702
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download and verify release metadata and PDF bytes
+        env:
+          REGULATORY_RELEASE_TOKEN: ${{ secrets.REGULATORY_RELEASE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+
+          if [[ -z "${REGULATORY_RELEASE_TOKEN:-}" ]]; then
+            echo "::error::REGULATORY_RELEASE_TOKEN is unavailable; refusing unverified ingest."
+            exit 1
+          fi
+
+          api="https://api.github.com/repos/${GITHUB_REPOSITORY}"
+          tmp_dir="$(mktemp -d)"
+          trap 'rm -rf "$tmp_dir"' EXIT
+          headers=(-H "Authorization: Bearer ${REGULATORY_RELEASE_TOKEN}" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
+
+          curl --fail --location --silent --show-error --retry 3 "${headers[@]}" \
+            "$api/releases/497562702" -o "$tmp_dir/release.json"
+
+          jq -e '
+            .id == 497562702 and
+            .name == "Draft Katalog PDF Regulasi" and
+            .tag_name == "cp-catalog-draft-1" and
+            .draft == true and
+            .published_at == null
+          ' "$tmp_dir/release.json" >/dev/null
+
+          verify_asset_metadata() {
+            local name="$1" id="$2" size="$3" digest="$4"
+            jq -e --arg name "$name" --argjson id "$id" --argjson size "$size" --arg digest "sha256:$digest" '
+              [.assets[] | select(.name == $name and .id == $id and .size == $size and .digest == $digest)] | length == 1
+            ' "$tmp_dir/release.json" >/dev/null
+          }
+
+          verify_asset_metadata "manifest.json" 941887160 7402 "04db3b1e9bd8d981afe96b244acdbe45283cdf9f96c34d29a2b6329cfb6829e2"
+          verify_asset_metadata "SHA256SUMS.4.txt" 941885647 1032 "289d0115af2fc5811af8ede3b46c33b3ce20a3f169cd14204f6406cd9655f04a"
+          verify_asset_metadata "NISKALA-CBT-regulatory-catalog-upload.zip" 941883886 40891410 "19088decf58dff33a3cd2cc4dc847ef9500fba7365d28afd6349c9167b1bf821"
+
+          download_asset() {
+            local id="$1" output="$2"
+            curl --fail --location --silent --show-error --retry 3 \
+              -H "Authorization: Bearer ${REGULATORY_RELEASE_TOKEN}" \
+              -H "Accept: application/octet-stream" \
+              "$api/releases/assets/$id" -o "$tmp_dir/$output"
+          }
+
+          download_asset 941887160 manifest.json
+          download_asset 941885647 SHA256SUMS.4.txt
+          download_asset 941883886 regulatory-catalog.zip
+
+          verify_download() {
+            local file="$1" size="$2" digest="$3"
+            [[ "$(wc -c < "$tmp_dir/$file" | tr -d ' ')" == "$size" ]]
+            [[ "$(sha256sum "$tmp_dir/$file" | cut -d ' ' -f 1)" == "$digest" ]]
+          }
+
+          verify_download manifest.json 7402 "04db3b1e9bd8d981afe96b244acdbe45283cdf9f96c34d29a2b6329cfb6829e2"
+          verify_download SHA256SUMS.4.txt 1032 "289d0115af2fc5811af8ede3b46c33b3ce20a3f169cd14204f6406cd9655f04a"
+          verify_download regulatory-catalog.zip 40891410 "19088decf58dff33a3cd2cc4dc847ef9500fba7365d28afd6349c9167b1bf821"
+
+          unzip -tq "$tmp_dir/regulatory-catalog.zip"
+          mkdir "$tmp_dir/extracted"
+          unzip -q "$tmp_dir/regulatory-catalog.zip" -d "$tmp_dir/extracted"
+          catalog_root="$tmp_dir/extracted/NISKALA-CBT-regulatory-catalog"
+
+          test -s "$catalog_root/manifest.json"
+          cmp "$tmp_dir/manifest.json" "$catalog_root/manifest.json"
+          test -s "$tmp_dir/SHA256SUMS.txt"
+
+          verify_pdf() {
+            local document_id="$1" relative_path="$2" expected_size="$3" expected_hash="$4"
+            local file="$catalog_root/$relative_path"
+
+            jq -e --arg id "$document_id" --arg path "$relative_path" --argjson size "$expected_size" --arg hash "$expected_hash" '
+              [.documents[] | select(.id == $id and .path == $path and .size_bytes == $size and .sha256 == $hash)] | length == 1
+            ' "$tmp_dir/manifest.json" >/dev/null
+
+            awk -v hash="$expected_hash" -v path="$relative_path" '$1 == hash && $2 == path { found++ } END { exit(found == 1 ? 0 : 1) }' "$tmp_dir/SHA256SUMS.4.txt"
+
+            if [[ ! -f "$file" || -L "$file" ]]; then
+              echo "::error::Missing or unsafe PDF path: $relative_path"
+              exit 1
+            fi
+
+            [[ "$(wc -c < "$file" | tr -d ' ')" == "$expected_size" ]]
+            [[ "$(sha256sum "$file" | cut -d ' ' -f 1)" == "$expected_hash" ]]
+            head -c 5 "$file" | grep -q '^%PDF-'
+            printf 'PASS %s size=%s sha256=%s\n' "$document_id" "$expected_size" "$expected_hash"
+          }
+
+          verify_pdf "kepdirjen-pendis-9941-tahun-2025" "official/kepdirjen-pendis-9941-tahun-2025.pdf" 867593 "81f64e3fc80f50ceb0128b3a2747bdffcb880650a1a437e0bcc88cb715e4708b"
+          verify_pdf "keputusan-kepala-bkpdm-020-tahun-2026" "official/keputusan-kepala-bkpdm-020-tahun-2026.pdf" 3524781 "6f7e34d737080c8df0a2be5cd496da9a905c845b00f935210e62f95b217dc8c2"
+
+          echo "Both official PDF byte streams match the release manifest and SHA256SUMS.4.txt."
+          echo "No ZIP/PDF is uploaded, committed, or copied outside this temporary runner directory."
