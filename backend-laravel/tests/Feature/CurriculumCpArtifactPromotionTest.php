@@ -346,7 +346,7 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         }
     }
 
-    public function test_bundled_manifest_without_four_curriculum_components_fails_closed(): void
+    public function test_bundled_manifest_without_per_document_curriculum_components_verifies_exact_pdf_bytes(): void
     {
         config(['app.curriculum_cp_trusted_manifest' => null]);
         $catalogRoot = resource_path('regulatory-catalog');
@@ -375,9 +375,10 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         ], JSON_THROW_ON_ERROR));
 
         try {
-            $this->expectException(RuntimeException::class);
-            $this->expectExceptionMessage('Manifest artefak CP belum memuat empat komponen kurikulum wajib.');
-            app(\App\Services\Curriculum\OfficialCpArtifactVerifier::class)->verify($this->source);
+            $this->assertSame(
+                hash('sha256', $bytes),
+                app(\App\Services\Curriculum\OfficialCpArtifactVerifier::class)->verify($this->source)
+            );
         } finally {
             @unlink($pdfPath);
             @unlink($manifestPath);
@@ -422,6 +423,7 @@ class CurriculumCpArtifactPromotionTest extends TestCase
                 'Kementerian Agama Republik Indonesia|KMA 1503 Tahun 2025|2025-09-22' => [
                     'sha256' => $digest,
                     'archive_path' => $this->relativePath,
+                    'byte_size' => filesize($this->artifactPath),
                     'curriculum_components' => ['KURMER', 'KBC', 'PANCA_CINTA', 'PEMBELAJARAN_MENDALAM'],
                 ],
             ], JSON_THROW_ON_ERROR),
