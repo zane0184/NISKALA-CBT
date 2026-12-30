@@ -377,7 +377,7 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         try {
             $this->assertSame(
                 hash('sha256', $bytes),
-                app(\\App\\Services\\Curriculum\\OfficialCpArtifactVerifier::class)->verify($this->source)
+                app(\App\Services\Curriculum\OfficialCpArtifactVerifier::class)->verify($this->source)
             );
         } finally {
             @unlink($pdfPath);
