@@ -29,6 +29,9 @@ class CurriculumCpArtifactPromotionTest extends TestCase
     private string $artifactPath;
     private string $relativePath;
     private string $tenantId;
+    private string $repositoryRoot;
+    private string $catalogManifestPath;
+    private string $catalogArtifactPath;
 
     protected function setUp(): void
     {
@@ -74,6 +77,9 @@ class CurriculumCpArtifactPromotionTest extends TestCase
             'verified_by' => null,
         ])->save();
 
+        $this->repositoryRoot = storage_path('framework/testing/curriculum-cp-catalog-'.uniqid('', true));
+        config(['app.regulatory_catalog_repository_root' => $this->repositoryRoot]);
+        $this->writeCatalogFixture((string) file_get_contents($this->artifactPath));
         $this->setTrustedManifest(hash_file('sha256', $this->artifactPath));
     }
 
@@ -82,8 +88,8 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         if (isset($this->artifactPath) && is_file($this->artifactPath)) {
             @unlink($this->artifactPath);
         }
-        config(['app.curriculum_cp_trusted_manifest' => null]);
-
+        $this->removeTree($this->repositoryRoot ?? '');
+        config(['app.curriculum_cp_trusted_manifest' => null, 'app.regulatory_catalog_repository_root' => null]);
         parent::tearDown();
     }
 
@@ -102,40 +108,9 @@ class CurriculumCpArtifactPromotionTest extends TestCase
     public function test_bundled_catalog_manifest_verifies_official_pdf_when_configured_manifest_is_empty(): void
     {
         config(['app.curriculum_cp_trusted_manifest' => null]);
-        $catalogRoot = resource_path('regulatory-catalog');
-        $pdfDirectory = $catalogRoot.'/official';
-        if (!is_dir($pdfDirectory)) {
-            mkdir($pdfDirectory, 0770, true);
-        }
-        $pdfPath = $pdfDirectory.'/kma-1503-tahun-2025.pdf';
-        $manifestPath = $catalogRoot.'/manifest.json';
         $bytes = 'bundled official KMA 1503 PDF fixture';
-        file_put_contents($pdfPath, $bytes);
-        file_put_contents($manifestPath, json_encode([
-            'schema_version' => 1,
-            'catalog_id' => 'niskala-cbt-regulatory-catalog',
-            'verification' => ['algorithm' => 'SHA-256', 'hash_scope' => 'Exact uploaded PDF bytes'],
-            'collections' => ['official_instruments' => ['kma-1503-tahun-2025'], 'references' => []],
-            'documents' => [[
-                'id' => 'kma-1503-tahun-2025',
-                'document_class' => 'official_decision',
-                'document_number' => $this->source->document_number,
-                'path' => 'official/kma-1503-tahun-2025.pdf',
-                'media_type' => 'application/pdf',
-                'curriculum_components' => ['KURMER', 'KBC', 'PANCA_CINTA', 'PEMBELAJARAN_MENDALAM'],
-                'size_bytes' => strlen($bytes),
-                'sha256' => hash('sha256', $bytes),
-            ]],
-        ], JSON_THROW_ON_ERROR));
-
-        try {
-            $this->assertSame(hash('sha256', $bytes), app(\App\Services\Curriculum\OfficialCpArtifactVerifier::class)->verify($this->source));
-        } finally {
-            @unlink($pdfPath);
-            @unlink($manifestPath);
-            @rmdir($pdfDirectory);
-            @rmdir($catalogRoot);
-        }
+        $this->writeCatalogFixture($bytes);
+        $this->assertSame(hash('sha256', $bytes), app(\App\Services\Curriculum\OfficialCpArtifactVerifier::class)->verify($this->source));
     }
 
     public function test_malformed_manifest_exposes_safe_diagnostic_without_raw_exception(): void
@@ -154,21 +129,10 @@ class CurriculumCpArtifactPromotionTest extends TestCase
     public function test_invalid_bundled_catalog_manifest_fails_closed(): void
     {
         config(['app.curriculum_cp_trusted_manifest' => null]);
-        $catalogRoot = resource_path('regulatory-catalog');
-        if (!is_dir($catalogRoot)) {
-            mkdir($catalogRoot, 0770, true);
-        }
-        $manifestPath = $catalogRoot.'/manifest.json';
-        file_put_contents($manifestPath, '{"schema_version":999}');
-
-        try {
-            $this->expectException(RuntimeException::class);
-            $this->expectExceptionMessage('Trusted CP artifact manifest tidak valid.');
-            app(\App\Services\Curriculum\OfficialCpArtifactVerifier::class)->verify($this->source);
-        } finally {
-            @unlink($manifestPath);
-            @rmdir($catalogRoot);
-        }
+        file_put_contents($this->catalogManifestPath, '{"schema_version":999}');
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Regulatory catalog contract is invalid.');
+        app(\App\Services\Curriculum\OfficialCpArtifactVerifier::class)->verify($this->source);
     }
 
     public function test_missing_artifact_exposes_safe_diagnostic_and_does_not_promote_status(): void
@@ -349,42 +313,9 @@ class CurriculumCpArtifactPromotionTest extends TestCase
     public function test_bundled_manifest_without_per_document_curriculum_components_verifies_exact_pdf_bytes(): void
     {
         config(['app.curriculum_cp_trusted_manifest' => null]);
-        $catalogRoot = resource_path('regulatory-catalog');
-        $pdfDirectory = $catalogRoot.'/official';
-        if (!is_dir($pdfDirectory)) {
-            mkdir($pdfDirectory, 0770, true);
-        }
-        $pdfPath = $pdfDirectory.'/kma-1503-tahun-2025.pdf';
-        $manifestPath = $catalogRoot.'/manifest.json';
         $bytes = 'bundled KMA fixture without curriculum component declaration';
-        file_put_contents($pdfPath, $bytes);
-        file_put_contents($manifestPath, json_encode([
-            'schema_version' => 1,
-            'catalog_id' => 'niskala-cbt-regulatory-catalog',
-            'verification' => ['algorithm' => 'SHA-256', 'hash_scope' => 'Exact uploaded PDF bytes'],
-            'collections' => ['official_instruments' => ['kma-1503-tahun-2025'], 'references' => []],
-            'documents' => [[
-                'id' => 'kma-1503-tahun-2025',
-                'document_class' => 'official_decision',
-                'document_number' => $this->source->document_number,
-                'path' => 'official/kma-1503-tahun-2025.pdf',
-                'media_type' => 'application/pdf',
-                'size_bytes' => strlen($bytes),
-                'sha256' => hash('sha256', $bytes),
-            ]],
-        ], JSON_THROW_ON_ERROR));
-
-        try {
-            $this->assertSame(
-                hash('sha256', $bytes),
-                app(\App\Services\Curriculum\OfficialCpArtifactVerifier::class)->verify($this->source)
-            );
-        } finally {
-            @unlink($pdfPath);
-            @unlink($manifestPath);
-            @rmdir($pdfDirectory);
-            @rmdir($catalogRoot);
-        }
+        $this->writeCatalogFixture($bytes);
+        $this->assertSame(hash('sha256', $bytes), app(\App\Services\Curriculum\OfficialCpArtifactVerifier::class)->verify($this->source));
     }
 
     public function test_clean_install_bootstrap_promotes_only_verified_artifact_and_records_system_actor(): void
@@ -416,6 +347,37 @@ class CurriculumCpArtifactPromotionTest extends TestCase
             ->assertDontSee('Jalankan verifikasi ulang dan catat audit');
     }
 
+    private function writeCatalogFixture(string $bytes): void
+    {
+        $catalogRoot = $this->repositoryRoot.'/resources/regulatory-catalog';
+        $documentsDirectory = $catalogRoot.'/documents';
+        if (!is_dir($documentsDirectory)) {
+            mkdir($documentsDirectory, 0770, true);
+        }
+        $this->catalogArtifactPath = $documentsDirectory.'/kma-1503-tahun-2025.pdf';
+        $this->catalogManifestPath = $catalogRoot.'/manifest.json';
+        file_put_contents($this->catalogArtifactPath, $bytes);
+        file_put_contents($this->catalogManifestPath, json_encode([
+            'schema_version' => 2,
+            'catalog_id' => 'niskala-regulatory-catalog',
+            'status' => 'PENDING',
+            'documents' => [[
+                'id' => 'kma-1503-2025',
+                'document_type' => 'OFFICIAL_INSTRUMENT',
+                'status' => 'PENDING',
+                'path' => 'documents/kma-1503-tahun-2025.pdf',
+                'byte_size' => strlen($bytes),
+                'sha256' => hash('sha256', $bytes),
+                'media_type' => 'application/pdf',
+                'provenance' => [
+                    'source_url' => 'https://example.test/kma-1503.pdf',
+                    'retrieved_at' => '2026-12-30T10:00:00+07:00',
+                    'verified_by' => 'feature-test-fixture',
+                ],
+            ]],
+        ], JSON_THROW_ON_ERROR));
+    }
+
     private function setTrustedManifest(string $digest): void
     {
         config([
@@ -428,5 +390,27 @@ class CurriculumCpArtifactPromotionTest extends TestCase
                 ],
             ], JSON_THROW_ON_ERROR),
         ]);
+        $manifest = json_decode((string) file_get_contents($this->catalogManifestPath), true, 512, JSON_THROW_ON_ERROR);
+        $manifest['documents'][0]['sha256'] = $digest;
+        file_put_contents($this->catalogManifestPath, json_encode($manifest, JSON_THROW_ON_ERROR));
+    }
+
+    private function removeTree(string $path): void
+    {
+        if ($path === '' || is_link($path) || is_file($path)) {
+            if ($path !== '') {
+                @unlink($path);
+            }
+            return;
+        }
+        if (!is_dir($path)) {
+            return;
+        }
+        foreach (scandir($path) ?: [] as $entry) {
+            if ($entry !== '.' && $entry !== '..') {
+                $this->removeTree($path.'/'.$entry);
+            }
+        }
+        @rmdir($path);
     }
 }

@@ -22,7 +22,12 @@ final class OfficialCpArtifactVerifier
             throw new RuntimeException('Sumber CP belum memiliki pemetaan ID dokumen katalog resmi.');
         }
 
-        $manifestPath = resource_path('regulatory-catalog/manifest.json');
+        $repositoryRoot = config('app.regulatory_catalog_repository_root');
+        if (!is_string($repositoryRoot) || trim($repositoryRoot) === '') {
+            $repositoryRoot = dirname(base_path());
+        }
+        $repositoryRoot = rtrim($repositoryRoot, DIRECTORY_SEPARATOR);
+        $manifestPath = $repositoryRoot.DIRECTORY_SEPARATOR.'resources'.DIRECTORY_SEPARATOR.'regulatory-catalog'.DIRECTORY_SEPARATOR.'manifest.json';
         if (!is_file($manifestPath) || !is_readable($manifestPath) || filesize($manifestPath) === 0) {
             throw new RuntimeException('Trusted regulatory catalog manifest tidak tersedia.');
         }
@@ -38,7 +43,7 @@ final class OfficialCpArtifactVerifier
         return RegulatoryCatalogManifest::verifyDocument(
             $manifest,
             $documentId,
-            base_path(),
+            $repositoryRoot,
             'OFFICIAL_INSTRUMENT'
         );
     }
