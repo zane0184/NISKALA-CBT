@@ -19,7 +19,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download and verify release metadata and PDF bytes
+      - name: Download and verify release metadata and all PDF bytes
         env:
           REGULATORY_RELEASE_TOKEN: ${{ secrets.REGULATORY_RELEASE_TOKEN }}
         shell: bash
@@ -88,40 +88,107 @@ jobs:
 
           test -s "$catalog_root/manifest.json"
           cmp "$tmp_dir/manifest.json" "$catalog_root/manifest.json"
-          test -s "$tmp_dir/SHA256SUMS.txt"
+          test -s "$catalog_root/SHA256SUMS.txt"
 
-          verify_pdf() {
-            local document_id="$1" relative_path="$2" expected_size="$3" expected_hash="$4"
-            local file="$catalog_root/$relative_path"
+          jq -e '
+            .schema_version == 1 and
+            .catalog_id == "niskala-cbt-regulatory-catalog" and
+            .verification.algorithm == "SHA-256" and
+            .verification.hash_scope == "Exact uploaded PDF bytes" and
+            (.documents | length) == 9 and
+            (.collections.official_instruments | length) == 7 and
+            (.collections.references | length) == 2 and
+            ([.documents[].document_class] | sort | . == ["official_decision","official_decision","official_decision","official_decision","official_decision","official_decision","official_regulation","press_release","reference_guidance"])
+          ' "$tmp_dir/manifest.json" >/dev/null
 
-            jq -e --arg path "$relative_path" --argjson size "$expected_size" --arg hash "$expected_hash" '
-              [.documents[] | select(.path == $path and .size_bytes == $size and .sha256 == $hash)] | length == 1
-            ' "$tmp_dir/manifest.json" >/dev/null
+          declare -A checksum_by_path=()
+          checksum_count=0
+          while IFS= read -r line || [[ -n "$line" ]]; do
+            line="${line%$'\r'}"
+            [[ -z "${line//[[:space:]]/}" ]] && continue
 
-            awk -v hash="$expected_hash" -v path="$relative_path" '
-              {
-                actual_path = $2
-                if (substr(actual_path, 1, 1) == "*") actual_path = substr(actual_path, 2)
-                prefix = "NISKALA-CBT-regulatory-catalog/"
-                if (index(actual_path, prefix) == 1) actual_path = substr(actual_path, length(prefix) + 1)
-                if ($1 == hash && actual_path == path) found++
-              }
-              END { exit(found == 1 ? 0 : 1) }
-            ' "$tmp_dir/SHA256SUMS.4.txt"
+            if [[ ! "$line" =~ ^([[:xdigit:]]{64})[[:space:]]{2,}(.+)$ ]]; then
+              echo "::error::Malformed SHA256SUMS.4.txt record."
+              exit 1
+            fi
+
+            expected="${BASH_REMATCH[1],,}"
+            relative_path="${BASH_REMATCH[2]}"
+            relative_path="${relative_path%"\${relative_path##*[![:space:]]}"}"
+            relative_path="${relative_path#NISKALA-CBT-regulatory-catalog/}"
+
+            case "$relative_path" in
+              official/*.pdf|references/*.pdf) ;;
+              *) echo "::error::Unexpected checksum path: $relative_path"; exit 1 ;;
+            esac
+
+            if [[ -n "${checksum_by_path[$relative_path]+present}" ]]; then
+              echo "::error::Duplicate checksum path: $relative_path"
+              exit 1
+            fi
+            checksum_by_path["$relative_path"]="$expected"
+            ((checksum_count+=1))
+          done < "$tmp_dir/SHA256SUMS.4.txt"
+
+          [[ "$checksum_count" -eq 9 ]] || {
+            echo "::error::Expected exactly 9 PDF checksum records; found $checksum_count."
+            exit 1
+          }
+
+          document_count=0
+          official_count=0
+          reference_count=0
+          while IFS= read -r document; do
+            relative_path="$(jq -er '.path' <<<"$document")"
+            expected_size="$(jq -er '.size_bytes' <<<"$document")"
+            expected_hash="$(jq -er '.sha256 | ascii_downcase' <<<"$document")"
+            document_id="$(jq -er '.id' <<<"$document")"
+            file="$catalog_root/$relative_path"
+
+            case "$relative_path" in
+              official/*.pdf) ((official_count+=1)) ;;
+              references/*.pdf) ((reference_count+=1)) ;;
+              *) echo "::error::Unexpected manifest PDF path: $relative_path"; exit 1 ;;
+            esac
+
+            [[ -n "${checksum_by_path[$relative_path]+present}" ]] || {
+              echo "::error::Missing SHA256SUMS.4.txt record: $relative_path"
+              exit 1
+            }
+            [[ "${checksum_by_path[$relative_path]}" == "$expected_hash" ]] || {
+              echo "::error::Manifest/checksum SHA-256 mismatch: $relative_path"
+              exit 1
+            }
 
             if [[ ! -f "$file" || -L "$file" ]]; then
               echo "::error::Missing or unsafe PDF path: $relative_path"
               exit 1
             fi
 
-            [[ "$(wc -c < "$file" | tr -d ' ')" == "$expected_size" ]]
-            [[ "$(sha256sum "$file" | cut -d ' ' -f 1)" == "$expected_hash" ]]
-            head -c 5 "$file" | grep -q '^%PDF-'
-            printf 'PASS %s size=%s sha256=%s\n' "$document_id" "$expected_size" "$expected_hash"
+            actual_size="$(wc -c < "$file" | tr -d ' ')"
+            actual_hash="$(sha256sum "$file" | cut -d ' ' -f 1)"
+            [[ "$actual_size" == "$expected_size" ]] || {
+              echo "::error::PDF byte-size mismatch: $relative_path"
+              exit 1
+            }
+            [[ "$actual_hash" == "$expected_hash" ]] || {
+              echo "::error::PDF SHA-256 mismatch: $relative_path"
+              exit 1
+            }
+            head -c 5 "$file" | grep -q '^%PDF-' || {
+              echo "::error::Invalid PDF signature: $relative_path"
+              exit 1
+            }
+
+            printf 'PASS %s size=%s sha256=%s\n' "$document_id" "$actual_size" "$actual_hash"
+            ((document_count+=1))
+          done < <(jq -c '.documents[]' "$tmp_dir/manifest.json")
+
+          [[ "$document_count" -eq 9 && "$official_count" -eq 7 && "$reference_count" -eq 2 ]] || {
+            echo "::error::PDF collection counts do not match 7 official + 2 references."
+            exit 1
           }
 
-          verify_pdf "kepdirjen-pendis-9941-tahun-2025" "official/kepdirjen-pendis-9941-tahun-2025.pdf" 867593 "81f64e3fc80f50ceb0128b3a2747bdffcb880650a1a437e0bcc88cb715e4708b"
-          verify_pdf "keputusan-kepala-bkpdm-020-tahun-2026" "official/keputusan-kepala-bkpdm-020-tahun-2026.pdf" 3524781 "6f7e34d737080c8df0a2be5cd496da9a905c845b00f935210e62f95b217dc8c2"
-
-          echo "Both official PDF byte streams match the release manifest and SHA256SUMS.4.txt."
+          (cd "$catalog_root" && sha256sum -c SHA256SUMS.txt)
+          echo "PASS: verified exact bytes and SHA-256 for all 9 PDFs (7 official + 2 references)."
           echo "No ZIP/PDF is uploaded, committed, or copied outside this temporary runner directory."
