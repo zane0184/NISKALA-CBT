@@ -20,12 +20,49 @@ final class RegulatoryCatalogManifest
             throw new RuntimeException('Regulatory catalog is not in a verifiable state.');
         }
 
+        self::assertCollectionContract($manifest);
         self::assertUniqueIds($manifest['documents']);
         foreach ($manifest['documents'] as $document) {
             if (!is_array($document) || ($document['status'] ?? null) !== 'VERIFIED') {
                 throw new RuntimeException('Regulatory document is not verified.');
             }
             self::verifyDocument($manifest, (string) ($document['id'] ?? ''), $repositoryRoot, null);
+        }
+    }
+
+    /** Validate the declared 7 instrument / 2 reference collection contract without promoting manifest state. */
+    public static function assertCollectionContract(array $manifest): void
+    {
+        if (!is_array($manifest['documents'] ?? null) || !is_array($manifest['collections'] ?? null)) {
+            throw new RuntimeException('Regulatory catalog collections are invalid.');
+        }
+
+        $byId = [];
+        foreach ($manifest['documents'] as $document) {
+            if (!is_array($document) || !is_string($document['id'] ?? null)) {
+                throw new RuntimeException('Regulatory catalog document entry is invalid.');
+            }
+            $byId[$document['id']] = $document['document_type'] ?? null;
+        }
+
+        foreach ([
+            'official_instruments' => ['OFFICIAL_INSTRUMENT', 7],
+            'official_references' => ['OFFICIAL_REFERENCE', 2],
+        ] as $collection => [$expectedType, $expectedCount]) {
+            $ids = $manifest['collections'][$collection] ?? null;
+            if (!is_array($ids) || count($ids) !== $expectedCount || count($ids) !== count(array_unique($ids))) {
+                throw new RuntimeException('Regulatory catalog collection cardinality is invalid.');
+            }
+            foreach ($ids as $id) {
+                if (!is_string($id) || ($byId[$id] ?? null) !== $expectedType) {
+                    throw new RuntimeException('Regulatory catalog collection membership is invalid.');
+                }
+            }
+        }
+
+        $declaredIds = array_merge($manifest['collections']['official_instruments'], $manifest['collections']['official_references']);
+        if (count($byId) !== 9 || count($declaredIds) !== count(array_unique($declaredIds)) || array_diff(array_keys($byId), $declaredIds) !== [] || array_diff($declaredIds, array_keys($byId)) !== []) {
+            throw new RuntimeException('Regulatory catalog collection coverage is invalid.');
         }
     }
 
