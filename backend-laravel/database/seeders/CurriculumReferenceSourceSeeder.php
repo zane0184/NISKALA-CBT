@@ -26,7 +26,7 @@ class CurriculumReferenceSourceSeeder extends Seeder
                     'verification_status' => 'METADATA_VERIFIED',
                     'metadata' => [
                         'source_kind' => 'official_government_pdf',
-                        'regulatory_catalog_document_id' => 'kma-1503-tahun-2025',
+                        'regulatory_catalog_document_id' => 'kma-1503-2025',
                         'verified_scope' => ['madrasah_implementation', 'phase_mi', 'panca_cinta', 'deep_learning'],
                         'artifact_checksum_verified' => false,
                         'notes' => 'KMA 1503/2025 mengintegrasikan Pembelajaran Mendalam dan Kurikulum Berbasis Cinta. Fase A MI kelas I-II, B kelas III-IV, C kelas V-VI.',

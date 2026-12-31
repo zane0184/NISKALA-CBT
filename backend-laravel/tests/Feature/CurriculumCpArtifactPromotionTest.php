@@ -110,6 +110,11 @@ class CurriculumCpArtifactPromotionTest extends TestCase
         config(['app.curriculum_cp_trusted_manifest' => null]);
         $bytes = 'bundled official KMA 1503 PDF fixture';
         $this->writeCatalogFixture($bytes);
+        $fixtureManifest = json_decode((string) file_get_contents($this->catalogManifestPath), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(
+            $this->source->metadata['regulatory_catalog_document_id'],
+            $fixtureManifest['documents'][0]['id']
+        );
         $this->assertSame(hash('sha256', $bytes), app(\App\Services\Curriculum\OfficialCpArtifactVerifier::class)->verify($this->source));
     }
 
