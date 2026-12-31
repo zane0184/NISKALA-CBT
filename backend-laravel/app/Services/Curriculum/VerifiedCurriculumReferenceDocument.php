@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\\Services\\Curriculum;
+namespace App\Services\Curriculum;
 
-use App\\Models\\CurriculumReferenceSource;
+use App\Models\CurriculumReferenceSource;
 
 final class VerifiedCurriculumReferenceDocument
 {
@@ -15,9 +15,9 @@ final class VerifiedCurriculumReferenceDocument
         $checksum = strtolower((string) $source->checksum_sha256);
         if ($source->verification_status !== 'ARTIFACT_CHECKSUM_VERIFIED'
             || !is_string($relative) || trim($relative) === ''
-            || preg_match('/\\A[a-f0-9]{64}\\z/', $checksum) !== 1
-            || str_contains($relative, "\\0") || str_contains($relative, '\\\\')
-            || str_starts_with($relative, '/') || preg_match('/\\A[A-Za-z]:/', $relative)) {
+            || preg_match('/\A[a-f0-9]{64}\z/', $checksum) !== 1
+            || str_contains($relative, "\0") || str_contains($relative, '\\')
+            || str_starts_with($relative, '/') || preg_match('/\A[A-Za-z]:/', $relative)) {
             return null;
         }
 
@@ -44,7 +44,7 @@ final class VerifiedCurriculumReferenceDocument
             return null;
         }
 
-        $mime = (new \\finfo(FILEINFO_MIME_TYPE))->file($realFile);
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($realFile);
         $actual = hash_file('sha256', $realFile);
         if ($mime !== 'application/pdf' || !is_string($actual) || !hash_equals($checksum, $actual)) {
             return null;

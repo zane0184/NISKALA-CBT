@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Models\\CurriculumReferenceSource;
-use App\\Services\\Curriculum\\VerifiedCurriculumReferenceDocument;
-use Tests\\TestCase;
+use App\Models\CurriculumReferenceSource;
+use App\Services\Curriculum\VerifiedCurriculumReferenceDocument;
+use Tests\TestCase;
 
 final class VerifiedCurriculumReferenceDocumentTest extends TestCase
 {
     private string $root;
-    private string $bytes = "%PDF-1.4\\nlocal verified fixture\\n%%EOF";
+    private string $bytes = "%PDF-1.4\nlocal verified fixture\n%%EOF";
 
     protected function setUp(): void
     {

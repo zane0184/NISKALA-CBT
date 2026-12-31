@@ -395,7 +395,7 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
     Route::get('/admin/teacher-assignments', TeacherSubjectAssignmentManagement::class)->name('admin.teacher-assignments');
     Route::get('/admin/curriculum', CurriculumManagement::class)->name('admin.curriculum');
     Route::get('/admin/curriculum/registry', CurriculumRegistryManagement::class)->name('admin.curriculum.registry');
-    Route::get('/admin/curriculum/references/{source}/document', function (\\App\\Models\\CurriculumReferenceSource $source) {
+    Route::get('/admin/curriculum/references/{source}/document', function (\App\Models\CurriculumReferenceSource $source) {
         $user = auth()->user();
         abort_unless($user
             && $user->tenant_id
@@ -403,12 +403,12 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
             && $user->roles()->where('name', 'ADMIN_MADRASAH')->exists()
             && $user->hasPermission('curriculum.registry.manage'), 403);
 
-        $path = app(\\App\\Services\\Curriculum\\VerifiedCurriculumReferenceDocument::class)->resolve($source);
+        $path = app(\App\Services\Curriculum\VerifiedCurriculumReferenceDocument::class)->resolve($source);
         abort_unless($path !== null, 404, 'Dokumen lokal belum terverifikasi.');
 
         return response()->file($path, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="'.str_replace(['"', "\\\\", '/', "\\r", "\\n"], '', basename($path)).'"',
+            'Content-Disposition' => 'inline; filename="'.str_replace(['"', "\\", '/', "\r", "\n"], '', basename($path)).'"',
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
         ]);
