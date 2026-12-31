@@ -50,7 +50,9 @@ final class RegulatoryCatalogManifest
             'official_references' => ['OFFICIAL_REFERENCE', 2],
         ] as $collection => [$expectedType, $expectedCount]) {
             $ids = $manifest['collections'][$collection] ?? null;
-            if (!is_array($ids) || count($ids) !== $expectedCount || count($ids) !== count(array_unique($ids))) {
+            if (!is_array($ids) || count($ids) !== $expectedCount
+                || array_filter($ids, static fn ($id): bool => !is_string($id) || trim($id) === '') !== []
+                || count($ids) !== count(array_unique($ids))) {
                 throw new RuntimeException('Regulatory catalog collection cardinality is invalid.');
             }
             foreach ($ids as $id) {
@@ -80,6 +82,9 @@ final class RegulatoryCatalogManifest
         }
 
         self::assertUniqueIds($manifest['documents']);
+        if (array_key_exists('collections', $manifest)) {
+            self::assertCollectionContract($manifest);
+        }
         $matches = array_values(array_filter(
             $manifest['documents'],
             static fn ($entry): bool => is_array($entry) && ($entry['id'] ?? null) === $documentId
