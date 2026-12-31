@@ -61,7 +61,7 @@ class CurriculumRegistryManagement extends Component
             ->firstOrFail();
 
         if (!$version->source
-            || !$this->sourceIsUsable($version->source)) {
+            || !$this->sourceHasUsableMetadata($version->source)) {
             throw ValidationException::withMessages([
                 'selectedRegistrationId' => 'Sumber versi kurikulum belum melewati verifikasi metadata.',
             ]);
@@ -154,7 +154,7 @@ class CurriculumRegistryManagement extends Component
                 || !$version->is_official
                 || $version->is_editable
                 || !$version->source
-                || !$this->sourceIsUsable($version->source)) {
+                || !$this->sourceHasUsableMetadata($version->source)) {
                 throw ValidationException::withMessages([
                     'selectedRegistrationId' => 'Sinkronisasi hanya menerima versi kurikulum resmi dengan sumber yang sudah diverifikasi.',
                 ]);
@@ -184,7 +184,7 @@ class CurriculumRegistryManagement extends Component
 
             foreach ($nodes as $node) {
                 if (!$node->source
-                    || !$this->sourceIsUsable($node->source)) {
+                    || !$this->sourceHasUsableMetadata($node->source)) {
                     throw ValidationException::withMessages([
                         'selectedRegistrationId' => 'Ada node mata pelajaran yang sumber resminya belum diverifikasi. Sinkronisasi dibatalkan tanpa perubahan parsial.',
                     ]);
@@ -451,7 +451,7 @@ class CurriculumRegistryManagement extends Component
         ]);
     }
 
-    private function sourceIsUsable(CurriculumReferenceSource $source): bool
+    private function sourceHasUsableMetadata(CurriculumReferenceSource $source): bool
     {
         if ($source->verification_status === 'METADATA_VERIFIED') {
             return true;
@@ -608,7 +608,7 @@ class CurriculumRegistryManagement extends Component
                 ->firstOrFail();
 
             if (!$structure->source
-                || !$this->sourceIsUsable($structure->source)) {
+                || !$this->sourceHasUsableMetadata($structure->source)) {
                 throw ValidationException::withMessages([
                     'selectedStructureId' => 'Sumber struktur mata pelajaran belum diverifikasi.',
                 ]);

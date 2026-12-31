@@ -121,6 +121,13 @@ final class RegulatoryCatalogManifestTest extends TestCase
         $this->assertRejected(fn () => RegulatoryCatalogManifest::verifyDocument($manifest, 'not-present', $this->root));
     }
 
+    public function test_official_reference_can_be_verified_through_explicit_any_type_contract(): void
+    {
+        $manifest = $this->fixture('reference.pdf', 'reference-bytes', true, 'OFFICIAL_REFERENCE', 'siaran-pers-520');
+        $digest = RegulatoryCatalogManifest::verifyDocument($manifest, 'siaran-pers-520', $this->root, null);
+        self::assertSame(hash('sha256', 'reference-bytes'), $digest);
+    }
+
     public function test_reference_cannot_be_verified_as_official_instrument(): void
     {
         $manifest = $this->fixture('press.pdf', 'press-release-bytes', true, 'OFFICIAL_REFERENCE', 'siaran-pers-520');
@@ -133,6 +140,39 @@ final class RegulatoryCatalogManifestTest extends TestCase
         $this->assertRejected(fn () => RegulatoryCatalogManifest::verifyDocument($manifest, 'bkpdm-020', $this->root));
         $manifest['documents'][0]['id'] = 'bkpdm-020';
         $this->assertRejected(fn () => RegulatoryCatalogManifest::verifyDocument($manifest, 'bkpdm-020', $this->root));
+    }
+
+    public function test_kma_1503_exact_document_identity_is_required(): void
+    {
+        $manifest = $this->fixture('kma.pdf', 'kma-bytes', true, 'OFFICIAL_INSTRUMENT', 'kma-1503-2025');
+        $digest = RegulatoryCatalogManifest::verifyDocument($manifest, 'kma-1503-2025', $this->root, 'OFFICIAL_INSTRUMENT');
+        self::assertSame(hash('sha256', 'kma-bytes'), $digest);
+        $this->assertRejected(fn () => RegulatoryCatalogManifest::verifyDocument($manifest, 'kma-1503-2025-substitute', $this->root, null));
+    }
+
+    public function test_collection_contract_requires_seven_instruments_and_two_references(): void
+    {
+        $manifest = $this->fixture('collection-0.pdf', 'bytes-0');
+        $manifest['documents'] = [];
+        $manifest['collections'] = ['official_instruments' => [], 'official_references' => []];
+        for ($index = 0; $index < 9; $index++) {
+            $type = $index < 7 ? 'OFFICIAL_INSTRUMENT' : 'OFFICIAL_REFERENCE';
+            $id = 'catalog-'.$index;
+            $manifest['documents'][] = [
+                'id' => $id,
+                'document_type' => $type,
+                'status' => 'PENDING',
+                'path' => 'documents/catalog-'.$index.'.pdf',
+                'byte_size' => 1,
+                'sha256' => hash('sha256', 'x'),
+                'media_type' => 'application/pdf',
+                'provenance' => ['source_url' => null, 'retrieved_at' => null, 'verified_by' => null],
+            ];
+            $manifest['collections'][$index < 7 ? 'official_instruments' : 'official_references'][] = $id;
+        }
+        RegulatoryCatalogManifest::assertCollectionContract($manifest);
+        $manifest['collections']['official_references'][0] = 'catalog-0';
+        $this->assertRejected(fn () => RegulatoryCatalogManifest::assertCollectionContract($manifest));
     }
 
     public function test_complete_catalog_requires_verified_status_for_every_document(): void
