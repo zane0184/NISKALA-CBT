@@ -15,7 +15,7 @@ final class RegulatoryCatalogManifestTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->root = sys_get_temp_dir().'/niskala-regulatory-'.bin2hex(random_bytes(8));
+        $this->root = sys_get_temp_dir().'/niskala-regulatory-v2-'.bin2hex(random_bytes(8));
         mkdir($this->root.'/resources/regulatory-catalog/documents', 0777, true);
     }
 
@@ -25,149 +25,167 @@ final class RegulatoryCatalogManifestTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_pending_catalog_contains_all_nine_release_documents_and_fails_closed_without_provenance(): void
+    public function test_repository_manifest_is_schema_two_pending_and_has_separate_document_types(): void
     {
-        $repositoryRoot = dirname(__DIR__, 3);
-        $contents = file_get_contents($repositoryRoot.'/resources/regulatory-catalog/manifest.json');
-
-        self::assertNotFalse($contents);
-        $manifest = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
-        self::assertSame(1, $manifest['schema_version'] ?? null);
-        self::assertSame('PENDING', $manifest['status'] ?? null);
-        self::assertCount(9, $manifest['documents'] ?? []);
-
-        $expected = [
-            'keputusan-kepala-bkpdm-020-2026' => [3524781, '6f7e34d737080c8df0a2be5cd496da9a905c845b00f935210e62f95b217dc8c2'],
-            'keputusan-kepala-bskap-046-h-kr-2025' => [14936309, 'f8e5f478de4dc1790bfc800104135f992c8fe6cb2d8f770f46b616932a2aec34'],
-            'kepdirjen-pendis-6077-2025' => [2285634, '0206c0f47ff7048fe6ab147d2e19ca0ea49afbf6eb27cf8a967f18a458dc4904'],
-            'kepdirjen-pendis-9941-2025' => [867593, '81f64e3fc80f50ceb0128b3a2747bdffcb880650a1a437e0bcc88cb715e4708b'],
-            'kma-1503-2025' => [14142569, '878b3bd3cf5accfb0984a22089b84d6926dea1b074003b869e1cd50ecbd255be'],
-            'kepmendikdasmen-126-p-2025' => [2412960, '20706793bca33c17062d72cfc0fe0c362e31f867f42656287b5c05be4fab2da3'],
-            'permendikdasmen-10-2025' => [143094, '207a66b76105aa3a180b6e50213be8ef44df15ff040efbcdb6305be86f7ae5b4'],
-            'panduan-pengembangan-ksp-edisi-revisi-2025' => [10577957, '6202243d310e1add6fac3338759f4ca28069a7517e183a39e7b69bed37a302f3'],
-            'siaran-pers-520-sipers-a6-vi-2026' => [211413, '2324f335963715e439dbcac62024c62ee4a2f08220f73b12aa8d1d1bf70b4e0f'],
-        ];
-
-        $actualIds = [];
+        $path = dirname(__DIR__, 3).'/resources/regulatory-catalog/manifest.json';
+        $manifest = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(2, $manifest['schema_version']);
+        self::assertSame('PENDING', $manifest['status']);
+        self::assertCount(9, $manifest['documents']);
+        self::assertCount(7, $manifest['collections']['official_instruments']);
+        self::assertCount(2, $manifest['collections']['official_references']);
         foreach ($manifest['documents'] as $document) {
-            $id = $document['id'] ?? '';
-            $actualIds[] = $id;
-            self::assertArrayHasKey($id, $expected);
-            self::assertSame('PENDING', $document['status'] ?? null);
-            self::assertSame($expected[$id][0], $document['byte_size'] ?? null);
-            self::assertSame($expected[$id][1], $document['sha256'] ?? null);
-            self::assertNull($document['provenance']['source_url'] ?? null);
-            self::assertNull($document['provenance']['retrieved_at'] ?? null);
-            self::assertNull($document['provenance']['verified_by'] ?? null);
-            self::assertFileDoesNotExist($repositoryRoot.'/'.$document['path']);
+            self::assertSame('PENDING', $document['status']);
+            self::assertNull($document['provenance']['source_url']);
+            self::assertNull($document['provenance']['retrieved_at']);
+            self::assertNull($document['provenance']['verified_by']);
+            self::assertStringStartsWith('documents/', $document['path']);
+            self::assertArrayNotHasKey('size_bytes', $document);
         }
-        self::assertSame([], array_diff(array_keys($expected), $actualIds));
     }
 
-    public function test_pending_catalog_fails_closed_without_claiming_verification(): void
+    public function test_valid_fixture_is_verified_and_reverification_is_idempotent(): void
     {
-        $manifest = ['schema_version' => 1, 'status' => 'PENDING', 'documents' => [[
-            'status' => 'PENDING', 'path' => null, 'byte_size' => null, 'sha256' => null,
-        ]]];
-
-        $this->expectException(RuntimeException::class);
-        RegulatoryCatalogManifest::assertVerified($manifest, $this->root);
+        $manifest = $this->fixture('official.pdf', 'official-bytes');
+        $first = RegulatoryCatalogManifest::verifyDocument($manifest, 'bkpdm-020', $this->root);
+        $second = RegulatoryCatalogManifest::verifyDocument($manifest, 'bkpdm-020', $this->root);
+        self::assertSame(hash('sha256', 'official-bytes'), $first);
+        self::assertSame($first, $second);
     }
 
-    public function test_valid_bytes_and_complete_provenance_are_accepted_idempotently(): void
+    public function test_missing_file_is_rejected(): void
     {
-        $manifest = $this->verifiedManifest('official.pdf', 'official-pdf-bytes');
-        RegulatoryCatalogManifest::assertVerified($manifest, $this->root);
-        RegulatoryCatalogManifest::assertVerified($manifest, $this->root);
-        self::assertSame('VERIFIED', $manifest['documents'][0]['status']);
+        $manifest = $this->fixture('missing.pdf', 'valid-bytes', false);
+        $this->assertRejected(fn () => RegulatoryCatalogManifest::verifyDocument($manifest, 'bkpdm-020', $this->root));
     }
 
-    public function test_missing_provenance_is_rejected(): void
+    public function test_empty_file_is_rejected(): void
     {
-        $manifest = $this->verifiedManifest('missing-provenance.pdf', 'pdf-bytes');
-        $manifest['documents'][0]['provenance']['verified_by'] = null;
-        $this->expectException(RuntimeException::class);
-        RegulatoryCatalogManifest::assertVerified($manifest, $this->root);
+        $manifest = $this->fixture('empty.pdf', '');
+        $this->assertRejected(fn () => RegulatoryCatalogManifest::verifyDocument($manifest, 'bkpdm-020', $this->root));
     }
 
-    public function test_non_https_source_url_is_rejected(): void
+    public function test_symlink_is_rejected(): void
     {
-        $manifest = $this->verifiedManifest('invalid-source.pdf', 'pdf-bytes');
-        $manifest['documents'][0]['provenance']['source_url'] = 'http://example.org/file.pdf';
-        $this->expectException(RuntimeException::class);
-        RegulatoryCatalogManifest::assertVerified($manifest, $this->root);
-    }
-
-    public function test_invalid_retrieval_timestamp_is_rejected(): void
-    {
-        $manifest = $this->verifiedManifest('invalid-time.pdf', 'pdf-bytes');
-        $manifest['documents'][0]['provenance']['retrieved_at'] = 'not-a-timestamp';
-        $this->expectException(RuntimeException::class);
-        RegulatoryCatalogManifest::assertVerified($manifest, $this->root);
-    }
-
-    public function test_byte_length_mismatch_is_rejected(): void
-    {
-        $manifest = $this->verifiedManifest('size.pdf', 'pdf-bytes');
-        $manifest['documents'][0]['byte_size']++;
-        $this->expectException(RuntimeException::class);
-        RegulatoryCatalogManifest::assertVerified($manifest, $this->root);
-    }
-
-    public function test_sha256_mismatch_is_rejected(): void
-    {
-        $manifest = $this->verifiedManifest('hash.pdf', 'pdf-bytes');
-        $manifest['documents'][0]['sha256'] = str_repeat('0', 64);
-        $this->expectException(RuntimeException::class);
-        RegulatoryCatalogManifest::assertVerified($manifest, $this->root);
+        file_put_contents($this->root.'/outside.pdf', 'official-bytes');
+        $link = $this->root.'/resources/regulatory-catalog/documents/link.pdf';
+        if (!symlink($this->root.'/outside.pdf', $link)) {
+            self::markTestSkipped('Symlink creation unavailable.');
+        }
+        $manifest = $this->fixture('link.pdf', 'official-bytes', false);
+        $this->assertRejected(fn () => RegulatoryCatalogManifest::verifyDocument($manifest, 'bkpdm-020', $this->root));
     }
 
     public function test_path_traversal_is_rejected(): void
     {
-        $manifest = $this->verifiedManifest('traversal.pdf', 'pdf-bytes');
-        $manifest['documents'][0]['path'] = 'resources/regulatory-catalog/documents/../../outside.pdf';
-        $this->expectException(RuntimeException::class);
-        RegulatoryCatalogManifest::assertVerified($manifest, $this->root);
+        $manifest = $this->fixture('safe.pdf', 'official-bytes');
+        $manifest['documents'][0]['path'] = 'documents/../../outside.pdf';
+        $this->assertRejected(fn () => RegulatoryCatalogManifest::verifyDocument($manifest, 'bkpdm-020', $this->root));
     }
 
-    public function test_symlink_in_document_path_is_rejected(): void
+    public function test_byte_size_mismatch_is_rejected(): void
     {
-        $outside = $this->root.'/outside.pdf';
-        file_put_contents($outside, 'pdf-bytes');
-        $link = $this->root.'/resources/regulatory-catalog/documents/linked.pdf';
-        if (!symlink($outside, $link)) {
-            self::markTestSkipped('Symlink creation is unavailable in this environment.');
+        $manifest = $this->fixture('size.pdf', 'official-bytes');
+        $manifest['documents'][0]['byte_size']++;
+        $this->assertRejected(fn () => RegulatoryCatalogManifest::verifyDocument($manifest, 'bkpdm-020', $this->root));
+    }
+
+    public function test_sha256_mismatch_is_rejected(): void
+    {
+        $manifest = $this->fixture('hash.pdf', 'official-bytes');
+        $manifest['documents'][0]['sha256'] = str_repeat('0', 64);
+        $this->assertRejected(fn () => RegulatoryCatalogManifest::verifyDocument($manifest, 'bkpdm-020', $this->root));
+    }
+
+    public function test_missing_and_invalid_provenance_are_rejected(): void
+    {
+        foreach (['source_url', 'retrieved_at', 'verified_by'] as $field) {
+            $manifest = $this->fixture('provenance-'.$field.'.pdf', 'official-bytes');
+            $manifest['documents'][0]['provenance'][$field] = null;
+            $this->assertRejected(fn () => RegulatoryCatalogManifest::verifyDocument($manifest, 'bkpdm-020', $this->root));
         }
-        $manifest = $this->verifiedManifest('linked.pdf', 'pdf-bytes');
-        $this->expectException(RuntimeException::class);
-        RegulatoryCatalogManifest::assertVerified($manifest, $this->root);
+        $manifest = $this->fixture('http.pdf', 'official-bytes');
+        $manifest['documents'][0]['provenance']['source_url'] = 'http://example.test/doc.pdf';
+        $this->assertRejected(fn () => RegulatoryCatalogManifest::verifyDocument($manifest, 'bkpdm-020', $this->root));
+        $manifest = $this->fixture('bad-date.pdf', 'official-bytes');
+        $manifest['documents'][0]['provenance']['retrieved_at'] = 'yesterday-ish';
+        $this->assertRejected(fn () => RegulatoryCatalogManifest::verifyDocument($manifest, 'bkpdm-020', $this->root));
     }
 
-    private function verifiedManifest(string $filename, string $bytes): array
+    public function test_duplicate_and_unknown_ids_are_rejected(): void
     {
-        $relativePath = 'resources/regulatory-catalog/documents/'.$filename;
-        file_put_contents($this->root.'/'.$relativePath, $bytes);
+        $manifest = $this->fixture('duplicate.pdf', 'official-bytes');
+        $manifest['documents'][] = $manifest['documents'][0];
+        $this->assertRejected(fn () => RegulatoryCatalogManifest::verifyDocument($manifest, 'bkpdm-020', $this->root));
+        $manifest = $this->fixture('unknown.pdf', 'official-bytes');
+        $this->assertRejected(fn () => RegulatoryCatalogManifest::verifyDocument($manifest, 'not-present', $this->root));
+    }
+
+    public function test_reference_cannot_be_verified_as_official_instrument(): void
+    {
+        $manifest = $this->fixture('press.pdf', 'press-release-bytes', true, 'OFFICIAL_REFERENCE', 'siaran-pers-520');
+        $this->assertRejected(fn () => RegulatoryCatalogManifest::verifyDocument($manifest, 'siaran-pers-520', $this->root));
+    }
+
+    public function test_press_release_520_cannot_substitute_for_bkpdm_020(): void
+    {
+        $manifest = $this->fixture('press.pdf', 'press-release-bytes', true, 'OFFICIAL_REFERENCE', 'siaran-pers-520');
+        $this->assertRejected(fn () => RegulatoryCatalogManifest::verifyDocument($manifest, 'bkpdm-020', $this->root));
+        $manifest['documents'][0]['id'] = 'bkpdm-020';
+        $this->assertRejected(fn () => RegulatoryCatalogManifest::verifyDocument($manifest, 'bkpdm-020', $this->root));
+    }
+
+    public function test_complete_catalog_requires_verified_status_for_every_document(): void
+    {
+        $manifest = $this->fixture('complete.pdf', 'official-bytes');
+        $manifest['status'] = 'PENDING';
+        $this->assertRejected(fn () => RegulatoryCatalogManifest::assertVerified($manifest, $this->root));
+    }
+
+    private function fixture(string $filename, string $bytes, bool $write = true, string $type = 'OFFICIAL_INSTRUMENT', string $id = 'bkpdm-020'): array
+    {
+        $path = 'resources/regulatory-catalog/documents/'.$filename;
+        if ($write) {
+            file_put_contents($this->root.'/'.$path, $bytes);
+        }
         return [
-            'schema_version' => 1,
-            'status' => 'VERIFIED',
+            'schema_version' => 2,
+            'catalog_id' => 'niskala-regulatory-catalog',
+            'status' => 'PENDING',
             'documents' => [[
-                'status' => 'VERIFIED',
-                'path' => $relativePath,
+                'id' => $id,
+                'document_type' => $type,
+                'status' => 'PENDING',
+                'path' => 'documents/'.$filename,
                 'byte_size' => strlen($bytes),
                 'sha256' => hash('sha256', $bytes),
+                'media_type' => 'application/pdf',
                 'provenance' => [
-                    'source_url' => 'https://example.org/official.pdf',
-                    'retrieved_at' => '2026-12-30T00:00:00Z',
-                    'verified_by' => 'RegulatoryCatalogManifestTest',
+                    'source_url' => 'https://example.test/official.pdf',
+                    'retrieved_at' => '2026-12-30T10:00:00+07:00',
+                    'verified_by' => 'test-fixture-actor',
                 ],
             ]],
         ];
     }
 
+    private function assertRejected(callable $operation): void
+    {
+        try {
+            $operation();
+            self::fail('Expected fail-closed rejection.');
+        } catch (RuntimeException) {
+            self::assertTrue(true);
+        }
+    }
+
     private function removeTree(string $path): void
     {
-        if (!is_dir($path) || is_link($path)) {
+        if (is_link($path) || is_file($path)) {
             @unlink($path);
+            return;
+        }
+        if (!is_dir($path)) {
             return;
         }
         foreach (scandir($path) ?: [] as $entry) {

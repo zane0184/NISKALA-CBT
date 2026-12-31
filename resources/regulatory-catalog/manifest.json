@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "catalog_id": "niskala-regulatory-catalog",
   "status": "PENDING",
   "documents": [
@@ -9,11 +9,12 @@
       "instrument": "Keputusan Kepala BKPDM",
       "number": "020",
       "year": 2026,
-      "document_class": "official_decision",
+      "document_type": "OFFICIAL_INSTRUMENT",
       "status": "PENDING",
-      "path": "resources/regulatory-catalog/documents/keputusan-kepala-bkpdm-020-tahun-2026.pdf",
+      "path": "documents/keputusan-kepala-bkpdm-020-tahun-2026.pdf",
       "byte_size": 3524781,
       "sha256": "6f7e34d737080c8df0a2be5cd496da9a905c845b00f935210e62f95b217dc8c2",
+      "media_type": "application/pdf",
       "provenance": {
         "source_url": null,
         "retrieved_at": null,
@@ -27,11 +28,12 @@
       "instrument": "Keputusan Kepala BSKAP",
       "number": "046/H/KR",
       "year": 2025,
-      "document_class": "official_decision",
+      "document_type": "OFFICIAL_INSTRUMENT",
       "status": "PENDING",
-      "path": "resources/regulatory-catalog/documents/keputusan-kepala-bskap-046-h-kr-2025.pdf",
+      "path": "documents/keputusan-kepala-bskap-046-h-kr-2025.pdf",
       "byte_size": 14936309,
       "sha256": "f8e5f478de4dc1790bfc800104135f992c8fe6cb2d8f770f46b616932a2aec34",
+      "media_type": "application/pdf",
       "provenance": {
         "source_url": null,
         "retrieved_at": null,
@@ -45,11 +47,12 @@
       "instrument": "Kepdirjen Pendis",
       "number": "6077",
       "year": 2025,
-      "document_class": "official_decision",
+      "document_type": "OFFICIAL_INSTRUMENT",
       "status": "PENDING",
-      "path": "resources/regulatory-catalog/documents/kepdirjen-pendis-6077-tahun-2025.pdf",
+      "path": "documents/kepdirjen-pendis-6077-tahun-2025.pdf",
       "byte_size": 2285634,
       "sha256": "0206c0f47ff7048fe6ab147d2e19ca0ea49afbf6eb27cf8a967f18a458dc4904",
+      "media_type": "application/pdf",
       "provenance": {
         "source_url": null,
         "retrieved_at": null,
@@ -63,11 +66,12 @@
       "instrument": "Kepdirjen Pendis",
       "number": "9941",
       "year": 2025,
-      "document_class": "official_decision",
+      "document_type": "OFFICIAL_INSTRUMENT",
       "status": "PENDING",
-      "path": "resources/regulatory-catalog/documents/kepdirjen-pendis-9941-tahun-2025.pdf",
+      "path": "documents/kepdirjen-pendis-9941-tahun-2025.pdf",
       "byte_size": 867593,
       "sha256": "81f64e3fc80f50ceb0128b3a2747bdffcb880650a1a437e0bcc88cb715e4708b",
+      "media_type": "application/pdf",
       "provenance": {
         "source_url": null,
         "retrieved_at": null,
@@ -81,11 +85,12 @@
       "instrument": "Keputusan Menteri Agama",
       "number": "1503",
       "year": 2025,
-      "document_class": "official_decision",
+      "document_type": "OFFICIAL_INSTRUMENT",
       "status": "PENDING",
-      "path": "resources/regulatory-catalog/documents/kma-1503-tahun-2025.pdf",
+      "path": "documents/kma-1503-tahun-2025.pdf",
       "byte_size": 14142569,
       "sha256": "878b3bd3cf5accfb0984a22089b84d6926dea1b074003b869e1cd50ecbd255be",
+      "media_type": "application/pdf",
       "provenance": {
         "source_url": null,
         "retrieved_at": null,
@@ -99,11 +104,12 @@
       "instrument": "Keputusan Menteri Pendidikan Dasar dan Menengah",
       "number": "126/P/2025",
       "year": 2025,
-      "document_class": "official_decision",
+      "document_type": "OFFICIAL_INSTRUMENT",
       "status": "PENDING",
-      "path": "resources/regulatory-catalog/documents/kepmendikdasmen-126-p-2025-pembelajaran-mendalam.pdf",
+      "path": "documents/kepmendikdasmen-126-p-2025-pembelajaran-mendalam.pdf",
       "byte_size": 2412960,
       "sha256": "20706793bca33c17062d72cfc0fe0c362e31f867f42656287b5c05be4fab2da3",
+      "media_type": "application/pdf",
       "provenance": {
         "source_url": null,
         "retrieved_at": null,
@@ -117,11 +123,12 @@
       "instrument": "Peraturan Menteri Pendidikan Dasar dan Menengah",
       "number": "10",
       "year": 2025,
-      "document_class": "official_regulation",
+      "document_type": "OFFICIAL_INSTRUMENT",
       "status": "PENDING",
-      "path": "resources/regulatory-catalog/documents/permendikdasmen-10-tahun-2025.pdf",
+      "path": "documents/permendikdasmen-10-tahun-2025.pdf",
       "byte_size": 143094,
       "sha256": "207a66b76105aa3a180b6e50213be8ef44df15ff040efbcdb6305be86f7ae5b4",
+      "media_type": "application/pdf",
       "provenance": {
         "source_url": null,
         "retrieved_at": null,
@@ -135,11 +142,12 @@
       "instrument": "Panduan Pengembangan Kurikulum Satuan Pendidikan",
       "number": "Edisi Revisi",
       "year": 2025,
-      "document_class": "reference_guidance",
+      "document_type": "OFFICIAL_REFERENCE",
       "status": "PENDING",
-      "path": "resources/regulatory-catalog/documents/panduan-pengembangan-ksp-edisi-revisi-2025.pdf",
+      "path": "documents/panduan-pengembangan-ksp-edisi-revisi-2025.pdf",
       "byte_size": 10577957,
       "sha256": "6202243d310e1add6fac3338759f4ca28069a7517e183a39e7b69bed37a302f3",
+      "media_type": "application/pdf",
       "provenance": {
         "source_url": null,
         "retrieved_at": null,
@@ -153,11 +161,12 @@
       "instrument": "Siaran Pers",
       "number": "520/Sipers/A6/VI/2026",
       "year": 2026,
-      "document_class": "press_release",
+      "document_type": "OFFICIAL_REFERENCE",
       "status": "PENDING",
-      "path": "resources/regulatory-catalog/documents/siaran-pers-520-sipers-a6-vi-2026.pdf",
+      "path": "documents/siaran-pers-520-sipers-a6-vi-2026.pdf",
       "byte_size": 211413,
       "sha256": "2324f335963715e439dbcac62024c62ee4a2f08220f73b12aa8d1d1bf70b4e0f",
+      "media_type": "application/pdf",
       "provenance": {
         "source_url": null,
         "retrieved_at": null,
@@ -165,5 +174,25 @@
         "notes": "Status tetap PENDING sampai URL sumber resmi, waktu pengambilan aktual, identitas pemeriksa, dan PDF aktual di repository diverifikasi."
       }
     }
-  ]
+  ],
+  "collections": {
+    "official_instruments": [
+      "keputusan-kepala-bkpdm-020-2026",
+      "keputusan-kepala-bskap-046-h-kr-2025",
+      "kepdirjen-pendis-6077-2025",
+      "kepdirjen-pendis-9941-2025",
+      "kma-1503-2025",
+      "kepmendikdasmen-126-p-2025",
+      "permendikdasmen-10-2025"
+    ],
+    "official_references": [
+      "panduan-pengembangan-ksp-edisi-revisi-2025",
+      "siaran-pers-520-sipers-a6-vi-2026"
+    ]
+  },
+  "verification": {
+    "algorithm": "SHA-256",
+    "hash_scope": "Exact PDF bytes",
+    "path_root": "resources/regulatory-catalog"
+  }
 }

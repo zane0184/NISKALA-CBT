@@ -12,88 +12,130 @@ final class RegulatoryCatalogManifest
 {
     public static function assertVerified(array $manifest, string $repositoryRoot): void
     {
-        if (($manifest['schema_version'] ?? null) !== 1
+        if (($manifest['schema_version'] ?? null) !== 2
+            || ($manifest['catalog_id'] ?? null) !== 'niskala-regulatory-catalog'
             || ($manifest['status'] ?? null) !== 'VERIFIED'
             || !is_array($manifest['documents'] ?? null)
             || $manifest['documents'] === []) {
             throw new RuntimeException('Regulatory catalog is not in a verifiable state.');
         }
 
-        $root = realpath($repositoryRoot);
-        if ($root === false || !is_dir($root)) {
-            throw new RuntimeException('Regulatory catalog repository root is unavailable.');
+        self::assertUniqueIds($manifest['documents']);
+        foreach ($manifest['documents'] as $document) {
+            if (!is_array($document) || ($document['status'] ?? null) !== 'VERIFIED') {
+                throw new RuntimeException('Regulatory document is not verified.');
+            }
+            self::verifyDocument($manifest, (string) ($document['id'] ?? ''), $repositoryRoot, null);
+        }
+    }
+
+    public static function verifyDocument(
+        array $manifest,
+        string $documentId,
+        string $repositoryRoot,
+        ?string $requiredType = 'OFFICIAL_INSTRUMENT'
+    ): string {
+        if (($manifest['schema_version'] ?? null) !== 2
+            || ($manifest['catalog_id'] ?? null) !== 'niskala-regulatory-catalog'
+            || !is_array($manifest['documents'] ?? null)
+            || trim($documentId) === '') {
+            throw new RuntimeException('Regulatory catalog contract is invalid.');
         }
 
-        foreach ($manifest['documents'] as $document) {
-            if (!is_array($document)
-                || ($document['status'] ?? null) !== 'VERIFIED'
-                || !is_string($document['path'] ?? null)
-                || !is_int($document['byte_size'] ?? null)
-                || $document['byte_size'] <= 0
-                || !is_string($document['sha256'] ?? null)
-                || !preg_match('/\A[a-f0-9]{64}\z/', $document['sha256'])) {
-                throw new RuntimeException('Regulatory document metadata is incomplete or pending.');
-            }
+        self::assertUniqueIds($manifest['documents']);
+        $matches = array_values(array_filter(
+            $manifest['documents'],
+            static fn ($entry): bool => is_array($entry) && ($entry['id'] ?? null) === $documentId
+        ));
+        if (count($matches) !== 1) {
+            throw new RuntimeException('Regulatory document ID is missing or ambiguous.');
+        }
 
-            $provenance = $document['provenance'] ?? null;
-            if (!is_array($provenance)
-                || !is_string($provenance['source_url'] ?? null)
-                || filter_var($provenance['source_url'], FILTER_VALIDATE_URL) === false
-                || strtolower((string) parse_url($provenance['source_url'], PHP_URL_SCHEME)) !== 'https'
-                || !is_string($provenance['retrieved_at'] ?? null)
-                || !is_string($provenance['verified_by'] ?? null)
-                || trim($provenance['verified_by']) === '') {
-                throw new RuntimeException('Regulatory document provenance is incomplete or invalid.');
-            }
+        $document = $matches[0];
+        $type = $document['document_type'] ?? null;
+        if (!in_array($type, ['OFFICIAL_INSTRUMENT', 'OFFICIAL_REFERENCE'], true)
+            || ($requiredType !== null && $type !== $requiredType)) {
+            throw new RuntimeException('Regulatory document type is not eligible for this verification.');
+        }
 
-            try {
-                new DateTimeImmutable($provenance['retrieved_at']);
-            } catch (Throwable) {
-                throw new RuntimeException('Regulatory document retrieval timestamp is invalid.');
-            }
+        if (($document['media_type'] ?? null) !== 'application/pdf'
+            || !is_int($document['byte_size'] ?? null)
+            || $document['byte_size'] <= 0
+            || !is_string($document['sha256'] ?? null)
+            || preg_match('/\A[a-f0-9]{64}\z/', $document['sha256']) !== 1) {
+            throw new RuntimeException('Regulatory document byte metadata is invalid.');
+        }
 
-            $relativePath = $document['path'];
-            if ($relativePath === ''
-                || str_contains($relativePath, "\0")
-                || str_starts_with($relativePath, '/')
-                || str_contains($relativePath, '\\')
-                || preg_match('/\A[A-Za-z]:/', $relativePath)) {
-                throw new RuntimeException('Regulatory document path is unsafe.');
+        $provenance = $document['provenance'] ?? null;
+        $url = is_array($provenance) ? ($provenance['source_url'] ?? null) : null;
+        $retrievedAt = is_array($provenance) ? ($provenance['retrieved_at'] ?? null) : null;
+        $verifiedBy = is_array($provenance) ? ($provenance['verified_by'] ?? null) : null;
+        if (!is_string($url) || filter_var($url, FILTER_VALIDATE_URL) === false
+            || strtolower((string) parse_url($url, PHP_URL_SCHEME)) !== 'https'
+            || !is_string($retrievedAt) || trim($retrievedAt) === ''
+            || !is_string($verifiedBy) || trim($verifiedBy) === '') {
+            throw new RuntimeException('Regulatory document provenance is incomplete or invalid.');
+        }
+        try {
+            $timestamp = new DateTimeImmutable($retrievedAt);
+            if (!preg_match('/(?:Z|[+-][0-9]{2}:[0-9]{2})\z/i', $retrievedAt)) {
+                throw new RuntimeException('Timezone is required.');
             }
+        } catch (Throwable) {
+            throw new RuntimeException('Regulatory document retrieval timestamp is invalid.');
+        }
 
-            $segments = explode('/', $relativePath);
-            if (in_array('', $segments, true)
-                || in_array('.', $segments, true)
-                || in_array('..', $segments, true)
-                || ($segments[0] ?? null) !== 'resources'
-                || ($segments[1] ?? null) !== 'regulatory-catalog'
-                || ($segments[2] ?? null) !== 'documents') {
-                throw new RuntimeException('Regulatory document path escapes the catalog directory.');
-            }
+        $relative = $document['path'] ?? null;
+        if (!is_string($relative) || $relative === '' || str_contains($relative, "\0")
+            || str_contains($relative, '\\') || str_starts_with($relative, '/')
+            || preg_match('/\A[A-Za-z]:/', $relative)) {
+            throw new RuntimeException('Regulatory document path is unsafe.');
+        }
+        $segments = explode('/', $relative);
+        if (count($segments) < 2 || $segments[0] !== 'documents'
+            || in_array('', $segments, true) || in_array('.', $segments, true) || in_array('..', $segments, true)) {
+            throw new RuntimeException('Regulatory document path traversal is rejected.');
+        }
 
-            $candidate = $root;
-            foreach ($segments as $segment) {
-                $candidate .= DIRECTORY_SEPARATOR.$segment;
-                if (is_link($candidate)) {
-                    throw new RuntimeException('Symlinks are not permitted in regulatory document paths.');
-                }
+        $catalogRoot = realpath(rtrim($repositoryRoot, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.'resources'.DIRECTORY_SEPARATOR.'regulatory-catalog');
+        if ($catalogRoot === false || !is_dir($catalogRoot)) {
+            throw new RuntimeException('Regulatory catalog root is unavailable.');
+        }
+        $candidate = $catalogRoot;
+        foreach ($segments as $segment) {
+            $candidate .= DIRECTORY_SEPARATOR.$segment;
+            if (is_link($candidate)) {
+                throw new RuntimeException('Symlink in regulatory document path is rejected.');
             }
+        }
+        $realFile = realpath($candidate);
+        if ($realFile === false || !str_starts_with($realFile, $catalogRoot.DIRECTORY_SEPARATOR)
+            || !is_file($realFile) || !is_readable($realFile)) {
+            throw new RuntimeException('Regulatory document file is missing or unreadable.');
+        }
+        $actualSize = filesize($realFile);
+        if (!is_int($actualSize) || $actualSize === 0 || $actualSize !== $document['byte_size']) {
+            throw new RuntimeException('Regulatory document byte size mismatch.');
+        }
+        $actualHash = hash_file('sha256', $realFile);
+        if (!is_string($actualHash) || !hash_equals($document['sha256'], $actualHash)) {
+            throw new RuntimeException('Regulatory document SHA-256 mismatch.');
+        }
 
-            $realFile = realpath($candidate);
-            $rootPrefix = rtrim($root, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR;
-            if ($realFile === false
-                || !str_starts_with($realFile, $rootPrefix)
-                || !is_file($realFile)) {
-                throw new RuntimeException('Regulatory document file is missing or outside the repository.');
-            }
+        return $actualHash;
+    }
 
-            $actualSize = filesize($realFile);
-            $actualHash = hash_file('sha256', $realFile);
-            if ($actualSize !== $document['byte_size']
-                || !is_string($actualHash)
-                || !hash_equals($document['sha256'], $actualHash)) {
-                throw new RuntimeException('Regulatory document byte size or SHA-256 does not match.');
+    private static function assertUniqueIds(array $documents): void
+    {
+        $ids = [];
+        foreach ($documents as $document) {
+            if (!is_array($document) || !is_string($document['id'] ?? null) || trim($document['id']) === '') {
+                throw new RuntimeException('Regulatory document ID is invalid.');
             }
+            $ids[] = $document['id'];
+        }
+        if (count($ids) !== count(array_unique($ids))) {
+            throw new RuntimeException('Duplicate regulatory document ID.');
         }
     }
 }

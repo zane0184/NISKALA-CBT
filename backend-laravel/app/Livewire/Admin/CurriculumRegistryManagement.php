@@ -698,17 +698,23 @@ class CurriculumRegistryManagement extends Component
         $message = $exception->getMessage();
 
         return match (true) {
-            str_contains($message, 'Trusted CP artifact manifest belum dikonfigurasi') => 'MANIFEST_MISSING',
+            str_contains($message, 'Trusted CP artifact manifest belum dikonfigurasi'),
+            str_contains($message, 'Trusted regulatory catalog manifest tidak tersedia.') => 'MANIFEST_MISSING',
             str_contains($message, 'Trusted CP artifact manifest tidak valid'),
-            str_contains($message, 'Checksum tepercaya harus berupa 64 karakter hexadecimal') => 'MANIFEST_INVALID',
+            str_contains($message, 'Trusted regulatory catalog manifest tidak valid.'),
+            str_contains($message, 'Regulatory catalog contract is invalid.'),
+            str_contains($message, 'Regulatory catalog is not in a verifiable state.') => 'MANIFEST_INVALID',
             str_contains($message, 'Identitas, provenance, atau kesatuan kurikulum tidak memiliki entri manifest tepercaya') => 'TRUSTED_ENTRY_INVALID',
             str_contains($message, 'Paket harus memuat kesatuan Kurmer') => 'PACKAGE_INVALID',
             str_contains($message, 'Lokasi artefak harus relatif'),
             str_contains($message, 'Path artefak mengandung traversal'),
             str_contains($message, 'Symlink tidak diperbolehkan') => 'ARTIFACT_PATH_INVALID',
             str_contains($message, 'Direktori storage artefak tidak tersedia') => 'STORAGE_UNAVAILABLE',
-            str_contains($message, 'Artefak CP harus berupa file reguler') => 'ARTIFACT_MISSING',
-            str_contains($message, 'SHA-256 byte aktual artefak CP tidak cocok') => 'ARTIFACT_MISMATCH',
+            str_contains($message, 'Artefak CP harus berupa file reguler'),
+            str_contains($message, 'Regulatory document file is missing or unreadable.') => 'ARTIFACT_MISSING',
+            str_contains($message, 'SHA-256 byte aktual artefak CP tidak cocok'),
+            str_contains($message, 'Regulatory document SHA-256 mismatch.'),
+            str_contains($message, 'Regulatory document byte size mismatch.') => 'ARTIFACT_MISMATCH',
             str_contains($message, 'Sumber CP belum lolos verifikasi metadata') => 'SOURCE_NOT_ELIGIBLE',
             default => 'VERIFICATION_FAILED',
         };
