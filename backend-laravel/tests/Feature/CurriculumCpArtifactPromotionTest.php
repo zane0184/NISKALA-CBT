@@ -96,10 +96,11 @@ class CurriculumCpArtifactPromotionTest extends TestCase
     public function test_empty_manifest_exposes_safe_diagnostic_and_keeps_admin_action_visible(): void
     {
         config(['app.curriculum_cp_trusted_manifest' => null]);
+        @unlink($this->catalogManifestPath);
 
         Livewire::test(CurriculumRegistryManagement::class)
             ->assertSee('MANIFEST_MISSING')
-            ->assertSee('Trusted manifest belum dikonfigurasi')
+            ->assertSee('Trusted manifest belum dikonfigurasi pada instalasi ini.')
             ->assertSee('Verifikasi manual artefak CP (pemulihan)');
 
         $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
@@ -120,10 +121,12 @@ class CurriculumCpArtifactPromotionTest extends TestCase
 
     public function test_malformed_manifest_exposes_safe_diagnostic_without_raw_exception(): void
     {
-        config(['app.curriculum_cp_trusted_manifest' => '{malformed']);
+        config(['app.curriculum_cp_trusted_manifest' => null]);
+        file_put_contents($this->catalogManifestPath, '{malformed');
 
         Livewire::test(CurriculumRegistryManagement::class)
             ->assertSee('MANIFEST_INVALID')
+            ->assertSee('Konfigurasi trusted manifest tidak valid.')
             ->assertDontSee('JsonException')
             ->assertDontSee('Stack trace')
             ->assertSee('Verifikasi manual artefak CP (pemulihan)');
@@ -142,11 +145,11 @@ class CurriculumCpArtifactPromotionTest extends TestCase
 
     public function test_missing_artifact_exposes_safe_diagnostic_and_does_not_promote_status(): void
     {
-        @unlink($this->artifactPath);
+        @unlink($this->catalogArtifactPath);
 
         Livewire::test(CurriculumRegistryManagement::class)
             ->assertSee('ARTIFACT_MISSING')
-            ->assertSee('File artefak belum tersedia');
+            ->assertSee('File artefak belum tersedia atau tidak dapat dibaca.');
 
         $this->assertSame('METADATA_VERIFIED', $this->source->fresh()->verification_status);
         $this->assertNull($this->source->fresh()->checksum_sha256);
@@ -212,7 +215,7 @@ class CurriculumCpArtifactPromotionTest extends TestCase
 
         Livewire::test(CurriculumRegistryManagement::class)
             ->assertSee('ARTIFACT_MISMATCH')
-            ->assertSee('Checksum byte aktual tidak cocok')
+            ->assertSee('Checksum byte aktual tidak cocok dengan checksum tepercaya.')
             ->assertSee('Verifikasi manual artefak CP (pemulihan)')
             ->assertSee('Jalankan verifikasi ulang dan catat audit');
 
