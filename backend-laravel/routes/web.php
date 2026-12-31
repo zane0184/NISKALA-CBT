@@ -404,7 +404,14 @@ Route::middleware(['auth', 'active.user', 'license'])->group(function () {
             && $user->hasPermission('curriculum.registry.manage'), 403);
 
         $path = app(\App\Services\Curriculum\VerifiedCurriculumReferenceDocument::class)->resolve($source);
-        abort_unless($path !== null, 404, 'Dokumen lokal belum terverifikasi.');
+        if ($path === null) {
+            $fallback = $source->source_uri;
+            abort_unless(is_string($fallback)
+                && filter_var($fallback, FILTER_VALIDATE_URL) !== false
+                && strtolower((string) parse_url($fallback, PHP_URL_SCHEME)) === 'https', 404, 'Dokumen lokal dan rujukan eksternal tidak tersedia.');
+
+            return redirect()->away($fallback);
+        }
 
         return response()->file($path, [
             'Content-Type' => 'application/pdf',

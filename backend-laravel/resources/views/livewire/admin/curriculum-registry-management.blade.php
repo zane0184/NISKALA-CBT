@@ -253,10 +253,7 @@
                             </td>
                             <td class="px-4 py-3 text-xs text-textSecondary">{{ $source->issuer }}</td>
                             <td class="px-4 py-3 text-xs font-semibold">{{ $verificationLabel($source->verification_status) }}</td>
-                            <td class="px-4 py-3 text-xs"><a href="{{ route('admin.curriculum.references.document', $source) }}" class="text-emerald-700 hover:underline">Buka dokumen/rujukan</a>
-                                @if($source->source_uri)
-                                    <a href="{{ $source->source_uri }}" target="_blank" rel="noopener noreferrer" class="ml-2 text-xs text-textSecondary hover:underline">Rujukan eksternal</a>
-                                @endif</td>
+                            <td class="px-4 py-3 text-xs"><a href="{{ route('admin.curriculum.references.document', $source) }}" class="text-emerald-700 hover:underline">Buka dokumen/rujukan</a></td>
                         </tr>
                     @endforeach
                 </tbody>
