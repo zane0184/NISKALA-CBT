@@ -44,7 +44,7 @@ final class OfficialCpArtifactVerifier
             $manifest,
             $documentId,
             $repositoryRoot,
-            null
+            'OFFICIAL_INSTRUMENT'
         );
     }
 
